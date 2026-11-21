@@ -1,25 +1,20 @@
-// Adaptador FF13 do serviço de JANELAS.
+// Adaptador FF13 do serviço de JANELAS: delega para o WindowService gerado.
 //
-// O FF13 tem a janela principal e a janela de log ("w", servida em
-// /w/#logs). Não há backend de janelas bound: o runtime do Wails faz o
-// trabalho — Window.Get(nome) devolve o handle da janela pelo nome.
-import { Window } from '@wailsio/runtime';
+// O catálogo de janelas filhas (config, logs) vive no Go (appwindows): título,
+// geometria e URL ("/w/#<nome>") num lugar só. O frontend só pede pelo nome —
+// a janela de config do desktop NASCE aqui, não no modal Radix (esse é o host
+// do browser/server mode).
+import {
+  CloseWindow as closeWindow,
+  OpenWindow as openWindow,
+} from '@ff13-bindings/ffresources/apps/ff13/backend/service/windowservice';
 
-/** Nomes de janela do app (o FF13 não tem a janela "config" do FFX). */
-const WINDOWS: Record<string, string> = {
-  logs: 'w',
-};
-
-/** Abre (ou foca) uma janela filha pelo nome lógico ("logs"). */
+/** Abre (ou foca) uma janela filha pelo nome lógico ("config" | "logs"). */
 export function OpenWindow(name: string): Promise<void> {
-  const id = WINDOWS[name];
-  if (!id) return Promise.resolve();
-  return Window.Get(id).Show();
+  return openWindow(name) as Promise<void>;
 }
 
-/** Fecha a janela filha pelo nome lógico ("logs"). */
+/** Fecha a janela filha pelo nome lógico ("config" | "logs"). */
 export function CloseWindow(name: string): Promise<void> {
-  const id = WINDOWS[name];
-  if (!id) return Promise.resolve();
-  return Window.Get(id).Hide();
+  return closeWindow(name) as Promise<void>;
 }
