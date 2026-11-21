@@ -1,0 +1,118 @@
+import { render, screen } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { applyConfigSnapshot } from '@/lib/ffx/config-store';
+import { ConfigDialogContent } from './config-dialog';
+
+/**
+ * Validação da instalação no painel de Configurações: vazio é válido (não
+ * pinta nada), caminho configurado e inválido pinta o input de vermelho,
+ * lista o problema e notifica; caminho válido fica neutro.
+ *
+ * Os bindings são mockados (o teste não fala com Wails) e a config local é
+ * entregue pronta - o que está sob teste é a reação da UI ao resultado do
+ * ValidateGameRoot.
+ */
+
+const { ValidateGameRoot, SelectGameExeForPart, toastError, roots } = vi.hoisted(() => ({
+  ValidateGameRoot: vi.fn(),
+  SelectGameExeForPart: vi.fn(),
+  toastError: vi.fn(),
+  roots: {} as Record<string, string>,
+}));
+
+vi.mock('@/bindings/ffxresources/configservice', () => ({
+  ValidateGameRoot,
+  SelectGameExeForPart,
+  ResolveEnableModsChange: vi.fn(async () => undefined),
+}));
+
+vi.mock('@/bindings/ffxresources/app', () => ({
+  HasUnsavedEdits: vi.fn(async () => false),
+}));
+
+vi.mock('@/lib/ffx/toast-logged', () => ({
+  loggedToast: Object.assign(vi.fn(), {
+    error: toastError,
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+    loading: vi.fn(),
+    message: vi.fn(),
+  }),
+}));
+
+vi.mock('@/lib/parts/local-config', () => ({
+  loadLocalConfig: vi.fn(async () => ({ path: 'ff13.config.json', roots, binaries: {} })),
+  reloadLocalConfig: vi.fn(async () => ({ path: 'ff13.config.json', roots, binaries: {} })),
+  localRoot: (cfg: { roots?: Record<string, string> } | null, part: string) =>
+    cfg?.roots?.[part] ?? '',
+}));
+
+beforeEach(() => {
+  ValidateGameRoot.mockReset();
+  SelectGameExeForPart.mockReset();
+  toastError.mockReset();
+  for (const key of Object.keys(roots)) delete roots[key];
+  applyConfigSnapshot({ enable_mods: true, game_version: 'part1' });
+});
+
+describe('ConfigDialogContent: validação da instalação', () => {
+  it('caminho vazio não valida e não pinta erro', async () => {
+    ValidateGameRoot.mockResolvedValue({
+      part: 'part1',
+      root: '',
+      configured: false,
+      ok: true,
+      errors: [],
+    });
+
+    render(<ConfigDialogContent />);
+
+    const input = screen.getByLabelText('Instalação do jogo (config local)');
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    // Sem raiz a validação nem é chamada (config local vazia).
+    expect(ValidateGameRoot).not.toHaveBeenCalled();
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('caminho configurado e inválido pinta o input e notifica', async () => {
+    roots.part1 = 'D:\\Jogo\\Errado';
+    ValidateGameRoot.mockResolvedValue({
+      part: 'part1',
+      root: 'D:\\Jogo\\Errado',
+      configured: true,
+      ok: false,
+      errors: [
+        'white bin principal não encontrado: D:\\Jogo\\Errado\\white_data\\sys\\white_imgu.win32.bin',
+      ],
+    });
+
+    render(<ConfigDialogContent />);
+
+    const input = screen.getByLabelText('Instalação do jogo (config local)');
+    await screen.findByText(/white bin principal não encontrado/);
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    expect(toastError).toHaveBeenCalledWith(
+      expect.stringContaining('Instalação inválida (FFXIII)'),
+      { duration: 6000 },
+    );
+  });
+
+  it('caminho configurado e válido fica neutro', async () => {
+    roots.part1 = 'D:\\Jogo';
+    ValidateGameRoot.mockResolvedValue({
+      part: 'part1',
+      root: 'D:\\Jogo',
+      configured: true,
+      ok: true,
+      errors: [],
+    });
+
+    render(<ConfigDialogContent />);
+
+    const input = screen.getByLabelText('Instalação do jogo (config local)');
+    await screen.findByDisplayValue('D:\\Jogo');
+    expect(input).toHaveAttribute('aria-invalid', 'false');
+    expect(toastError).not.toHaveBeenCalled();
+  });
+});

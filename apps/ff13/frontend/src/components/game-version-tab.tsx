@@ -24,7 +24,7 @@ import { LAYOUT_DEFAULTS_PX } from '@/lib/ffx/layout-storage';
 import { saveAllDrafts } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import { warmTextSearch } from '@/lib/ffx/tree-data';
-import { useMediaQuery, NARROW_QUERY } from '@/lib/ffx/use-media-query';
+import { NARROW_QUERY, useMediaQuery } from '@/lib/ffx/use-media-query';
 import { usePersistedLayout } from '@/lib/ffx/use-persisted-layout';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
 
@@ -94,6 +94,16 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   useWailsEvent('ImportDone', () => {
     invalidateTextSearchResults(version);
     void view.actions.reload();
+  });
+
+  // Raiz do jogo trocada no seletor de executável (janela de config): o
+  // backend já invalidou o cache da part e avisa qual mudou. A aba recarrega
+  // a frio para os filelists/white bins saírem da instalação nova.
+  useWailsEvent('GameRootChanged', (data) => {
+    const payload = (data ?? {}) as { part?: unknown };
+    if (payload.part !== version) return;
+    invalidateTextSearchResults(version);
+    void view.actions.coldReload();
   });
 
   // Preferência de mods virou no backend (eco AppConfigChanged): todo o

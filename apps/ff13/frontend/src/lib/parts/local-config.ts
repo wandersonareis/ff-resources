@@ -3,7 +3,8 @@ import { LocalConfig } from '@ff13-bindings/ffresources/apps/ff13/backend/servic
 /**
  * Config local do app (arquivo ff13.config.json): onde o jogo está instalado
  * e onde ficam os binários necessários. O arquivo é criado pelo backend com
- * placeholders quando não existe — a interface só LÊ.
+ * placeholders quando não existe. A interface lê daqui; o seletor de
+ * executável grava a raiz da part pelo backend (SetGameRoot).
  */
 export interface LocalConfigSnapshot {
   /** Caminho do arquivo de config em uso. */
@@ -36,7 +37,18 @@ export async function loadLocalConfig(): Promise<LocalConfigSnapshot> {
   return cached;
 }
 
-/** Raio configurada de uma part ("" quando não configurada). */
+/** Descarta o cache: a próxima leitura consulta o backend de novo. */
+export function invalidateLocalConfig(): void {
+  cached = null;
+}
+
+/** Relê a config local ignorando o cache (ex.: depois de trocar a raiz). */
+export async function reloadLocalConfig(): Promise<LocalConfigSnapshot> {
+  cached = null;
+  return loadLocalConfig();
+}
+
+/** Raiz configurada de uma part ("" quando não configurada). */
 export function localRoot(config: LocalConfigSnapshot | null, part: string): string {
   if (!config) return '';
   return config.roots?.[part] ?? '';

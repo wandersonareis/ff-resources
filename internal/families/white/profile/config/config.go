@@ -144,6 +144,30 @@ func SetActivePart(part string) {
 	activePart.Store(NormalizePart(part))
 }
 
+// SetGameRoot persiste a pasta de instalação de uma part (string vazia remove
+// a entrada). É o que o seletor de executável grava: a pasta do .exe escolhido
+// é a raiz do jogo. A validação do conteúdo fica fora daqui.
+func SetGameRoot(part, root string) error {
+	part = NormalizePart(part)
+	cfg, path, err := appconfig.Load()
+	if err != nil {
+		return err
+	}
+	if cfg == nil {
+		cfg = appconfig.Placeholder()
+	}
+	if cfg.Roots == nil {
+		cfg.Roots = map[string]string{}
+	}
+	root = strings.TrimSpace(root)
+	if root == "" {
+		delete(cfg.Roots, part)
+	} else {
+		cfg.Roots[part] = root
+	}
+	return appconfig.Save(path, cfg)
+}
+
 // EnableModsEnabled devolve a preferência real (default: ligada, mods-first).
 func EnableModsEnabled() bool {
 	cfg, _, err := appconfig.Load()

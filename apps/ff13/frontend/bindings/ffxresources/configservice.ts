@@ -2,10 +2,21 @@
 //
 // A configuração do FF13 é o arquivo local `ff13.config.json` (raiz de
 // instalação por part) — não o config do FFX. O backend expõe a leitura
-// (ConfigSnapshot/LocalConfig); os SETTERS do FFX não têm equivalente no
-// FF13 ainda, então ficam sem efeito: o painel de configuração do FF13 é
-// somente leitura e o store do frontend é otimista.
+// (ConfigSnapshot/LocalConfig) e os setters que o painel usa: part ativa,
+// preferência de mods, decisão da guarda de edições e o seletor do executável.
+// Os setters do FFX sem equivalente no FF13 continuam stubs honestos.
 import * as ff13 from '@ff13-bindings/ffresources/apps/ff13/backend/service/ff13service';
+
+/** Resultado da validação da instalação de uma part. */
+export interface GameRootValidation {
+  part: string;
+  root: string;
+  /** false = part sem caminho configurado (vazio é válido, não é erro). */
+  configured: boolean;
+  ok: boolean;
+  /** Lista de problemas; null quando o backend não serializou nada. */
+  errors: string[] | null;
+}
 
 /** Snapshot do config (mesmo formato snake_case do DTO Go). */
 export function GetConfigSnapshot(): Promise<unknown> {
@@ -27,14 +38,33 @@ export function SetGameExeLocation(_path: string): Promise<void> {
   return Promise.resolve();
 }
 
-/** Liga/desliga o modo mods (o FF13 é mods-first por padrão). */
-export function SetEnableMods(_enabled: boolean): Promise<void> {
-  return Promise.resolve();
+/** Liga/desliga o modo mods (persiste no ff13.config.json + eco). */
+export function SetEnableMods(enabled: boolean): Promise<void> {
+  return ff13.SetEnableMods(enabled) as Promise<void>;
 }
 
-/** Troca a versão/jogo ativo (o FF13 troca a PART em memória). */
-export function SetGameVersion(_version: string): Promise<void> {
-  return Promise.resolve();
+/**
+ * Troca a versão/jogo ativo: o backend registra a PART da aba e re-emite o
+ * snapshot (a janela de config mostra a instalação dessa part).
+ */
+export function SetGameVersion(version: string): Promise<void> {
+  return ff13.SetActivePart(version) as Promise<void>;
+}
+
+/**
+ * Valida a instalação configurada da part. Nunca rejeita por caminho
+ * inválido: o resultado traz `configured`/`ok`/`errors` para a UI.
+ */
+export async function ValidateGameRoot(part: string): Promise<GameRootValidation> {
+  return (await ff13.ValidateGameRoot(part)) as GameRootValidation;
+}
+
+/**
+ * Abre o seletor nativo do executável e grava a PASTA escolhida como raiz da
+ * part. Devolve o caminho do exe ("" = cancelado).
+ */
+export function SelectGameExeForPart(part: string): Promise<string> {
+  return ff13.SelectGameExeForPart(part) as Promise<string>;
 }
 
 /** Persiste o tema ("dark" | "light"); o FF13 guarda no localStorage. */
@@ -55,13 +85,7 @@ export function SelectGameExeFile(): Promise<string> {
   return Promise.resolve('');
 }
 
-/**
- * Confirma a troca do modo mods. Sem backend no FF13, a decisão é sempre
- * "aplicar" (o app é mods-first).
- */
-export function ResolveEnableModsChange(
-  _enabled: boolean,
-  _decision: string,
-): Promise<void> {
-  return Promise.resolve();
+/** Publica a decisão da guarda (salvar/descartar) para a janela principal. */
+export function ResolveEnableModsChange(enabled: boolean, decision: string): Promise<void> {
+  return ff13.ResolveEnableModsChange(enabled, decision) as Promise<void>;
 }

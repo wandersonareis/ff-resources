@@ -1,12 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { FolderOpen } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { HasUnsavedEdits } from '@/bindings/ffxresources/app';
-import { ResolveEnableModsChange } from '@/bindings/ffxresources/configservice';
+import {
+  type GameRootValidation,
+  ResolveEnableModsChange,
+  SelectGameExeForPart,
+  ValidateGameRoot,
+} from '@/bindings/ffxresources/configservice';
 import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
 } from '@/components/dialogs/mods-toggle-guard-dialog';
+import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -19,8 +26,15 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { commitEnableMods, useAppConfig } from '@/lib/ffx/config-store';
 import { editDraft } from '@/lib/ffx/edit-draft';
+import { isDesktop } from '@/lib/ffx/env';
+import { GAME_VERSIONS } from '@/lib/ffx/game-version';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
-import { type LocalConfigSnapshot, loadLocalConfig, localRoot } from '@/lib/parts/local-config';
+import {
+  type LocalConfigSnapshot,
+  loadLocalConfig,
+  localRoot,
+  reloadLocalConfig,
+} from '@/lib/parts/local-config';
 
 export function ConfigDialog({
   open,
@@ -48,10 +62,9 @@ export function ConfigDialog({
  * Corpo do diálogo — compartilhado pelo modal (browser/server mode) e
  * pela janela filha /w/#config: mesma leitura e mesmo toggle.
  *
- * O FF13 não tem os campos do FFX (executável do jogo, pasta de
- * arquivos originais, pasta de translated): a instalação vem do
- * ff13.config.json em DISCO (a interface só lê) e a única preferência do
- * app é o toggle de mods.
+ * A instalação vem do ff13.config.json em DISCO (uma raiz por part): o botão
+ * de executável escolhe o .exe da aba ativa e o backend grava a pasta dele
+ * como raiz. A única preferência do app é o toggle de mods.
  *
  * O toggle de mods com rascunho sujo passa pela guarda
  * (ModsToggleGuardDialog) antes de aplicar: o toggle recarrega todo o
@@ -60,8 +73,8 @@ export function ConfigDialog({
 export function ConfigDialogContent() {
   const config = useAppConfig();
 
-  // Config local (ff13.config.json): caminho do arquivo e pasta de instalação
-  // do jogo da aba ativa. É LEITURA — quem escreve é o arquivo em disco.
+  // Config local (ff13.config.json): raiz de instalação da aba ativa. A
+  // leitura vem do backend; o botão de executável grava a raiz da part.
   const [local, setLocal] = useState<LocalConfigSnapshot | null>(null);
   useEffect(() => {
     let alive = true;
@@ -76,7 +89,65 @@ export function ConfigDialogContent() {
       alive = false;
     };
   }, []);
-  const installedRoot = localRoot(local, config.gameVersion);
+  const part = config.gameVersion;
+  const installedRoot = localRoot(local, part);
+
+  // Validação da instalação da part ativa. O caminho NÃO é obrigatório: vazio
+  // devolve configured=false (nada a validar, nada vermelho). Quando existe,
+  // o backend confere o par de texto em sys (filelist + white bin) e o campo
+  // fica vermelho se a pasta não servir. Roda ao abrir (mount do conteúdo) e
+  // a cada troca de part/raiz.
+  const [validation, setValidation] = useState<GameRootValidation | null>(null);
+  // Assinatura da última falha notificada: um re-render não repete o toast.
+  const lastNotified = useRef('');
+  // Depois de escolher o exe a raiz pode ser a mesma; o nonce força revalidar
+  // (o usuário pode ter corrigido a instalação e escolhido de novo).
+  const [validationNonce, setValidationNonce] = useState(0);
+
+  useEffect(() => {
+    // Sem part/raiz não há instalação configurada: vazio é válido (e evita
+    // chamar o backend antes de a config local chegar).
+    if (!part || !installedRoot) {
+      setValidation(null);
+      return;
+    }
+    const attempt = `${part}|${installedRoot}|${validationNonce}`;
+    let alive = true;
+    void ValidateGameRoot(part)
+      .then((result) => {
+        if (!alive) return;
+        setValidation(result);
+        if (!result.configured || result.ok) return;
+        if (lastNotified.current === attempt) return;
+        lastNotified.current = attempt;
+        toast.error(
+          `Instalação inválida (${partLabel(result.part)}): ${
+            result.errors?.[0] ?? 'verifique a pasta do jogo.'
+          }`,
+          { duration: 6000 },
+        );
+      })
+      .catch(() => {
+        if (alive) setValidation(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [part, installedRoot, validationNonce]);
+
+  const hasValidationError = Boolean(validation?.configured && !validation.ok);
+
+  /** Seletor nativo do executável: a pasta do exe vira a raiz da part ativa. */
+  const onPickExe = async (): Promise<void> => {
+    try {
+      const selected = await SelectGameExeForPart(part);
+      if (!selected) return; // cancelado
+      setLocal(await reloadLocalConfig());
+      setValidationNonce((n) => n + 1);
+    } catch (error) {
+      notify(error);
+    }
+  };
 
   // Toggle de mods pendente na guarda de edições não salvas: o valor que o
   // usuário quer aplicar, null = guarda fechada. Enquanto a guarda decide,
@@ -127,17 +198,37 @@ export function ConfigDialogContent() {
       <div className="flex flex-col gap-3 pt-2 min-w-0">
         <div className="grid gap-1.5">
           <Label htmlFor="InstalledGameRoot">Instalação do jogo (config local)</Label>
-          <Input
-            id="InstalledGameRoot"
-            readOnly
-            value={installedRoot}
-            placeholder="Não configurada"
-          />
-          <p className="text-xs text-muted-foreground">
-            Vem do arquivo de config local{' '}
-            <code>{local?.path ? local.path : 'ff13.config.json'}</code> — edite o arquivo para
-            apontar a instalação. É de lá que saem os filelists e white bins.
-          </p>
+          <div className="flex items-center gap-2">
+            <Input
+              id="InstalledGameRoot"
+              readOnly
+              value={installedRoot}
+              placeholder="Não configurada"
+              aria-invalid={hasValidationError}
+            />
+            {isDesktop() ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="shrink-0"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void onPickExe()}
+                disabled={!part}
+                aria-label="Selecionar o executável do jogo"
+                title="Procurar executável"
+              >
+                <FolderOpen size={20} />
+              </Button>
+            ) : null}
+          </div>
+          {hasValidationError ? (
+            <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">
+              {(validation?.errors ?? []).map((error) => (
+                <li key={error}>{error}</li>
+              ))}
+            </ul>
+          ) : null}
         </div>
       </div>
 
@@ -176,4 +267,9 @@ export function ConfigDialogContent() {
 function notify(error: unknown): void {
   const message = error instanceof Error ? error.message : String(error ?? 'Erro');
   toast.error(message, { duration: 4000 });
+}
+
+/** Nome de exibição da part nas mensagens de validação. */
+function partLabel(part: string): string {
+  return GAME_VERSIONS.find((version) => version.id === part)?.label ?? part;
 }
