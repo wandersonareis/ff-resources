@@ -15,9 +15,11 @@ const WINDOWS: Record<
     title: string;
     Content: () => React.JSX.Element;
     TitleExtra?: () => React.JSX.Element;
+    /** Janela nasce no tamanho do spec e depois encolhe até o conteúdo. */
+    fitContent?: boolean;
   }
 > = {
-  config: { title: 'Configurações', Content: ConfigWindowContent },
+  config: { title: 'Configurações', Content: ConfigWindowContent, fitContent: true },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,
@@ -42,9 +44,13 @@ export function WindowHost() {
     return null;
   }
 
-  const { title, Content, TitleExtra } = entry;
+  const { title, Content, TitleExtra, fitContent } = entry;
   return (
-    <WindowChrome title={title} titleExtra={TitleExtra ? <TitleExtra /> : undefined}>
+    <WindowChrome
+      title={title}
+      titleExtra={TitleExtra ? <TitleExtra /> : undefined}
+      fitContent={fitContent}
+    >
       <Content />
     </WindowChrome>
   );

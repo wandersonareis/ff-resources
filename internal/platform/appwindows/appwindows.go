@@ -127,10 +127,13 @@ var specs = map[string]spec{
 	// e o re-enable só acontece no destroy (webview_window_windows.go):
 	// esconder em vez de destruir deixaria a principal travada para sempre.
 	//
-	// Altura do config = titlebar do WindowChrome (h-9 = 36px) + conteúdo
-	// (~389px): sem espaço morto embaixo. Abaixo disso o overflow-auto do
-	// chrome rola (hints quebram mais linhas na largura mínima).
-	"config": {title: "Configurações", width: 720, height: 425, minWidth: 560, minHght: 420, modal: true},
+	// Altura do config: só a CRIAÇÃO (titlebar 36 + conteúdo medido ~194).
+	// Depois do primeiro layout o WindowChrome (fitContent) chama
+	// Window.SetSize com a altura natural do conteúdo — o número aqui é o
+	// ponto de partida, não a medida final. minHght baixo para o encolhimento
+	// não ser barrado pelo clamp nativo; o overflow-auto cobre a largura
+	// mínima (hints quebram mais linhas).
+	"config": {title: "Configurações", width: 720, height: 240, minWidth: 560, minHght: 200, modal: true},
 	"about":  {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas
