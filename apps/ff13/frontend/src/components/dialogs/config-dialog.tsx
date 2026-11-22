@@ -299,15 +299,15 @@ export function ConfigDialogContent() {
                   <DropdownMenuItem
                     key={code}
                     onSelect={() => void commitDefaultLanguage(code)}
-                    className="grid grid-cols-[1fr_auto_1rem] gap-2"
+                    className="grid grid-cols-[1fr_1rem_auto] gap-2"
                   >
                     <span className="truncate">{languageLabel(code)}</span>
-                    <span className="text-xs text-muted-foreground">{code}</span>
                     {selected ? (
                       <Check size={14} className="text-primary" aria-label="Selecionado" />
                     ) : (
                       <span aria-hidden="true" />
                     )}
+                    <span className="text-xs text-muted-foreground">{code}</span>
                   </DropdownMenuItem>
                 );
               })}
