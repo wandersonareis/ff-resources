@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -78,6 +79,11 @@ func TestSetLanguages(t *testing.T) {
 	if err := SetDefaultLanguage("zz"); err == nil {
 		t.Fatal("SetDefaultLanguage(zz) deveria falhar (fora do catálogo)")
 	}
+	for _, removed := range []string{"ck", "uk", "ru"} {
+		if err := SetDefaultLanguage(removed); err == nil {
+			t.Errorf("SetDefaultLanguage(%s) deveria falhar (fora do source)", removed)
+		}
+	}
 
 	if err := SetTargetLanguage("RU"); err != nil {
 		t.Fatalf("SetTargetLanguage(RU): %v", err)
@@ -87,5 +93,18 @@ func TestSetLanguages(t *testing.T) {
 	}
 	if err := SetTargetLanguage("rus"); err == nil {
 		t.Fatal("SetTargetLanguage(rus) deveria falhar (não são 2 letras)")
+	}
+}
+
+// Config antiga com ck/uk/ru (removidos do seletor) cai para us em vez de
+// esconder todo o conteúdo do app.
+func TestRemovedSourceFallsBackToUS(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ff13.config.json")
+	t.Setenv(appconfig.EnvPath, path)
+	if err := os.WriteFile(path, []byte(`{"defaultLanguage":"ru"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DefaultLanguage(); got != "us" {
+		t.Fatalf("DefaultLanguage = %q, queria us", got)
 	}
 }

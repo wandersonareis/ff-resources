@@ -255,21 +255,20 @@ func (Service) ConfigSnapshot() dto.AppConfigSnapshot {
 	}
 }
 
-// Language e o par codigo/nome que a UI exibe no seletor de idiomas.
-type Language struct {
-	Code string `json:"code"`
-	Name string `json:"name"`
+// ListLanguages devolve o catalogo COMPLETO de idiomas da trilogia, só com
+// os CÓDIGOS. O backend não conhece nomes humanos: o frontend resolve o
+// rótulo a partir do código (i18n).
+//
+// O FF13 usa o esquema de sufixo txt_XX: o "_us" é o texto editável e os
+// demais entram como referências somente-leitura no diálogo do editor. A
+// lista inclui as traduções comunitárias ck/uk/ru.
+func (Service) ListLanguages() []string {
+	return languages.FF13Codes()
 }
 
-// ListLanguages devolve o catalogo COMPLETO de idiomas da trilogia. O FF13
-// usa o esquema de sufixo txt_XX: o "_us" e o texto editavel e os demais
-// entram como referencias somente-leitura no dialogo do editor. A lista e a
-// mesma do codec/profile (internal/families/white/languages): inclui as
-// traducoes comunitarias ck/uk/ru.
-func (Service) ListLanguages() []Language {
-	out := make([]Language, 0, len(languages.FF13))
-	for _, l := range languages.FF13 {
-		out = append(out, Language{Code: l.Code, Name: l.Name})
-	}
-	return out
+// ListSourceLanguages devolve os códigos que podem ser escolhidos como idioma
+// FONTE. ck/uk/ru continuam no catálogo completo (referência), mas ficam fora
+// do seletor de source por terem cobertura pequena/irregular na trilogia.
+func (Service) ListSourceLanguages() []string {
+	return languages.SourceCodes()
 }

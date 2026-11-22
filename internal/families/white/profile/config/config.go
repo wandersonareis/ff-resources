@@ -131,6 +131,9 @@ func Snapshot() ConfigSnapshot {
 		snap.Binaries[k] = v
 	}
 	snap.DefaultLanguage = cfg.Language()
+	if !languages.IsSourceLanguage(snap.DefaultLanguage) {
+		snap.DefaultLanguage = "us"
+	}
 	snap.TargetLanguage = cfg.Target()
 	return snap
 }
@@ -199,13 +202,20 @@ func SetEnableMods(enabled bool) error {
 	return appconfig.Save(path, cfg)
 }
 
-// DefaultLanguage devolve o idioma fonte configurado (default "us").
+// DefaultLanguage devolve o idioma fonte configurado (default "us"). Códigos
+// que não são mais oferecidos como source (ck/uk/ru) caem para "us": a config
+// antiga continua abrindo, sem esconder todo o texto atrás de um idioma
+// removido do seletor.
 func DefaultLanguage() string {
 	cfg, _, err := appconfig.Load()
 	if err != nil || cfg == nil {
 		return "us"
 	}
-	return cfg.Language()
+	lang := cfg.Language()
+	if !languages.IsSourceLanguage(lang) {
+		return "us"
+	}
+	return lang
 }
 
 // TargetLanguage devolve o idioma alvo configurado (default "br").
@@ -218,12 +228,12 @@ func TargetLanguage() string {
 }
 
 // SetDefaultLanguage persiste o idioma fonte. O código é normalizado e
-// validado contra o catálogo da trilogia: um código fora do catálogo não
-// casaria com nenhum arquivo e só esconderia o conteúdo.
+// validado contra a lista de SOURCE: ck/uk/ru continuam no catálogo como
+// referência, mas não são oferecidos como fonte.
 func SetDefaultLanguage(lang string) error {
 	lang = normalizeLanguageCode(lang)
-	if !isGameLanguage(lang) {
-		return fmt.Errorf("idioma fonte inválido: %q (use o código de 2 letras do catálogo)", lang)
+	if !languages.IsSourceLanguage(lang) {
+		return fmt.Errorf("idioma fonte inválido: %q (use um dos códigos de source do catálogo)", lang)
 	}
 	cfg, path, err := appconfig.Load()
 	if err != nil {
@@ -279,14 +289,4 @@ func isTwoLetterCode(code string) bool {
 		}
 	}
 	return true
-}
-
-// isGameLanguage diz se o código é um idioma do catálogo da trilogia.
-func isGameLanguage(code string) bool {
-	for _, l := range languages.FF13 {
-		if l.Code == code {
-			return true
-		}
-	}
-	return false
 }

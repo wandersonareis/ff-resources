@@ -9,7 +9,7 @@ import {
   SelectGameExeForPart,
   ValidateGameRoot,
 } from '@/bindings/ffxresources/configservice';
-import { ListLanguages } from '@/bindings/ffxresources/textservice';
+import { ListSourceLanguages } from '@/bindings/ffxresources/textservice';
 import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
@@ -93,7 +93,7 @@ export function ConfigDialogContent() {
   const [languages, setLanguages] = useState<Array<{ code: string; name: string }>>([]);
   useEffect(() => {
     let alive = true;
-    void ListLanguages()
+    void ListSourceLanguages()
       .then((list) => {
         if (alive) setLanguages(list ?? []);
       })

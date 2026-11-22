@@ -4,6 +4,7 @@
 // FF13Service(part, ...). Este módulo traduz os dois mundos e mantém a UI
 // independente dos bindings gerados pelo Wails.
 import * as ff13 from '@ff13-bindings/ffresources/apps/ff13/backend/service/ff13service';
+import { languageLabel } from '@/lib/ffx/language-labels';
 
 function partOf(version: unknown): string {
   const v = String(version ?? 'part1');
@@ -60,8 +61,19 @@ export async function ApplyTextCollection(
   await ff13.ApplyTextCollection(partOf(version), collection);
 }
 
+/**
+ * Catálogo COMPLETO (referências/export), já com o rótulo do frontend. O
+ * backend devolve só os códigos; o nome é resolvido aqui (i18n).
+ */
 export async function ListLanguages(..._args: any[]): Promise<any> {
-  return ff13.ListLanguages();
+  const codes = (await ff13.ListLanguages()) ?? [];
+  return codes.map((code: string) => ({ code, name: languageLabel(code) }));
+}
+
+/** Catálogo do seletor de SOURCE (sem ck/uk/ru), com nomes do frontend. */
+export async function ListSourceLanguages(..._args: any[]): Promise<any> {
+  const codes = (await ff13.ListSourceLanguages()) ?? [];
+  return codes.map((code: string) => ({ code, name: languageLabel(code) }));
 }
 
 /**

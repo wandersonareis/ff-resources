@@ -19,14 +19,14 @@ var languageOrder = languages.FF13Codes()
 // dessas traduções comunitárias é lido com a tabela do slot editável.
 var languageCodepages = func() map[string]Codepage {
 	out := make(map[string]Codepage, len(languages.FF13)+1)
-	for _, l := range languages.FF13 {
-		switch l.Code {
+	for _, code := range languages.FF13 {
+		switch code {
 		case "ch":
-			out[l.Code] = Chinese
+			out[code] = Chinese
 		case "kr":
-			out[l.Code] = Korean
+			out[code] = Korean
 		default:
-			out[l.Code] = LatinJapanese
+			out[code] = LatinJapanese
 		}
 	}
 	out["de"] = LatinJapanese // alias legado
