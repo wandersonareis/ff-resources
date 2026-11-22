@@ -1,6 +1,6 @@
 'use client';
 
-import { FolderOpen } from 'lucide-react';
+import { ChevronDown, FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { HasUnsavedEdits } from '@/bindings/ffxresources/app';
 import {
@@ -24,6 +24,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -103,6 +111,11 @@ export function ConfigDialogContent() {
   useEffect(() => {
     setTargetDraft(config.targetLanguage);
   }, [config.targetLanguage]);
+
+  const selectedSource = languages.find((lang) => lang.code === config.defaultLanguage);
+  const sourceLabel = selectedSource
+    ? `${selectedSource.name} (${selectedSource.code})`
+    : config.defaultLanguage;
 
   // Config local (ff13.config.json): raiz de instalação da aba ativa. A
   // leitura vem do backend; o botão de executável grava a raiz da part.
@@ -275,22 +288,33 @@ export function ConfigDialogContent() {
               </p>
             </OptionHelp>
           </div>
-          <select
-            id="DefaultLanguage"
-            value={config.defaultLanguage}
-            onChange={(event) => void commitDefaultLanguage(event.target.value)}
-            className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
-          >
-            {languages.length === 0 ? (
-              <option value={config.defaultLanguage}>{config.defaultLanguage}</option>
-            ) : (
-              languages.map((lang) => (
-                <option key={lang.code} value={lang.code}>
-                  {lang.name} ({lang.code})
-                </option>
-              ))
-            )}
-          </select>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                id="DefaultLanguage"
+                type="button"
+                variant="outline"
+                className="h-9 w-full justify-between px-2 font-normal"
+              >
+                <span className="truncate">{sourceLabel}</span>
+                <ChevronDown size={14} />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="min-w-56">
+              <DropdownMenuLabel className="text-muted-foreground">Idiomas</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {languages.map((lang) => (
+                <DropdownMenuItem
+                  key={lang.code}
+                  onSelect={() => void commitDefaultLanguage(lang.code)}
+                  className="grid grid-cols-[1fr_auto]"
+                >
+                  <span className="truncate">{lang.name}</span>
+                  <span className="text-xs text-muted-foreground">{lang.code}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
 
         <div className="grid gap-1.5">
@@ -306,9 +330,16 @@ export function ConfigDialogContent() {
           </div>
           <Input
             id="TargetLanguage"
+            name="ff13-target-language"
             value={targetDraft}
             maxLength={2}
             placeholder="br"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            data-lpignore="true"
+            data-1p-ignore="true"
             onChange={(event) => setTargetDraft(event.target.value.toLowerCase())}
             onBlur={() => {
               const next = targetDraft.trim().toLowerCase();
