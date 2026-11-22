@@ -9,7 +9,6 @@ import {
   SelectGameExeForPart,
   ValidateGameRoot,
 } from '@/bindings/ffxresources/configservice';
-import { ListSourceLanguages } from '@/bindings/ffxresources/textservice';
 import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
@@ -42,6 +41,11 @@ import {
 } from '@/lib/ffx/config-store';
 import { editDraft } from '@/lib/ffx/edit-draft';
 import { isDesktop } from '@/lib/ffx/env';
+import {
+  languageLabel,
+  languageOptionLabel,
+  SOURCE_LANGUAGE_CODES,
+} from '@/lib/ffx/language-labels';
 import { GAME_VERSIONS } from '@/lib/ffx/game-version';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
@@ -88,22 +92,10 @@ export function ConfigDialog({
 export function ConfigDialogContent() {
   const config = useAppConfig();
 
-  // Catálogo da trilogia para o dropdown de source. O código é o que casa com
-  // os sufixos dos arquivos (_us/_jp/…), então não é texto livre.
-  const [languages, setLanguages] = useState<Array<{ code: string; name: string }>>([]);
-  useEffect(() => {
-    let alive = true;
-    void ListSourceLanguages()
-      .then((list) => {
-        if (alive) setLanguages(list ?? []);
-      })
-      .catch(() => {
-        /* sem binding (dev no browser): o select fica com o valor atual */
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
+  // Catálogo de source do FRONTEND: o backend só valida a sigla. A lista é
+  // estática para o menu abrir mesmo sem binding e para o i18n trocar só o
+  // rótulo.
+  const sourceLabel = languageOptionLabel(config.defaultLanguage);
 
   // Target é texto livre de 2 letras; o commit acontece no blur para não
   // regravar a config a cada tecla.
@@ -111,11 +103,6 @@ export function ConfigDialogContent() {
   useEffect(() => {
     setTargetDraft(config.targetLanguage);
   }, [config.targetLanguage]);
-
-  const selectedSource = languages.find((lang) => lang.code === config.defaultLanguage);
-  const sourceLabel = selectedSource
-    ? `${selectedSource.name} (${selectedSource.code})`
-    : config.defaultLanguage;
 
   // Config local (ff13.config.json): raiz de instalação da aba ativa. A
   // leitura vem do backend; o botão de executável grava a raiz da part.
@@ -303,14 +290,14 @@ export function ConfigDialogContent() {
             <DropdownMenuContent align="start" className="min-w-56">
               <DropdownMenuLabel className="text-muted-foreground">Idiomas</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {languages.map((lang) => (
+              {SOURCE_LANGUAGE_CODES.map((code) => (
                 <DropdownMenuItem
-                  key={lang.code}
-                  onSelect={() => void commitDefaultLanguage(lang.code)}
+                  key={code}
+                  onSelect={() => void commitDefaultLanguage(code)}
                   className="grid grid-cols-[1fr_auto]"
                 >
-                  <span className="truncate">{lang.name}</span>
-                  <span className="text-xs text-muted-foreground">{lang.code}</span>
+                  <span className="truncate">{languageLabel(code)}</span>
+                  <span className="text-xs text-muted-foreground">{code}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

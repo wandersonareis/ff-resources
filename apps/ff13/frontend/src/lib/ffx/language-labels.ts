@@ -19,8 +19,31 @@ const LANGUAGE_LABELS: Record<string, string> = {
   ru: 'Russo',
 };
 
+/**
+ * Códigos oferecidos no seletor de SOURCE. Lista do frontend de propósito: o
+ * backend só valida a sigla; a UI não depende de um binding para montar o menu.
+ * ck/uk/ru continuam no catálogo completo (referências/export) mas ficam fora
+ * daqui.
+ */
+export const SOURCE_LANGUAGE_CODES = [
+  'us',
+  'jp',
+  'fr',
+  'gr',
+  'it',
+  'sp',
+  'ch',
+  'kr',
+] as const;
+
 /** Nome em português a partir do código vindo do backend. */
 export function languageLabel(code: string): string {
   const key = (code ?? '').trim().toLowerCase();
   return LANGUAGE_LABELS[key] ?? key.toUpperCase();
+}
+
+/** Rótulo do seletor: nome + sigla ("Inglês us"). */
+export function languageOptionLabel(code: string): string {
+  const key = (code ?? '').trim().toLowerCase();
+  return `${languageLabel(key)} ${key}`;
 }
