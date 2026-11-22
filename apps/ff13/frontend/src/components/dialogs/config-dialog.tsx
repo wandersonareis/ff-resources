@@ -14,6 +14,7 @@ import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
 } from '@/components/dialogs/mods-toggle-guard-dialog';
+import { OptionHelp } from '@/components/dialogs/option-help';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -262,9 +263,18 @@ export function ConfigDialogContent() {
         </div>
       </div>
 
-      <div className="grid gap-3 border-t pt-3">
+      <div className="grid grid-cols-2 gap-3 border-t pt-3">
         <div className="grid gap-1.5">
-          <Label htmlFor="DefaultLanguage">Idioma fonte (source)</Label>
+          <div className="flex items-center gap-1">
+            <Label htmlFor="DefaultLanguage">Idioma fonte (source)</Label>
+            <OptionHelp label="Ajuda: idioma fonte">
+              <p>
+                Define qual arquivo é o texto original/editável e qual idioma é exigido nas imagens
+                com sufixo. Unidades sem esse idioma são ignoradas no{' '}
+                <code className="mx-1">/data</code>.
+              </p>
+            </OptionHelp>
+          </div>
           <select
             id="DefaultLanguage"
             value={config.defaultLanguage}
@@ -281,14 +291,19 @@ export function ConfigDialogContent() {
               ))
             )}
           </select>
-          <p className="text-xs text-muted-foreground">
-            Define qual arquivo é o texto original/editável e qual idioma é exigido nas imagens
-            com sufixo. Unidades sem esse idioma são ignoradas no <code className="mx-1">/data</code>.
-          </p>
         </div>
 
         <div className="grid gap-1.5">
-          <Label htmlFor="TargetLanguage">Idioma alvo (target)</Label>
+          <div className="flex items-center gap-1">
+            <Label htmlFor="TargetLanguage">Idioma alvo (target)</Label>
+            <OptionHelp label="Ajuda: idioma alvo">
+              <p>
+                Código de 2 letras do slot de tradução nos artefatos. O alias{' '}
+                <code className="mx-1">br</code> continua aceitando{' '}
+                <code className="mx-1">pt-BR</code> na leitura de arquivos antigos.
+              </p>
+            </OptionHelp>
+          </div>
           <Input
             id="TargetLanguage"
             value={targetDraft}
@@ -304,11 +319,6 @@ export function ConfigDialogContent() {
               }
             }}
           />
-          <p className="text-xs text-muted-foreground">
-            Código de 2 letras do slot de tradução nos artefatos. O alias{' '}
-            <code className="mx-1">br</code> continua aceitando <code className="mx-1">pt-BR</code>{' '}
-            na leitura de arquivos antigos.
-          </p>
         </div>
       </div>
 

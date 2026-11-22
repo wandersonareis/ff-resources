@@ -150,9 +150,8 @@ export function FilelistImportDialog({
         <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>Importar em {target.label}</DialogTitle>
-            <DialogDescription>
-              Um único seletor: texto (JSON/Strings/CSV/XLSX/PO), binário (.ztr/.bin) ou imagem
-              (.dds). Sucesso sem avisos aplica direto; com aviso/erro o resumo aparece aqui.
+            <DialogDescription className="sr-only">
+              Importar um arquivo para {target.label}.
             </DialogDescription>
           </DialogHeader>
 
