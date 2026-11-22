@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown, FolderOpen } from 'lucide-react';
+import { Check, ChevronDown, FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { HasUnsavedEdits } from '@/bindings/ffxresources/app';
 import {
@@ -96,6 +96,9 @@ export function ConfigDialogContent() {
   // estática para o menu abrir mesmo sem binding e para o i18n trocar só o
   // rótulo.
   const sourceLabel = languageOptionLabel(config.defaultLanguage);
+  const sourceLanguages = [...SOURCE_LANGUAGE_CODES].sort((a, b) =>
+    languageLabel(a).localeCompare(languageLabel(b), 'pt-BR'),
+  );
 
   // Target é texto livre de 2 letras; o commit acontece no blur para não
   // regravar a config a cada tecla.
@@ -290,16 +293,24 @@ export function ConfigDialogContent() {
             <DropdownMenuContent align="start" className="min-w-56">
               <DropdownMenuLabel className="text-muted-foreground">Idiomas</DropdownMenuLabel>
               <DropdownMenuSeparator />
-              {SOURCE_LANGUAGE_CODES.map((code) => (
-                <DropdownMenuItem
-                  key={code}
-                  onSelect={() => void commitDefaultLanguage(code)}
-                  className="grid grid-cols-[1fr_auto]"
-                >
-                  <span className="truncate">{languageLabel(code)}</span>
-                  <span className="text-xs text-muted-foreground">{code}</span>
-                </DropdownMenuItem>
-              ))}
+              {sourceLanguages.map((code) => {
+                const selected = code === config.defaultLanguage;
+                return (
+                  <DropdownMenuItem
+                    key={code}
+                    onSelect={() => void commitDefaultLanguage(code)}
+                    className="grid grid-cols-[1fr_auto_1rem] gap-2"
+                  >
+                    <span className="truncate">{languageLabel(code)}</span>
+                    <span className="text-xs text-muted-foreground">{code}</span>
+                    {selected ? (
+                      <Check size={14} className="text-primary" aria-label="Selecionado" />
+                    ) : (
+                      <span aria-hidden="true" />
+                    )}
+                  </DropdownMenuItem>
+                );
+              })}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
