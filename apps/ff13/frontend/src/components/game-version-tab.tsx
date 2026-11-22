@@ -15,7 +15,7 @@ import { ImagePanel } from '@/components/entry-view/image-panel';
 import { YkdPanel } from '@/components/entry-view/ykd-panel';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { setActiveFile } from '@/lib/ffx/active-file-store';
-import { onEnableModsChanged } from '@/lib/ffx/config-store';
+import { onEnableModsChanged, onSourceLanguageChanged } from '@/lib/ffx/config-store';
 import { KIND_LABELS } from '@/lib/ffx/display-names';
 import { useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameVersionId } from '@/lib/ffx/game-version';
@@ -112,6 +112,9 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   // (antes do eco), então a recarga lê com a preferência nova: a
   // tradução liga/desliga de fato, nada fica no estado anterior.
   useEffect(() => onEnableModsChanged(() => void view.actions.coldReload()), [view]);
+  // Trocar o source muda o primário de cada unidade e o filtro de imagens:
+  // recarrega pelo mesmo caminho do toggle de mods.
+  useEffect(() => onSourceLanguageChanged(() => void view.actions.coldReload()), [view]);
 
   const onSaveAll = () => {
     void saveAllDrafts(() => saving, setSaving);

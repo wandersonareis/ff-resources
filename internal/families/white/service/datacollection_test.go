@@ -107,7 +107,7 @@ func TestDataCollectionKeyIncludesRoots(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	key := collectionKey("part1")
-	if want := "part1|" + filepath.Join(root, "data") + "|" + filepath.Join(root, "mods"); key != want {
+	if want := "part1|" + filepath.Join(root, "data") + "|" + filepath.Join(root, "mods") + "|us"; key != want {
 		t.Errorf("collectionKey: %q, quer %q", key, want)
 	}
 }

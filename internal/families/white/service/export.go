@@ -517,12 +517,13 @@ func exportEntryRows(part string, unit *TextUnit) (dto.FileEntry, error) {
 }
 
 // artifactOptions devolve o perfil de serialização do White: identidade por
-// chave (o ID do ZTR), ordem não semântica, fonte e alvo "us" e dedup ligado.
+// chave (o ID do ZTR), ordem não semântica, par source/target da config e
+// dedup ligado.
 func artifactOptions(langs []string) formatters.Options {
 	return formatters.Options{
-		SourceLang:         "us",
-		TargetLang:         "br",
-		TargetLanguageName: "pt-BR",
+		SourceLang:         config.DefaultLanguage(),
+		TargetLang:         config.TargetLanguage(),
+		TargetLanguageName: TargetLanguageName(),
 		Languages:          langs,
 		Identity:           dto.IdentityKey,
 		Ordered:            false,

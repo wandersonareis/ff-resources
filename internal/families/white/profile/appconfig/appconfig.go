@@ -33,6 +33,12 @@ type Config struct {
 	// O ponteiro distingue "não configurado" de "desligado" — sem ele, o
 	// default (ligado) e o valor explícito false seriam o mesmo campo.
 	EnableMods *bool `json:"enableMods,omitempty"`
+	// DefaultLanguage é o idioma fonte (source) padrão usado nos artefatos.
+	// Padrão: "us". Este campo é opcional: quando ausente, o app usa "us".
+	DefaultLanguage string `json:"defaultLanguage,omitempty"`
+	// TargetLanguage é o idioma alvo padrão usado nos artefatos.
+	// Padrão: "br". Este campo é opcional: quando ausente, o app usa "br".
+	TargetLanguage string `json:"targetLanguage,omitempty"`
 }
 
 // Placeholder devolve a config inicial (sem caminhos reais): serve para o
@@ -44,7 +50,9 @@ func Placeholder() *Config {
 			"part2": `C:\Games\FINAL FANTASY XIII-2`,
 			"part3": `C:\Games\LIGHTNING RETURNS FINAL FANTASY XIII`,
 		},
-		Binaries: map[string]string{},
+		Binaries:        map[string]string{},
+		DefaultLanguage: "us",
+		TargetLanguage:  "br",
 	}
 }
 
@@ -114,6 +122,13 @@ func Load() (*Config, string, error) {
 	if cfg.Binaries == nil {
 		cfg.Binaries = map[string]string{}
 	}
+	// Define defaults para campos opcionais.
+	if cfg.DefaultLanguage == "" {
+		cfg.DefaultLanguage = "us"
+	}
+	if cfg.TargetLanguage == "" {
+		cfg.TargetLanguage = "br"
+	}
 	return cfg, path, nil
 }
 
@@ -146,6 +161,28 @@ func (c *Config) Binary(name string) string {
 		return ""
 	}
 	return strings.TrimSpace(c.Binaries[name])
+}
+
+// Language devolve o idioma fonte configurado, com default "us".
+func (c *Config) Language() string {
+	if c == nil {
+		return "us"
+	}
+	if v := strings.TrimSpace(c.DefaultLanguage); v != "" {
+		return strings.ToLower(v)
+	}
+	return "us"
+}
+
+// Target devolve o idioma alvo configurado, com default "br".
+func (c *Config) Target() string {
+	if c == nil {
+		return "br"
+	}
+	if v := strings.TrimSpace(c.TargetLanguage); v != "" {
+		return strings.ToLower(v)
+	}
+	return "br"
 }
 
 // EnableModsEnabled devolve a preferência de mods: LIGADA por padrão

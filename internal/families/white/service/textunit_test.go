@@ -13,6 +13,48 @@ import (
 	"ffresources/internal/families/white/profile/parts"
 )
 
+// TestBuildUnitSourceSelectsPrimary trava a regra do source configurável: o
+// primário é o arquivo do idioma pedido, e ele vira a chave do editor.
+func TestBuildUnitSourceSelectsPrimary(t *testing.T) {
+	files := map[string]UnitFile{
+		"us": {Rel: "txtres_us.ztr", Container: "ztr"},
+		"jp": {Rel: "txtres_jp.ztr", Container: "ztr"},
+		"fr": {Rel: "txtres_fr.ztr", Container: "ztr"},
+	}
+	u := buildUnitSource("txtres", "txtres", files, "text", "resident", "jp")
+	if u.Primary != "txtres_jp.ztr" || u.PrimaryLang != "jp" {
+		t.Fatalf("primário = %q/%q, queria txtres_jp.ztr/jp", u.Primary, u.PrimaryLang)
+	}
+	if u.Files["us"] != "txtres_us.ztr" || u.Files["fr"] != "txtres_fr.ztr" {
+		t.Fatalf("referências erradas: %+v", u.Files)
+	}
+
+	// Sem o source pedido não há primário: a unidade é ignorada.
+	if u := buildUnitSource("txtres", "txtres", files, "text", "resident", "ru"); u.Primary != "" {
+		t.Fatalf("sem ru deveria ficar sem primário, veio %q", u.Primary)
+	}
+}
+
+// TestImageLanguageOf cobre os dois formatos de nome de imagem e o neutro.
+func TestImageLanguageOf(t *testing.T) {
+	cases := []struct {
+		rel  string
+		want string
+	}{
+		{"gui/resident/tutorial/tutorial001_us.win32.xgr", "us"},
+		{"gui/resident/tutorial/tutorial001_jp.win32.imgb", "jp"},
+		{"gui/resident/b00_us.white.win32.bin", "us"},
+		{"gui/resident/b00_jp.white.win32.bin", "jp"},
+		{"gui/title0.win32.xgr", ""},
+		{"gui/veffs.us.win32.xfv", ""},
+	}
+	for _, c := range cases {
+		if got := ImageLanguageOf(c.rel); got != c.want {
+			t.Errorf("ImageLanguageOf(%q) = %q, queria %q", c.rel, got, c.want)
+		}
+	}
+}
+
 // TestParseUnitFileName confere o corte do sufixo de idioma: so conta quando
 // o codigo e do catalogo da trilogia.
 func TestParseUnitFileName(t *testing.T) {

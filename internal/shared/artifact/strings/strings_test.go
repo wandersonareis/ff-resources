@@ -9,6 +9,7 @@ import (
 	"ffresources/internal/families/ffx/codecs/converter"
 	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/profile/common"
+	formatters "ffresources/internal/shared/artifact"
 	fmtstrings "ffresources/internal/shared/artifact/strings"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
@@ -757,5 +758,26 @@ func TestRejectsBadHeaders(t *testing.T) {
 		if _, err := fmtstrings.Unmarshal([]byte(line + "\n")); err == nil {
 			t.Fatalf("esperava erro de header para %q", line)
 		}
+	}
+}
+
+// TestStrictSourceRejectsMismatchedHeader: com StrictSource, um bloco v2 só é
+// aceito quando o source do header é o mesmo (ou alias) do perfil.
+func TestStrictSourceRejectsMismatchedHeader(t *testing.T) {
+	opts := formatters.DefaultOptions()
+	opts.SourceLang = "us"
+	opts.TargetLang = "br"
+	raw, err := fmtstrings.MarshalOptions(sampleCollection(), opts)
+	if err != nil {
+		t.Fatalf("MarshalOptions: %v", err)
+	}
+	read := opts
+	read.StrictSource = true
+	if _, err := (fmtstrings.StringsFormatter{}).UnmarshalOptions(raw, read); err != nil {
+		t.Fatalf("source us deveria casar: %v", err)
+	}
+	read.SourceLang = "jp"
+	if _, err := (fmtstrings.StringsFormatter{}).UnmarshalOptions(raw, read); err == nil {
+		t.Fatal("source jp deveria rejeitar bloco source=us")
 	}
 }

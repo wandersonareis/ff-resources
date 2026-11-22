@@ -1,5 +1,12 @@
 import { createStore, useSelector } from '@tanstack/react-store';
-import { GetConfigSnapshot, SetEnableMods } from '@/bindings/ffxresources/configservice';
+import {
+  GetConfigSnapshot,
+  SetDefaultLanguage,
+  SetEnableMods,
+  SetTargetLanguage,
+} from '@/bindings/ffxresources/configservice';
+import { exportLangs } from '@/lib/ffx/export-langs';
+import { setSourceLang } from '@/lib/ffx/save-all';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 
 /**
@@ -18,12 +25,16 @@ import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 export interface AppConfig {
   enableMods: boolean;
   gameVersion: string;
+  defaultLanguage: string;
+  targetLanguage: string;
 }
 
 /** Payload cru do evento/consulta — chaves snake_case do DTO Go. */
 interface AppConfigWire {
   enable_mods?: boolean;
   game_version?: string;
+  default_language?: string;
+  target_language?: string;
 }
 
 type EnableModsListener = () => void;
@@ -38,6 +49,9 @@ type EnableModsListener = () => void;
  */
 let lastConfirmedMods: boolean | null = null;
 
+/** Último source CONFIRMADO (mesma lógica do enableMods). */
+let lastConfirmedSource: string | null = null;
+
 /**
  * Assinantes de "a preferência de mods mudou de verdade no backend" —
  * as abas (GameVersionTab) recarregam o conteúdo (coldReload) quando o
@@ -47,6 +61,7 @@ let lastConfirmedMods: boolean | null = null;
  * frescos, sem corrida.
  */
 const enableModsListeners = new Set<EnableModsListener>();
+const sourceLangListeners = new Set<EnableModsListener>();
 
 /** Assina mudanças reais de enableMods (eco do backend). Devolve unsubscribe. */
 export function onEnableModsChanged(listener: EnableModsListener): () => void {
@@ -54,9 +69,17 @@ export function onEnableModsChanged(listener: EnableModsListener): () => void {
   return () => enableModsListeners.delete(listener);
 }
 
+/** Assina mudanças reais do idioma fonte (eco do backend). */
+export function onSourceLanguageChanged(listener: EnableModsListener): () => void {
+  sourceLangListeners.add(listener);
+  return () => sourceLangListeners.delete(listener);
+}
+
 export const configStore = createStore<AppConfig>({
   enableMods: true, // mods-first é o comportamento padrão do backend
   gameVersion: '',
+  defaultLanguage: 'us',
+  targetLanguage: 'br',
 });
 
 /**
@@ -74,10 +97,19 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
   if (!raw || typeof raw !== 'object') return;
   const s = raw as AppConfigWire;
   const nextMods = Boolean(s.enable_mods);
+  const nextSource = (s.default_language ?? 'us').trim().toLowerCase() || 'us';
+  const nextTarget = (s.target_language ?? 'br').trim().toLowerCase() || 'br';
   configStore.setState(() => ({
     enableMods: nextMods,
     gameVersion: s.game_version ?? '',
+    defaultLanguage: nextSource,
+    targetLanguage: nextTarget,
   }));
+  // O shared/frontend usa uma binding viva: atualizar aqui garante que
+  // editor, drafts e export vejam o source novo antes do coldReload.
+  setSourceLang(nextSource);
+  exportLangs.setDefaultLang(nextSource);
+
   // Preferência de mods mudou NO BACKEND: o diff é contra o último valor
   // CONFIRMADO (o otimista do checkbox já reescreveu o estado do store, e
   // sem esse contraste o eco não veria a mudança). O backend invalidou os
@@ -85,8 +117,13 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
   // agora pega o conteúdo com a preferência nova.
   const modsChanged = nextMods !== (lastConfirmedMods ?? nextMods);
   lastConfirmedMods = nextMods;
+  const sourceChanged = nextSource !== (lastConfirmedSource ?? nextSource);
+  lastConfirmedSource = nextSource;
   if (fromEvent && modsChanged) {
     for (const listener of enableModsListeners) listener();
+  }
+  if (fromEvent && sourceChanged) {
+    for (const listener of sourceLangListeners) listener();
   }
 }
 
@@ -124,6 +161,18 @@ async function commit(optimistic: Partial<AppConfig>, call: () => Promise<unknow
 
 export function commitEnableMods(enabled: boolean): Promise<void> {
   return commit({ enableMods: enabled }, () => SetEnableMods(enabled));
+}
+
+/** Persiste o idioma fonte (source) e recarrega o conteúdo pelo eco. */
+export function commitDefaultLanguage(lang: string): Promise<void> {
+  const next = (lang ?? '').trim().toLowerCase();
+  return commit({ defaultLanguage: next }, () => SetDefaultLanguage(next));
+}
+
+/** Persiste o idioma alvo (target). Não invalida dados, só o rótulo do artefato. */
+export function commitTargetLanguage(lang: string): Promise<void> {
+  const next = (lang ?? '').trim().toLowerCase();
+  return commit({ targetLanguage: next }, () => SetTargetLanguage(next));
 }
 
 /** Hook de leitura reativa (componentes). */

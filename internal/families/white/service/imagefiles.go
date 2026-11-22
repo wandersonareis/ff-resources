@@ -52,6 +52,45 @@ func DecodeImageRef(s string) (ImageRef, error) {
 
 var languageSuffix = regexp.MustCompile(`_(us|jp|uk|it|gr|fr|sp|ru|kr|ck|ch|cn|de|es)$`)
 
+// imageLanguageCodes são os códigos que podem aparecer como sufixo de um nome
+// de imagem/container (inclui aliases de outros jogos, como en/ja/zh).
+var imageLanguageCodes = map[string]bool{
+	"us": true, "en": true,
+	"jp": true, "ja": true,
+	"fr": true, "gr": true, "de": true, "it": true, "sp": true, "es": true,
+	"ch": true, "zh": true, "kr": true, "ko": true, "ck": true, "uk": true, "ru": true,
+	"cn": true,
+}
+
+// ImageLanguageOf devolve o idioma embutido no NOME de um arquivo de imagem:
+//
+//	tutorial001_us.win32.xgr  -> "us"
+//	b00_us.white.win32.bin    -> "us"
+//	title0.win32.xgr          -> "" (imagem neutra)
+//
+// O sufixo de plataforma (.win32/.ps3/.x360) e o ".white" (nome lógico do
+// container) são removidos antes da busca do _xx no fim do stem.
+func ImageLanguageOf(rel string) string {
+	name := strings.ToLower(filepath.Base(strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/")))
+	if name == "" {
+		return ""
+	}
+	stem := strings.TrimSuffix(name, filepath.Ext(name))
+	for _, platform := range []string{".win32", ".ps3", ".x360"} {
+		stem = strings.TrimSuffix(stem, platform)
+	}
+	stem = strings.TrimSuffix(stem, ".white")
+	i := strings.LastIndexByte(stem, '_')
+	if i < 0 || i == len(stem)-1 {
+		return ""
+	}
+	code := stem[i+1:]
+	if imageLanguageCodes[code] {
+		return code
+	}
+	return ""
+}
+
 // ImagePairPath devolve o .imgb pareado com uma tabela. Cobre:
 //
 //	title0.win32.xgr        -> title0.win32.imgb

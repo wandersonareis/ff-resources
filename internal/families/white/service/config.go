@@ -28,6 +28,39 @@ func (Service) SetActivePart(part string) {
 	emitConfigChanged()
 }
 
+// SetDefaultLanguage persiste o idioma fonte e invalida tudo que foi
+// construído a partir dele: unidades de texto (o primário pode mudar),
+// inventário de imagens, busca e caches derivados. O frontend recebe o eco
+// AppConfigChanged e recarrega a aba.
+func (Service) SetDefaultLanguage(lang string) error {
+	if err := config.SetDefaultLanguage(lang); err != nil {
+		return err
+	}
+	invalidateLanguageCaches()
+	emitConfigChanged()
+	return nil
+}
+
+// SetTargetLanguage persiste o idioma alvo. Não há cache de dados a invalidar:
+// o alvo só muda o rótulo/linha do artefato.
+func (Service) SetTargetLanguage(lang string) error {
+	if err := config.SetTargetLanguage(lang); err != nil {
+		return err
+	}
+	emitConfigChanged()
+	return nil
+}
+
+// invalidateLanguageCaches limpa os caches que dependem do idioma fonte.
+func invalidateLanguageCaches() {
+	for _, id := range []string{"part1", "part2", "part3"} {
+		part := config.NormalizePart(id)
+		invalidateCollection(part)
+		InvalidateImageFileIndex(part)
+		InvalidateImageContainerIndex(part)
+	}
+}
+
 // SetEnableMods persiste a preferência e re-emite o snapshot.
 //
 // A coleção de dados NÃO é invalidada aqui: o conteúdo cacheado guarda o

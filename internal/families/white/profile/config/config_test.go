@@ -49,3 +49,43 @@ func TestSetGameRootPersistsPerPart(t *testing.T) {
 		t.Fatalf("raiz do part2 deveria ter sido removida: %q", got)
 	}
 }
+
+// Sem os campos no arquivo, os idiomas caem nos defaults históricos us/br.
+func TestLanguageDefaults(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ff13.config.json")
+	t.Setenv(appconfig.EnvPath, path)
+
+	if got := DefaultLanguage(); got != "us" {
+		t.Fatalf("DefaultLanguage default = %q, queria us", got)
+	}
+	if got := TargetLanguage(); got != "br" {
+		t.Fatalf("TargetLanguage default = %q, queria br", got)
+	}
+}
+
+// O source persiste e é validado contra o catálogo; o target aceita qualquer
+// código de duas letras (não é um idioma do jogo).
+func TestSetLanguages(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ff13.config.json")
+	t.Setenv(appconfig.EnvPath, path)
+
+	if err := SetDefaultLanguage("jp"); err != nil {
+		t.Fatalf("SetDefaultLanguage(jp): %v", err)
+	}
+	if got := DefaultLanguage(); got != "jp" {
+		t.Fatalf("DefaultLanguage = %q, queria jp", got)
+	}
+	if err := SetDefaultLanguage("zz"); err == nil {
+		t.Fatal("SetDefaultLanguage(zz) deveria falhar (fora do catálogo)")
+	}
+
+	if err := SetTargetLanguage("RU"); err != nil {
+		t.Fatalf("SetTargetLanguage(RU): %v", err)
+	}
+	if got := TargetLanguage(); got != "ru" {
+		t.Fatalf("TargetLanguage = %q, queria ru", got)
+	}
+	if err := SetTargetLanguage("rus"); err == nil {
+		t.Fatal("SetTargetLanguage(rus) deveria falhar (não são 2 letras)")
+	}
+}

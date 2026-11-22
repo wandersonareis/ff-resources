@@ -9,7 +9,25 @@ import { askPruneConfirm } from './prune-confirm-store';
 // A chave de versão é o id do app (string): o pacote é agnóstico de jogo.
 type GameVersionId = string;
 
-export const SOURCE_LANG = 'us';
+/**
+ * Idioma editável do app (source). O FFX mantém o default histórico "us";
+ * o FF13 troca para o source da config no boot e em cada AppConfigChanged.
+ * A binding é viva (ESM): quem importa `SOURCE_LANG` vê o valor novo, mas
+ * componentes React precisam de um reload — a troca de source invalida a
+ * aba e recarrega.
+ */
+export let SOURCE_LANG = 'us';
+
+/** Define o source global (vindo da config do app). */
+export function setSourceLang(lang: string): void {
+  const next = (lang ?? '').trim().toLowerCase();
+  if (next) SOURCE_LANG = next;
+}
+
+/** Leitura do source atual (para funções fora de componente). */
+export function getSourceLang(): string {
+  return SOURCE_LANG;
+}
 
 let afterSaveHook: (() => void) | null = null;
 

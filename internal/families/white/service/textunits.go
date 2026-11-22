@@ -15,6 +15,7 @@ import (
 	"ffresources/internal/families/white/codecs/whitebin"
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/languages"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	loggingService "ffresources/internal/shared/logging"
 )
@@ -195,10 +196,18 @@ func DetectContainer(path, rel string) (string, bool) {
 	return "", false
 }
 
-// buildUnit monta a unidade a partir dos arquivos coletados no diretorio.
-// Sem arquivo "_us" nao ha primario: a unidade nao e editavel (e nao entra
-// na arvore).
+// buildUnit monta a unidade a partir dos arquivos coletados no diretorio,
+// usando o idioma fonte configurado como primario. Sem arquivo do source nao
+// ha primario: a unidade nao e editavel (e nao entra na arvore).
 func buildUnit(dir, base string, files map[string]UnitFile, typ, kind string) *TextUnit {
+	return buildUnitSource(dir, base, files, typ, kind, config.DefaultLanguage())
+}
+
+// buildUnitSource e o buildUnit com o idioma fonte explicito. O filelist usa
+// esta variante para continuar abrindo unidades que nao tem o source da
+// config (fonte de consulta): o idioma clicado vira o primario daquela
+// leitura, e o editor o trata como referencia somente-leitura.
+func buildUnitSource(dir, base string, files map[string]UnitFile, typ, kind, sourceLang string) *TextUnit {
 	u := &TextUnit{
 		ID:      UnitID(dir, base),
 		Dir:     dir,
@@ -222,10 +231,14 @@ func buildUnit(dir, base string, files map[string]UnitFile, typ, kind string) *T
 		}
 		return u.Langs[i] < u.Langs[j]
 	})
-	if primary, ok := files["us"]; ok {
+	sourceLang = strings.ToLower(strings.TrimSpace(sourceLang))
+	if sourceLang == "" {
+		sourceLang = "us"
+	}
+	if primary, ok := files[sourceLang]; ok {
 		u.Primary = primary.Rel
 		u.Container = primary.Container
-		u.PrimaryLang = "us"
+		u.PrimaryLang = sourceLang
 	}
 	return u
 }
@@ -338,7 +351,13 @@ func ScanDataDir(dataDir string, part parts.Part) ([]*TextUnit, []string, error)
 			id := UnitID(dir, base)
 			u := buildUnit(dir, base, files, part.EntryType(id), part.TextKind(id))
 			if u.Primary == "" {
-				loggingService.Warn("unidade de texto sem arquivo _us ignorada: %s", u.ID)
+				loggingService.Warn("unidade de texto sem arquivo _%s ignorada: %s", config.DefaultLanguage(), u.ID)
+				// A unidade ignorada NAO e "fora do escopo": escondemos os
+				// arquivos dela do inventario de /data para nao aparecerem
+				// como imagem/texto sem editor.
+				for _, f := range files {
+					inUnit[f.Rel] = true
+				}
 				continue
 			}
 			for _, f := range files {
@@ -477,7 +496,7 @@ func buildResolvedUnit(id, dir, base string, files map[string]UnitFile, p parts.
 	}
 	u := buildUnit(dir, base, files, "", p.TextKind(id))
 	if u.Primary == "" {
-		return nil, fmt.Errorf("unidade de texto sem arquivo _us: %s", id)
+		return nil, fmt.Errorf("unidade de texto sem arquivo _%s: %s", config.DefaultLanguage(), id)
 	}
 	return u, nil
 }

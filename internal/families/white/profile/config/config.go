@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"ffresources/internal/families/white/languages"
 	"ffresources/internal/families/white/profile/appconfig"
 	"ffresources/internal/families/white/profile/parts"
 )
@@ -104,15 +105,21 @@ type ConfigSnapshot struct {
 	Roots map[string]string `json:"roots"`
 	// Binaries: nome -> caminho de binários configurados.
 	Binaries map[string]string `json:"binaries"`
+	// DefaultLanguage é o idioma fonte (source) configurado.
+	DefaultLanguage string `json:"defaultLanguage"`
+	// TargetLanguage é o idioma alvo configurado.
+	TargetLanguage string `json:"targetLanguage"`
 }
 
 // Snapshot monta o retrato da config local (sem falhar: devolve vazio).
 func Snapshot() ConfigSnapshot {
 	cfg, path, _ := appconfig.Load()
 	snap := ConfigSnapshot{
-		Path:     path,
-		Roots:    map[string]string{},
-		Binaries: map[string]string{},
+		Path:            path,
+		Roots:           map[string]string{},
+		Binaries:        map[string]string{},
+		DefaultLanguage: "us",
+		TargetLanguage:  "br",
 	}
 	if cfg == nil {
 		return snap
@@ -123,6 +130,8 @@ func Snapshot() ConfigSnapshot {
 	for k, v := range cfg.Binaries {
 		snap.Binaries[k] = v
 	}
+	snap.DefaultLanguage = cfg.Language()
+	snap.TargetLanguage = cfg.Target()
 	return snap
 }
 
@@ -188,4 +197,96 @@ func SetEnableMods(enabled bool) error {
 	}
 	cfg.SetEnableMods(enabled)
 	return appconfig.Save(path, cfg)
+}
+
+// DefaultLanguage devolve o idioma fonte configurado (default "us").
+func DefaultLanguage() string {
+	cfg, _, err := appconfig.Load()
+	if err != nil || cfg == nil {
+		return "us"
+	}
+	return cfg.Language()
+}
+
+// TargetLanguage devolve o idioma alvo configurado (default "br").
+func TargetLanguage() string {
+	cfg, _, err := appconfig.Load()
+	if err != nil || cfg == nil {
+		return "br"
+	}
+	return cfg.Target()
+}
+
+// SetDefaultLanguage persiste o idioma fonte. O código é normalizado e
+// validado contra o catálogo da trilogia: um código fora do catálogo não
+// casaria com nenhum arquivo e só esconderia o conteúdo.
+func SetDefaultLanguage(lang string) error {
+	lang = normalizeLanguageCode(lang)
+	if !isGameLanguage(lang) {
+		return fmt.Errorf("idioma fonte inválido: %q (use o código de 2 letras do catálogo)", lang)
+	}
+	cfg, path, err := appconfig.Load()
+	if err != nil {
+		return err
+	}
+	if cfg == nil {
+		cfg = appconfig.Placeholder()
+	}
+	cfg.DefaultLanguage = lang
+	return appconfig.Save(path, cfg)
+}
+
+// SetTargetLanguage persiste o idioma alvo. Diferente do fonte, o alvo é um
+// rótulo de tradução: aceita qualquer código de 2 letras (inclusive um que
+// ainda não exista no catálogo).
+func SetTargetLanguage(lang string) error {
+	lang = normalizeLanguageCode(lang)
+	if lang == "" {
+		lang = "br"
+	}
+	if !isTwoLetterCode(lang) {
+		return fmt.Errorf("idioma alvo inválido: %q (use 2 letras, ex.: br)", lang)
+	}
+	cfg, path, err := appconfig.Load()
+	if err != nil {
+		return err
+	}
+	if cfg == nil {
+		cfg = appconfig.Placeholder()
+	}
+	cfg.TargetLanguage = lang
+	return appconfig.Save(path, cfg)
+}
+
+// normalizeLanguageCode padroniza um código: minúsculas, sem espaços e sem
+// hífen. "pt-BR"/"pt_br" viram "ptbr"; a decisão de aceitar o alias fica fora
+// daqui (o input da UI já é de 2 letras).
+func normalizeLanguageCode(lang string) string {
+	lang = strings.ToLower(strings.TrimSpace(lang))
+	lang = strings.ReplaceAll(lang, "-", "")
+	lang = strings.ReplaceAll(lang, "_", "")
+	return lang
+}
+
+// isTwoLetterCode aceita exatamente duas letras ASCII.
+func isTwoLetterCode(code string) bool {
+	if len(code) != 2 {
+		return false
+	}
+	for _, r := range code {
+		if r < 'a' || r > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
+// isGameLanguage diz se o código é um idioma do catálogo da trilogia.
+func isGameLanguage(code string) bool {
+	for _, l := range languages.FF13 {
+		if l.Code == code {
+			return true
+		}
+	}
+	return false
 }

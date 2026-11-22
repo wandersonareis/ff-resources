@@ -88,6 +88,17 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 			return nil, herr
 		}
 		if ok {
+			if opts.StrictSource {
+				if h.version >= formatVersion {
+					if h.source == "" || !formatters.AliasSource(opts.Source(), h.source) {
+						return nil, fmt.Errorf("strings: bloco %q declara source=%q, incompatível com source=%q da config", h.key, h.source, opts.Source())
+					}
+				} else if opts.Source() != "us" {
+					// v1 não declara o código do source; só é seguro aceitar
+					// quando a config continua no default histórico.
+					return nil, fmt.Errorf("strings: bloco %q sem source declarado (formato v1); re-exporte com source=%q", h.key, opts.Source())
+				}
+			}
 			blockKey = h.key
 			block = h
 			expectedRows[h.key] = h.rowCount

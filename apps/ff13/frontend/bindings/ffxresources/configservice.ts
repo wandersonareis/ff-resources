@@ -43,6 +43,16 @@ export function SetEnableMods(enabled: boolean): Promise<void> {
   return ff13.SetEnableMods(enabled) as Promise<void>;
 }
 
+/** Persiste o idioma fonte (source) dos artefatos. */
+export function SetDefaultLanguage(lang: string): Promise<void> {
+  return ff13.SetDefaultLanguage(lang) as Promise<void>;
+}
+
+/** Persiste o idioma alvo (target) dos artefatos. */
+export function SetTargetLanguage(lang: string): Promise<void> {
+  return ff13.SetTargetLanguage(lang) as Promise<void>;
+}
+
 /**
  * Troca a versão/jogo ativo: o backend registra a PART da aba e re-emite o
  * snapshot (a janela de config mostra a instalação dessa part).

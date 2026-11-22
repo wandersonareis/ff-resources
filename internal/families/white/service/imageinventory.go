@@ -37,8 +37,14 @@ func ImageDataEntries(part string, all map[string]bool) []DataEntry {
 
 	out := make([]DataEntry, 0, 64)
 	dataDir, _ := config.PartRoot("data", part)
+	sourceLang := config.DefaultLanguage()
 	for rel := range all {
 		rel = LowerRel(rel)
+		// O filtro de /data vale só para arquivos que DECLARAM idioma no nome.
+		// Arquivo neutro (sem _xx) continua sempre: é o inventário compartilhado.
+		if lang := ImageLanguageOf(rel); lang != "" && !strings.EqualFold(lang, sourceLang) {
+			continue
+		}
 		// Face do GUI: .imgb sem tabela externa, DXT1 128x256 implícito.
 		if IsResidentFaceImage(rel) {
 			disk := filepath.Join(dataDir, filepath.FromSlash(rel))

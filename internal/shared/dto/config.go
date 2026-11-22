@@ -15,4 +15,8 @@ type AppConfigSnapshot struct {
 	GameExeLocation   string `json:"game_exe_location"`
 	EnableMods        bool   `json:"enable_mods"`
 	GameVersion       string `json:"game_version"`
+	// DefaultLanguage/TargetLanguage são o source/alvo dos artefatos.
+	// Ausentes em snapshots antigos = "us"/"br".
+	DefaultLanguage string `json:"default_language"`
+	TargetLanguage  string `json:"target_language"`
 }

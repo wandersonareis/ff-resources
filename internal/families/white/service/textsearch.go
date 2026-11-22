@@ -224,9 +224,10 @@ func (s *Service) SearchTextEntries(part, query string) (dto.TextSearchResponse,
 // buildSearchContent indexa as unidades de texto do filelist/data + mods.
 func buildSearchContent(part string) ([]searchFile, error) {
 	p := parts.Get(part)
+	source := config.DefaultLanguage()
 	ids := map[string]bool{}
 	for id, langs := range PartSources(p).Units {
-		if _, ok := langs["us"]; ok {
+		if _, ok := langs[source]; ok {
 			ids[id] = true
 		}
 	}
@@ -237,7 +238,7 @@ func buildSearchContent(part string) ([]searchFile, error) {
 	if summaries, serr := ScanTextUnits(dataDir, p); serr == nil {
 		for _, summary := range summaries {
 			for _, lang := range summary.Langs {
-				if strings.EqualFold(lang, "us") {
+				if strings.EqualFold(lang, source) {
 					ids[summary.ID] = true
 					break
 				}

@@ -102,6 +102,11 @@ func (Service) GetTextEntry(part, id, lang, root, indexPath string) (dto.FileEnt
 	// mods/, desligada = o pristine. Source/Target (o par de export) nao
 	// mudam com ela.
 	modsOn := config.EnableModsEnabled()
+	primary := unit.PrimaryLang
+	if primary == "" {
+		primary = config.DefaultLanguage()
+	}
+	sourceLang := config.DefaultLanguage()
 	rows := make([]dto.TextRow, len(content.IDs))
 	for i, key := range content.IDs {
 		origText := content.Orig[key]
@@ -114,18 +119,27 @@ func (Service) GetTextEntry(part, id, lang, root, indexPath string) (dto.FileEnt
 			Index:    i,
 			Key:      key,
 			Name:     key,
-			Text:     map[string]string{"us": text},
-			Original: map[string]string{"us": origText},
+			Text:     map[string]string{primary: text},
+			Original: map[string]string{primary: origText},
 			Source:   origText,
 			Target:   cur,
-			Hash:     hash.Texts(map[string]string{"us": origText}),
+			Hash:     hash.Texts(map[string]string{primary: origText}),
 		}
 		for refLang, m := range content.Refs {
 			if txt, ok := m[key]; ok {
 				row.Original[refLang] = txt
 			}
 		}
-		if lang != "" && lang != unit.PrimaryLang {
+		// O filelist pode abrir uma unidade sem o source da config (fonte de
+		// consulta): o idioma clicado vira o primario daquela leitura. Mesmo
+		// assim, se o source existir como referencia, ele entra no Text — e o
+		// frontend le/edita sempre a chave do source.
+		if sourceLang != primary {
+			if txt, ok := content.Refs[sourceLang][key]; ok {
+				row.Text[sourceLang] = txt
+			}
+		}
+		if lang != "" && lang != primary {
 			if txt, ok := content.Refs[lang][key]; ok {
 				row.Text[lang] = txt
 			}
@@ -160,10 +174,6 @@ func (Service) ApplyTextCollection(part string, c dto.Collection) error {
 	if err != nil {
 		return err
 	}
-	ks, err := TextCodec(part)
-	if err != nil {
-		return err
-	}
 	for id, entry := range c {
 		id = config.NormalizeInternalPath(id)
 		if id == "" {
@@ -179,12 +189,21 @@ func (Service) ApplyTextCollection(part string, c dto.Collection) error {
 		if err != nil {
 			return err
 		}
+		// O codec e por ARQUIVO (o primario pode ser jp/ch/kr), nao um
+		// "slot us" global: ler/gravar com o codec errado corrompe o texto.
+		ks, err := TextCodecForLang(part, unit.PrimaryLang)
+		if err != nil {
+			return err
+		}
 		byKey := make(map[string]string, len(entry.Rows))
 		for _, r := range entry.Rows {
 			if r.Name == "" {
 				continue
 			}
-			t := r.Text["us"]
+			t := r.Text[unit.PrimaryLang]
+			if t == "" && unit.PrimaryLang != "us" {
+				t = r.Text["us"]
+			}
 			if t == "" {
 				t = r.Target
 			}
@@ -218,7 +237,12 @@ func (Service) ConfigSnapshot() dto.AppConfigSnapshot {
 	part := config.ActivePart()
 	data, err := config.DataRoot("data")
 	if err != nil {
-		return dto.AppConfigSnapshot{EnableMods: config.EnableModsEnabled(), GameVersion: part}
+		return dto.AppConfigSnapshot{
+			EnableMods:      config.EnableModsEnabled(),
+			GameVersion:     part,
+			DefaultLanguage: config.DefaultLanguage(),
+			TargetLanguage:  config.TargetLanguage(),
+		}
 	}
 	mods, _ := config.DataRoot("mods")
 	return dto.AppConfigSnapshot{
@@ -226,6 +250,8 @@ func (Service) ConfigSnapshot() dto.AppConfigSnapshot {
 		TranslateLocation: mods,
 		EnableMods:        config.EnableModsEnabled(),
 		GameVersion:       part,
+		DefaultLanguage:   config.DefaultLanguage(),
+		TargetLanguage:    config.TargetLanguage(),
 	}
 }
 

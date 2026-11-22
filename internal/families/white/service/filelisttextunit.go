@@ -10,8 +10,11 @@ package service
 
 import (
 	"fmt"
+	"path/filepath"
+	"sort"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 )
 
@@ -67,9 +70,30 @@ func ResolveFilelistTextUnit(part, root, indexPath, unitID string) (*TextUnit, e
 	if len(files) == 0 {
 		return nil, fmt.Errorf("filelist: unidade %s não encontrada em %s", unitID, root)
 	}
-	u := buildUnit(dir, base, files, "", p.TextKind(unitID))
+	// O filelist é uma fonte de CONSULTA e não pode ficar refém do source da
+	// config: se a unidade não tem o source, abrimos com o idioma clicado (ou
+	// o primeiro disponível) e o editor a trata como referência.
+	source := config.DefaultLanguage()
+	if _, ok := files[source]; !ok {
+		_, clicked := ParseUnitFileName(filepath.Base(normalizeInsertRel(indexPath)))
+		if _, ok := files[clicked]; ok && clicked != "" {
+			source = clicked
+		} else {
+			langs := make([]string, 0, len(files))
+			for lang := range files {
+				if lang != "" {
+					langs = append(langs, lang)
+				}
+			}
+			sort.Strings(langs)
+			if len(langs) > 0 {
+				source = langs[0]
+			}
+		}
+	}
+	u := buildUnitSource(dir, base, files, "", p.TextKind(unitID), source)
 	if u.Primary == "" {
-		return nil, fmt.Errorf("filelist: unidade %s sem arquivo _us", unitID)
+		return nil, fmt.Errorf("filelist: unidade %s sem arquivo _%s", unitID, source)
 	}
 	return u, nil
 }

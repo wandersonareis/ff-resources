@@ -59,6 +59,9 @@ type tagCatalog struct {
 // ErrPaletteUnavailable — nunca devolve cores com bytes de outro idioma.
 func (Service) GetTagCatalog(part, lang string) (tagCatalog, error) {
 	part = config.NormalizePart(part)
+	if strings.TrimSpace(lang) == "" {
+		lang = config.DefaultLanguage()
+	}
 	lang = ztenc.NormalizeLanguage(lang)
 	if _, ok := ztenc.CodepageForLanguage(lang); !ok {
 		return tagCatalog{}, fmt.Errorf("%w para o idioma %s", ztenc.ErrPaletteUnavailable, lang)

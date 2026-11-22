@@ -2,7 +2,7 @@ import { useSelector } from '@tanstack/react-store';
 import { createStore } from '@tanstack/store';
 import { useEffect } from 'react';
 import { ListLanguages } from '@/bindings/ffxresources/textservice';
-import { SOURCE_LANG } from '@/lib/ffx/save-all';
+import { getSourceLang } from '@/lib/ffx/save-all';
 
 /**
  * Idioma default da exportação: espelho frontend de
@@ -11,11 +11,14 @@ import { SOURCE_LANG } from '@/lib/ffx/save-all';
  * checkbox na UI, sempre no topo do picker). Se a constante do backend
  * um dia trocar, este é o único ponto a alinhar: nada aqui escreve 'us'
  * literalmente — o default é a referência da qual os extras são
- * derivados (`available.filter(code !== DEFAULT_LANG)`), então um troca
+ * derivados (`available.filter(code !== default)`), então um troca
  * de default automaticamente promove o novo código ao topo e baixa o
  * antigo para a pilha com checkbox.
  */
-export const DEFAULT_LANG = SOURCE_LANG;
+/** Default atual (source do app); troca quando a config muda e recarrega. */
+export function defaultLang(): string {
+  return getSourceLang();
+}
 
 const LANGS_STORAGE_KEY = 'ffx.export-langs';
 
@@ -31,6 +34,8 @@ interface LangsSnapshot {
   available: readonly Language[];
   /** Códigos dos extras marcados para exportação. */
   checked: ReadonlySet<string>;
+  /** Idioma fonte/default da config (sempre o primeiro no artefato). */
+  defaultLang: string;
   /** false antes da hidratação (ListLanguages + storage). */
   loaded: boolean;
 }
@@ -44,6 +49,7 @@ const langStore = createStore<LangsSnapshot>({
   revision: 0,
   available: [],
   checked: new Set<string>(),
+  defaultLang: 'us',
   loaded: false,
 });
 
@@ -56,6 +62,7 @@ const langStore = createStore<LangsSnapshot>({
 class ExportLangsStore {
   private available: Language[] = [];
   private readonly checked = new Set<string>();
+  private default = 'us';
   private loaded = false;
   private hydrating = false;
 
@@ -63,11 +70,28 @@ class ExportLangsStore {
     return langStore.state;
   }
 
+  /**
+   * Atualiza o source/default a partir da config do app. A seleção de extras
+   * é recalculada: o novo source sai do conjunto de checkboxes e o antigo
+   * volta como extra (se ainda existir no catálogo).
+   */
+  setDefaultLang(lang: string): void {
+    const next = (lang ?? '').trim().toLowerCase();
+    if (!next || next === this.default) return;
+    this.default = next;
+    if (this.available.length > 0) {
+      this.applyAvailable(this.available);
+      return;
+    }
+    this.notify();
+  }
+
   private notify(): void {
     langStore.setState((prev) => ({
       revision: prev.revision + 1,
       available: [...this.available],
       checked: new Set(this.checked),
+      defaultLang: this.default,
       loaded: this.loaded,
     }));
   }
@@ -81,6 +105,7 @@ class ExportLangsStore {
   async hydrate(): Promise<void> {
     if (this.hydrating || this.loaded) return;
     this.hydrating = true;
+    this.default = getSourceLang();
     try {
       const langs = await ListLanguages();
       this.applyAvailable(langs ?? []);
@@ -93,7 +118,7 @@ class ExportLangsStore {
 
   private applyAvailable(langs: Language[]): void {
     this.available = langs;
-    const extras = new Set(langs.map((l) => l.code).filter((code) => code !== DEFAULT_LANG));
+    const extras = new Set(langs.map((l) => l.code).filter((code) => code !== this.default));
     // Sem storage (ou inválido) = TODOS marcados (comportamento atual);
     // com storage = só os códigos ainda válidos — o código que virou
     // default e códigos desconhecidos caem fora em silêncio.
@@ -117,7 +142,7 @@ class ExportLangsStore {
 
   /** Marca/desmarca um extra e persiste a lista completa no storage. */
   toggle(code: string): void {
-    if (code === DEFAULT_LANG) return; // default não tem marcação
+    if (code === this.default) return; // default não tem marcação
     if (!this.available.some((l) => l.code === code)) return;
     if (this.checked.has(code)) {
       this.checked.delete(code);
@@ -140,10 +165,10 @@ class ExportLangsStore {
   langsOf(): string[] {
     if (!this.loaded) return [];
     return [
-      DEFAULT_LANG,
+      this.default,
       ...this.available
         .map((l) => l.code)
-        .filter((code) => code !== DEFAULT_LANG && this.checked.has(code)),
+        .filter((code) => code !== this.default && this.checked.has(code)),
     ];
   }
 }
@@ -162,3 +187,4 @@ export function useExportLangs(): LangsSnapshot {
 
   return snapshot;
 }
+

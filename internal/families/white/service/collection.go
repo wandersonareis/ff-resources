@@ -67,7 +67,7 @@ var (
 func collectionKey(part string) string {
 	data, _ := config.DataRoot("data")
 	mods, _ := config.DataRoot("mods")
-	return config.NormalizePart(part) + "|" + data + "|" + mods
+	return config.NormalizePart(part) + "|" + data + "|" + mods + "|" + config.DefaultLanguage()
 }
 
 // collectionFor devolve a coleção da part, construindo se preciso.

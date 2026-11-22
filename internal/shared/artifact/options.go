@@ -33,6 +33,11 @@ type Options struct {
 	// CheckWrite valida o destino antes da gravação (ex.: trava do FFX).
 	// Nil = sem validação.
 	CheckWrite func(path string) error
+	// StrictSource exige que formatos que DECLARAM o idioma fonte no próprio
+	// arquivo (.strings v2) usem o mesmo código de Options.SourceLang. Formatos
+	// sem declaração (JSON/CSV/XLSX/PO e .strings v1) continuam aceitos para
+	// não perder traduções antigas.
+	StrictSource bool
 }
 
 // DefaultOptions mantém o comportamento dos helpers antigos: fonte "us",
@@ -96,6 +101,59 @@ func (o Options) IdentityOf() dto.Identity {
 		return dto.IdentityKey
 	}
 	return dto.IdentityIndex
+}
+
+// AliasTarget devolve uma lista de códigos de idioma aceitos como equivalentes
+// ao idioma alvo configurado. Isso permite compatibilidade retroativa: quando o
+// alvo configurado é "br", também aceitamos "pt-BR" (o nome PO) e "br" itself.
+var TargetAliases = map[string][]string{
+	"br": {"br", "pt-BR"},
+}
+
+// SourceAliases é o equivalente para o idioma fonte. Formatos antigos/novos
+// podem usar o código ISO ("en") enquanto o jogo usa "us"; a comparação
+// estrita precisa aceitar os dois.
+var SourceAliases = map[string][]string{
+	"us": {"us", "en"},
+	"jp": {"jp", "ja"},
+	"fr": {"fr", "fra"},
+	"gr": {"gr", "de"},
+	"it": {"it", "ita"},
+	"sp": {"sp", "es"},
+	"ch": {"ch", "zh"},
+	"kr": {"kr", "ko"},
+}
+
+// AliasSource diz se checked é equivalente ao source configurado.
+func AliasSource(configSource, checkedSource string) bool {
+	if configSource == checkedSource {
+		return true
+	}
+	for _, a := range SourceAliases[configSource] {
+		if a == checkedSource {
+			return true
+		}
+	}
+	return false
+}
+
+// AliasTarget verifica se o código alvo informado é aceito como equivalente ao
+// alvo configurado. Retorna true se o código for o alvo configurado ou se
+// corresponder a um alias definido.
+func AliasTarget(configTarget, checkedTarget string) bool {
+	if configTarget == checkedTarget {
+		return true
+	}
+	aliases, ok := TargetAliases[configTarget]
+	if !ok {
+		return false
+	}
+	for _, a := range aliases {
+		if a == checkedTarget {
+			return true
+		}
+	}
+	return false
 }
 
 // SortedRows devolve uma cópia ordenada conforme a identidade/ordem.

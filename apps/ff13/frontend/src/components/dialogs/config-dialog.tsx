@@ -9,6 +9,7 @@ import {
   SelectGameExeForPart,
   ValidateGameRoot,
 } from '@/bindings/ffxresources/configservice';
+import { ListLanguages } from '@/bindings/ffxresources/textservice';
 import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
@@ -24,7 +25,12 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { commitEnableMods, useAppConfig } from '@/lib/ffx/config-store';
+import {
+  commitDefaultLanguage,
+  commitEnableMods,
+  commitTargetLanguage,
+  useAppConfig,
+} from '@/lib/ffx/config-store';
 import { editDraft } from '@/lib/ffx/edit-draft';
 import { isDesktop } from '@/lib/ffx/env';
 import { GAME_VERSIONS } from '@/lib/ffx/game-version';
@@ -72,6 +78,30 @@ export function ConfigDialog({
  */
 export function ConfigDialogContent() {
   const config = useAppConfig();
+
+  // Catálogo da trilogia para o dropdown de source. O código é o que casa com
+  // os sufixos dos arquivos (_us/_jp/…), então não é texto livre.
+  const [languages, setLanguages] = useState<Array<{ code: string; name: string }>>([]);
+  useEffect(() => {
+    let alive = true;
+    void ListLanguages()
+      .then((list) => {
+        if (alive) setLanguages(list ?? []);
+      })
+      .catch(() => {
+        /* sem binding (dev no browser): o select fica com o valor atual */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Target é texto livre de 2 letras; o commit acontece no blur para não
+  // regravar a config a cada tecla.
+  const [targetDraft, setTargetDraft] = useState(config.targetLanguage);
+  useEffect(() => {
+    setTargetDraft(config.targetLanguage);
+  }, [config.targetLanguage]);
 
   // Config local (ff13.config.json): raiz de instalação da aba ativa. A
   // leitura vem do backend; o botão de executável grava a raiz da part.
@@ -229,6 +259,56 @@ export function ConfigDialogContent() {
               ))}
             </ul>
           ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-3 border-t pt-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="DefaultLanguage">Idioma fonte (source)</Label>
+          <select
+            id="DefaultLanguage"
+            value={config.defaultLanguage}
+            onChange={(event) => void commitDefaultLanguage(event.target.value)}
+            className="h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm"
+          >
+            {languages.length === 0 ? (
+              <option value={config.defaultLanguage}>{config.defaultLanguage}</option>
+            ) : (
+              languages.map((lang) => (
+                <option key={lang.code} value={lang.code}>
+                  {lang.name} ({lang.code})
+                </option>
+              ))
+            )}
+          </select>
+          <p className="text-xs text-muted-foreground">
+            Define qual arquivo é o texto original/editável e qual idioma é exigido nas imagens
+            com sufixo. Unidades sem esse idioma são ignoradas no <code className="mx-1">/data</code>.
+          </p>
+        </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor="TargetLanguage">Idioma alvo (target)</Label>
+          <Input
+            id="TargetLanguage"
+            value={targetDraft}
+            maxLength={2}
+            placeholder="br"
+            onChange={(event) => setTargetDraft(event.target.value.toLowerCase())}
+            onBlur={() => {
+              const next = targetDraft.trim().toLowerCase();
+              if (next.length === 2 && next !== config.targetLanguage) {
+                void commitTargetLanguage(next);
+              } else if (next !== config.targetLanguage) {
+                setTargetDraft(config.targetLanguage);
+              }
+            }}
+          />
+          <p className="text-xs text-muted-foreground">
+            Código de 2 letras do slot de tradução nos artefatos. O alias{' '}
+            <code className="mx-1">br</code> continua aceitando <code className="mx-1">pt-BR</code>{' '}
+            na leitura de arquivos antigos.
+          </p>
         </div>
       </div>
 

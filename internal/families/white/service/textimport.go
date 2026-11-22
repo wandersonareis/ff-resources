@@ -109,15 +109,27 @@ type textImportPlan struct {
 }
 
 // textArtifactOptions é o MESMO perfil do export do FF13: identidade por
-// chave, par us/br e sem ordenação posicional.
+// chave, par source/target da config e sem ordenação posicional.
 func textArtifactOptions() formatters.Options {
 	return formatters.Options{
-		SourceLang:         "us",
-		TargetLang:         "br",
-		TargetLanguageName: "pt-BR",
+		SourceLang:         config.DefaultLanguage(),
+		TargetLang:         config.TargetLanguage(),
+		TargetLanguageName: TargetLanguageName(),
 		Identity:           dto.IdentityKey,
 		Ordered:            false,
+		StrictSource:       true,
 	}
+}
+
+// TargetLanguageName devolve o nome humano do idioma alvo para o header PO.
+// "br" continua saindo como "pt-BR" (compatibilidade com os artefatos
+// existentes); qualquer outro código usa o próprio código como nome.
+func TargetLanguageName() string {
+	target := config.TargetLanguage()
+	if target == "br" {
+		return "pt-BR"
+	}
+	return target
 }
 
 // walkTextArtifacts devolve os candidatos relativos à raiz, em ordem estável.
@@ -603,10 +615,6 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 	if len(plan.units) == 0 {
 		return nil
 	}
-	ks, err := TextCodec(part)
-	if err != nil {
-		return err
-	}
 	modsDir, err := config.PartRoot("mods", part)
 	if err != nil {
 		return err
@@ -639,6 +647,15 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 			plan.summary.Warnings = append(plan.summary.Warnings, up.unitID+": "+reason)
 			subtract(up)
 			step.Issue(up.unitID, reason)
+			continue
+		}
+		ks, kerr := TextCodecForLang(part, up.unit.PrimaryLang)
+		if kerr != nil {
+			msg := up.unitID + ": " + kerr.Error()
+			plan.batch.Warnings = append(plan.batch.Warnings, msg)
+			plan.summary.Warnings = append(plan.summary.Warnings, msg)
+			subtract(up)
+			step.Issue(up.unitID, kerr.Error())
 			continue
 		}
 		var blob []byte
