@@ -222,7 +222,9 @@ func (Service) InvalidateDataCollection(part string) {
 
 // invalidateCollection tira a coleção da part do cache.
 func invalidateCollection(part string) {
-	prefix := config.NormalizePart(part) + "|"
+	part = config.NormalizePart(part)
+	InvalidateTextSearch(part)
+	prefix := part + "|"
 	dataMu.Lock()
 	for k := range dataCache {
 		if strings.HasPrefix(k, prefix) {

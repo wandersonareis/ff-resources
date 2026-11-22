@@ -188,6 +188,12 @@ func PackWpdText(modsDir string, unit *TextUnit, ks *ztenc.TextCodec, byKey map[
 			return nil, rerr
 		}
 	}
+	return PackWpdTextBase(raw, unit, ks, byKey)
+}
+
+// PackWpdTextBase empacota usando um container JÁ LIDO como base (bulk usa o
+// container de data/partN, sem o overlay de mods/).
+func PackWpdTextBase(raw []byte, unit *TextUnit, ks *ztenc.TextCodec, byKey map[string]string) ([]byte, error) {
 	f, err := wpd.Read(raw)
 	if err != nil {
 		return nil, err

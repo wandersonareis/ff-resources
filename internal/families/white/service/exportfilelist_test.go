@@ -113,6 +113,34 @@ func TestExportFilelistDecodeAndExtract(t *testing.T) {
 			t.Fatalf("binário existente foi reescrito: %s", p)
 		}
 	}
+
+	// Extração por ESCOLHA (Converter desmarcado) sobrescreve: o arquivo
+	// existente deixa de ser pulado quando Overwrite=true.
+	if err := os.WriteFile(extracted, []byte("lixo"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ExportArtifactBatch(
+		[]ExportPlanItem{{Kind: "resident", Source: "filelist"}},
+		"part1", nil, "json",
+		dto.ExportOptions{Extract: true, Overwrite: true},
+	); err != nil {
+		t.Fatalf("Extract com Overwrite: %v", err)
+	}
+	raw, err = os.ReadFile(extracted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zf, err = ztr.Read(raw)
+	if err != nil {
+		t.Fatalf("binário sobrescrito não é um ztr válido: %v", err)
+	}
+	texts, err = ks.DecodeLines(zf.Lines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(texts) != 2 || texts[0] != "File1" {
+		t.Fatalf("texto após overwrite = %v", texts)
+	}
 }
 
 // TestExtractImageFilesFromFilelist confere o Extrair de imagem: o arquivo do

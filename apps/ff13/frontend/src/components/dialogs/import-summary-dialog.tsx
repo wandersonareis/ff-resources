@@ -1,11 +1,12 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { cn } from 'cn';
 import { ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { ImportSummaryDetailsDialog } from '@/components/dialogs/import-summary-details-dialog';
+import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -26,6 +27,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { type EntryKind, KIND_LABELS, resolveEntryLabel } from '@/lib/ffx/display-names';
+import type { GameVersionId } from '@/lib/ffx/game-version';
+import { useInsertAvailability } from '@/lib/ffx/use-insert-availability';
 
 interface ImportSummaryDialogProps {
   summary: dto.ImportSummary | null;
@@ -57,11 +60,20 @@ export function ImportSummaryDialog({
   onConfirm,
 }: ImportSummaryDialogProps) {
   const hasDestination = options.write_mods || options.insert_filelist;
+  // O resumo sempre traz a versão; sem resumo o hook fica desligado (o modal
+  // não aplica nada mesmo).
+  const version = (summary?.version ?? 'part1') as GameVersionId;
+  const insert = useInsertAvailability(version, options.insert_filelist && summary !== null);
+  const insertBlocked = options.insert_filelist && summary !== null && !insert.available;
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [warningsOpen, setWarningsOpen] = useState(false);
   // O componente fica montado (open é prop) — sem isto o detalhe reabriria
   // sozinho na PRÓXIMA importação depois de ficar aberto numa sessão anterior.
   useEffect(() => {
-    if (!open) setDetailsOpen(false);
+    if (!open) {
+      setDetailsOpen(false);
+      setWarningsOpen(false);
+    }
   }, [open]);
   const entries = summary?.entries ?? [];
   const usages = summary?.usages ?? [];
@@ -101,6 +113,12 @@ export function ImportSummaryDialog({
             onChange={onOptionsChange}
             disabled={importing}
           />
+
+          {insertBlocked ? (
+            <p className="rounded-md border border-warning/50 bg-warning/10 p-2 text-xs text-warning">
+              Inserir exige a instalação do jogo válida: {insert.reason}
+            </p>
+          ) : null}
 
           {summary ? (
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
@@ -166,16 +184,19 @@ export function ImportSummaryDialog({
 
               {warnings.length > 0 ? (
                 <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
-                  <p className="font-semibold">Entradas ignoradas ({warnings.length}):</p>
+                  <p className="font-semibold">Entradas ignoradas ({warnings.length})</p>
                   <p className="mt-0.5">
                     Estas entradas têm erro e serão <strong>ignoradas</strong> se você continuar —
                     as demais importam normalmente.
                   </p>
-                  <ul className="list-disc pl-5">
-                    {warnings.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-2 border-warning/50 text-warning hover:text-warning"
+                    onClick={() => setWarningsOpen(true)}
+                  >
+                    Ver entradas ignoradas
+                  </Button>
                 </div>
               ) : null}
 
@@ -280,6 +301,7 @@ export function ImportSummaryDialog({
                 importing ||
                 !summary ||
                 !hasDestination ||
+                insertBlocked ||
                 (entries.length > 0 && !importable)
               }
               onClick={onConfirm}
@@ -295,6 +317,13 @@ export function ImportSummaryDialog({
         summary={summary}
         open={detailsOpen}
         onOpenChange={setDetailsOpen}
+      />
+      <IssueListDialog
+        open={warningsOpen}
+        onOpenChange={setWarningsOpen}
+        title={`Entradas ignoradas (${warnings.length})`}
+        description="Entradas com erro que ficarão de fora se você continuar; as demais importam normalmente."
+        items={warnings}
       />
     </>
   );

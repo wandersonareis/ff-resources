@@ -20,6 +20,15 @@ export interface TextSearchResult {
   kind: string;
   id: string;
   rows: TextSearchMatch[];
+  /** Id do nó alvo na árvore (vazio = leaf:<kind>:<id>). */
+  leaf?: string;
+  /** Rótulo exibido quando o id não é amigável (caminho do filelist). */
+  label?: string;
+  /** Resultado do inventário do filelist (pode não ter rows). */
+  filelist?: boolean;
+  /** Root/path para revelar o arquivo na árvore do filelist. */
+  filelistRoot?: string;
+  filelistPath?: string;
 }
 
 /** Linha que sobrou sem par depois da poda de órfãs. */

@@ -88,6 +88,35 @@ type ImageImportOptions struct {
 	InsertFilelist bool `json:"insert_filelist"`
 }
 
+// ImageImportFileSummary é o resumo do import de UM arquivo de imagem na
+// imagem vista: compara o DDS escolhido com o alvo (DX/dimensões/mipmaps) e
+// diz se é compatível. O nome do arquivo NÃO é comparado.
+type ImageImportFileSummary struct {
+	Path string `json:"path"`
+	// Ref é a referência opaca da imagem alvo.
+	Ref string `json:"ref"`
+	// Formato DX: esperado (GTEX) e o do DDS escolhido.
+	FormatExpected string `json:"format_expected"`
+	FormatActual   string `json:"format_actual"`
+	FormatOK       bool   `json:"format_ok"`
+	// Dimensões esperadas/atuais.
+	WidthExpected  uint32 `json:"width_expected"`
+	HeightExpected uint32 `json:"height_expected"`
+	WidthActual    uint32 `json:"width_actual"`
+	HeightActual   uint32 `json:"height_actual"`
+	DimsOK         bool   `json:"dims_ok"`
+	// Mipmaps esperados/atuais.
+	MipsExpected uint32 `json:"mips_expected"`
+	MipsActual   uint32 `json:"mips_actual"`
+	MipsOK       bool   `json:"mips_ok"`
+	// Compatible=false bloqueia o import.
+	Compatible bool `json:"compatible"`
+	// SavesBinary reflete o destino Comprimir.
+	SavesBinary bool     `json:"saves_binary"`
+	Errors      []string `json:"errors"`
+	Warnings    []string `json:"warnings"`
+}
+
 // ImageImportResult é o resultado de uma importação em lote: o que entrou,
 // o que falhou (id: motivo), os avisos (não indexado no filelist, jogo não
 // configurado…) e o total considerado.
@@ -205,4 +234,10 @@ type ImageImportSelection struct {
 	Entries        []ImageImportSelectionEntry `json:"entries"`
 	WriteMods      bool                        `json:"write_mods"`
 	InsertFilelist bool                        `json:"insert_filelist"`
+	// Source é o baseline usado para resolver o alvo: "data" no bulk
+	// (translated/images) e "filelist" no import pelo nó. Vazio = filelist.
+	Source string `json:"source,omitempty"`
+	// Root é a pasta de onde os DDS são lidos (bulk pode usar edits/images ou
+	// translated/images). Vazio = TranslatedImagesRoot(part).
+	Root string `json:"root,omitempty"`
 }

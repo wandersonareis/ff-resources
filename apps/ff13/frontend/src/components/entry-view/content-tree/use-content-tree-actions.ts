@@ -9,18 +9,15 @@ import {
   type SideNode,
   unloadedImageContainers,
 } from '@/lib/ffx/content-tree/model';
+import type { EntryKind } from '@/lib/ffx/display-names';
 import { parseError } from '@/lib/ffx/error-handler';
 import { exportLangs } from '@/lib/ffx/export-langs';
+import { exportOptionsOf, exportOutput } from '@/lib/ffx/export-output';
 import { exportSelection } from '@/lib/ffx/export-selection';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import type { EntryRow } from '@/lib/ffx/tree-data';
-import { exportOutput } from '@/lib/ffx/export-output';
-import {
-  exportArtifactBatch,
-  extractImageFiles,
-  extractImageSelection,
-} from '@/lib/ffx/tree-data';
+import { exportArtifactBatch, extractImageFiles, extractImageSelection } from '@/lib/ffx/tree-data';
 import {
   exportVbfSelection,
   extractVbfImagesSelection,
@@ -55,6 +52,14 @@ export function useContentTreeActions({
 }) {
   const { version, actions } = view;
   const extractRequestCounter = useRef(0);
+  // O menu de contexto fecha quando o diálogo abre e o ctxNode vira null;
+  // o plano do export do filelist é congelado AQUI para o confirmar do
+  // diálogo não depender do estado do menu.
+  const filelistExportPlan = useRef<{
+    kind: EntryKind;
+    ids: string[];
+    complete: boolean;
+  } | null>(null);
 
   // O menu do .vbf opera somente sobre os caminhos marcados no container
   // clicado — o nó sob o cursor apenas determina qual container recebe o
@@ -113,42 +118,42 @@ export function useContentTreeActions({
     [actions, version, view],
   );
 
-  const onExtractSelectedImages = useCallback(async () => {
-    if (selectedImageIds.length === 0) {
-      toast.message('Nenhuma imagem marcada para extrair.');
-      return;
-    }
-    const opts = exportOutput.getSnapshot();
-    if (!opts.decode && !opts.extract) {
-      toast.info('Marque Descompactar ou Extrair para escolher a saída.');
-      return;
-    }
-    try {
-      if (opts.decode) {
-        const result = await extractImageSelection(selectedImageIds, version);
-        if (result.failed.length > 0) {
-          toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-            description: result.failed.slice(0, 3).join('; '),
-          });
+  const onExtractSelectedImages = useCallback(
+    async (source: 'filelist' | 'data') => {
+      if (selectedImageIds.length === 0) {
+        toast.message('Nenhuma imagem marcada para extrair.');
+        return;
+      }
+      // Imagem de /data não tem binário: sempre converte. Imagem do filelist
+      // segue o Converter (marcado = mods; desmarcado = data, sobrescrevendo).
+      const convert = source === 'data' || exportOutput.convertOf();
+      try {
+        if (convert) {
+          const result = await extractImageSelection(selectedImageIds, version);
+          if (result.failed.length > 0) {
+            toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
+              description: result.failed.slice(0, 3).join('; '),
+            });
+          } else {
+            toast.success(`Extraídas ${result.done.length} imagens selecionadas.`);
+          }
         } else {
-          toast.success(`Extraídas ${result.done.length} imagens selecionadas.`);
+          const result = await extractImageFiles(version, selectedImageIds, '', true);
+          if (result.failed.length > 0) {
+            toast.warning(`Extraído ${result.done.length} binário(s) do filelist.`, {
+              description: result.failed.slice(0, 3).join('; '),
+            });
+          } else if (result.done.length > 0) {
+            toast.success(`Extraído ${result.done.length} binário(s) para data/.`);
+          }
         }
+        await actions.reload();
+      } catch (error) {
+        toast.error(parseError(error));
       }
-      if (opts.extract) {
-        const result = await extractImageFiles(version, selectedImageIds);
-        if (result.failed.length > 0) {
-          toast.warning(`Extraído ${result.done.length} binário(s) do filelist.`, {
-            description: result.failed.slice(0, 3).join('; '),
-          });
-        } else if (result.done.length > 0) {
-          toast.success(`Extraído ${result.done.length} binário(s) para data/.`);
-        }
-      }
-      await actions.reload();
-    } catch (error) {
-      toast.error(parseError(error));
-    }
-  }, [actions, selectedImageIds, version]);
+    },
+    [actions, selectedImageIds, version],
+  );
 
   const onDeleteSelectedImages = useCallback(() => {
     if (selectedImageIds.length === 0) return;
@@ -183,79 +188,85 @@ export function useContentTreeActions({
     return [];
   }, [ctxNode, version]);
 
-  const onCtxExport = useCallback(async () => {
-    const kind = ctxNode?.kind;
-    if (!kind) return;
-    const opts = exportOutput.getSnapshot();
-    if (!opts.decode && !opts.extract) {
-      toast.info('Marque Descompactar ou Extrair para escolher a saída.');
-      return;
+  /**
+   * Congela o alvo do export do filelist ANTES de o menu de contexto fechar
+   * (o ctxNode vira null no onOpenChange). Devolve false quando não há o que
+   * exportar - aí o diálogo nem abre.
+   */
+  const startFilelistExport = useCallback((): boolean => {
+    if (!ctxNode?.filelistRoot) return false;
+    const kind = ctxNode.kind;
+    if (!kind) {
+      toast.info('Selecione uma folha do filelist (um arquivo) para exportar.');
+      return false;
     }
     const ids = idsForContext();
     if (ids.length === 0) {
       toast.message(`Nenhum arquivo marcado para exportar (${kind}).`);
-      return;
+      return false;
     }
-    const format = exportSelection.formatOf();
-    const complete = exportSelection.completeOf(version, kind);
-    // A folha do filelist exporta a fonte validada; a de data/ usa a coleção
-    // de data/. O backend cai em data/ se o jogo não estiver configurado.
-    const source = ctxNode?.filelistRoot ? 'filelist' : 'data';
+    filelistExportPlan.current = {
+      kind,
+      ids,
+      complete: exportSelection.completeOf(version, kind),
+    };
+    return true;
+  }, [ctxNode, idsForContext, version]);
+
+  /** Executa o plano congelado; lê Converter no momento do confirmar. */
+  const runFilelistExport = useCallback(async () => {
+    const plan = filelistExportPlan.current;
+    filelistExportPlan.current = null;
+    if (!plan) return;
+    const convert = exportOutput.convertOf();
     try {
-      if (kind === 'images') {
-        if (opts.decode) {
-          const result = await extractImageSelection(ids, version);
+      if (plan.kind === 'images') {
+        if (convert) {
+          const result = await extractImageSelection(plan.ids, version);
           if (result.total === 0) toast.info('A seleção não contém imagens compatíveis.');
-        }
-        if (opts.extract) {
-          const result = await extractImageFiles(version, ids);
+        } else {
+          const result = await extractImageFiles(version, plan.ids, '', true);
           if (result.failed.length > 0) {
-            toast.warning(`Extraído ${result.done.length} binário(s).`, {
+            toast.warning(`Extraído ${result.done.length} binário(s) para data/.`, {
               description: result.failed.slice(0, 3).join('; '),
             });
+          } else if (result.done.length > 0) {
+            toast.success(`Extraído ${result.done.length} binário(s) para data/.`);
           }
         }
         return;
       }
       const paths = await exportArtifactBatch(
-        [{ kind, ids, complete, source }],
+        [{ kind: plan.kind, ids: plan.ids, complete: plan.complete, source: 'filelist' }],
         version,
         exportLangs.langsOf(),
-        format,
-        opts,
+        exportSelection.formatOf(),
+        exportOptionsOf(convert),
       );
-      if ((paths ?? []).length === 0) {
-        toast.info('Nada para exportar.');
-      }
+      if ((paths ?? []).length === 0) toast.info('Nada para exportar.');
       // Modal de progresso mostrou o resumo — sem toast de sucesso.
     } catch (error) {
       if (!progressWasShown()) toast.error(parseError(error));
     }
-  }, [ctxNode, idsForContext, version]);
+  }, [version]);
 
   /**
-   * "Extrair binário em data/" do menu de contexto: só filelist. Usa a
-   * seleção/entry do nó e a mesma régua de kinds do export.
+   * Export do menu de contexto de /data: NUNCA extrai binário (não existe
+   * pristine de filelist ali), então sempre converte. O filelist passa pelo
+   * diálogo (startFilelistExport/runFilelistExport).
    */
-  const onCtxExtract = useCallback(async () => {
+  const onCtxExport = useCallback(async () => {
     const kind = ctxNode?.kind;
-    if (!kind) return;
-    if (!ctxNode?.filelistRoot) {
-      toast.info('Extrair só vale para itens do filelist.');
+    if (!kind || ctxNode?.filelistRoot) return;
+    const ids = idsForContext();
+    if (ids.length === 0) {
+      toast.message(`Nenhum arquivo marcado para exportar (${kind}).`);
       return;
     }
-    const ids = idsForContext();
-    if (ids.length === 0) return;
     try {
       if (kind === 'images') {
-        const result = await extractImageFiles(version, ids);
-        if (result.failed.length > 0) {
-          toast.warning(`Extraído ${result.done.length} binário(s).`, {
-            description: result.failed.slice(0, 3).join('; '),
-          });
-        } else if (result.done.length > 0) {
-          toast.success(`Extraído ${result.done.length} binário(s) para data/.`);
-        }
+        const result = await extractImageSelection(ids, version);
+        if (result.total === 0) toast.info('A seleção não contém imagens compatíveis.');
         return;
       }
       const paths = await exportArtifactBatch(
@@ -264,15 +275,16 @@ export function useContentTreeActions({
             kind,
             ids,
             complete: exportSelection.completeOf(version, kind),
-            source: 'filelist',
+            source: 'data',
           },
         ],
         version,
-        [],
+        exportLangs.langsOf(),
         exportSelection.formatOf(),
-        { decode: false, extract: true },
+        exportOptionsOf(true),
       );
-      if ((paths ?? []).length === 0) toast.info('Nada para extrair.');
+      if ((paths ?? []).length === 0) toast.info('Nada para exportar.');
+      // Modal de progresso mostrou o resumo — sem toast de sucesso.
     } catch (error) {
       if (!progressWasShown()) toast.error(parseError(error));
     }
@@ -387,9 +399,19 @@ export function useContentTreeActions({
       const entryId = row.getAttribute('data-node-entry-id') ?? undefined;
       const filelistRoot = row.getAttribute('data-node-filelist-root') ?? undefined;
       const filelistPath = row.getAttribute('data-node-filelist-path') ?? undefined;
+      // O menu abre em TODA linha do filelist (inclusive pastas/índices sem
+      // `kind`): o item Importar aparece só quando há unidade/imagem (id).
       setCtxNode(
-        kind
-          ? { id, kind, label, readOnly, entryId, filelistRoot, filelistPath }
+        kind || filelistRoot
+          ? {
+              id,
+              kind: kind ?? undefined,
+              label,
+              readOnly,
+              entryId,
+              filelistRoot,
+              filelistPath,
+            }
           : null,
       );
     },
@@ -398,8 +420,9 @@ export function useContentTreeActions({
 
   return {
     checkNode,
+    startFilelistExport,
+    runFilelistExport,
     onCtxExport,
-    onCtxExtract,
     onExtractSelectedImages,
     onDeleteSelectedImages,
     onVbfExtract,

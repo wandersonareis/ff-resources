@@ -1,13 +1,11 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { Events } from '@wailsio/runtime';
 import { ChevronDown, Download, FileUp, FolderInput, ListChecks, Upload } from 'lucide-react';
 import { useCallback, useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
-import { ExportOutputOptions } from '@/components/dialogs/export-output-options';
-import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
+import { BulkImportDialog } from '@/components/dialogs/bulk-import-dialog';
 import { ImportSummaryDialog } from '@/components/dialogs/import-summary-dialog';
-import { ImportTranslatedDialog } from '@/components/dialogs/import-translated-dialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -21,8 +19,8 @@ import {
 import { type EntryKind, KIND_LABELS } from '@/lib/ffx/display-names';
 import { parseError } from '@/lib/ffx/error-handler';
 import { exportLangs } from '@/lib/ffx/export-langs';
+import { exportOptionsOf } from '@/lib/ffx/export-output';
 import { EXPORT_FORMAT_LABELS, useExportSelection } from '@/lib/ffx/export-selection';
-import { exportOutput, useExportOutput } from '@/lib/ffx/export-output';
 import { invalidateFilelistCache } from '@/lib/ffx/filelist';
 import { GAME_VERSIONS, type GameVersionId } from '@/lib/ffx/game-version';
 import { compareKindLabels, entryKindsAlpha } from '@/lib/ffx/kinds';
@@ -31,9 +29,7 @@ import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
   exportArtifactBatch,
   importFile,
-  importTranslated,
   previewImport,
-  previewImportTranslated,
   selectImportFile,
 } from '@/lib/ffx/tree-data';
 
@@ -54,24 +50,13 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   const servedKinds = entryKindsAlpha(version);
   const activeScope = scopes[version] ?? servedKinds;
 
-  // Escopo do import em lote (mods/translated), separado do de exportação:
-  // escolher o que exportar não decide o que importar.
-  const [importScopes, setImportScopes] = useState<Record<string, EntryKind[]>>(() =>
-    Object.fromEntries(GAME_VERSIONS.map((tab) => [tab.id, entryKindsAlpha(tab.id)])),
-  );
-  const [importBatch, setImportBatch] = useState<dto.ImportBatch | null>(null);
-  const activeImportScope = importScopes[version] ?? servedKinds;
-
-  /**
-   * Destinos do import de TEXTO. Comprimir (mods/) nasce ligado; Inserir
-   * (filelist) desligado. Os dois são independentes; sem nenhum o import
-   * fica desabilitado.
-   */
+  // O destino (Converter/Inserir) é escolhido DENTRO do sumário; este estado
+  // é só o valor inicial do diálogo de arquivo único.
   const [importOptions, setImportOptions] = useState<dto.ImportDestination>({
     write_mods: true,
     insert_filelist: false,
   });
-  const hasDestination = importOptions.write_mods || importOptions.insert_filelist;
+  const [bulkOpen, setBulkOpen] = useState(false);
   const destinationLabel = (opts: dto.ImportDestination): string => {
     const dests: string[] = [];
     if (opts.write_mods) dests.push('mods/');
@@ -92,19 +77,9 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   // o popover do export não tem seletor próprio.
   const activeFormat = useExportSelection().format;
 
-  // O header "Exportar tudo" é limitado a data/: só Descompactar. O Extrair
-  // (binário do filelist) vive no painel de imagem e no menu de contexto da
-  // seleção do filelist.
-  const exportOutputState = useExportOutput();
-  const hasOutput = exportOutputState.decode;
-
-  const toggleImportScope = (kind: EntryKind) => {
-    setImportScopes((prev) => {
-      const current = prev[version] ?? entryKindsAlpha(version);
-      const next = current.includes(kind) ? current.filter((k) => k !== kind) : [...current, kind];
-      return { ...prev, [version]: next };
-    });
-  };
+  // O header "Exportar tudo" é limitado a data/ e SÓ converte: não há binário
+  // para extrair aqui. Por isso a saída não tem checkbox — Converter vs
+  // Extrair é escolha só onde os dois existem (seleção do filelist e imagem).
 
   const toggleScope = (kind: EntryKind) => {
     setScopes((prev) => {
@@ -129,11 +104,9 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   const runExport = useCallback(
     async (kinds: EntryKind[]) => {
       const format = activeFormat;
-      const options = { decode: exportOutput.getSnapshot().decode, extract: false };
-      if (!options.decode) {
-        toast.info('Marque Descompactar para exportar pelo header.');
-        return;
-      }
+      // O export do header é SEMPRE conversão (não existe binário para extrair
+      // em data/).
+      const options = exportOptionsOf(true);
       if (kinds.length === 0) {
         toast.info('Nada para exportar — marque um tipo no escopo.');
         return;
@@ -168,10 +141,6 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   );
 
   const onImportClick = useCallback(async () => {
-    if (!hasDestination) {
-      toast.info('Marque Comprimir ou Inserir para escolher o destino do import.');
-      return;
-    }
     try {
       const path = await selectImportFile(version);
       if (!path) return;
@@ -179,73 +148,17 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     } catch (error) {
       toast.error(parseError(error));
     }
-  }, [version, hasDestination, importOptions]);
+  }, [version, importOptions]);
 
-  // Import em lote de mods/translated/text: primeiro o resumo (sem aplicar)
-  // para o diálogo de confirmação, depois a aplicação arquivo a arquivo.
-  const onImportTranslatedClick = useCallback(async () => {
-    if (!hasDestination) {
-      toast.info('Marque Comprimir ou Inserir para escolher o destino do import.');
-      return;
-    }
-    if (activeImportScope.length === 0) {
-      toast.info('Marque pelo menos um tipo para importar.');
-      return;
-    }
-    try {
-      setImportBatch(await previewImportTranslated(version, activeImportScope));
-    } catch (error) {
-      toast.error(parseError(error));
-    }
-  }, [version, activeImportScope, hasDestination]);
-
-  const onConfirmImportTranslated = useCallback(async () => {
-    if (!importBatch) return;
-    if (!hasDestination) {
-      toast.info('Marque Comprimir ou Inserir para escolher o destino do import.');
-      return;
-    }
-    const options = importOptions;
-    setImporting(true);
-    const toastId = 'import';
-    toast.loading('Importando...', { id: toastId });
-    try {
-      const result = await importTranslated(version, activeImportScope, options);
-      setImportBatch(null);
-      if (result.changed_texts === 0) {
-        const motivo =
-          result.errors.length > 0
-            ? ` (${result.errors.length} erro(s))`
-            : result.warnings.length > 0
-              ? ` (${result.warnings.length} aviso(s))`
-              : '';
-        toast.info(`Nada a importar.${motivo}`, { id: toastId });
-      } else {
-        const arquivos =
-          result.errors.length > 0 ? ` (${result.errors.length} arquivo(s) pulado(s))` : '';
-        const avisos =
-          result.warnings.length > 0 ? ` (${result.warnings.length} aviso(s))` : '';
-        toast.success(
-          `Importado: ${result.changed_texts} texto(s) em ${result.files.length} arquivo(s) → ` +
-            `${destinationLabel(options)}.${arquivos}${avisos}`,
-          { id: toastId },
-        );
-        afterTextImport(options);
-      }
-    } catch (error) {
-      toast.error(parseError(error), { id: toastId });
-    } finally {
-      setImporting(false);
-    }
-  }, [importBatch, version, activeImportScope, importOptions, hasDestination]);
+  // O import em lote abre o sumário próprio (BulkImportDialog): binários de
+  // mods/<part>, texto no formato global e imagens. O destino é escolhido lá.
+  const onBulkImportClick = useCallback(() => {
+    setBulkOpen(true);
+  }, []);
 
   const onConfirmImport = useCallback(async () => {
     const current = importSummary;
     if (!current) return;
-    if (!hasDestination) {
-      toast.info('Marque Comprimir ou Inserir para escolher o destino do import.');
-      return;
-    }
     const options = importOptions;
     setImporting(true);
     const toastId = 'import';
@@ -273,7 +186,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     } finally {
       setImporting(false);
     }
-  }, [importSummary, version, importOptions, hasDestination]);
+  }, [importSummary, version, importOptions]);
 
   return (
     <>
@@ -282,7 +195,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           <Button
             size="sm"
             variant="outline"
-            title={`Exportar textos de /data — ${EXPORT_FORMAT_LABELS[activeFormat]} (Descompactar). Extrair o binário do filelist é só pela seleção no menu de contexto/painel de imagem.`}
+            title={`Exportar textos de /data — ${EXPORT_FORMAT_LABELS[activeFormat]}. Extrair o binário do filelist é só pela seleção no menu de contexto/painel de imagem.`}
           >
             <Download size={16} />
             <span className="hidden sm:inline">Exportar</span>
@@ -290,13 +203,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-70">
-          <ExportOutputOptions
-            compact
-            showExtract={false}
-            idPrefix="header-export-out"
-          />
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => void runExport(servedKinds)} disabled={!hasOutput}>
+          <DropdownMenuItem onSelect={() => void runExport(servedKinds)}>
             <Download size={14} />
             Exportar
             <span className="ml-auto pl-3 text-xs opacity-60">todos os tipos</span>
@@ -314,10 +221,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
             </DropdownMenuCheckboxItem>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => void runExport(activeScope)}
-            disabled={!hasOutput}
-          >
+          <DropdownMenuItem onSelect={() => void runExport(activeScope)}>
             <ListChecks size={14} />
             Exportar seleção
             <span className="ml-auto pl-3 text-xs opacity-60">tipos marcados</span>
@@ -329,7 +233,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           <Button
             size="sm"
             variant="outline"
-            title="Importar textos — em lote de mods/translated/text ou de um arquivo; Comprimir (mods/) e Inserir (filelist)"
+            title="Importar em lote (binários de mods/partN, textos no formato global e imagens) ou de um arquivo. O destino Converter/Inserir é escolhido no sumário."
           >
             <Upload size={16} />
             <span className="hidden sm:inline">Importar</span>
@@ -337,35 +241,16 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-70">
-          <DropdownMenuLabel className="text-muted-foreground">Tipos</DropdownMenuLabel>
-          {servedKinds.map((kind) => (
-            <DropdownMenuCheckboxItem
-              key={kind}
-              checked={activeImportScope.includes(kind)}
-              onCheckedChange={() => toggleImportScope(kind)}
-              onSelect={(event) => event.preventDefault()}
-            >
-              {KIND_LABELS[kind]}
-            </DropdownMenuCheckboxItem>
-          ))}
+          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+            Destino no sumário (Converter / Inserir)
+          </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <ImportDestinationOptions
-            options={importOptions}
-            onChange={setImportOptions}
-            disabled={importing}
-            compact
-            idPrefix="text-import-dest"
-          />
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            onSelect={() => void onImportTranslatedClick()}
-            disabled={!hasDestination}
-          >
+          <DropdownMenuItem onSelect={() => onBulkImportClick()}>
             <FolderInput size={14} />
             Importar
-            <span className="ml-auto pl-3 text-xs opacity-60">translated/text</span>
+            <span className="ml-auto pl-3 text-xs opacity-60">mods</span>
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void onImportClick()} disabled={!hasDestination}>
+          <DropdownMenuItem onSelect={() => void onImportClick()}>
             <FileUp size={14} />
             Importar de…
             <span className="ml-auto pl-3 text-xs opacity-60">arquivo</span>
@@ -383,16 +268,12 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
         }}
         onConfirm={() => void onConfirmImport()}
       />
-      <ImportTranslatedDialog
-        batch={importBatch}
-        open={importBatch !== null}
-        importing={importing}
-        options={importOptions}
-        onOptionsChange={setImportOptions}
-        onOpenChange={(open) => {
-          if (!open && !importing) setImportBatch(null);
-        }}
-        onConfirm={() => void onConfirmImportTranslated()}
+      <BulkImportDialog
+        open={bulkOpen}
+        version={version}
+        format={activeFormat}
+        onOpenChange={setBulkOpen}
+        onDone={() => afterTextImport({ write_mods: true, insert_filelist: true })}
       />
     </>
   );

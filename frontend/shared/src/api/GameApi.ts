@@ -155,6 +155,15 @@ export interface GameApi {
   revealEntryFile(kind: string, id: string, version: string): Promise<void>;
   getMetadata(query: string): Promise<any>;
   selectImportFile(version?: string): Promise<string>;
+  /** FF13: import por nó do filelist. */
+  selectImportNodeFile?(version: string): Promise<string>;
+  previewImportNode?(version: string, unitId: string, path: string, options?: any): Promise<any>;
+  importNode?(version: string, unitId: string, path: string, options?: any): Promise<any>;
+  previewImportImageFile?(version: string, ref: string, path: string, options?: any): Promise<any>;
+  importImageFile?(version: string, ref: string, path: string, options?: any): Promise<any>;
+  /** FF13: import em lote (binário > texto > imagem). */
+  previewBulkImport?(version: string, mode: string, format: string): Promise<any>;
+  importBulk?(version: string, mode: string, format: string, options?: any): Promise<any>;
   listLanguages(): Promise<Language[]>;
 
   /* ---- imagens (DTO tipado numa fase posterior) ---- */
@@ -188,7 +197,12 @@ export interface GameApi {
   importImages(version: string, selection: any): Promise<any>;
   previewImportImages(version: string): Promise<any>;
   /** FF13: extrai o binário real de imagens do filelist para data/. */
-  extractImageFiles?(version: string, refs: string[], destRoot: string): Promise<any>;
+  extractImageFiles?(
+    version: string,
+    refs: string[],
+    destRoot: string,
+    force?: boolean,
+  ): Promise<any>;
   /** FF13: desfaz as inserções no filelist (bins truncados + índices restaurados). */
   restoreFilelistInserts?(version: string): Promise<any>;
   refreshImageDuplicates(kind: string, version: string): Promise<void>;

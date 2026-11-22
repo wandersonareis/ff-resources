@@ -29,6 +29,11 @@ export interface TextSearchResult {
   kind: string;
   id: string;
   rows: TextSearchMatch[];
+  leaf?: string;
+  label?: string;
+  filelist?: boolean;
+  filelistRoot?: string;
+  filelistPath?: string;
 }
 
 /** Resposta da busca global. */

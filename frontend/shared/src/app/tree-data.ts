@@ -285,12 +285,13 @@ export function extractImageFiles(
   version: GameVersionId,
   refs: string[],
   destRoot = '',
+  force = false,
 ): Promise<dto.BatchResult> {
   const call = api().extractImageFiles;
   if (!call) {
     return Promise.reject(new Error('Este jogo não oferece extração do filelist.'));
   }
-  return call(version, refs, destRoot);
+  return call(version, refs, destRoot, force);
 }
 
 /** Desfaz as inserções no filelist da part (razão: truncar bins + restaurar). */
@@ -522,6 +523,79 @@ export function exportDestination(paths: string[]): string {
 /** Seletor nativo de arquivo (.json/.strings/.csv/.xlsx/.po). "" = cancelado. */
 export function selectImportFile(version?: GameVersionId): Promise<string> {
   return api().selectImportFile(version);
+}
+
+/** Import em lote (binários em mods/<part> + textos + imagens). */
+export function previewBulkImport(
+  version: GameVersionId,
+  mode: string,
+  format: string,
+): Promise<dto.BulkImportPreview> {
+  const call = api().previewBulkImport;
+  if (!call) return Promise.reject(new Error('Import em lote indisponível.'));
+  return call(version, mode, format);
+}
+
+export function importBulk(
+  version: GameVersionId,
+  mode: string,
+  format: string,
+  options?: dto.TextImportOptions,
+): Promise<dto.BulkImportResult> {
+  const call = api().importBulk;
+  if (!call) return Promise.reject(new Error('Import em lote indisponível.'));
+  return call(version, mode, format, options);
+}
+
+/** Import por nó do filelist (texto/binário ou imagem). */
+export function selectImportNodeFile(version: GameVersionId): Promise<string> {
+  const call = api().selectImportNodeFile;
+  if (!call) return Promise.resolve('');
+  return call(version);
+}
+
+export function previewImportNode(
+  version: GameVersionId,
+  unitId: string,
+  path: string,
+  options?: dto.TextImportOptions,
+): Promise<dto.ImportSummary> {
+  const call = api().previewImportNode;
+  if (!call) return Promise.reject(new Error('Import por nó indisponível.'));
+  return call(version, unitId, path, options);
+}
+
+export function importNode(
+  version: GameVersionId,
+  unitId: string,
+  path: string,
+  options?: dto.TextImportOptions,
+): Promise<dto.ImportSummary> {
+  const call = api().importNode;
+  if (!call) return Promise.reject(new Error('Import por nó indisponível.'));
+  return call(version, unitId, path, options);
+}
+
+export function previewImportImageFile(
+  version: GameVersionId,
+  ref: string,
+  path: string,
+  options?: dto.ImageImportOptions,
+): Promise<dto.ImageImportFileSummary> {
+  const call = api().previewImportImageFile;
+  if (!call) return Promise.reject(new Error('Import de imagem indisponível.'));
+  return call(version, ref, path, options);
+}
+
+export function importImageFile(
+  version: GameVersionId,
+  ref: string,
+  path: string,
+  options?: dto.ImageImportOptions,
+): Promise<dto.ImageImportFileSummary> {
+  const call = api().importImageFile;
+  if (!call) return Promise.reject(new Error('Import de imagem indisponível.'));
+  return call(version, ref, path, options);
 }
 
 /** Valida o arquivo e devolve o resumo do modal (sem aplicar nada). */

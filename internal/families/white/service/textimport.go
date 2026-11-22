@@ -41,7 +41,6 @@ import (
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/progress"
 
-	"ffresources/internal/families/white/codecs/ztr"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 )
@@ -106,6 +105,7 @@ type textImportPlan struct {
 	batch   dto.ImportBatch
 	summary dto.ImportSummary
 	format  string
+	source  string
 }
 
 // textArtifactOptions é o MESMO perfil do export do FF13: identidade por
@@ -298,62 +298,18 @@ func resolveValidatedTextUnit(part, id string) (*TextUnit, error) {
 // ReadUnitPrimaryContent é o ReadUnitContent sem as REFERÊNCIAS: o import só
 // precisa do pristine e do texto atual do slot default. Evita decodificar
 // todos os idiomas (e não usa o cache da coleção de data/, que é de outra
-// fonte).
+// fonte). O overlay de mods/ acompanha o editor.
 func ReadUnitPrimaryContent(part string, unit *TextUnit) (*UnitContent, error) {
-	ks, err := TextCodecForLang(part, unit.PrimaryLang)
-	if err != nil {
-		return nil, err
-	}
-	origRaw, err := ReadUnitFile(unit, unit.PrimaryLang)
-	if err != nil {
-		return nil, fmt.Errorf("lendo original %s: %w", unit.Primary, err)
-	}
-	orig, err := ztr.Read(origRaw)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", unit.Primary, err)
-	}
-	origTexts, err := ks.DecodeLines(orig.Lines)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", unit.Primary, err)
-	}
-	content := &UnitContent{
-		IDs:  orig.IDs,
-		Orig: make(map[string]string, len(orig.IDs)),
-		Cur:  make(map[string]string, len(orig.IDs)),
-	}
-	for i, key := range orig.IDs {
-		text := ""
-		if i < len(origTexts) {
-			text = origTexts[i]
-		}
-		content.Orig[key] = text
-		content.Cur[key] = text
-	}
-
-	modsDir, err := config.PartRoot("mods", part)
-	if err != nil {
-		return nil, err
-	}
-	if b, rerr := os.ReadFile(filepath.Join(modsDir, filepath.FromSlash(unit.Primary))); rerr == nil {
-		if raw, ok := unitTextBytes(b, unit.Container); ok {
-			if mf, zerr := ztr.Read(raw); zerr == nil {
-				if mt, derr := ks.DecodeLines(mf.Lines); derr == nil {
-					for i, k := range mf.IDs {
-						if i < len(mt) {
-							content.Cur[k] = mt[i]
-						}
-					}
-				}
-			}
-		}
-	}
-	return content, nil
+	return loadTextContent(part, unit, true)
 }
 
 // buildTextImportPlan monta o plano sem aplicar. single=true é o fluxo de UM
 // arquivo ("Importar de…"): erro de parse volta como error e não há filtro de
 // kind. single=false é o lote de mods/translated/text/<part>.
-func buildTextImportPlan(part, root string, files []string, wants map[string]bool, single bool, opts dto.TextImportOptions) (*textImportPlan, error) {
+// skip contém caminhos (relativos, minúsculos) de unidades que o bulk deixou
+// de fora pela precedência binário > texto. nil = importa todas.
+// source decide o baseline: data/partN (bulk) ou o filelist (nó do editor).
+func buildTextImportPlan(part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts dto.TextImportOptions) (*textImportPlan, error) {
 	p := parts.Get(part)
 	acc := &textImportAccumulator{
 		units: map[string]*textImportUnit{},
@@ -428,6 +384,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		batch:   batch,
 		summary: summary,
 		format:  format,
+		source:  source,
 	}
 	langList := make([]string, 0, len(langs))
 	for lang := range langs {
@@ -439,7 +396,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	for _, unitID := range unitIDs {
 		u := acc.units[unitID]
 		kindCounts[u.Kind]++
-		unit, err := resolveValidatedTextUnit(part, unitID)
+		unit, err := resolveTextUnitSource(part, unitID, source)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Warnings = append(plan.batch.Warnings, msg)
@@ -451,7 +408,10 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			})
 			continue
 		}
-		content, err := ReadUnitPrimaryContent(part, unit)
+		if skip != nil && skip[bulkKey(unit.Primary)] {
+			continue
+		}
+		content, err := loadTextContent(part, unit, source == dto.ValidationSourceFilelist)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Warnings = append(plan.batch.Warnings, msg)
@@ -580,7 +540,7 @@ func (s *Service) PreviewImportTranslated(part string, kinds []string) (dto.Impo
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
-	plan, err := buildTextImportPlan(part, root, files, wants, false, dto.TextImportOptions{WriteMods: true})
+	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, dto.ValidationSourceFilelist, dto.TextImportOptions{WriteMods: true})
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
@@ -600,7 +560,7 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
-	plan, err := buildTextImportPlan(part, root, files, wants, false, opts)
+	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, dto.ValidationSourceFilelist, opts)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
@@ -614,7 +574,7 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
-	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, opts)
+	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, dto.ValidationSourceFilelist, opts)
 	if err != nil {
 		return dto.ImportSummary{}, err
 	}
@@ -625,7 +585,7 @@ func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (
 func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (int, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
-	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, opts)
+	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, dto.ValidationSourceFilelist, opts)
 	if err != nil {
 		return 0, err
 	}
@@ -683,7 +643,20 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 		}
 		var blob []byte
 		if up.unit.Container == "wpd" {
-			blob, err = PackWpdText(modsDir, up.unit, ks, up.byKey)
+			if plan.source == dto.ValidationSourceData {
+				raw, rerr := ReadUnitFile(up.unit, up.unit.PrimaryLang)
+				if rerr != nil {
+					msg := up.unitID + ": " + rerr.Error()
+					plan.batch.Warnings = append(plan.batch.Warnings, msg)
+					plan.summary.Warnings = append(plan.summary.Warnings, msg)
+					subtract(up)
+					step.Issue(up.unitID, rerr.Error())
+					continue
+				}
+				blob, err = PackWpdTextBase(raw, up.unit, ks, up.byKey)
+			} else {
+				blob, err = PackWpdText(modsDir, up.unit, ks, up.byKey)
+			}
 		} else {
 			blob, err = WriteZtrText(up.unit, ks, up.byKey)
 		}

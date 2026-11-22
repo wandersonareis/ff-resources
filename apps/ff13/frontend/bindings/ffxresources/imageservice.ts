@@ -146,6 +146,26 @@ export function ImportImages(version: unknown, selection: any): Promise<any> {
   return svc.ImportImages(partOf(version), selection);
 }
 
+/** Valida um DDS contra a imagem vista (ref): DX/dimensões/mipmaps. */
+export function PreviewImportImageFile(
+  version: unknown,
+  ref: string,
+  path: string,
+  options?: any,
+): Promise<any> {
+  return svc.PreviewImportImageFile(partOf(version), ref, path, options ?? defaultImportOptions);
+}
+
+/** Aplica o DDS na imagem vista (ref), sem comparar nome. */
+export function ImportImageFile(
+  version: unknown,
+  ref: string,
+  path: string,
+  options?: any,
+): Promise<any> {
+  return svc.ImportImageFile(partOf(version), ref, path, options ?? defaultImportOptions);
+}
+
 /** Desfaz as inserções no filelist (trunca os bins e restaura os índices). */
 export function RestoreFilelistInserts(version: unknown): Promise<any> {
   return svc.RestoreFilelistInserts(partOf(version));

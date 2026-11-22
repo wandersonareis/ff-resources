@@ -140,13 +140,10 @@ func readBigEndian(data []byte) (*File, error) {
 		if i+1 < len(starts) {
 			e = starts[i+1]
 		} else {
-			t := bytes.Index(blob[s:], []byte{0x00, 0x00})
-			if t < 0 {
-				return nil, fmt.Errorf("ztr: última linha sem terminador")
-			}
-			e = s + t + 2
-			if e != len(blob) {
-				return nil, fmt.Errorf("ztr: sobram %d bytes depois da última linha", len(blob)-e)
+			var err error
+			e, err = lastLineEnd(blob, s)
+			if err != nil {
+				return nil, err
 			}
 		}
 		line := blob[s:e]
@@ -169,6 +166,39 @@ func readBigEndian(data []byte) (*File, error) {
 		}
 	}
 	return &File{IDs: outIDs, Lines: lines}, nil
+}
+
+// lastLineEnd devolve o fim EXCLUSIVO da última linha da região de linhas.
+//
+// O terminador é o ÚLTIMO 00 00 do bloco — não o primeiro. O par 00 00 também
+// aparece no CONTEÚDO da linha:
+//
+//   - {END} é o controle 0x00; uma linha que termina com ele seguida do
+//     terminador vira "00 00 00" (o primeiro par cai no {END} + 1º zero do
+//     terminador e o resto virava "sobram 1 bytes");
+//   - há arquivos do jogo (p.ex. o _kr do quest1533, FF13 part3) com o par
+//     00 00 antes do {ESC} (0x01) do nome do falante — fechar no primeiro par
+//     cortava o sufixo da última linha.
+//
+// As linhas anteriores são delimitadas pelo line info, então só a última
+// depende desta busca.
+func lastLineEnd(blob []byte, s int) (int, error) {
+	if s < 0 || s >= len(blob) {
+		return 0, fmt.Errorf("ztr: última linha fora do bloco")
+	}
+	t := bytes.LastIndex(blob[s:], []byte{0x00, 0x00})
+	if t < 0 {
+		return 0, fmt.Errorf("ztr: última linha sem terminador")
+	}
+	e := s + t + 2
+	// Depois do terminador só zeros seriam padding; qualquer byte não-zero é
+	// arquivo inconsistente (o lixo real continua sendo erro).
+	for _, b := range blob[e:] {
+		if b != 0 {
+			return 0, fmt.Errorf("ztr: sobram %d bytes depois da última linha", len(blob)-e)
+		}
+	}
+	return e, nil
 }
 
 // Write monta um .ztr completo no modo pedido, usando o desempate do

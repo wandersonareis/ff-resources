@@ -77,14 +77,16 @@ export async function GetTagCatalog(
 }
 
 export async function SearchTextEntries(
-  _version: unknown,
+  version: unknown,
   query: string,
   ..._args: any[]
 ): Promise<any> {
-  return { results: [], totalRows: 0, totalFiles: 0, truncated: false, query };
+  return ff13.SearchTextEntries(partOf(version), query);
 }
 
-export async function WarmTextSearch(..._args: any[]): Promise<void> {}
+export async function WarmTextSearch(version: unknown, ..._args: any[]): Promise<void> {
+  await ff13.WarmTextSearch(partOf(version));
+}
 
 export async function ExportEntry(
   _kind: string,
@@ -143,6 +145,28 @@ export async function ImportFile(
   return ff13.ImportFile(partOf(version), path, options ?? defaultTextImportOptions);
 }
 
+export async function SelectImportNodeFile(version: unknown): Promise<string> {
+  return ff13.SelectImportNodeFile(partOf(version));
+}
+
+export async function PreviewImportNode(
+  version: unknown,
+  unitId: string,
+  path: string,
+  options?: any,
+): Promise<any> {
+  return ff13.PreviewImportNode(partOf(version), unitId, path, options ?? defaultTextImportOptions);
+}
+
+export async function ImportNode(
+  version: unknown,
+  unitId: string,
+  path: string,
+  options?: any,
+): Promise<any> {
+  return ff13.ImportNode(partOf(version), unitId, path, options ?? defaultTextImportOptions);
+}
+
 export async function ImportEntry(..._args: any[]): Promise<string[]> {
   return [];
 }
@@ -153,6 +177,27 @@ export async function PreviewImportTranslated(
   ..._args: any[]
 ): Promise<any> {
   return ff13.PreviewImportTranslated(partOf(version), kinds ?? []);
+}
+
+/** Sumário do bulk (binários em mods/<part> + texto + imagens). */
+export async function PreviewBulkImport(
+  version: unknown,
+  mode: string,
+  format: string,
+  ..._args: any[]
+): Promise<any> {
+  return ff13.PreviewBulkImport(partOf(version), mode, format);
+}
+
+/** Aplica o bulk no modo escolhido (Padrão/Binário/Texto-Imagem). */
+export async function ImportBulk(
+  version: unknown,
+  mode: string,
+  format: string,
+  options?: any,
+  ..._args: any[]
+): Promise<any> {
+  return ff13.ImportBulk(partOf(version), mode, format, options ?? defaultTextImportOptions);
 }
 
 export async function ImportTranslated(

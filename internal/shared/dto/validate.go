@@ -1,0 +1,90 @@
+package dto
+
+// Contratos dos SERVIÇOS DE VALIDAÇÃO em lote. Sempre um array: o caso de um
+// arquivo é um array de tamanho 1. A validação NUNCA aplica nada.
+//
+// Fontes:
+//   - Os arquivos a importar vêm de mods/ (binários) e de mods/translated/
+//     (texto/imagem).
+//   - O baseline de compatibilidade do bulk é SOMENTE data/partN.
+//   - No import pelo nó do filelist o baseline é o próprio nó.
+
+const (
+	ValidationSourceData     = "data"
+	ValidationSourceFilelist = "filelist"
+)
+
+// TextValidateItem é UM artefato a validar contra UMA unidade.
+type TextValidateItem struct {
+	// UnitID é a unidade alvo ("<dir>/<base>"). No bulk vem do metadata do
+	// artefato; no nó do filelist é a unidade do nó.
+	UnitID string `json:"unit_id"`
+	// Path é o artefato (json/strings/csv/xlsx/po).
+	Path string `json:"path"`
+}
+
+// TextValidation é o resultado por item. Compatible=false bloqueia o item;
+// avisos permitem "importar mesmo assim".
+type TextValidation struct {
+	Path   string `json:"path"`
+	UnitID string `json:"unit_id"`
+	Kind   string `json:"kind"`
+	Source string `json:"source"`
+	// Found=false: a unidade não existe no baseline (data/partN no bulk).
+	// É aviso, não erro — pode ser intencional e o usuário extrai depois.
+	Found bool `json:"found"`
+	// TargetPath é o arquivo original da unidade (usado na precedência
+	// binário > texto).
+	TargetPath  string   `json:"target_path,omitempty"`
+	Compatible  bool     `json:"compatible"`
+	Rows        int      `json:"rows"`
+	UnitKeys    int      `json:"unit_keys"`
+	KeysPresent int      `json:"keys_present"`
+	KeysMissing int      `json:"keys_missing"`
+	KeysExtra   int      `json:"keys_extra"`
+	Changed     int      `json:"changed"`
+	MissingKeys []string `json:"missing_keys,omitempty"`
+	Warnings    []string `json:"warnings"`
+	Errors      []string `json:"errors"`
+}
+
+// ImageValidateItem é UM arquivo de imagem a validar.
+type ImageValidateItem struct {
+	// Path é o caminho do arquivo. Quando Root é vazio, é relativo a
+	// mods/translated/images/<part>.
+	Path string `json:"path"`
+	// Root é a pasta base da varredura (bulk pode ler edits/images e
+	// translated/images). Vazio = TranslatedImagesRoot(part).
+	Root string `json:"root,omitempty"`
+	// Ref é a imagem ABERTA (import pelo nó): quando preenchida, o alvo é a
+	// própria ref e o nome do arquivo não importa.
+	Ref string `json:"ref,omitempty"`
+}
+
+// ImageValidation é o resultado por arquivo.
+type ImageValidation struct {
+	Path      string `json:"path"`
+	Ref       string `json:"ref,omitempty"`
+	Source    string `json:"source"`
+	Container string `json:"container"`
+	// Payload é o binário pareado (.imgb) quando houver — usado na precedência.
+	Payload   string `json:"payload,omitempty"`
+	ImageName string `json:"image_name"`
+	// Found=false: container ou nome original não existe no baseline.
+	// Vira aviso de "não encontrado", nunca erro.
+	Found          bool     `json:"found"`
+	Compatible     bool     `json:"compatible"`
+	FormatExpected string   `json:"format_expected"`
+	FormatActual   string   `json:"format_actual"`
+	FormatOK       bool     `json:"format_ok"`
+	WidthExpected  uint32   `json:"width_expected"`
+	HeightExpected uint32   `json:"height_expected"`
+	WidthActual    uint32   `json:"width_actual"`
+	HeightActual   uint32   `json:"height_actual"`
+	DimsOK         bool     `json:"dims_ok"`
+	MipsExpected   uint32   `json:"mips_expected"`
+	MipsActual     uint32   `json:"mips_actual"`
+	MipsOK         bool     `json:"mips_ok"`
+	Warnings       []string `json:"warnings"`
+	Errors         []string `json:"errors"`
+}

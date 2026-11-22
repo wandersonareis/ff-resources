@@ -198,7 +198,11 @@ export interface EntryViewState {
    * Reveal adiado: o arquivo pedido no modal ainda não está na árvore (kind
    * em carga). Conclui sozinho quando os kinds terminam de carregar.
    */
-  pendingReveal: { leafId: string; match: services.TextSearchMatch | null } | null;
+  pendingReveal: {
+    leafId: string;
+    match: services.TextSearchMatch | null;
+    reveal?: { root: string; path: string };
+  } | null;
 }
 
 export interface EntryActions {
@@ -239,7 +243,11 @@ export interface EntryActions {
    * Resultado do modal de busca: expande o caminho do arquivo na árvore
    * (reveal + scroll) e abre a entrada com a row do match focada na tabela.
    */
-  openSearchResult(leafId: string, match?: services.TextSearchMatch): Promise<void>;
+  openSearchResult(
+    leafId: string,
+    match?: services.TextSearchMatch,
+    reveal?: { root: string; path: string },
+  ): Promise<void>;
   /** A árvore rolou até o revealedNodeId: limpa o pedido. */
   consumeRevealedNode(): void;
   /**
@@ -1390,11 +1398,13 @@ export function createEntryView(version: GameVersionId): EntryView {
   /**
    * Reveal da busca: expande o caminho da folha em UNION (o resto do que o
    * usuário abriu permanece) e marca o nó para o ContentTree rolar até ele.
-   * `kind:text` entra junto porque é o wrapper VISUAL acima das raízes de
-   * kind — sem ele a folha existe mas fica escondida no grupo.
+   * Procura nas árvores de /data e do filelist.
    */
   const revealNodePath = (leafId: string): boolean => {
-    const path = ancestorPathOf(store.state.roots, leafId);
+    const path =
+      ancestorPathOf(store.state.roots, leafId).length > 0
+        ? ancestorPathOf(store.state.roots, leafId)
+        : ancestorPathOf(store.state.filelistRoots, leafId);
     if (path.length === 0) return false;
     store.setState((prev) => {
       const expanded = new Set(prev.expanded).add(TEXT_ROOT_NODE_ID);
@@ -1402,6 +1412,55 @@ export function createEntryView(version: GameVersionId): EntryView {
       return { ...prev, expanded, revealedNodeId: leafId };
     });
     return true;
+  };
+
+  const searchNodeIndex = () => buildNodeIndex(store.state.roots, store.state.filelistRoots);
+
+  const isPathPrefix = (dir: string, filePath: string): boolean => {
+    const d = dir.replace(/\\/g, '/').toLowerCase();
+    const f = filePath.replace(/\\/g, '/').toLowerCase();
+    return d === '' || f === d || f.startsWith(`${d}/`);
+  };
+
+  /**
+   * Revela um arquivo do filelist carregando os diretórios no caminho sob
+   * demanda (a árvore do filelist não é indexada inteira).
+   */
+  const revealFilelistPath = async (
+    root: string,
+    filePath: string,
+    targetId: string,
+  ): Promise<boolean> => {
+    const rootId = root.startsWith('zone:') ? `filelist:${root}` : `filelist:${root}|`;
+    const rootNode = searchNodeIndex().get(rootId);
+    if (!rootNode) return false;
+    let current: SideNode = rootNode;
+    const ancestors: string[] = [rootId];
+    for (let guard = 0; guard < 128; guard++) {
+      if (searchNodeIndex().get(targetId)) {
+        store.setState((prev) => {
+          const expanded = new Set(prev.expanded);
+          for (const id of ancestors) expanded.add(id);
+          return { ...prev, expanded, revealedNodeId: targetId };
+        });
+        return true;
+      }
+      if (!current.children?.length && current.expandable !== false) {
+        await loadFilelistChildren(current);
+        const refreshed = searchNodeIndex().get(current.id);
+        if (refreshed) current = refreshed;
+      }
+      const next: SideNode | undefined = (current.children ?? []).find(
+        (child) =>
+          child.type === 'folder' &&
+          child.filelistPath != null &&
+          isPathPrefix(child.filelistPath, filePath),
+      );
+      if (!next) return false;
+      ancestors.push(next.id);
+      current = next;
+    }
+    return false;
   };
 
   /**
@@ -1413,13 +1472,19 @@ export function createEntryView(version: GameVersionId): EntryView {
   const openSearchResult = async (
     leafId: string,
     match?: services.TextSearchMatch,
+    reveal?: { root: string; path: string },
   ): Promise<void> => {
-    const node = buildNodeIndex(store.state.roots, store.state.filelistRoots).get(leafId);
-    if (!node?.entry) {
-      patch({ pendingReveal: { leafId, match: match ?? null } });
+    let node = searchNodeIndex().get(leafId);
+    if (!node && reveal) {
+      await revealFilelistPath(reveal.root, reveal.path, leafId);
+      node = searchNodeIndex().get(leafId);
+    }
+    if (!node) {
+      patch({ pendingReveal: { leafId, match: match ?? null, reveal } });
       return;
     }
     revealNodePath(leafId);
+    if (!node.entry) return;
     await selectEntry(node.entry, match);
   };
 
@@ -1427,11 +1492,14 @@ export function createEntryView(version: GameVersionId): EntryView {
   const resolvePendingReveal = (): void => {
     const pending = store.state.pendingReveal;
     if (!pending) return;
-    if (!buildNodeIndex(store.state.roots, store.state.filelistRoots).get(pending.leafId)) {
+    if (
+      !pending.reveal &&
+      !buildNodeIndex(store.state.roots, store.state.filelistRoots).get(pending.leafId)
+    ) {
       return;
     }
     patch({ pendingReveal: null });
-    void openSearchResult(pending.leafId, pending.match ?? undefined);
+    void openSearchResult(pending.leafId, pending.match ?? undefined, pending.reveal);
   };
 
   /**

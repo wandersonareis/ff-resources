@@ -1,6 +1,6 @@
 import type * as services from '@/bindings/ffxresources/backend/services/models';
-import type { EntryKind } from '@/lib/ffx/display-names';
 import type { SideNode } from '@/lib/ffx/content-tree/model';
+import type { EntryKind } from '@/lib/ffx/display-names';
 
 /**
  * Lógica PURA da lista de resultados do modal de busca. Nada aqui toca
@@ -33,12 +33,16 @@ export interface SearchListItem {
   kind: EntryKind;
   /** Rótulo provisório (id); o modal resolve pelo índice da árvore. */
   label: string;
+  /** Sobrescreve o rótulo do kind (arquivo fora do escopo etc.). */
+  kindLabel?: string;
   /** true = cabeçalho de arquivo; false = row com match. */
   fileHeader: boolean;
   /** Rows do arquivo (só no cabeçalho; 0 = match só por nome). */
   rowCount: number;
   /** Locator da row (presente só nos itens de row). */
   match?: services.TextSearchMatch;
+  /** Localização no filelist para revelar nós ainda não carregados. */
+  reveal?: { root: string; path: string };
 }
 
 /**
@@ -85,26 +89,36 @@ export function buildSearchItems(
   const covered = new Set<string>();
 
   for (const result of results) {
-    const kind = result.kind as EntryKind;
-    const leafId = `leaf:${kind}:${result.id}`;
+    const kind = (result.kind || 'ztr') as EntryKind;
+    const leafId = result.leaf || `leaf:${kind}:${result.id}`;
+    const label = result.label || result.id;
+    const reveal =
+      result.filelistRoot && result.filelistPath
+        ? { root: result.filelistRoot, path: result.filelistPath }
+        : undefined;
+    const kindLabel = result.kind ? undefined : 'Arquivo';
     covered.add(leafId);
     items.push({
       key: `${leafId}|file`,
       leafId,
       kind,
-      label: result.id,
+      label,
+      kindLabel,
       fileHeader: true,
       rowCount: result.rows.length,
+      reveal,
     });
     for (const [position, match] of result.rows.entries()) {
       items.push({
         key: `${leafId}|row|${match.index}|${match.name ?? ''}|${position}`,
         leafId,
         kind,
-        label: result.id,
+        label,
+        kindLabel,
         fileHeader: false,
         rowCount: 0,
         match,
+        reveal,
       });
     }
   }

@@ -1,8 +1,8 @@
 'use client';
 
-import { Copy, Download, FolderOpen, HardDriveDownload, Trash2 } from 'lucide-react';
-import { type ReactNode, useEffect, useState } from 'react';
 import type * as dto from '@ff-resources/ui/dto';
+import { Copy, Download, FolderOpen, HardDriveDownload, Trash2, Upload } from 'lucide-react';
+import { type ReactNode, useEffect, useState } from 'react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -39,7 +39,8 @@ export function EntryActionsMenu({
   initialId,
   initialDuplicates,
   onExport,
-  onFilelistExtract,
+  onFilelistImport,
+  onFilelistExport,
   onVbfExtract,
   onVbfExtractImages,
   onVbfExport,
@@ -56,8 +57,10 @@ export function EntryActionsMenu({
   initialDuplicates?: dto.ImageDuplicate[] | null;
   /** Exportar de TEXTO — a lógica de seleção/formato fica no chamador. */
   onExport?: () => void;
-  /** Extrair binário REAL de um nó do filelist para data/. */
-  onFilelistExtract?: () => void;
+  /** Importar um arquivo no nó do filelist (texto/binário ou imagem vista). */
+  onFilelistImport?: () => void;
+  /** Exportar a seleção do filelist (diálogo com Converter). */
+  onFilelistExport?: () => void;
   /** Extrai os caminhos marcados do container em data/ ou pasta escolhida. */
   onVbfExtract?: (mode: 'data' | 'choose') => void;
   /** Extrai DDS/PNG das imagens VBF selecionadas. */
@@ -66,7 +69,7 @@ export function EntryActionsMenu({
   onVbfExport?: () => void;
   /** Operações em lote na seleção de imagens da árvore data/. */
   selectedImageCount?: number;
-  onExtractImageSelection?: () => void;
+  onExtractImageSelection?: (source: 'filelist' | 'data') => void;
   onDeleteImageSelection?: () => void;
   children: ReactNode;
 }) {
@@ -178,7 +181,14 @@ export function EntryActionsMenu({
         ) : null}
         {!isVbf ? (
           <>
-            {!isYkd ? (
+            {!isYkd && target?.filelistRoot ? (
+              <ContextMenuItem onSelect={() => onFilelistExport?.()}>
+                <Download size={16} />
+                Exportar…
+                <span className="ml-auto pl-3 text-xs opacity-60">Converter</span>
+              </ContextMenuItem>
+            ) : null}
+            {!isYkd && !target?.filelistRoot ? (
               <ContextMenuItem
                 disabled={isImage && !canExtract}
                 onSelect={() => (isImage ? openAction('extract') : onExport?.())}
@@ -187,12 +197,13 @@ export function EntryActionsMenu({
                 Exportar
               </ContextMenuItem>
             ) : null}
-            {target?.filelistRoot && target.kind ? (
-              <ContextMenuItem onSelect={() => onFilelistExtract?.()}>
-                <HardDriveDownload size={16} />
-                Extrair binário em data/
+            {target?.filelistRoot && target.id && !isYkd ? (
+              <ContextMenuItem onSelect={() => onFilelistImport?.()}>
+                <Upload size={16} />
+                Importar…
               </ContextMenuItem>
             ) : null}
+
             {!isYkd ? (
               <ContextMenuItem disabled={!canFile} onSelect={onReveal}>
                 <FolderOpen size={16} />
@@ -210,7 +221,11 @@ export function EntryActionsMenu({
             ) : null}
             {isImage && selectedImageCount > 0 && !readOnly ? (
               <>
-                <ContextMenuItem onSelect={onExtractImageSelection}>
+                <ContextMenuItem
+                  onSelect={() =>
+                    onExtractImageSelection?.(target?.filelistRoot ? 'filelist' : 'data')
+                  }
+                >
                   <Download size={16} />
                   Extrair {selectedImageCount}{' '}
                   {selectedImageCount === 1 ? 'imagem selecionada' : 'imagens selecionadas'}

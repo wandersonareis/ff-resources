@@ -3,21 +3,29 @@
 import { useSelector } from '@tanstack/react-store';
 import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FilelistExportDialog } from '@/components/dialogs/filelist-export-dialog';
+import {
+  FilelistImportDialog,
+  type ImportNodeTarget,
+} from '@/components/dialogs/filelist-import-dialog';
+import { SearchControl } from '@/components/entry-view/content-tree/search-control';
+import {
+  ContentTreeProvider,
+  type ContentTreeValue,
+} from '@/components/entry-view/content-tree/tree-context';
+import { type TreeGroup, TreeList } from '@/components/entry-view/content-tree/tree-list';
 import { Button } from '@/components/ui/button';
 import { menuTargetOf, type TreeCtxNode } from '@/lib/ffx/content-tree/menu-target';
 import { highlightedNodeId, type SideNode } from '@/lib/ffx/content-tree/model';
 import type { EntryKind } from '@/lib/ffx/display-names';
 import { useExportSelection } from '@/lib/ffx/export-selection';
-import { openSearchDialog } from '@/lib/ffx/search-store';
 import { ALL_FF13_KINDS, entryKindsFor, imageKindsFor } from '@/lib/ffx/kinds';
+import { openSearchDialog } from '@/lib/ffx/search-store';
 import { useVbfSelection } from '@/lib/ffx/vbf-selection';
 import { partUi } from '@/lib/parts';
 import { EntryActionsMenu } from '../entry-actions-menu';
 import type { EntryView } from '../entry-view-store';
 import { SearchDialog } from '../search/search-dialog';
-import { SearchControl } from '@/components/entry-view/content-tree/search-control';
-import { ContentTreeProvider, type ContentTreeValue } from '@/components/entry-view/content-tree/tree-context';
-import { TreeList, type TreeGroup } from '@/components/entry-view/content-tree/tree-list';
 import { useContentTreeActions } from './use-content-tree-actions';
 import { useContentTreeHotkeys } from './use-content-tree-hotkeys';
 import { VbfExtractDialog, type VbfExtractRequest } from './vbf-extract-dialog';
@@ -99,6 +107,15 @@ export function ContentTree({ view }: { view: EntryView }) {
   );
   // Alvo do menu: o nó clicado (folha leva o id; grupo/raiz, não).
   const ctxTarget = useMemo(() => menuTargetOf(ctxNode), [ctxNode]);
+  const [importTarget, setImportTarget] = useState<ImportNodeTarget | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const selectedFilelistCount = useMemo(() => {
+    let n = 0;
+    for (const [key, ids] of selection.byKind) {
+      if (key.startsWith(`${version}|`)) n += ids.length;
+    }
+    return Math.max(1, n);
+  }, [selection, version]);
   const selectedId = useMemo(() => highlightedNodeId(selectedEntry, image), [selectedEntry, image]);
 
   const treeActions = useContentTreeActions({
@@ -187,9 +204,20 @@ export function ContentTree({ view }: { view: EntryView }) {
           if (!open) setCtxNode(null);
         }}
         onExport={() => void treeActions.onCtxExport()}
-        onFilelistExtract={() => void treeActions.onCtxExtract()}
+        onFilelistImport={() => {
+          if (!ctxTarget?.id) return;
+          setImportTarget({
+            kind: ctxTarget.kind,
+            id: ctxTarget.id,
+            label: ctxTarget.label,
+            image: ctxTarget.kind === 'images',
+          });
+        }}
+        onFilelistExport={() => {
+          if (treeActions.startFilelistExport()) setExportOpen(true);
+        }}
         selectedImageCount={selectedImageIds.length}
-        onExtractImageSelection={() => void treeActions.onExtractSelectedImages()}
+        onExtractImageSelection={(source) => void treeActions.onExtractSelectedImages(source)}
         onDeleteImageSelection={treeActions.onDeleteSelectedImages}
         onVbfExtract={treeActions.onVbfExtract}
         onVbfExtractImages={treeActions.onVbfExtractImages}
@@ -214,6 +242,24 @@ export function ContentTree({ view }: { view: EntryView }) {
           </ContentTreeProvider>
         </div>
       </EntryActionsMenu>
+      <FilelistImportDialog
+        open={importTarget !== null}
+        target={importTarget}
+        version={version}
+        onOpenChange={(openNow) => {
+          if (!openNow) setImportTarget(null);
+        }}
+        onDone={() => void view.actions.reload()}
+      />
+      <FilelistExportDialog
+        open={exportOpen}
+        count={selectedFilelistCount}
+        onOpenChange={setExportOpen}
+        onConfirm={() => {
+          setExportOpen(false);
+          void treeActions.runFilelistExport();
+        }}
+      />
       <VbfExtractDialog
         key={extractRequest?.requestId ?? 'closed'}
         request={extractRequest}

@@ -49,7 +49,7 @@ func decodeUnitText(t *testing.T, blob []byte) []string {
 	return texts
 }
 
-// TestTextImportModsPartial cobre o fluxo "Comprimir": import parcial por
+// TestTextImportModsPartial cobre o fluxo "Converter": import parcial por
 // chave (só as rows com Target mudam), gravação em mods/ e preview.
 func TestTextImportModsPartial(t *testing.T) {
 	root := t.TempDir()
@@ -140,7 +140,7 @@ func TestTextImportInsertOnlyValidatedSource(t *testing.T) {
 		t.Fatalf("ImportTranslated (insert-only): %v", err)
 	}
 
-	// Inserir sem Comprimir: nada em mods/.
+	// Inserir sem Converter: nada em mods/.
 	mods := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "part1", unitID+"_us.ztr")
 	if _, err := os.Stat(mods); !os.IsNotExist(err) {
 		t.Fatalf("mods/ não deveria ter o binário no insert-only (err=%v)", err)

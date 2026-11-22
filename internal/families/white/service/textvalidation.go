@@ -1,0 +1,313 @@
+package service
+
+// Validação de TEXTO contra o baseline:
+//   - bulk: data/partN (sem filelist, sem white bin, sem mods);
+//   - nó do filelist: a fonte validada do filelist (como o editor já lê).
+//
+// A compatibilidade é por CHAVE (multiconjunto): pelo menos 1 chave presente
+// = compatível (parcial vira aviso); nenhuma = incompatível. Chaves repetidas
+// são repetições reais e contam por ocorrência.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+
+	"ffresources/internal/families/white/codecs/ztr"
+	"ffresources/internal/families/white/codecs/ztr/encoding"
+	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/shared/dto"
+)
+
+var (
+	validationCodecMu sync.Mutex
+	validationCodecs  = map[string]*encoding.TextCodec{}
+)
+
+// preparedTextCodec reaproveita o codec entre os workers do lote. O registry
+// do encoding é concorrente; aqui só evitamos reconstruir a tabela por item.
+func preparedTextCodec(part, lang string) (*encoding.TextCodec, error) {
+	key := config.NormalizePart(part) + "|" + strings.ToLower(strings.TrimSpace(lang))
+	validationCodecMu.Lock()
+	if c, ok := validationCodecs[key]; ok {
+		validationCodecMu.Unlock()
+		return c, nil
+	}
+	validationCodecMu.Unlock()
+
+	c, err := TextCodecForLang(part, lang)
+	if err != nil {
+		return nil, err
+	}
+	validationCodecMu.Lock()
+	validationCodecs[key] = c
+	validationCodecMu.Unlock()
+	return c, nil
+}
+
+// resolveTextUnitSource resolve a unidade na fonte pedida.
+func resolveTextUnitSource(part, id, source string) (*TextUnit, error) {
+	if source == dto.ValidationSourceFilelist {
+		return resolveValidatedTextUnit(part, id)
+	}
+	dir, base, err := UnitScope(id)
+	if err != nil {
+		return nil, err
+	}
+	dataDir, err := config.PartRoot("data", part)
+	if err != nil {
+		return nil, err
+	}
+	// SourceIndex vazio = SEM fallback para o white bin.
+	return ResolveUnitWithSources(dataDir, parts.Get(part), &SourceIndex{}, UnitID(dir, base))
+}
+
+// loadTextContent lê o conteúdo da unidade. overlayMods=false é o baseline de
+// data/ (o bulk); true acompanha o comportamento do editor/filelist.
+func loadTextContent(part string, unit *TextUnit, overlayMods bool) (*UnitContent, error) {
+	ks, err := preparedTextCodec(part, unit.PrimaryLang)
+	if err != nil {
+		return nil, err
+	}
+	origRaw, err := ReadUnitFile(unit, unit.PrimaryLang)
+	if err != nil {
+		return nil, fmt.Errorf("lendo original %s: %w", unit.Primary, err)
+	}
+	orig, err := ztr.Read(origRaw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", unit.Primary, err)
+	}
+	origTexts, err := ks.DecodeLines(orig.Lines)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", unit.Primary, err)
+	}
+	content := &UnitContent{
+		IDs:  orig.IDs,
+		Orig: make(map[string]string, len(orig.IDs)),
+		Cur:  make(map[string]string, len(orig.IDs)),
+	}
+	for i, key := range orig.IDs {
+		text := ""
+		if i < len(origTexts) {
+			text = origTexts[i]
+		}
+		content.Orig[key] = text
+		content.Cur[key] = text
+	}
+	if !overlayMods {
+		return content, nil
+	}
+	modsDir, err := config.PartRoot("mods", part)
+	if err != nil {
+		return nil, err
+	}
+	if b, rerr := os.ReadFile(filepath.Join(modsDir, filepath.FromSlash(unit.Primary))); rerr == nil {
+		if raw, ok := unitTextBytes(b, unit.Container); ok {
+			if mf, zerr := ztr.Read(raw); zerr == nil {
+				if mt, derr := ks.DecodeLines(mf.Lines); derr == nil {
+					for i, k := range mf.IDs {
+						if i < len(mt) {
+							content.Cur[k] = mt[i]
+						}
+					}
+				}
+			}
+		}
+	}
+	return content, nil
+}
+
+// findArtifactUnitEntry localiza a entrada da unidade no artefato pelo
+// metadata (id ou key "<part>/<unit>"), independente do nome do arquivo.
+func findArtifactUnitEntry(c dto.Collection, unitID string) (dto.FileEntry, bool) {
+	unitID = strings.TrimSpace(unitID)
+	if e, ok := c[unitID]; ok {
+		return e, true
+	}
+	want := strings.ToLower(unitID)
+	for _, e := range c {
+		if strings.ToLower(strings.TrimSpace(e.Metadata.ID)) == want {
+			return e, true
+		}
+		key := strings.ToLower(strings.TrimSpace(e.Metadata.Key))
+		if key == want || strings.HasSuffix(key, "/"+want) {
+			return e, true
+		}
+	}
+	return dto.FileEntry{}, false
+}
+
+// textMatch é o resultado da comparação por ocorrência de chave.
+type textMatch struct {
+	present     int
+	missing     int
+	extra       int
+	changed     int
+	byKey       map[string]string
+	skipped     []dto.ImportRowIssue
+	missingKeys []string
+}
+
+// matchTextRows casa as rows do artefato com as chaves da unidade.
+// Chaves repetidas são repetições reais: cada ocorrência consome uma
+// ocorrência da unidade.
+func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent) textMatch {
+	out := textMatch{byKey: make(map[string]string, len(rows))}
+	remaining := make(map[string]int, len(content.IDs))
+	unitCounts := make(map[string]int, len(content.IDs))
+	for _, k := range content.IDs {
+		remaining[k]++
+		unitCounts[k]++
+	}
+	matched := make(map[string]int, len(content.IDs))
+
+	for _, row := range rows {
+		name := textNodeRowName(row)
+		if name == "" {
+			out.extra++
+			out.skipped = append(out.skipped, dto.ImportRowIssue{
+				ID: unitID, Index: row.Index, Text: truncateImportText(row.Target),
+				Reason: "linha sem chave",
+			})
+			continue
+		}
+		if remaining[name] == 0 {
+			out.extra++
+			out.skipped = append(out.skipped, dto.ImportRowIssue{
+				ID: unitID, Index: row.Index, Text: truncateImportText(row.Target),
+				Reason: "linha não existe na unidade",
+			})
+			continue
+		}
+		remaining[name]--
+		matched[name]++
+		out.present++
+		if row.Target != "" && row.Target != content.Cur[name] {
+			out.changed++
+			out.byKey[name] = row.Target
+		}
+	}
+
+	seen := make(map[string]bool, len(unitCounts))
+	for _, k := range content.IDs {
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		if n := unitCounts[k]; n > matched[k] {
+			out.missing += n - matched[k]
+			if len(out.missingKeys) < 20 {
+				out.missingKeys = append(out.missingKeys, k)
+			}
+		}
+	}
+	return out
+}
+
+// ValidateTexts valida UM OU VÁRIOS artefatos contra o baseline pedido.
+func (s *Service) ValidateTexts(part, source string, items []dto.TextValidateItem) ([]dto.TextValidation, error) {
+	part = config.NormalizePart(part)
+	src, ok := normalizeValidationSource(source)
+	if !ok {
+		return nil, fmt.Errorf("fonte de validação inválida: %s", source)
+	}
+	out := make([]dto.TextValidation, len(items))
+	for i := range out {
+		out[i].Source = src
+		out[i].Warnings = []string{}
+		out[i].Errors = []string{}
+	}
+	runFileWorkers(len(items), func(i int) {
+		out[i] = s.validateTextItem(part, src, items[i])
+	})
+	return out, nil
+}
+
+// ValidateText é o caso de UM arquivo (array de 1).
+func (s *Service) ValidateText(part, source string, item dto.TextValidateItem) (dto.TextValidation, error) {
+	res, err := s.ValidateTexts(part, source, []dto.TextValidateItem{item})
+	if err != nil {
+		return dto.TextValidation{}, err
+	}
+	if len(res) == 0 {
+		return dto.TextValidation{}, nil
+	}
+	return res[0], nil
+}
+
+func (s *Service) validateTextItem(part, source string, item dto.TextValidateItem) dto.TextValidation {
+	v := dto.TextValidation{
+		Path: item.Path, UnitID: item.UnitID, Source: source,
+		Warnings: []string{}, Errors: []string{},
+	}
+	unitID := strings.TrimSpace(item.UnitID)
+	if unitID == "" {
+		v.Errors = append(v.Errors, "artefato sem unidade (metadata ausente)")
+		return v
+	}
+	path := strings.TrimSpace(item.Path)
+	if path == "" {
+		v.Errors = append(v.Errors, "caminho do artefato vazio")
+		return v
+	}
+	c, _, err := parseTextArtifact(path)
+	if err != nil {
+		v.Errors = append(v.Errors, err.Error())
+		return v
+	}
+	entry, ok := findArtifactUnitEntry(c, unitID)
+	if !ok {
+		v.Errors = append(v.Errors, fmt.Sprintf(
+			"unidade %q não encontrada no artefato", unitID))
+		return v
+	}
+	unit, err := resolveTextUnitSource(part, unitID, source)
+	if err != nil {
+		if source == dto.ValidationSourceData {
+			v.Warnings = append(v.Warnings, missingInDataMessage(unitID))
+			return v
+		}
+		v.Errors = append(v.Errors, err.Error())
+		return v
+	}
+	v.Found = true
+	v.Kind = unit.Kind
+	v.TargetPath = unit.Primary
+	content, err := loadTextContent(part, unit, source == dto.ValidationSourceFilelist)
+	if err != nil {
+		v.Errors = append(v.Errors, err.Error())
+		return v
+	}
+	m := matchTextRows(unitID, entry.Rows, content)
+	v.Rows = len(entry.Rows)
+	v.UnitKeys = len(content.IDs)
+	v.KeysPresent = m.present
+	v.KeysMissing = m.missing
+	v.KeysExtra = m.extra
+	v.Changed = m.changed
+	v.MissingKeys = m.missingKeys
+	v.Compatible = m.present > 0
+	if m.present == 0 {
+		v.Errors = append(v.Errors, fmt.Sprintf(
+			"incompatível: nenhuma chave do artefato existe na unidade %q (%s)", unitID, source))
+		return v
+	}
+	if m.missing > 0 {
+		v.Warnings = append(v.Warnings, fmt.Sprintf(
+			"%s: %d chave(s) da unidade não estão no artefato; permanecem como estão", unitID, m.missing))
+	}
+	if m.extra > 0 {
+		v.Warnings = append(v.Warnings, fmt.Sprintf(
+			"%s: %d linha(s) do artefato não existem na unidade; serão ignoradas", unitID, m.extra))
+	}
+	return v
+}
+
+func missingInDataMessage(unitID string) string {
+	return fmt.Sprintf(
+		"%s: não encontrado em data/partN — extraia pelo menu de contexto do filelist e importe de novo",
+		unitID)
+}

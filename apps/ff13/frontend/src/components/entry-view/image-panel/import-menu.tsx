@@ -1,37 +1,31 @@
 'use client';
 
-import type * as dto from '@ff-resources/ui/dto';
 import { ChevronDown, FolderInput, Images, Undo2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import type { ImageBusy } from './use-image-actions';
 
 export function ImageImportMenu({
   disabled,
   onImportFile,
   onImportTranslated,
-  options,
-  onOptionsChange,
   onRestoreInserts,
   busy,
 }: {
   disabled: boolean;
   onImportFile: () => void;
   onImportTranslated: () => void;
-  options: dto.ImageImportOptions;
-  onOptionsChange: (next: dto.ImageImportOptions) => void;
   onRestoreInserts: () => void;
   busy: ImageBusy;
 }) {
   const isBusy = busy === 'import' || busy === 'importBatch';
-  const noDestination = !options.write_mods && !options.insert_filelist;
 
   return (
     <DropdownMenu>
@@ -48,24 +42,16 @@ export function ImageImportMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-70">
-        <ImportDestinationOptions
-          options={options}
-          onChange={onOptionsChange}
-          disabled={isBusy}
-          compact
-          idPrefix="menu-import-dest"
-        />
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+          Destino no sumário (Converter / Inserir)
+        </DropdownMenuLabel>
         <DropdownMenuSeparator />
 
         {/* 1. Padrão = mods/translated/images (primeiro item, como no texto) */}
         <DropdownMenuItem
           onSelect={() => onImportTranslated()}
-          title={
-            noDestination
-              ? 'Marque Comprimir ou Inserir antes de importar'
-              : 'Importa os .dds de mods/translated/images/<part> — pasta = caminho do container, arquivo = nome do registro'
-          }
-          disabled={isBusy || noDestination}
+          title="Importa os .dds de mods/translated/images/<part> — pasta = caminho do container, arquivo = nome do registro"
+          disabled={isBusy}
         >
           <Images size={14} />
           Importar
@@ -74,12 +60,8 @@ export function ImageImportMenu({
         {/* 2. Importar de arquivo .dds */}
         <DropdownMenuItem
           onSelect={() => onImportFile()}
-          title={
-            noDestination
-              ? 'Marque Comprimir ou Inserir antes de importar'
-              : 'Aplica um .dds escolhido na imagem ABERTA — o caminho e o nome do arquivo não importam'
-          }
-          disabled={isBusy || noDestination}
+          title="Aplica um .dds escolhido na imagem ABERTA — o caminho e o nome do arquivo não importam"
+          disabled={isBusy}
         >
           <FolderInput size={14} />
           Importar de…
@@ -100,4 +82,3 @@ export function ImageImportMenu({
     </DropdownMenu>
   );
 }
-

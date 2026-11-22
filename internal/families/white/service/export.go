@@ -221,7 +221,7 @@ func (s *Service) exportText(r *progress.Step, part, kind string, ids []string, 
 			if !filelistSource {
 				logging.Warn("export: Extrair ignorado para %s — a fonte não é o filelist", unit.ID)
 			} else {
-				done, skipped, failed := extractTextUnit(part, unit, "", false)
+				done, skipped, failed := extractTextUnit(part, unit, "", options.Overwrite)
 				paths = append(paths, done...)
 				for _, d := range skipped {
 					r.Issue(unit.ID, "já existe: "+filepath.Base(d))

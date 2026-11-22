@@ -28,6 +28,33 @@ func (FF13Service) SelectImportFile(part string) string {
 	return dialog.PickFile("Importar textos…", dir, textImportFilters()...)
 }
 
+// SelectImportNodeFile abre o seletor do import POR NÓ: o mesmo diálogo
+// aceita os 5 formatos de texto e os binários .ztr/.bin. A extensão decide
+// o caminho no backend.
+func (FF13Service) SelectImportNodeFile(part string) string {
+	part = config.NormalizePart(part)
+	root, err := config.DataRoot("mods")
+	if err != nil {
+		return dialog.PickFile("Importar no filelist…", "", nodeImportFilters()...)
+	}
+	dir := filepath.Join(root, "edits")
+	if !dirExists(dir) {
+		dir = filepath.Join(root, "translated", "text", part)
+	}
+	if !dirExists(dir) {
+		dir = root
+	}
+	return dialog.PickFile("Importar no filelist…", dir, nodeImportFilters()...)
+}
+
+func nodeImportFilters() []application.FileFilter {
+	filters := textImportFilters()
+	filters = append([]application.FileFilter{
+		{DisplayName: "Texto ou binário (*.json;*.strings;*.csv;*.xlsx;*.po;*.ztr;*.bin)", Pattern: "*.json;*.strings;*.csv;*.xlsx;*.po;*.ztr;*.bin"},
+	}, filters...)
+	return filters
+}
+
 func textImportFilters() []application.FileFilter {
 	return []application.FileFilter{
 		{DisplayName: "JSON (*.json)", Pattern: "*.json"},

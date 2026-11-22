@@ -94,7 +94,7 @@ export function SearchDialog({ view }: { view: EntryView }) {
     // tabela) como transição NÃO urgente: a próxima tecla digitada não
     // espera a renderização terminar.
     startTransition(() => {
-      void actions.openSearchResult(item.leafId, item.match);
+      void actions.openSearchResult(item.leafId, item.match, item.reveal);
     });
   };
 
@@ -225,7 +225,7 @@ export function SearchDialog({ view }: { view: EntryView }) {
                 <>
                   <FileText size={16} className="shrink-0 opacity-70" />
                   <Badge variant="outline" className="shrink-0">
-                    {KIND_LABELS[item.kind]}
+                    {item.kindLabel ?? KIND_LABELS[item.kind]}
                   </Badge>
                   <span className="min-w-0 flex-1 truncate">{item.label}</span>
                   {item.rowCount > 0 ? (

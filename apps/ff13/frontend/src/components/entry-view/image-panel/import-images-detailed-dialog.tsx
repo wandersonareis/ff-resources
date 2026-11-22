@@ -17,7 +17,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { allSelectedState, plannedWrites } from './import-selection';
 
@@ -225,7 +224,7 @@ export function ImportImagesDetailedDialog({
           <DialogTitle>Importar imagens traduzidas</DialogTitle>
           <DialogDescription>
             Confira o que será importado: só as imagens marcadas são convertidas. Escolha abaixo se
-            o binário vai para mods/ (Comprimir) e/ou para o filelist (Inserir). Os caminhos são
+            o binário vai para mods/ (Converter) e/ou para o filelist (Inserir). Os caminhos são
             relativos a mods/translated/images/&lt;part&gt; (pasta = caminho do container, arquivo =
             nome do registro).
           </DialogDescription>
@@ -286,7 +285,7 @@ export function ImportImagesDetailedDialog({
               Nenhum .dds encontrado nessa raiz.
             </div>
           ) : (
-            <ScrollArea className="max-h-[46vh] rounded-md border p-2">
+            <div className="max-h-[46vh] overflow-y-auto rounded-md border p-2">
               <div className="space-y-1">
                 {entries.map((entry) => (
                   <EntryRow
@@ -298,7 +297,7 @@ export function ImportImagesDetailedDialog({
                   />
                 ))}
               </div>
-            </ScrollArea>
+            </div>
           )}
 
           {/* Erros que impedem o import (formato DX, dimensões, mipmaps, IO). */}
@@ -308,7 +307,7 @@ export function ImportImagesDetailedDialog({
                 <X size={14} />
                 Texturas que não serão importadas ({errors.length}):
               </p>
-              <ScrollArea className="mt-1 max-h-40">
+              <div className="mt-1 max-h-40 overflow-y-auto">
                 <ul className="list-disc space-y-1 pl-5">
                   {errors.map((e) => (
                     <li key={e} className="break-all">
@@ -316,7 +315,7 @@ export function ImportImagesDetailedDialog({
                     </li>
                   ))}
                 </ul>
-              </ScrollArea>
+              </div>
             </div>
           ) : null}
 

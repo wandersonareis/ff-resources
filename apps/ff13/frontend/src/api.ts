@@ -1,6 +1,6 @@
 // Adapter do app FF13: implementa o contrato GameApi do pacote compartilhado
 // sobre o adaptor local (bindings/ffxresources/textservice), que por sua vez
-// fala com o FF13Service do Go. Imagens/busca/import ainda são stubs.
+// fala com o FF13Service do Go.
 import * as text from '@/bindings/ffxresources/textservice';
 import * as image from '@/bindings/ffxresources/imageservice';
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
@@ -99,17 +99,23 @@ export const ff13Api: GameApi = {
     text.PreviewImportTranslated(version, kinds) as Promise<any>,
   previewSavePrune: async () => [],
   countChangedTexts: async () => 0,
-  searchTextEntries: async (_version, query) => ({
-    results: [],
-    totalRows: 0,
-    totalFiles: 0,
-    truncated: false,
-    query,
-  }),
-  warmTextSearch: async () => {},
+  searchTextEntries: (version, query) => text.SearchTextEntries(version, query) as Promise<any>,
+  warmTextSearch: (version) => text.WarmTextSearch(version),
   revealEntryFile: async () => {},
   getMetadata: async (query) => ({ key: query }),
   selectImportFile: (version) => text.SelectImportFile(version),
+  selectImportNodeFile: (version) => text.SelectImportNodeFile(version),
+  previewImportNode: (version, unitId, path, options) =>
+    text.PreviewImportNode(version, unitId, path, options),
+  importNode: (version, unitId, path, options) =>
+    text.ImportNode(version, unitId, path, options),
+  previewImportImageFile: (version, ref, path, options) =>
+    image.PreviewImportImageFile(version, ref, path, options),
+  importImageFile: (version, ref, path, options) =>
+    image.ImportImageFile(version, ref, path, options),
+  previewBulkImport: (version, mode, format) => text.PreviewBulkImport(version, mode, format),
+  importBulk: (version, mode, format, options) =>
+    text.ImportBulk(version, mode, format, options),
   listLanguages: () => text.ListLanguages() as Promise<any>,
 
   /* ---- imagens ---- */
@@ -134,8 +140,8 @@ export const ff13Api: GameApi = {
     image.ImportImageGroup(version, id, ddsPath, targets, options),
   importImages: (version, selection) => image.ImportImages(version, selection),
   previewImportImages: (version) => image.PreviewImportImages(version),
-  extractImageFiles: (version, refs, destRoot) =>
-    image.ExtractImageFiles(version, refs, destRoot),
+  extractImageFiles: (version, refs, destRoot, force) =>
+    image.ExtractImageFiles(version, refs, destRoot, force),
   restoreFilelistInserts: (version) => image.RestoreFilelistInserts(version),
   refreshImageDuplicates: async () => {},
   replicateImage: async () => emptyBatchResult,

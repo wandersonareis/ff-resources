@@ -19,7 +19,11 @@ type ImportEntryInfo struct {
 	// SkippedRows conta as rows do artefato que ficaram FORA do import
 	// (hash sem par na store ou tag de controle divergente) — o detalhe
 	// de cada uma está em ImportSummary.Skipped.
-	SkippedRows int    `json:"skipped_rows"`
+	SkippedRows int `json:"skipped_rows"`
+	// Contadores de compatibilidade por CHAVE (import por unidade).
+	KeysPresent int    `json:"keys_present,omitempty"`
+	KeysMissing int    `json:"keys_missing,omitempty"`
+	KeysExtra   int    `json:"keys_extra,omitempty"`
 	Error       string `json:"error,omitempty"`
 }
 
@@ -31,7 +35,7 @@ type ImportRowIssue struct {
 	ID     string `json:"id"`     // entrada (ex.: menumain_btl)
 	Index  int    `json:"index"`  // índice da row no artefato
 	Hash   string `json:"hash"`   // hash 'us' da row ($hash do arquivo)
-	Text   string `json:"text"`  // truncado para o modal (inteiro no log)
+	Text   string `json:"text"`   // truncado para o modal (inteiro no log)
 	Reason string `json:"reason"` // "hash não encontrado" | "tag de controle divergente"
 }
 
@@ -48,13 +52,38 @@ type ImportUsage struct {
 // ImportSummary é o resumo exibido no modal antes de aplicar a importação.
 type ImportSummary struct {
 	Path         string   `json:"path"`
-	Format       string   `json:"format"` // "json" | "strings"
+	Format       string   `json:"format"` // "json" | "strings" | "ztr" | "bin"
 	Kind         string   `json:"kind"`
 	Version      string   `json:"version"`
 	Languages    []string `json:"languages"`
 	EntryCount   int      `json:"entry_count"`
 	TotalIndices int      `json:"total_indices"`
 	ChangedTexts int      `json:"changed_texts"`
+
+	// ---- import por UNIDADE (texto/binário) ----
+	// Unit é o id da unidade alvo ("<dir>/<base>").
+	Unit string `json:"unit,omitempty"`
+	// Compatible=false bloqueia o Importar (nenhuma chave casou ou o
+	// arquivo não tem a unidade). Warnings podem ser confirmados.
+	Compatible bool `json:"compatible"`
+	// Rows é o número de linhas do artefato; UnitKeys é o número de chaves
+	// atuais da unidade.
+	Rows     int `json:"rows,omitempty"`
+	UnitKeys int `json:"unit_keys,omitempty"`
+	// KeysPresent/Missing/Extra comparam as chaves do artefato com a unidade.
+	KeysPresent int      `json:"keys_present,omitempty"`
+	KeysMissing int      `json:"keys_missing,omitempty"`
+	KeysExtra   int      `json:"keys_extra,omitempty"`
+	MissingKeys []string `json:"missing_keys,omitempty"`
+	// ---- import BINÁRIO/container ----
+	// Tamanhos para o alerta de 30% (fora de 70%–130% do original).
+	SizeOriginal int64   `json:"size_original,omitempty"`
+	SizeImported int64   `json:"size_imported,omitempty"`
+	SizeDelta    int64   `json:"size_delta,omitempty"`
+	SizePercent  float64 `json:"size_percent,omitempty"`
+	SizeWarning  bool    `json:"size_warning,omitempty"`
+	// Binary marca o caminho binário (sem validação de chaves).
+	Binary bool `json:"binary,omitempty"`
 	// SavesBinary avisa no modal que a confirmação reconstrói e grava os
 	// binários em mods/ — e que a carga seguinte passa a ler deles.
 	SavesBinary bool              `json:"saves_binary"`
@@ -74,6 +103,55 @@ type ImportSummary struct {
 	// como o estouro do dicionário macro (binário único compartilhado).
 	// Não vazio desabilita o botão Importar.
 	Errors []string `json:"errors"`
+}
+
+// BulkImportIssue é um problema de UM arquivo no bulk. Kind separa o
+// relatório pós-aplicação por texto/imagem/binário.
+type BulkImportIssue struct {
+	Kind   string `json:"kind"` // text | image | binary
+	Path   string `json:"path"`
+	Reason string `json:"reason"`
+}
+
+// BulkImportPreview é o sumário do bulk: mods/partN (binários já comprimidos),
+// mods/translated/text (texto) e mods/translated/images (imagens).
+// Conta TUDO o que foi encontrado; Selected* já aplica o modo e a precedência
+// binário > texto > imagem.
+type BulkImportPreview struct {
+	Mode string `json:"mode"` // default | binary | text_image
+	// Format é o formato de texto do seletor global de export (json|strings|...).
+	Format string `json:"format"`
+	// Root é a pasta mods/<part> varrida para os binários.
+	Root             string `json:"root"`
+	Binaries         int    `json:"binaries"`
+	Texts            int    `json:"texts"`
+	Images           int    `json:"images"`
+	SelectedBinaries int    `json:"selected_binaries"`
+	SelectedTexts    int    `json:"selected_texts"`
+	SelectedImages   int    `json:"selected_images"`
+	// Ignored* foram encontrados mas perdem para uma fonte de maior prioridade.
+	IgnoredTexts  int `json:"ignored_texts"`
+	IgnoredImages int `json:"ignored_images"`
+	// Issues são falhas por arquivo já detectadas no preview (imagem inválida,
+	// artefato ilegível). Não bloqueiam o resto do lote.
+	Issues   []BulkImportIssue `json:"issues"`
+	Warnings []string          `json:"warnings"`
+	Errors   []string          `json:"errors"`
+}
+
+// BulkImportResult é o pós-aplicação: o que entrou e o que falhou, agrupado
+// por tipo (texto/imagem/binário).
+type BulkImportResult struct {
+	Mode            string            `json:"mode"`
+	Applied         int               `json:"applied"`
+	BinariesApplied int               `json:"binaries_applied"`
+	TextsApplied    int               `json:"texts_applied"`
+	ImagesApplied   int               `json:"images_applied"`
+	TextErrors      int               `json:"text_errors"`
+	ImageErrors     int               `json:"image_errors"`
+	BinaryErrors    int               `json:"binary_errors"`
+	Issues          []BulkImportIssue `json:"issues"`
+	Warnings        []string          `json:"warnings"`
 }
 
 // ImportBatch descreve uma importação em LOTE a partir de um diretório

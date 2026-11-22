@@ -142,12 +142,14 @@ export type TextImportOptions = ImportDestination;
 
 /**
  * Saídas do Exportar:
- * `decode` = Descompactar (artefato de texto / DDS+PNG);
+ * `decode` = Converter (artefato de texto / DDS+PNG);
  * `extract` = Extrair (binário real do filelist para data/).
+ * `overwrite` = a extração sobrescreve o que já existe em data/.
  */
 export interface ExportOptions {
   decode: boolean;
   extract: boolean;
+  overwrite?: boolean;
 }
 
 export interface ImageImportResult {
@@ -173,6 +175,31 @@ export interface ImageImportSelection {
   entries: ImageImportSelectionEntry[];
   write_mods?: boolean;
   insert_filelist?: boolean;
+  /** Baseline do alvo: "data" no bulk, "filelist" no nó. */
+  source?: string;
+  /** Pasta de onde os DDS são lidos (bulk: edits/images ou translated/images). */
+  root?: string;
+}
+
+/** Resumo do import de UM DDS na imagem vista (sem nome de arquivo). */
+export interface ImageImportFileSummary {
+  path: string;
+  ref: string;
+  format_expected: string;
+  format_actual: string;
+  format_ok: boolean;
+  width_expected: number;
+  height_expected: number;
+  width_actual: number;
+  height_actual: number;
+  dims_ok: boolean;
+  mips_expected: number;
+  mips_actual: number;
+  mips_ok: boolean;
+  compatible: boolean;
+  saves_binary: boolean;
+  errors: string[];
+  warnings: string[];
 }
 
 /** Retrato de "reverter inserções do filelist". */
@@ -226,11 +253,64 @@ export interface ImportSummary {
   total_indices: number;
   changed_texts: number;
   saves_binary: boolean;
+  unit?: string;
+  compatible?: boolean;
+  rows?: number;
+  unit_keys?: number;
+  keys_present?: number;
+  keys_missing?: number;
+  keys_extra?: number;
+  missing_keys?: string[];
+  size_original?: number;
+  size_imported?: number;
+  size_delta?: number;
+  size_percent?: number;
+  size_warning?: boolean;
+  binary?: boolean;
   entries: ImportEntryInfo[];
   usages: ImportUsage[];
   warnings: string[];
   skipped: ImportRowIssue[];
   errors: string[];
+}
+
+/** Problema de UM arquivo no bulk (relatório por tipo). */
+export interface BulkImportIssue {
+  kind: 'text' | 'image' | 'binary' | string;
+  path: string;
+  reason: string;
+}
+
+/** Sumário do bulk (mods/<part> + translated/text + translated/images). */
+export interface BulkImportPreview {
+  mode: 'default' | 'binary' | 'text_image' | string;
+  format: string;
+  root: string;
+  binaries: number;
+  texts: number;
+  images: number;
+  selected_binaries: number;
+  selected_texts: number;
+  selected_images: number;
+  ignored_texts: number;
+  ignored_images: number;
+  issues: BulkImportIssue[];
+  warnings: string[];
+  errors: string[];
+}
+
+/** Resultado pós-aplicação do bulk. */
+export interface BulkImportResult {
+  mode: string;
+  applied: number;
+  binaries_applied: number;
+  texts_applied: number;
+  images_applied: number;
+  text_errors: number;
+  image_errors: number;
+  binary_errors: number;
+  issues: BulkImportIssue[];
+  warnings: string[];
 }
 
 /** Resumo do lote de mods/translated/text/<part>. */

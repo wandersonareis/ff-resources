@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import type * as dto from '@ff-resources/ui/dto';
+import { useState } from 'react';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
 import { parseError } from '@/lib/ffx/error-handler';
 import { exportOutput } from '@/lib/ffx/export-output';
@@ -76,8 +76,8 @@ export function useImageActions({
   const [pendingPreview, setPendingPreview] = useState<dto.ImageImportPreview | null>(null);
 
   /**
-   * Destinos do import (Comprimir/Inserir). Compartilhado entre o menu do
-   * import avulso e o modal do lote: "Comprimir" nasce ligado (é a conversão
+   * Destinos do import (Converter/Inserir). Compartilhado entre o menu do
+   * import avulso e o modal do lote: "Converter" nasce ligado (é a conversão
    * para mods/, o comportamento de sempre) e "Inserir" desligado (modifica a
    * instalação do jogo).
    */
@@ -168,19 +168,15 @@ export function useImageActions({
 
   const onExport = async (format: 'dds' | 'png' | 'dds+png') => {
     if (!entry) return;
-    const opts = exportOutput.getSnapshot();
-    if (!opts.decode && !opts.extract) {
-      toast.info('Marque Descompactar ou Extrair para escolher a saída.');
-      return;
-    }
+    // /data e .vbf não têm binário de filelist: sempre convertem. No filelist
+    // o checkbox Converter decide: marcado = mods; desmarcado = data.
+    const fromFilelist = entry.source === 'filelist';
+    const convert = !fromFilelist || exportOutput.convertOf();
     setBusy('export');
     try {
-      const formats = format === 'dds+png' ? (['dds', 'png'] as const) : [format];
-      const dests: string[] = [];
-      let extracted = 0;
-      let failed: string[] = [];
-
-      if (opts.decode) {
+      if (convert) {
+        const formats = format === 'dds+png' ? (['dds', 'png'] as const) : [format];
+        const dests: string[] = [];
         for (const fmt of formats) {
           let dest: string;
           if (entry.vbf) {
@@ -192,40 +188,23 @@ export function useImageActions({
           }
           dests.push(dest);
         }
-      }
-
-      if (opts.extract) {
-        if (entry.source !== 'filelist') {
-          toast.warning('Extrair só vale para imagens do filelist.');
-        } else {
-          const result = await extractImageFiles(version, [entry.id]);
-          extracted = result.done.length;
-          failed = result.failed;
-        }
-      }
-
-      if (opts.decode && opts.extract) {
-        toast.success(
-          `Imagem descompactada (${dests.length}) e binário extraído (${extracted}).` +
-            (failed.length > 0 ? ` ${failed.length} falha(s).` : ''),
-          { description: failed.slice(0, 3).join('; ') || undefined },
-        );
-      } else if (opts.decode) {
         toast.success(
           dests.length === 1
             ? `Imagem exportada: ${dests[0]}`
             : `Imagem exportada como DDS e PNG: ${dests.join(', ')}`,
         );
-      } else {
-        if (failed.length > 0) {
-          toast.warning(`Extraído ${extracted} binário(s).`, {
-            description: failed.slice(0, 3).join('; '),
-          });
-        } else {
-          toast.success(`Binário extraído para data/: ${extracted} arquivo(s).`);
-        }
+        return;
       }
-      if (extracted > 0) {
+
+      const result = await extractImageFiles(version, [entry.id], '', true);
+      if (result.failed.length > 0) {
+        toast.warning(`Extraído ${result.done.length} binário(s).`, {
+          description: result.failed.slice(0, 3).join('; '),
+        });
+      } else {
+        toast.success(`Binário extraído para data/: ${result.done.length} arquivo(s).`);
+      }
+      if (result.done.length > 0) {
         await actions.reload();
         await actions.selectEntry(entry);
       }
@@ -238,21 +217,14 @@ export function useImageActions({
 
   const onExtractTo = async (format: 'dds' | 'png' | 'dds+png') => {
     if (!entry) return;
-    const opts = exportOutput.getSnapshot();
-    if (!opts.decode && !opts.extract) {
-      toast.info('Marque Descompactar ou Extrair para escolher a saída.');
-      return;
-    }
     setBusy('extractTo');
     try {
-      // "Exportar para…" escolhe a pasta dos FORMATOS (DDS/PNG). O binário
-      // do filelist sempre vai para data/partN (como os binários de data).
-      const destRoot = opts.decode
-        ? entry.vbf
-          ? await selectVbfImageExtractDir()
-          : await selectImageExportDir(version)
-        : '';
-      if (opts.decode && !destRoot) return; // usuário cancelou
+      // "Exportar para…" escolhe a pasta dos FORMATOS (DDS/PNG); é sempre
+      // conversão. O binário (Converter desmarcado) vai para data/partN.
+      const destRoot = entry.vbf
+        ? await selectVbfImageExtractDir()
+        : await selectImageExportDir(version);
+      if (!destRoot) return; // usuário cancelou
       const fmtLabel = format === 'dds+png' ? '.dds e .png' : `.${format}`;
       if (entry.vbf) {
         // O extract do .vbf grava DDS e PNG juntos; o formato escolhido só
@@ -267,30 +239,12 @@ export function useImageActions({
         }
         return;
       }
-      if (opts.decode) {
-        const formats = format === 'dds+png' ? (['dds', 'png'] as const) : [format];
-        const dests: string[] = [];
-        for (const fmt of formats) {
-          dests.push(await saveImageTo(entry.id, fmt, destRoot, version));
-        }
-        toast.success(`Imagem exportada como ${fmtLabel}: ${dests.join(', ')}`);
+      const formats = format === 'dds+png' ? (['dds', 'png'] as const) : [format];
+      const dests: string[] = [];
+      for (const fmt of formats) {
+        dests.push(await saveImageTo(entry.id, fmt, destRoot, version));
       }
-      if (opts.extract) {
-        if (entry.source !== 'filelist') {
-          toast.warning('Extrair só vale para imagens do filelist.');
-        } else {
-          const result = await extractImageFiles(version, [entry.id]);
-          if (result.failed.length > 0) {
-            toast.warning(`Extraído ${result.done.length} binário(s).`, {
-              description: result.failed.slice(0, 3).join('; '),
-            });
-          } else if (result.done.length > 0) {
-            toast.success(`Binário extraído: ${result.done[0]}`);
-          }
-          await actions.reload();
-          await actions.selectEntry(entry);
-        }
-      }
+      toast.success(`Imagem exportada como ${fmtLabel}: ${dests.join(', ')}`);
     } catch (error) {
       toast.error(parseError(error));
     } finally {
@@ -315,9 +269,7 @@ export function useImageActions({
       }
       if (!all) {
         await importImage(entry.id, path, version, importOptions);
-        toast.success(
-          `Textura importada (${destinationLabel(importOptions)}): ${path}`,
-        );
+        toast.success(`Textura importada (${destinationLabel(importOptions)}): ${path}`);
       } else {
         const targets = duplicates.map((d) => d.id);
         const result = await importImageGroup(entry.id, path, targets, version, importOptions);
@@ -352,23 +304,16 @@ export function useImageActions({
 
   const onImport = async () => {
     if (!entry) return;
-    if (!importOptions.write_mods && !importOptions.insert_filelist) {
-      toast.info('Marque Comprimir ou Inserir para escolher o destino do import.');
-      return;
-    }
     try {
       const path = await selectImageFile(entry.id, version);
       if (!path) return;
-      if (readOnly) {
+      if (entry.vbf || readOnly) {
         await runImport(path, false);
         return;
       }
-      // Com cópias idênticas o usuário escolhe o alcance antes de gravar.
-      if (duplicates.length > 0) {
-        setPendingImport(path);
-        return;
-      }
-      await runImport(path, false);
+      // O destino (Converter/Inserir) e o alcance (só esta / todas as
+      // cópias) são escolhidos no sumário.
+      setPendingImport(path);
     } catch (error) {
       toast.error(parseError(error));
     }
@@ -396,10 +341,6 @@ export function useImageActions({
    * (imagens e cópias) — nada regrava o binário aqui.
    */
   const openImportImages = async () => {
-    if (!importOptions.write_mods && !importOptions.insert_filelist) {
-      toast.info('Marque Comprimir ou Inserir para escolher o destino do import.');
-      return;
-    }
     try {
       setPendingPreview(await previewImportImages(version));
     } catch (error) {
@@ -414,6 +355,7 @@ export function useImageActions({
    */
   const confirmImportImages = async () => {
     if (!pendingPreview) return;
+    if (!importOptions.write_mods && !importOptions.insert_filelist) return;
     const options = importOptions;
     const selection = buildImageImportSelection(pendingPreview, options);
     setBusy('importBatch');

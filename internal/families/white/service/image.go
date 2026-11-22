@@ -683,13 +683,19 @@ func (Service) ListImageContainer(part, ref string) ([]common.ImageNode, error) 
 	if err != nil {
 		return nil, err
 	}
+	return listContainerNodes(part, r, raw)
+}
+
+// listContainerNodes lista os registros de um container já lido. Usado pelo
+// ListImageContainer e pela validação em lote (que lê o container UMA vez).
+func listContainerNodes(part string, r ImageRef, raw []byte) ([]common.ImageNode, error) {
 	kind := ContainerKind(r.Path, raw)
 	if kind == "" {
 		return nil, fmt.Errorf("imagem: formato de container desconhecido (%s)", r.Path)
 	}
 	pairRel := r.Payload
 	if pairRel == "" {
-		pairRel = ImagePairPath(f.Rel)
+		pairRel = ImagePairPath(r.Path)
 	}
 
 	nodes := make([]common.ImageNode, 0, 32)

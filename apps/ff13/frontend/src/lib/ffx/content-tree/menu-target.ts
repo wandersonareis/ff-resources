@@ -53,6 +53,10 @@ export function menuTargetOf(node: TreeCtxNode | null): EntryMenuTarget | null {
       kind: 'images',
       id: node.id.slice('imagecontainer:'.length),
       label: node.label,
+      // Container de imagem também pertence ao filelist: sem preservar a
+      // origem, Importar/Exportar do filelist somem no early-return.
+      filelistRoot: node.filelistRoot,
+      filelistPath: node.filelistPath,
       readOnly: node.readOnly,
     };
   }

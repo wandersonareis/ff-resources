@@ -316,6 +316,18 @@ func ZoneNodes(p parts.Part, disc PartDiscovery, zone, dir string) []common.File
 	if zone == "" {
 		return nil
 	}
+	entries := zoneEntries(p, disc, zone)
+
+	return ListDirNodes(p, BuildIndexTree(entries), dir, zone, ZoneRootPrefix+zone)
+}
+
+// zoneEntries devolve as entradas da UNIÃO de uma zona (índices de zona +
+// entradas "zone/<z>/…" dos demais índices), já com o prefixo removido.
+func zoneEntries(p parts.Part, disc PartDiscovery, zone string) []IndexEntry {
+	zone = strings.ToLower(strings.TrimSpace(zone))
+	if zone == "" {
+		return nil
+	}
 	prefix := "zone/" + zone + "/"
 	seen := map[string]bool{}
 	entries := make([]IndexEntry, 0, 1024)
@@ -329,8 +341,6 @@ func ZoneNodes(p parts.Part, disc PartDiscovery, zone, dir string) []common.File
 		entries = append(entries, IndexEntry{Path: entryPath, Size: size})
 	}
 
-	// 1. Os índices de ZONA da zona: o conteúdo inteiro, com o prefixo
-	// "zone/<z>/" removido quando ele existe.
 	for _, idx := range disc.Indexes {
 		if !IsZoneIndexOf(idx, zone) {
 			continue
@@ -343,7 +353,6 @@ func ZoneNodes(p parts.Part, disc PartDiscovery, zone, dir string) []common.File
 			add(entryPath, e.Size)
 		}
 	}
-	// 2. Os demais índices da part: só as entradas "zone/<z>/...".
 	for _, idx := range disc.Indexes {
 		if IsZoneIndexOf(idx, zone) {
 			continue
@@ -355,8 +364,7 @@ func ZoneNodes(p parts.Part, disc PartDiscovery, zone, dir string) []common.File
 			add(e.Path[len(prefix):], e.Size)
 		}
 	}
-
-	return ListDirNodes(p, BuildIndexTree(entries), dir, zone, ZoneRootPrefix+zone)
+	return entries
 }
 
 // ZoneRootPrefix marca a raiz virtual de uma ZONA no protocolo do frontend:

@@ -206,6 +206,15 @@ func imageNodeMatches(node common.ImageNode, name string) bool {
 // resolveImageImportTarget resolve o container (pelo diretório) e o registro
 // (pelo nome do arquivo) e lê o header GTEX + a tabela de mips + o payload.
 func resolveImageImportTarget(part, containerDir, recordName string) (*imageImportTarget, error) {
+	return resolveImageImportTargetSource(part, containerDir, recordName, dto.ValidationSourceFilelist)
+}
+
+// resolveImageImportTargetSource aceita o baseline "data" (bulk: somente
+// data/partN) ou "filelist" (nó do editor).
+func resolveImageImportTargetSource(part, containerDir, recordName, source string) (*imageImportTarget, error) {
+	if source == dto.ValidationSourceData {
+		return resolveImageImportTargetData(part, containerDir, recordName)
+	}
 	containerRel, err := resolveContainerRel(part, containerDir)
 	if err != nil {
 		return nil, err
@@ -238,16 +247,86 @@ func resolveImageImportTarget(part, containerDir, recordName string) (*imageImpo
 	return imageImportTargetFromRef(part, ref)
 }
 
+// resolveImageImportTargetData resolve o alvo SOMENTE em data/partN.
+func resolveImageImportTargetData(part, containerDir, recordName string) (*imageImportTarget, error) {
+	containerRel := normalizeTranslatedRel(containerDir)
+	if containerRel == "" || containerRel == "." {
+		return nil, fmt.Errorf("arquivo solto: o .dds precisa estar dentro da pasta do container")
+	}
+	raw, err := readDataOnlyFile(part, containerRel)
+	if err != nil {
+		return nil, fmt.Errorf("%s", containerMissingMessage(containerRel))
+	}
+	ref := ImageRef{Source: "data", Path: containerRel, Platform: ImagePlatformOf(containerRel)}
+	nodes, err := listContainerNodes(part, ref, raw)
+	if err != nil {
+		return nil, err
+	}
+	var found *common.ImageNode
+	for i := range nodes {
+		if imageNodeMatches(nodes[i], recordName) {
+			found = &nodes[i]
+			break
+		}
+	}
+	if found == nil {
+		return nil, fmt.Errorf("%s", imageMissingMessage(recordName, containerRel))
+	}
+	nodeRef, err := DecodeImageRef(found.ImageRef)
+	if err != nil {
+		return nil, err
+	}
+	sec, err := ImageRecordSection(ContainerKind(containerRel, raw), raw, nodeRef.Entry)
+	if err != nil {
+		return nil, err
+	}
+	target, err := imageTargetFromSection(part, nodeRef, sec)
+	if err != nil {
+		return nil, err
+	}
+	target.containerRel = containerRel
+	target.payloadRel = found.Pair
+	if strings.TrimSpace(found.Pair) != "" {
+		payload, perr := readDataOnlyFile(part, found.Pair)
+		if perr != nil {
+			return nil, fmt.Errorf("payload %s não encontrado em data/partN", found.Pair)
+		}
+		target.payload = payload
+	}
+	return target, nil
+}
+
 // imageImportTargetFromRef monta o alvo a partir de uma ImageRef que já
 // aponta para o registro (usado pelo import avulso, onde a imagem aberta é o
 // alvo e o nome do arquivo escolhido não importa).
 func imageImportTargetFromRef(part string, ref ImageRef) (*imageImportTarget, error) {
-	if ref.Entry == "" {
-		return nil, fmt.Errorf("a referência não aponta para uma imagem dentro de container")
-	}
 	sec, table, err := ImageSection(part, ref)
 	if err != nil {
 		return nil, err
+	}
+	target, err := imageTargetFromSection(part, ref, sec)
+	if err != nil {
+		return nil, err
+	}
+	payloadFile, err := ResolveImagePayload(part, ref, table.Rel)
+	if err != nil {
+		return nil, err
+	}
+	payload, err := payloadFile.Read()
+	if err != nil {
+		return nil, err
+	}
+	target.containerRel = canonicalImageRel(part, ref)
+	target.payloadRel = payloadFile.Rel
+	target.payload = payload
+	return target, nil
+}
+
+// imageTargetFromSection lê GTEX/tabela de mips do registro. Não lê o payload:
+// a validação só precisa de formato/dimensões/mipmaps.
+func imageTargetFromSection(part string, ref ImageRef, sec []byte) (*imageImportTarget, error) {
+	if ref.Entry == "" {
+		return nil, fmt.Errorf("a referência não aponta para uma imagem dentro de container")
 	}
 	gtex, err := imgbcore.SectionGTEX(sec)
 	if err != nil {
@@ -259,14 +338,6 @@ func imageImportTargetFromRef(part string, ref ImageRef) (*imageImportTarget, er
 	}
 	if len(mips) == 0 {
 		return nil, fmt.Errorf("textura sem mipmaps")
-	}
-	payloadFile, err := ResolveImagePayload(part, ref, table.Rel)
-	if err != nil {
-		return nil, err
-	}
-	payload, err := payloadFile.Read()
-	if err != nil {
-		return nil, err
 	}
 	platform := imgbcore.PlatformWin32
 	switch strings.ToLower(ref.Platform) {
@@ -280,13 +351,11 @@ func imageImportTargetFromRef(part string, ref ImageRef) (*imageImportTarget, er
 		gtex.Type == imgbcore.GTEXTypeClassicConsole
 	return &imageImportTarget{
 		ref:          ref,
-		containerRel: canonicalImageRel(part, ref),
-		payloadRel:   payloadFile.Rel,
-		payload:      payload,
 		gtex:         gtex,
 		mips:         mips,
 		platform:     platform,
 		swizzled:     swizzled,
+		containerRel: ref.Path,
 	}, nil
 }
 
@@ -671,6 +740,9 @@ func (s *Service) PreviewImportImages(part string) (dto.ImageImportPreview, erro
 func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) (dto.ImageImportResult, error) {
 	part = config.NormalizePart(part)
 	root := TranslatedImagesRoot(part)
+	if strings.TrimSpace(selection.Root) != "" {
+		root = selection.Root
+	}
 	opts := normalizeImageImportOptions(dto.ImageImportOptions{
 		WriteMods:      selection.WriteMods,
 		InsertFilelist: selection.InsertFilelist,
@@ -719,7 +791,7 @@ func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) 
 		dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(display)))
 		base := filepath.Base(display)
 		record := strings.TrimSuffix(base, filepath.Ext(base))
-		target, err := resolveImageImportTarget(part, dir, record)
+		target, err := resolveImageImportTargetSource(part, dir, record, selection.Source)
 		if err != nil {
 			fail(err.Error())
 			continue
