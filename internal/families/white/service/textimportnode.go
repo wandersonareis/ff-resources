@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/codecs/wpd"
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/contentvalidation"
 	"ffresources/internal/shared/dto"
 )
 
@@ -50,7 +50,8 @@ func (s *Service) ImportNode(part, unitID, path string, opts dto.TextImportOptio
 	if summary.Binary {
 		return summary, s.applyImportNodeBinary(part, unitID, path, summary.Format, opts)
 	}
-	return s.applyImportNodeText(part, unitID, path, summary, opts)
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	return s.applyImportNodeText(part, unitID, path, summary, source, opts)
 }
 
 // findArtifactEntry localiza a unidade no artefato. ok=false quando o
@@ -87,7 +88,9 @@ func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts dto
 		Skipped: []dto.ImportRowIssue{}, Errors: []string{},
 		SavesBinary: opts.WriteMods,
 	}
-	v, err := s.ValidateText(part, dto.ValidationSourceFilelist, dto.TextValidateItem{
+	opts = normalizedTextImportOptions(opts)
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	v, err := s.ValidateText(part, source, dto.TextValidateItem{
 		UnitID: unitID, Path: path,
 	})
 	if err != nil {
@@ -114,18 +117,14 @@ func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts dto
 	return summary, nil
 }
 
-// unitBaseBytes lê o ORIGINAL que serve de baseline: no nó do filelist é a
-// própria unidade; no bulk é data/partN (nunca mods/, que é o arquivo sendo
-// importado).
-func unitBaseBytes(part string, unit *TextUnit, source string) ([]byte, error) {
-	if source == dto.ValidationSourceData {
-		dir, err := config.PartRoot("data", part)
-		if err != nil {
-			return nil, err
-		}
-		return os.ReadFile(filepath.Join(dir, filepath.FromSlash(unit.Primary)))
+// unitBaseBytes lê o ORIGINAL que serve de baseline: o arquivo cru da unidade
+// (ZTR ou container WPD) na fonte já resolvida (data ou filelist).
+func unitBaseBytes(unit *TextUnit) ([]byte, error) {
+	src, ok := unit.Sources[unit.PrimaryLang]
+	if !ok {
+		return nil, fmt.Errorf("arquivo primário ausente na unidade %s", unit.ID)
 	}
-	return ReadUnitFile(unit, unit.PrimaryLang)
+	return ReadSource(src.Source)
 }
 
 // wpdZtrRecord devolve os bytes do registro .ztr de um container WPD.
@@ -172,10 +171,9 @@ func textNodeRowName(row dto.TextRow) string {
 	return strings.TrimSpace(row.Key)
 }
 
-// previewImportNodeBinary valida só o TAMANHO (30% abaixo/acima).
-// TODO(conteudo): abrir o ZTR/WPD e validar chaves/registros quando o
-// validador de conteúdo existir.
+// previewImportNodeBinary valida o conteúdo (chaves ZTR) além do tamanho.
 func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+	opts = normalizedTextImportOptions(opts)
 	summary := dto.ImportSummary{
 		Path: path, Format: ext, Version: part, Unit: unitID,
 		Languages: []string{}, Entries: []dto.ImportEntryInfo{},
@@ -183,8 +181,13 @@ func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts d
 		Skipped: []dto.ImportRowIssue{}, Errors: []string{},
 		SavesBinary: opts.WriteMods, Binary: true, Compatible: true,
 	}
-	unit, err := resolveValidatedTextUnit(part, unitID)
+	mode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
+	effective, unit, err := resolveBaselineTextUnit(part, unitID, mode)
 	if err != nil {
+		if effective == dto.ValidationSourceData {
+			summary.Warnings = append(summary.Warnings, missingInDataMessage(unitID))
+			return summary, nil
+		}
 		summary.Compatible = false
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, nil
@@ -196,13 +199,14 @@ func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts d
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, nil
 	}
-	base, err := unitBaseBytes(part, unit, dto.ValidationSourceFilelist)
+	base, err := unitBaseBytes(unit)
 	if err != nil {
 		summary.Compatible = false
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, nil
 	}
 	var original []byte
+	var contentErr error
 	switch {
 	case ext == "bin":
 		if unit.Container != "wpd" {
@@ -211,14 +215,36 @@ func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts d
 			return summary, nil
 		}
 		original = base
+		report, verr := validateWPDText(base, imp)
+		contentErr = verr
+		if verr == nil {
+			applyTextReportToSummary(&summary, report, unitID, effective)
+		}
 	case unit.Container == "wpd":
 		original, err = wpdZtrRecord(base)
+		if err == nil {
+			report, verr := validateZTRText(original, imp)
+			contentErr = verr
+			if verr == nil {
+				applyTextReportToSummary(&summary, report, unitID, effective)
+			}
+		}
 	default:
 		original = base
+		report, verr := validateZTRText(base, imp)
+		contentErr = verr
+		if verr == nil {
+			applyTextReportToSummary(&summary, report, unitID, effective)
+		}
 	}
 	if err != nil {
 		summary.Compatible = false
 		summary.Errors = append(summary.Errors, err.Error())
+		return summary, nil
+	}
+	if contentErr != nil {
+		summary.Compatible = false
+		summary.Errors = append(summary.Errors, contentErr.Error())
 		return summary, nil
 	}
 	origLen := int64(len(original))
@@ -240,6 +266,19 @@ func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts d
 	return summary, nil
 }
 
+func applyTextReportToSummary(summary *dto.ImportSummary, report contentvalidation.TextReport, unitID, source string) {
+	summary.KeysPresent = report.Present
+	summary.KeysMissing = report.Missing
+	summary.KeysExtra = report.Extra
+	summary.MissingKeys = report.MissingKeys
+	summary.Rows = report.Present + report.Extra
+	summary.UnitKeys = report.Present + report.Missing
+	summary.Compatible = report.Compatible
+	warnings, errors := textReportIssues(report, unitID, source)
+	summary.Warnings = append(summary.Warnings, warnings...)
+	summary.Errors = append(summary.Errors, errors...)
+}
+
 func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto.TextImportOptions) error {
 	unit, err := resolveValidatedTextUnit(part, unitID)
 	if err != nil {
@@ -257,7 +296,7 @@ func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto
 		}
 		blob = imp
 	case unit.Container == "wpd":
-		base, berr := unitBaseBytes(part, unit, dto.ValidationSourceFilelist)
+		base, berr := unitBaseBytes(unit)
 		if berr != nil {
 			return berr
 		}
@@ -268,7 +307,6 @@ func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto
 	default:
 		blob = imp
 	}
-	// TODO(conteudo): validar ZTR/registros antes de gravar.
 	if opts.WriteMods {
 		if err := writeModsFile(part, unit.Primary, blob); err != nil {
 			return err
@@ -322,7 +360,7 @@ func textNodeMatch(content *UnitContent, rows []dto.TextRow) (byKey map[string]s
 	return byKey, changed, present, missing, extra
 }
 
-func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.ImportSummary, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.ImportSummary, source string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
 	c, _, err := parseTextArtifact(path)
 	if err != nil {
 		return summary, err
@@ -331,11 +369,11 @@ func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.Imp
 	if !ok {
 		return summary, fmt.Errorf("unidade não encontrada no arquivo")
 	}
-	unit, err := resolveValidatedTextUnit(part, unitID)
+	unit, effective, err := resolveValidationTextUnit(part, unitID, source)
 	if err != nil {
 		return summary, err
 	}
-	content, err := ReadUnitPrimaryContent(part, unit)
+	content, err := loadTextContent(part, unit, textOverlayMods(effective, unit))
 	if err != nil {
 		return summary, err
 	}
@@ -344,6 +382,7 @@ func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.Imp
 		batch:   dto.ImportBatch{Kinds: []string{}, Files: []string{}, Errors: []string{}, Warnings: []string{}},
 		summary: summary,
 		format:  summary.Format,
+		source:  effective,
 		units: []*textImportUnitPlan{{
 			unitID: unitID, kind: unit.Kind, unit: unit,
 			byKey: byKey, rows: len(entry.Rows), changed: changed,

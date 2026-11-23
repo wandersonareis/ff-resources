@@ -50,19 +50,48 @@ func preparedTextCodec(part, lang string) (*encoding.TextCodec, error) {
 
 // resolveTextUnitSource resolve a unidade na fonte pedida.
 func resolveTextUnitSource(part, id, source string) (*TextUnit, error) {
-	if source == dto.ValidationSourceFilelist {
+	switch source {
+	case dto.ValidationSourceData:
+		dir, base, err := UnitScope(id)
+		if err != nil {
+			return nil, err
+		}
+		dataDir, err := config.PartRoot("data", part)
+		if err != nil {
+			return nil, err
+		}
+		// SourceIndex vazio = SEM fallback para o white bin.
+		return ResolveUnitWithSources(dataDir, parts.Get(part), &SourceIndex{}, UnitID(dir, base))
+	case dto.ValidationSourceFilelist:
 		return resolveValidatedTextUnit(part, id)
+	case validationSourceCompress:
+		_, u, err := resolveBaselineTextUnit(part, id, baselineCompress)
+		return u, err
+	case validationSourceInsertOnly:
+		_, u, err := resolveBaselineTextUnit(part, id, baselineInsertOnly)
+		return u, err
+	default:
+		return nil, fmt.Errorf("fonte de validação inválida: %s", source)
 	}
-	dir, base, err := UnitScope(id)
-	if err != nil {
-		return nil, err
+}
+
+func resolveValidationTextUnit(part, id, source string) (*TextUnit, string, error) {
+	switch source {
+	case dto.ValidationSourceData:
+		u, err := resolveTextUnitSource(part, id, dto.ValidationSourceData)
+		return u, dto.ValidationSourceData, err
+	case dto.ValidationSourceFilelist:
+		u, err := resolveTextUnitSource(part, id, dto.ValidationSourceFilelist)
+		return u, dto.ValidationSourceFilelist, err
+	case validationSourceCompress:
+		src, u, err := resolveBaselineTextUnit(part, id, baselineCompress)
+		return u, src, err
+	case validationSourceInsertOnly:
+		src, u, err := resolveBaselineTextUnit(part, id, baselineInsertOnly)
+		return u, src, err
+	default:
+		return nil, source, fmt.Errorf("fonte de validação inválida: %s", source)
 	}
-	dataDir, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil, err
-	}
-	// SourceIndex vazio = SEM fallback para o white bin.
-	return ResolveUnitWithSources(dataDir, parts.Get(part), &SourceIndex{}, UnitID(dir, base))
 }
 
 // loadTextContent lê o conteúdo da unidade. overlayMods=false é o baseline de
@@ -264,44 +293,49 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 			"unidade %q não encontrada no artefato", unitID))
 		return v
 	}
-	unit, err := resolveTextUnitSource(part, unitID, source)
+	unit, effectiveSource, err := resolveValidationTextUnit(part, unitID, source)
 	if err != nil {
-		if source == dto.ValidationSourceData {
+		if effectiveSource == dto.ValidationSourceData {
+			v.Source = dto.ValidationSourceData
 			v.Warnings = append(v.Warnings, missingInDataMessage(unitID))
 			return v
 		}
+		v.Source = effectiveSource
 		v.Errors = append(v.Errors, err.Error())
 		return v
 	}
+	v.Source = effectiveSource
 	v.Found = true
 	v.Kind = unit.Kind
 	v.TargetPath = unit.Primary
-	content, err := loadTextContent(part, unit, source == dto.ValidationSourceFilelist)
+	overlay := textOverlayMods(source, unit)
+	content, err := loadTextContent(part, unit, overlay)
 	if err != nil {
 		v.Errors = append(v.Errors, err.Error())
 		return v
 	}
+	report := validateTextArtifact(content.IDs, entry.Rows)
 	m := matchTextRows(unitID, entry.Rows, content)
 	v.Rows = len(entry.Rows)
 	v.UnitKeys = len(content.IDs)
-	v.KeysPresent = m.present
-	v.KeysMissing = m.missing
-	v.KeysExtra = m.extra
+	v.KeysPresent = report.Present
+	v.KeysMissing = report.Missing
+	v.KeysExtra = report.Extra
 	v.Changed = m.changed
-	v.MissingKeys = m.missingKeys
-	v.Compatible = m.present > 0
-	if m.present == 0 {
+	v.MissingKeys = report.MissingKeys
+	v.Compatible = report.Compatible
+	if !report.Compatible {
 		v.Errors = append(v.Errors, fmt.Sprintf(
-			"incompatível: nenhuma chave do artefato existe na unidade %q (%s)", unitID, source))
+			"incompatível: nenhuma chave do artefato existe na unidade %q (%s)", unitID, effectiveSource))
 		return v
 	}
-	if m.missing > 0 {
+	if report.Missing > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf(
-			"%s: %d chave(s) da unidade não estão no artefato; permanecem como estão", unitID, m.missing))
+			"%s: %d chave(s) da unidade não estão no artefato; permanecem como estão", unitID, report.Missing))
 	}
-	if m.extra > 0 {
+	if report.Extra > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf(
-			"%s: %d linha(s) do artefato não existem na unidade; serão ignoradas", unitID, m.extra))
+			"%s: %d linha(s) do artefato não existem na unidade; serão ignoradas", unitID, report.Extra))
 	}
 	return v
 }

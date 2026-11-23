@@ -111,6 +111,10 @@ type ImageImportFileSummary struct {
 	MipsOK       bool   `json:"mips_ok"`
 	// Compatible=false bloqueia o import.
 	Compatible bool `json:"compatible"`
+	// Binary marca que o arquivo escolhido é um binário pronto (.imgb ou
+	// container), não um DDS: os campos de DX/dimensões/mipmaps não se
+	// aplicam.
+	Binary bool `json:"binary,omitempty"`
 	// SavesBinary reflete o destino Comprimir.
 	SavesBinary bool     `json:"saves_binary"`
 	Errors      []string `json:"errors"`

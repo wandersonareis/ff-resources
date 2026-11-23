@@ -1,7 +1,6 @@
 package service
 
 import (
-	"os"
 	"path/filepath"
 	"testing"
 
@@ -32,7 +31,7 @@ func TestImportNodeTextKeys(t *testing.T) {
 	}
 }
 
-func TestImportNodeBinarySizeWarning(t *testing.T) {
+func TestImportNodeBinaryNoKeysIsIncompatible(t *testing.T) {
 	root := t.TempDir()
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
@@ -40,15 +39,36 @@ func TestImportNodeBinarySizeWarning(t *testing.T) {
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
 	unitID := "txtres/resident/book/txtres"
 	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
-		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+		testZtrBlob(t, []string{"real1"}, []string{"Hello"}))
+	imp := filepath.Join(root, "other.ztr")
+	writeFile(t, imp, testZtrBlob(t, []string{"other"}, []string{"World"}))
+	got, err := (&Service{}).PreviewImportNode("part1", unitID, imp, dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Compatible || got.KeysPresent != 0 || len(got.Errors) == 0 {
+		t.Fatalf("summary = %+v", got)
+	}
+}
+
+func TestImportNodeBinarySizeWarning(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
+	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
+	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
+	unitID := "txtres/resident/book/txtres"
+	keys := []string{"id1", "id2", "id3", "id4", "id5", "id6", "id7", "id8", "id9", "id10"}
+	texts := []string{"Hello", "World", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"}
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, keys, texts))
 	small := filepath.Join(root, "tiny.ztr")
-	writeFile(t, small, []byte{1, 2, 3})
+	writeFile(t, small, testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	got, err := (&Service{}).PreviewImportNode("part1", unitID, small, dto.TextImportOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Binary || !got.SizeWarning || got.Compatible != true {
+	if !got.Binary || !got.SizeWarning || !got.Compatible || got.KeysPresent != 1 {
 		t.Fatalf("summary = %+v", got)
 	}
-	_ = os.Remove(small)
 }

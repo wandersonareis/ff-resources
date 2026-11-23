@@ -69,6 +69,10 @@ func normalizeValidationSource(source string) (string, bool) {
 		return dto.ValidationSourceData, true
 	case dto.ValidationSourceFilelist, "lista", "node", "nó":
 		return dto.ValidationSourceFilelist, true
+	case validationSourceCompress, "comprimir":
+		return validationSourceCompress, true
+	case validationSourceInsertOnly, "inserir":
+		return validationSourceInsertOnly, true
 	}
 	return "", false
 }

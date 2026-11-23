@@ -282,29 +282,14 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 // white bin) e só cai em data/ quando ela não está indexada (jogo não
 // configurado ou arquivo só extraído).
 func resolveValidatedTextUnit(part, id string) (*TextUnit, error) {
-	p := parts.Get(part)
-	dir, base, err := UnitScope(id)
-	if err != nil {
-		return nil, err
-	}
-	if src := PartSources(p).UnitsOf(id); len(src) > 0 {
-		files := make(map[string]UnitFile, len(src))
-		for lang, s := range src {
-			files[lang] = UnitFile{
-				Rel:       s.Rel,
-				Container: ContainerOfExt(s.Rel),
-				Source:    s,
-			}
-		}
-		if u, uerr := buildResolvedUnit(id, dir, base, files, p); uerr == nil {
-			return u, nil
-		}
+	if u, err := resolveFilelistTextUnitStrict(part, id); err == nil {
+		return u, nil
 	}
 	dataDir, err := config.PartRoot("data", part)
 	if err != nil {
 		return nil, err
 	}
-	return ResolveUnit(dataDir, p, id)
+	return ResolveUnit(dataDir, parts.Get(part), id)
 }
 
 // ReadUnitPrimaryContent é o ReadUnitContent sem as REFERÊNCIAS: o import só
@@ -423,7 +408,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		if skip != nil && skip[bulkKey(unit.Primary)] {
 			continue
 		}
-		content, err := loadTextContent(part, unit, source == dto.ValidationSourceFilelist)
+		content, err := loadTextContent(part, unit, textOverlayMods(source, unit))
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Warnings = append(plan.batch.Warnings, msg)
@@ -542,7 +527,14 @@ func truncateImportText(s string) string {
 // PreviewImportTranslated varre <mods>/translated/text/<part> e devolve o
 // resumo do lote SEM aplicar.
 func (s *Service) PreviewImportTranslated(part string, kinds []string) (dto.ImportBatch, error) {
+	return s.PreviewImportTranslatedWithOptions(part, kinds, dto.TextImportOptions{WriteMods: true})
+}
+
+// PreviewImportTranslatedWithOptions é o preview do lote com o destino
+// explícito; a fonte do baseline segue o destino (Comprimir/Inserir).
+func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string, opts dto.TextImportOptions) (dto.ImportBatch, error) {
 	part = config.NormalizePart(part)
+	opts = normalizedTextImportOptions(opts)
 	wants := textKindSet(kinds)
 	if len(wants) == 0 {
 		return dto.ImportBatch{}, fmt.Errorf("nenhum tipo de texto selecionado")
@@ -552,7 +544,8 @@ func (s *Service) PreviewImportTranslated(part string, kinds []string) (dto.Impo
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
-	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, dto.ValidationSourceFilelist, dto.TextImportOptions{WriteMods: true})
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
@@ -572,7 +565,8 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
-	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, dto.ValidationSourceFilelist, opts)
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
@@ -586,7 +580,8 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
-	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, dto.ValidationSourceFilelist, opts)
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, opts)
 	if err != nil {
 		return dto.ImportSummary{}, err
 	}
@@ -597,7 +592,8 @@ func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (
 func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (int, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
-	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, dto.ValidationSourceFilelist, opts)
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, opts)
 	if err != nil {
 		return 0, err
 	}
@@ -660,7 +656,10 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 		}
 		var blob []byte
 		if up.unit.Container == "wpd" {
-			if plan.source == dto.ValidationSourceData {
+			useBase := plan.source == dto.ValidationSourceData ||
+				plan.source == validationSourceInsertOnly ||
+				(plan.source == validationSourceCompress && !textUnitFromFilelist(up.unit))
+			if useBase {
 				raw, rerr := ReadUnitFile(up.unit, up.unit.PrimaryLang)
 				if rerr != nil {
 					msg := up.unitID + ": " + rerr.Error()
