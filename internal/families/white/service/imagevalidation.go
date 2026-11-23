@@ -24,6 +24,147 @@ import (
 	"ffresources/internal/shared/dto"
 )
 
+// ValidateImagesWithSource validates path-based image artifacts (bulk /
+// translated / edits) against the destination baseline. The legacy
+// ValidateImages keeps the ref-only behavior used by the image view.
+func (s *Service) ValidateImagesWithSource(part, source string, items []dto.ImageValidateItem) ([]dto.ImageValidation, error) {
+	part = config.NormalizePart(part)
+	src, ok := normalizeValidationSource(source)
+	if !ok {
+		return nil, fmt.Errorf("fonte de validação inválida: %s", source)
+	}
+	if src == dto.ValidationSourceFilelist {
+		for _, item := range items {
+			if strings.TrimSpace(item.Ref) != "" {
+				return s.validateImagesRef(part, items), nil
+			}
+		}
+	}
+	return s.validateImagesPath(part, src, items), nil
+}
+
+// validateImagesPath valida DDS por caminho contra a fonte escolhida.
+func (s *Service) validateImagesPath(part, source string, items []dto.ImageValidateItem) []dto.ImageValidation {
+	out := make([]dto.ImageValidation, len(items))
+	for i := range out {
+		out[i] = newImageValidation(source, items[i].Path)
+	}
+
+	type group struct {
+		container string
+		indexes   []int
+	}
+	groups := map[string]*group{}
+	order := make([]string, 0, len(items))
+	for i, item := range items {
+		rel := normalizeTranslatedRel(item.Path)
+		out[i].Path = rel
+		if rel == "" {
+			out[i].Warnings = append(out[i].Warnings, "caminho inválido")
+			continue
+		}
+		dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(rel)))
+		if dir == "" || dir == "." {
+			out[i].Warnings = append(out[i].Warnings,
+				"arquivo solto: o .dds precisa estar na pasta do container (o export deixa esse rastro)")
+			continue
+		}
+		base := filepath.Base(rel)
+		record := strings.TrimSuffix(base, filepath.Ext(base))
+		out[i].Container = normalizeTranslatedRel(dir)
+		out[i].ImageName = record
+		g := groups[dir]
+		if g == nil {
+			g = &group{container: dir}
+			groups[dir] = g
+			order = append(order, dir)
+		}
+		g.indexes = append(g.indexes, i)
+	}
+
+	runFileWorkers(len(order), func(gi int) {
+		dir := order[gi]
+		g := groups[dir]
+		effective := source
+		var raw []byte
+		var err error
+		switch source {
+		case dto.ValidationSourceData:
+			effective = dto.ValidationSourceData
+			raw, err = readDataOnlyFile(part, dir)
+		case validationSourceInsertOnly:
+			effective, raw, err = resolveBaseline(part, dir, baselineInsertOnly)
+		default:
+			effective, raw, err = resolveBaseline(part, dir, baselineCompress)
+		}
+		if err != nil {
+			for _, i := range g.indexes {
+				out[i].Source = effective
+				if effective == dto.ValidationSourceData && source != validationSourceInsertOnly {
+					out[i].Warnings = append(out[i].Warnings, containerMissingMessage(dir))
+					continue
+				}
+				out[i].Errors = append(out[i].Errors, err.Error())
+			}
+			return
+		}
+		ref := ImageRef{Source: effective, Path: dir, Platform: ImagePlatformOf(dir)}
+		nodes, nerr := listContainerNodes(part, ref, raw)
+		if nerr != nil {
+			for _, i := range g.indexes {
+				out[i].Source = effective
+				out[i].Errors = append(out[i].Errors, nerr.Error())
+			}
+			return
+		}
+		kind := ContainerKind(dir, raw)
+		for _, i := range g.indexes {
+			v := &out[i]
+			v.Source = effective
+			var found *common.ImageNode
+			for n := range nodes {
+				if imageNodeMatches(nodes[n], v.ImageName) {
+					node := nodes[n]
+					found = &node
+					break
+				}
+			}
+			if found == nil {
+				v.Errors = append(v.Errors, imageMissingMessage(v.ImageName, dir))
+				continue
+			}
+			nodeRef, derr := DecodeImageRef(found.ImageRef)
+			if derr != nil {
+				v.Errors = append(v.Errors, derr.Error())
+				continue
+			}
+			sec, serr := ImageRecordSection(kind, raw, nodeRef.Entry)
+			if serr != nil {
+				v.Errors = append(v.Errors, serr.Error())
+				continue
+			}
+			target, terr := imageTargetFromSection(part, nodeRef, sec)
+			if terr != nil {
+				v.Errors = append(v.Errors, terr.Error())
+				continue
+			}
+			target.containerRel = dir
+			target.payloadRel = found.Pair
+			v.Found = true
+			v.Container = dir
+			v.Payload = found.Pair
+			dds, rerr := os.ReadFile(filepath.Join(
+				imageItemRoot(part, items[i]), filepath.FromSlash(v.Path)))
+			if rerr != nil {
+				v.Errors = append(v.Errors, rerr.Error())
+				continue
+			}
+			fillImageValidation(v, target, dds)
+		}
+	})
+	return out
+}
+
 // ValidateImages valida UM OU VÁRIOS arquivos de imagem.
 func (s *Service) ValidateImages(part, source string, items []dto.ImageValidateItem) ([]dto.ImageValidation, error) {
 	part = config.NormalizePart(part)
@@ -163,7 +304,7 @@ func (s *Service) validateImagesData(part string, items []dto.ImageValidateItem)
 				}
 			}
 			if found == nil {
-				v.Warnings = append(v.Warnings, imageMissingMessage(v.ImageName, dir))
+				v.Errors = append(v.Errors, imageMissingMessage(v.ImageName, dir))
 				continue
 			}
 			nodeRef, err := DecodeImageRef(found.ImageRef)
