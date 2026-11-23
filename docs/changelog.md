@@ -1,5 +1,19 @@
 # Não lançado
 
+## FINAL FANTASY XIII — validação de conteúdo no import
+
+- Binários de `mods/partN` agora são validados em memória contra a fonte do
+  destino: Comprimir usa o filelist/white bin primeiro e cai para `data/partN`;
+  só Inserir exige jogo válido e lê o filelist.
+- ZTR: nenhuma chave em comum = erro; chaves parciais = aviso.
+- Imagens: nome do registro no container alvo + DX/dimensões/mipmaps; `.imgb`
+  validado pelo layout da tabela pareada.
+- Texto: chaves do ZTR alvo consultadas no artefato, inclusive `_all`; zero
+  chaves na unidade bloqueia só aquela unidade.
+- Import por nó e view da imagem usam o mesmo núcleo de comparação; o view
+  aceita DDS sem comparar o nome do arquivo.
+- Bulk passa a varrer texto também em `mods/edits` (exportados/avulsos).
+
 ## FINAL FANTASY XIII — telas de UI (YKD)
 
 - Novo leitor de `.ykd` (header, blocos, transform, animações, recursos e

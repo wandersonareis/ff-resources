@@ -260,22 +260,28 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   import de imagens: **Comprimir** e/ou **Inserir**.
 - **Import em lote (bulk)**: uma tela única (sempre exibida) soma três fontes:
   **binários** de `mods/partN` (o que o import com "Comprimir" gravou),
-  **textos** de `mods/translated/text/<part>` no formato escolhido no seletor
-  global de export e **imagens** de `mods/edits/images/<part>` (o caminho do
-  export é o rastro) e `mods/translated/images/<part>`. Modo **Padrão** usa
-  binário e completa com texto/imagem (precedência binário > texto > imagem por
-  alvo); **Binário** só insere no filelist; **Texto/Imagem** ignora binários.
-  A compatibilidade é validada **somente contra `data/partN`** (sem filelist,
-  sem white bin, sem mods): texto casa chaves por ocorrência (≥1 = compatível,
-  parcial vira aviso, nenhuma = incompatível — chaves repetidas são repetições
-  reais); imagem exige o **nome original** do registro dentro do container
-  (formato/dimensões/mipmaps). O que não existe em `data` vira **aviso de não
-  encontrado** (pode ser intencional: o usuário extrai pelo menu de contexto do
-  filelist e importa de novo). Só formatos conhecidos de binário contam
+  **textos** de `mods/translated/text/<part>` e `mods/edits` (exportados/avulsos)
+  no formato escolhido no seletor global de export, e **imagens** de
+  `mods/edits/images/<part>` e `mods/translated/images/<part>`. Modo **Padrão**
+  usa binário válido e completa com texto/imagem (precedência binário > texto >
+  imagem por alvo); **Binário** só insere no filelist; **Texto/Imagem** ignora
+  binários.
+  A compatibilidade é validada em memória contra a **fonte do destino**:
+  **Comprimir** usa o filelist/white bin primeiro, com `data/partN` como
+  fallback; **só Inserir** exige instalação válida e lê o filelist
+  **estritamente** (sem fallback). Texto casa chaves por ocorrência (≥1 =
+  compatível, parcial vira aviso, nenhuma = incompatível — chaves repetidas são
+  repetições reais, inclusive `_all` por unidade). Binário ZTR segue a mesma
+  regra; imagem exige o **nome do registro** no container alvo e compara
+  DX/dimensões/mipmaps; `.imgb` é validado pelo layout da tabela pareada. Na
+  fonte `data`, binário/texto ausente vira **aviso** (pode ser intencional:
+  extraia pelo menu de contexto e importe de novo); binário de imagem e alvo
+  ausente no filelist são **erro**. Só formatos conhecidos de binário contam
   (`.ztr`, `.imgb`, containers de imagem e `.bin`/`.wpd` classificados pelo
   registro ZTR); o desconhecido é ignorado em silêncio. Sem avisos/erros o
   sumário é compacto e o import vira só um toast de sucesso; com falhas, um
   relatório agrupa os erros por texto/imagem/binário.
+
 - **Busca**: duas camadas no mesmo modal. **Conteúdo** é um índice em memória
   por part, montado da fonte validada do filelist (com fallback `data/partN`) +
   overlay de `mods/`, só no idioma `us`, casando sem caixa/acento e com snippet
