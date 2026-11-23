@@ -19,6 +19,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { parseError } from '@/lib/ffx/error-handler';
 import type { GameVersionId } from '@/lib/ffx/game-version';
+import { getSkipIdenticalText } from '@/lib/ffx/import-preferences';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { importBulk, previewBulkImport } from '@/lib/ffx/tree-data';
 import { useInsertAvailability } from '@/lib/ffx/use-insert-availability';
@@ -94,9 +95,9 @@ function BulkCounts({
               translated/images).
             </li>
             <li>
-              Compatibilidade validada em memória contra o destino: Comprimir lê o
-              filelist/white bin primeiro e cai para <code>data/{version}</code>; só
-              Inserir exige jogo válido e lê o filelist.
+              Compatibilidade validada em memória contra o destino: Comprimir lê o filelist/white
+              bin primeiro e cai para <code>data/{version}</code>; só Inserir exige jogo válido e lê
+              o filelist.
             </li>
             <li>Binário de texto: nenhuma chave em comum = incompatível; parcial = aviso.</li>
             <li>Binário de imagem: nome do registro + DX, dimensões e mipmaps.</li>
@@ -139,7 +140,10 @@ export function BulkImportDialog({
     let cancelled = false;
     setBusy(true);
     setPreview(null);
-    previewBulkImport(version, mode, format, options)
+    previewBulkImport(version, mode, format, {
+      ...options,
+      skip_identical: getSkipIdenticalText(),
+    })
       .then((p) => {
         if (!cancelled) setPreview(p);
       })
@@ -180,7 +184,10 @@ export function BulkImportDialog({
     const toastId = 'bulk-import';
     toast.loading('Importando em lote…', { id: toastId });
     try {
-      const result = await importBulk(version, mode, format, options);
+      const result = await importBulk(version, mode, format, {
+        ...options,
+        skip_identical: getSkipIdenticalText(),
+      });
       const issues = result.issues ?? [];
       const warns = result.warnings ?? [];
       if (issues.length === 0 && warns.length === 0) {

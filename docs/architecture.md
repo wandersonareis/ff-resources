@@ -258,6 +258,26 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   pristino vem da fonte **validada** (filelist/white bin), com `data/` só como
   fallback quando a unidade não está indexada. Os destinos são os mesmos do
   import de imagens: **Comprimir** e/ou **Inserir**.
+- **Values idênticos no import de texto**: a opção
+  **Pular linhas idênticas no import de texto** em Configurações (global,
+  desligada por padrão, persistida no `localStorage` como tema/layout) viaja em
+  `TextImportOptions.skip_identical` no preview e no import, para arquivo
+  avulso, import por nó do filelist e lote. **Desligada**, o import apenas
+  avisa: linhas iguais ao texto atual do ZTR não mudam nada, mas linhas iguais
+  ao original/pristine ainda podem ser aplicadas (revertendo a tradução) se o
+  usuário confirmar. **Ligada**, linhas cujo value é 100% igual ao texto atual
+  do ZTR **ou** ao original/pristine são puladas e o texto atual é preservado;
+  só values realmente novos são aplicados. Import de **binário pronto** ignora
+  a opção e continua validando apenas as chaves.
+- **Aviso de 100% e confirmação**: quando todos os values aplicáveis são
+  idênticos ao ZTR atual e/ou ao original, o resumo mostra **um** aviso por
+  unidade, já com “nada a importar” na mesma linha (nunca “100% idêntico” +
+  “nada a importar” separados); num lote/`_all` inteiro 100% idêntico o aviso é
+  único do artefato. O aviso não bloqueia sozinho: no import por nó e no bulk o
+  botão vira **Importar mesmo assim**; no arquivo avulso o botão permanece
+  **Importar** (só erros globais bloqueiam). Se nenhuma linha for aplicada, o
+  backend não grava binário no-op e o toast é **Nada a importar**; com mudanças
+  e avisos, o toast é **Importado com avisos**.
 - **Import em lote (bulk)**: uma tela única (sempre exibida) soma três fontes:
   **binários** de `mods/partN` (o que o import com "Comprimir" gravou),
   **textos** de `mods/translated/text/<part>` e `mods/edits` (exportados/avulsos)

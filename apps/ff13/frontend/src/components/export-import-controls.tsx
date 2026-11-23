@@ -23,6 +23,7 @@ import { exportOptionsOf } from '@/lib/ffx/export-output';
 import { EXPORT_FORMAT_LABELS, useExportSelection } from '@/lib/ffx/export-selection';
 import { invalidateFilelistCache } from '@/lib/ffx/filelist';
 import { GAME_VERSIONS, type GameVersionId } from '@/lib/ffx/game-version';
+import { getSkipIdenticalText } from '@/lib/ffx/import-preferences';
 import { compareKindLabels, entryKindsAlpha } from '@/lib/ffx/kinds';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
@@ -32,6 +33,30 @@ import {
   previewImport,
   selectImportFile,
 } from '@/lib/ffx/tree-data';
+
+/**
+ * Opções do import de TEXTO: a preferência global entra no payload (o backend
+ * não lê o localStorage). Imagem/binário não usam o campo.
+ */
+function textImportOptions(opts: dto.ImportDestination): dto.TextImportOptions {
+  return { ...opts, skip_identical: getSkipIdenticalText() };
+}
+
+function destinationLabel(opts: dto.ImportDestination): string {
+  const dests: string[] = [];
+  if (opts.write_mods) dests.push('mods/');
+  if (opts.insert_filelist) dests.push('filelist');
+  return dests.length === 0 ? 'nenhum destino' : dests.join(' e ');
+}
+
+function afterTextImport(opts: dto.ImportDestination): void {
+  if (opts.insert_filelist) invalidateFilelistCache();
+  try {
+    Events.Emit('ImportDone');
+  } catch {
+    // sem runtime Wails (dev no browser) — segue sem recarga automática
+  }
+}
 
 /**
  * Controles Exportar/Importar da barra de abas + diálogo de resumo de import.
@@ -57,20 +82,6 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     insert_filelist: false,
   });
   const [bulkOpen, setBulkOpen] = useState(false);
-  const destinationLabel = (opts: dto.ImportDestination): string => {
-    const dests: string[] = [];
-    if (opts.write_mods) dests.push('mods/');
-    if (opts.insert_filelist) dests.push('filelist');
-    return dests.length === 0 ? 'nenhum destino' : dests.join(' e ');
-  };
-  const afterTextImport = (opts: dto.ImportDestination) => {
-    if (opts.insert_filelist) invalidateFilelistCache();
-    try {
-      Events.Emit('ImportDone');
-    } catch {
-      // sem runtime Wails (dev no browser) — segue sem recarga automática
-    }
-  };
 
   // Formato de exportação vem do BOTÃO DE FORMATO do header (direita do
   // botão de configurações) — a store `exportSelection` é a única fonte;
@@ -144,7 +155,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     try {
       const path = await selectImportFile(version);
       if (!path) return;
-      setImportSummary(await previewImport(path, version, importOptions));
+      setImportSummary(await previewImport(path, version, textImportOptions(importOptions)));
     } catch (error) {
       toast.error(parseError(error));
     }
@@ -164,7 +175,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     const toastId = 'import';
     toast.loading('Importando…', { id: toastId });
     try {
-      const changed = await importFile(current.path, version, options);
+      const changed = await importFile(current.path, version, textImportOptions(options));
       setImportSummary(null);
       const ignored = current.warnings?.length ?? 0;
       const skippedRows = current.skipped?.length ?? 0;
@@ -175,11 +186,19 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
       if (ignored > 0) parts.push(`${ignored} entrada(s) ignorada(s)`);
       if (skippedRows > 0) parts.push(`${skippedRows} row(s) ignorada(s)`);
       const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-      toast.success(
-        `Importação concluída — ${changed} texto(s) atualizado(s) → ` +
-          `${destinationLabel(options)}.${suffix}`,
-        { id: toastId },
-      );
+      if (changed === 0) {
+        toast.warning(
+          `Nada a importar — ${current.path.split(/[\\/]/).pop() ?? current.path}: ` +
+            'os values são iguais ao ZTR atual ou ao original.',
+          { id: toastId, duration: 6000 },
+        );
+      } else {
+        toast.success(
+          `Importação concluída — ${changed} texto(s) atualizado(s) → ` +
+            `${destinationLabel(options)}.${suffix}`,
+          { id: toastId },
+        );
+      }
       afterTextImport(options);
     } catch (error) {
       toast.error(parseError(error), { id: toastId });

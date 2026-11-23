@@ -21,6 +21,14 @@ type TextValidateItem struct {
 	UnitID string `json:"unit_id"`
 	// Path é o artefato (json/strings/csv/xlsx/po).
 	Path string `json:"path"`
+	// SkipIdentical: no import por nó, pula linhas cujo value é igual ao texto
+	// atual do ZTR ou ao original/pristine. Só artefatos de texto; binário
+	// pronto não usa este campo.
+	SkipIdentical bool `json:"skip_identical,omitempty"`
+	// OverlayMods: no import por NÓ, compara com o que a tabela mostra
+	// (mods-first) mesmo quando o baseline caiu para data/. O bulk mantém o
+	// baseline de data/ (false).
+	OverlayMods bool `json:"overlay_mods,omitempty"`
 }
 
 // TextValidation é o resultado por item. Compatible=false bloqueia o item;

@@ -171,19 +171,73 @@ func findArtifactUnitEntry(c dto.Collection, unitID string) (dto.FileEntry, bool
 
 // textMatch é o resultado da comparação por ocorrência de chave.
 type textMatch struct {
-	present     int
-	missing     int
-	extra       int
-	changed     int
-	byKey       map[string]string
-	skipped     []dto.ImportRowIssue
-	missingKeys []string
+	present       int
+	missing       int
+	extra         int
+	changed       int
+	applicable    int
+	identicalCur  int
+	identicalOrig int
+	byKey         map[string]string
+	skipped       []dto.ImportRowIssue
+	missingKeys   []string
+}
+
+// textValueIdentical compara um value importado com os dois baselines do
+// import de texto: o texto ATUAL do ZTR (mods-first) e o ORIGINAL/pristine.
+func textValueIdentical(content *UnitContent, name, target, source string) (identicalCur, identicalOrig bool) {
+	if target == "" {
+		return false, false
+	}
+	if cur, ok := content.Cur[name]; ok && target == cur {
+		identicalCur = true
+	}
+	if source != "" {
+		identicalOrig = target == source
+	} else if orig, ok := content.Orig[name]; ok && orig != "" {
+		identicalOrig = target == orig
+	}
+	return identicalCur, identicalOrig
+}
+
+// textIdenticalMessage devolve UM aviso (ou "") para o resultado da comparação
+// de values. Nunca gera "100% idêntico" + "nada a importar" como duas linhas:
+// o "nada a importar" já é a consequência do 100%.
+func textIdenticalMessage(prefix string, applicable, identicalCur, identicalOrig, changed int) string {
+	switch {
+	case applicable > 0 && identicalCur == applicable && identicalOrig == applicable:
+		return fmt.Sprintf(
+			"%s100%% dos valores são idênticos ao texto atual do ZTR e ao original (%d/%d); "+
+				"artefato sem tradução, nada a importar",
+			prefix, applicable, applicable)
+	case applicable > 0 && identicalCur == applicable:
+		return fmt.Sprintf(
+			"%s100%% dos valores são idênticos ao texto atual do ZTR (%d/%d); nada a importar",
+			prefix, identicalCur, applicable)
+	case applicable > 0 && identicalOrig == applicable:
+		return fmt.Sprintf(
+			"%s100%% dos valores são iguais ao original (%d/%d); artefato sem tradução, nada a importar",
+			prefix, identicalOrig, applicable)
+	case changed == 0:
+		return prefix + "nada a importar"
+	}
+	return ""
+}
+
+// textRowIdentical é o caso do artefato (dto.TextRow).
+func textRowIdentical(content *UnitContent, name string, row dto.TextRow) (identicalCur, identicalOrig bool) {
+	return textValueIdentical(content, name, row.Target, row.Source)
 }
 
 // matchTextRows casa as rows do artefato com as chaves da unidade.
 // Chaves repetidas são repetições reais: cada ocorrência consome uma
 // ocorrência da unidade.
-func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent) textMatch {
+//
+// skipIdentical só é verdadeiro no import de TEXTO com a opção ligada: a
+// linha cujo Target é igual ao texto atual do ZTR ou ao original não é
+// aplicada (o texto atual permanece). As contagens de idênticos são
+// preenchidas SEMPRE, para o aviso de 100%.
+func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent, skipIdentical bool) textMatch {
 	out := textMatch{byKey: make(map[string]string, len(rows))}
 	remaining := make(map[string]int, len(content.IDs))
 	unitCounts := make(map[string]int, len(content.IDs))
@@ -214,7 +268,21 @@ func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent) text
 		remaining[name]--
 		matched[name]++
 		out.present++
-		if row.Target != "" && row.Target != content.Cur[name] {
+		if row.Target == "" {
+			continue
+		}
+		out.applicable++
+		identicalCur, identicalOrig := textRowIdentical(content, name, row)
+		if identicalCur {
+			out.identicalCur++
+		}
+		if identicalOrig {
+			out.identicalOrig++
+		}
+		if skipIdentical && (identicalCur || identicalOrig) {
+			continue
+		}
+		if row.Target != content.Cur[name] {
 			out.changed++
 			out.byKey[name] = row.Target
 		}
@@ -308,14 +376,14 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 	v.Found = true
 	v.Kind = unit.Kind
 	v.TargetPath = unit.Primary
-	overlay := textOverlayMods(source, unit)
+	overlay := textOverlayMods(source, unit) || item.OverlayMods
 	content, err := loadTextContent(part, unit, overlay)
 	if err != nil {
 		v.Errors = append(v.Errors, err.Error())
 		return v
 	}
 	report := validateTextArtifact(content.IDs, entry.Rows)
-	m := matchTextRows(unitID, entry.Rows, content)
+	m := matchTextRows(unitID, entry.Rows, content, item.SkipIdentical)
 	v.Rows = len(entry.Rows)
 	v.UnitKeys = len(content.IDs)
 	v.KeysPresent = report.Present
@@ -336,6 +404,11 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 	if report.Extra > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf(
 			"%s: %d linha(s) do artefato não existem na unidade; serão ignoradas", unitID, report.Extra))
+	}
+	if msg := textIdenticalMessage(
+		unitID+": ", m.applicable, m.identicalCur, m.identicalOrig, m.changed,
+	); msg != "" {
+		v.Warnings = append(v.Warnings, msg)
 	}
 	return v
 }

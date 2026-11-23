@@ -12,6 +12,17 @@
   chaves na unidade bloqueia só aquela unidade.
 - Import por nó e view da imagem usam o mesmo núcleo de comparação; o view
   aceita DDS sem comparar o nome do arquivo.
+- Import por nó do filelist: escolher o arquivo só valida; a aplicação sempre
+  depende do clique em Importar (arquivo limpo não mostra card de resumo).
+- O destino exibido pelo Comprimir passa a ser `mods/partN` (o caminho real
+  gravado); falha ao gravar em `mods/` vira erro quando não há outro destino.
+- Import de texto: aviso quando **100%** dos values são idênticos ao ZTR atual
+  ou ao original; unidade sem mudanças reais não grava binário no-op.
+- Configurações ganhou “Pular linhas idênticas no import de texto” (desligado
+  por padrão): pula values iguais ao ZTR atual ou ao original. O import de
+  binário pronto continua validando só as chaves.
+- Avisos de 100% são únicos (incorporam “nada a importar”); num `_all` 100%
+  idêntico o aviso é único do artefato, sem uma linha por unidade.
 - Bulk passa a varrer texto também em `mods/edits` (exportados/avulsos).
 
 ## FINAL FANTASY XIII — telas de UI (YKD)

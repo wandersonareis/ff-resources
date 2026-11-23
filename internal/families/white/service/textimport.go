@@ -390,6 +390,9 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	sort.Strings(langList)
 	plan.summary.Languages = langList
 
+	var totalApplicable, totalIdenticalCur, totalIdenticalOrig int
+	unitIdenticalWarnings := make([]string, 0, len(unitIDs))
+
 	for _, unitID := range unitIDs {
 		u := acc.units[unitID]
 		kindCounts[u.Kind]++
@@ -432,6 +435,9 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 
 		changed := 0
 		stale := 0
+		applicable := 0
+		identicalCur := 0
+		identicalOrig := 0
 		skipped := make([]dto.ImportRowIssue, 0)
 		for _, name := range names {
 			row := u.Rows[name]
@@ -449,6 +455,20 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				if orig := content.Orig[name]; orig != "" && row.source != orig {
 					stale++
 				}
+			}
+			if row.target == "" {
+				continue
+			}
+			applicable++
+			rowIdenticalCur, rowIdenticalOrig := textValueIdentical(content, name, row.target, row.source)
+			if rowIdenticalCur {
+				identicalCur++
+			}
+			if rowIdenticalOrig {
+				identicalOrig++
+			}
+			if opts.SkipIdentical && (rowIdenticalCur || rowIdenticalOrig) {
+				continue
 			}
 			if row.target == cur {
 				continue
@@ -475,19 +495,42 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			plan.batch.Warnings = append(plan.batch.Warnings,
 				fmt.Sprintf("%s: %d linha(s) com origem divergente — revisar", unitID, stale))
 		}
-		plan.units = append(plan.units, &textImportUnitPlan{
-			unitID:  unitID,
-			kind:    u.Kind,
-			unit:    unit,
-			byKey:   byKey,
-			rows:    len(u.Rows),
-			changed: changed,
-		})
+		totalApplicable += applicable
+		totalIdenticalCur += identicalCur
+		totalIdenticalOrig += identicalOrig
+		if msg := textIdenticalMessage(
+			unitID+": ", applicable, identicalCur, identicalOrig, changed,
+		); msg != "" {
+			unitIdenticalWarnings = append(unitIdenticalWarnings, msg)
+		}
+		if changed > 0 {
+			plan.units = append(plan.units, &textImportUnitPlan{
+				unitID:  unitID,
+				kind:    u.Kind,
+				unit:    unit,
+				byKey:   byKey,
+				rows:    len(u.Rows),
+				changed: changed,
+			})
+		}
 		plan.batch.EntryCount++
 		plan.batch.ChangedTexts += changed
 		plan.summary.EntryCount++
 		plan.summary.TotalIndices += len(u.Rows)
 		plan.summary.ChangedTexts += changed
+	}
+
+	// Um aviso só para o artefato inteiro quando ele não muda nada (ou é 100%
+	// igual ao original): evita N linhas "100% idêntico" + N "nada a importar"
+	// num _all.
+	if msg := textIdenticalMessage(
+		"artefato: ", totalApplicable, totalIdenticalCur, totalIdenticalOrig, plan.summary.ChangedTexts,
+	); msg != "" {
+		plan.batch.Warnings = append(plan.batch.Warnings, msg)
+		plan.summary.Warnings = append(plan.summary.Warnings, msg)
+	} else {
+		plan.batch.Warnings = append(plan.batch.Warnings, unitIdenticalWarnings...)
+		plan.summary.Warnings = append(plan.summary.Warnings, unitIdenticalWarnings...)
 	}
 
 	kinds := make([]string, 0, len(kindCounts))
@@ -611,10 +654,16 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 	if len(plan.units) == 0 {
 		return nil
 	}
-	modsDir, err := config.PartRoot("mods", part)
-	if err != nil {
-		return err
+	// Inserir sozinho não toca em mods/: a raiz só é criada quando há escrita.
+	var modsDir string
+	if opts.WriteMods {
+		dir, derr := config.PartRoot("mods", part)
+		if derr != nil {
+			return derr
+		}
+		modsDir = dir
 	}
+	var err error
 
 	batch := s.progress.NewBatch("Importando textos…")
 	step := batch.Step("Textos")
@@ -622,6 +671,10 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 		step = &progress.Step{}
 	}
 	step.Begin("Textos", len(plan.units))
+
+	var modsWritten, inserted int
+	var modsWriteErrors []string
+	var insertErr error
 
 	var insertItems []InsertItem
 	byRel := make(map[string]*textImportUnitPlan, len(plan.units))
@@ -637,6 +690,10 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 	}
 
 	for _, up := range plan.units {
+		if up.changed == 0 {
+			// Nada a aplicar: não grava um binário no-op nem reaponta o filelist.
+			continue
+		}
 		if isSystemTextUnit(up.unitID) {
 			reason := "layout system ainda não suportado para salvar (preserva o bloco de chaves)"
 			plan.batch.Warnings = append(plan.batch.Warnings, up.unitID+": "+reason)
@@ -688,11 +745,19 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 		if opts.WriteMods {
 			if werr := writeModsFile(part, up.unit.Primary, blob); werr != nil {
 				msg := up.unitID + ": " + werr.Error()
-				plan.batch.Warnings = append(plan.batch.Warnings, msg)
-				plan.summary.Warnings = append(plan.summary.Warnings, msg)
-				// Falha em mods não impede o destino independente Inserir.
+				modsWriteErrors = append(modsWriteErrors, msg)
+				if opts.InsertFilelist {
+					// Falha em mods não impede o destino independente Inserir.
+					plan.batch.Warnings = append(plan.batch.Warnings, msg)
+					plan.summary.Warnings = append(plan.summary.Warnings, msg)
+				} else {
+					// Só Comprimir: sem gravar, a importação falhou.
+					plan.batch.Errors = append(plan.batch.Errors, msg)
+					plan.summary.Errors = append(plan.summary.Errors, msg)
+				}
 			} else {
 				wroteMods = true
+				modsWritten++
 			}
 		}
 		if opts.InsertFilelist {
@@ -710,11 +775,13 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 	if opts.InsertFilelist && len(insertItems) > 0 {
 		outcomes, ierr := s.InsertBlobs(part, insertItems)
 		if ierr != nil {
+			insertErr = ierr
 			plan.batch.Errors = append(plan.batch.Errors, "filelist: "+ierr.Error())
 			plan.summary.Errors = append(plan.summary.Errors, "filelist: "+ierr.Error())
 		}
 		for _, o := range outcomes {
 			if o.Inserted {
+				inserted++
 				continue
 			}
 			up := byRel[o.RelPath]
@@ -732,11 +799,51 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 		}
 	}
 
+	if opts.WriteMods && !opts.InsertFilelist && modsWritten == 0 && len(modsWriteErrors) > 0 {
+		step.End()
+		batch.Fail()
+		batch.End()
+		return fmt.Errorf("falha ao gravar em mods/: %s", modsWriteErrors[0])
+	}
+	if opts.InsertFilelist && !opts.WriteMods && inserted == 0 {
+		reason := "nenhum binário inserido no filelist"
+		if insertErr != nil {
+			reason = "filelist: " + insertErr.Error()
+		}
+		step.End()
+		batch.Fail()
+		batch.End()
+		return fmt.Errorf("%s", reason)
+	}
+	// Os dois destinos marcados: falha total (nada gravado nem inserido) também
+	// não pode terminar como sucesso.
+	if opts.WriteMods && opts.InsertFilelist && modsWritten == 0 && inserted == 0 &&
+		(len(modsWriteErrors) > 0 || insertErr != nil) {
+		reason := "nenhum binário gravado em mods/ nem inserido no filelist"
+		if len(modsWriteErrors) > 0 {
+			reason = modsWriteErrors[0]
+		} else if insertErr != nil {
+			reason = "filelist: " + insertErr.Error()
+		}
+		step.End()
+		batch.Fail()
+		batch.End()
+		return fmt.Errorf("%s", reason)
+	}
+
 	if opts.WriteMods {
 		invalidateCollection(part)
 	}
+	written := modsWritten
+	destination := modsDir
+	if !opts.WriteMods {
+		written = inserted
+		destination = "filelist (white bin)"
+	} else if opts.InsertFilelist {
+		destination = modsDir + " + filelist"
+	}
 	step.End()
-	batch.SetSummary(len(plan.units), TranslatedTextRoot(part))
+	batch.SetSummary(written, destination)
 	batch.End()
 	return nil
 }

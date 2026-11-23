@@ -133,6 +133,11 @@ export interface ImageImportPreview {
 export interface ImportDestination {
   write_mods: boolean;
   insert_filelist: boolean;
+  /**
+   * Só import de TEXTO: pula linhas cujo value é igual ao texto atual do ZTR
+   * ou ao original/pristine. O import de binário pronto ignora.
+   */
+  skip_identical?: boolean;
 }
 
 /** Alias histórico do import de imagem. */

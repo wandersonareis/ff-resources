@@ -2,7 +2,7 @@
 
 import type * as dto from '@ff-resources/ui/dto';
 // Import por nó do filelist (texto/binário ou imagem vista).
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
 import { Button } from '@/components/ui/button';
@@ -16,6 +16,7 @@ import {
 } from '@/components/ui/dialog';
 import { parseError } from '@/lib/ffx/error-handler';
 import type { GameVersionId } from '@/lib/ffx/game-version';
+import { getSkipIdenticalText } from '@/lib/ffx/import-preferences';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
   importImageFile,
@@ -61,6 +62,8 @@ export function FilelistImportDialog({
   const [busy, setBusy] = useState(false);
   const [issuesOpen, setIssuesOpen] = useState<'warnings' | 'errors' | null>(null);
   const [imageMode, setImageMode] = useState<'image' | 'binary'>('image');
+  // Descarta o preview de uma seleção anterior quando o destino muda no meio.
+  const validateSeq = useRef(0);
   const isImage = target?.image === true;
   const hasDestination = options.write_mods || options.insert_filelist;
   const insert = useInsertAvailability(version, options.insert_filelist);
@@ -78,29 +81,46 @@ export function FilelistImportDialog({
 
   if (!target) return null;
 
-  const validate = async (file: string): Promise<void> => {
+  // Opções do import de TEXTO: a preferência global entra no payload (o
+  // backend não vê o localStorage). Imagem/binário não usam o campo.
+  const textOptions = (opts: dto.ImportDestination): dto.TextImportOptions => ({
+    ...opts,
+    skip_identical: getSkipIdenticalText(),
+  });
+
+  const validate = async (file: string, opts: dto.ImportDestination = options): Promise<void> => {
+    const seq = ++validateSeq.current;
     setPath(file);
     setSummary(null);
-    if (!hasDestination) return;
+    if (!opts.write_mods && !opts.insert_filelist) return;
     setBusy(true);
     try {
       const s = isImage
         ? imageMode === 'binary'
-          ? await previewImportImageNodeBinary(version, target.id, file, options)
-          : await previewImportImageFile(version, target.id, file, options)
-        : await previewImportNode(version, target.id, file, options);
+          ? await previewImportImageNodeBinary(version, target.id, file, opts)
+          : await previewImportImageFile(version, target.id, file, opts)
+        : await previewImportNode(version, target.id, file, textOptions(opts));
+      if (seq !== validateSeq.current) return;
       setSummary(s);
-      const warnings = s.warnings ?? [];
-      const errors = s.errors ?? [];
-      const compatible = s.compatible !== false;
-      if (compatible && warnings.length === 0 && errors.length === 0) {
-        await apply(file);
-      }
     } catch (error) {
-      toast.error(parseError(error));
+      if (seq === validateSeq.current) toast.error(parseError(error));
     } finally {
-      setBusy(false);
+      if (seq === validateSeq.current) setBusy(false);
     }
+  };
+
+  // Trocar o destino (Converter/Inserir) muda o baseline da validação: com um
+  // arquivo já escolhido, refaz o preview para o card refletir o novo destino.
+  const changeOptions = (next: dto.ImportDestination): void => {
+    setOptions(next);
+    setIssuesOpen(null);
+    if (!next.write_mods && !next.insert_filelist) {
+      validateSeq.current += 1;
+      setSummary(null);
+      setBusy(false);
+      return;
+    }
+    if (path) void validate(path, next);
   };
 
   const pick = async (): Promise<void> => {
@@ -134,10 +154,19 @@ export function FilelistImportDialog({
         } else {
           await importImageFile(version, target.id, file, options);
         }
+        toast.success(`Importado em ${target.label}.`);
       } else {
-        await importNode(version, target.id, file, options);
+        const result = await importNode(version, target.id, file, textOptions(options));
+        const changed = result?.changed_texts ?? 0;
+        const resultWarnings = result?.warnings ?? [];
+        if (changed === 0) {
+          toast.warning(`Nada a importar em ${target.label}.`, { duration: 6000 });
+        } else if (resultWarnings.length > 0) {
+          toast.warning(`Importado com avisos em ${target.label}.`, { duration: 6000 });
+        } else {
+          toast.success(`Importado em ${target.label}.`);
+        }
       }
-      toast.success(`Importado em ${target.label}.`);
       onDone();
       onOpenChange(false);
     } catch (error) {
@@ -199,7 +228,7 @@ export function FilelistImportDialog({
               </div>
             ) : null}
 
-            <ImportDestinationOptions options={options} onChange={setOptions} disabled={busy} />
+            <ImportDestinationOptions options={options} onChange={changeOptions} disabled={busy} />
 
             {insertBlocked ? (
               <p className="rounded-md border border-warning/50 bg-warning/10 p-2 text-xs text-warning">
@@ -219,11 +248,12 @@ export function FilelistImportDialog({
               {path ? <span className="truncate text-xs text-muted-foreground">{path}</span> : null}
             </div>
 
-            {summary ? (
+            {summary && (hasIssues || incompatible) ? (
               <div className="space-y-2 rounded-md border p-2 text-xs">
                 {summary.binary && summary.ref ? (
                   <p>
-                    Binário de imagem: {summary.compatible === false ? 'incompatível' : 'compatível'}
+                    Binário de imagem:{' '}
+                    {summary.compatible === false ? 'incompatível' : 'compatível'}
                   </p>
                 ) : summary.binary ? (
                   <p>

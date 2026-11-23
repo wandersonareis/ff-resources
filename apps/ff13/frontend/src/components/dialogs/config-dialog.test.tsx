@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyConfigSnapshot } from '@/lib/ffx/config-store';
 import { ConfigDialogContent } from './config-dialog';
@@ -53,6 +53,7 @@ beforeEach(() => {
   SelectGameExeForPart.mockReset();
   toastError.mockReset();
   for (const key of Object.keys(roots)) delete roots[key];
+  localStorage.removeItem('ff13.skipIdenticalText');
   applyConfigSnapshot({ enable_mods: true, game_version: 'part1' });
 });
 
@@ -73,6 +74,19 @@ describe('ConfigDialogContent: validação da instalação', () => {
     // Sem raiz a validação nem é chamada (config local vazia).
     expect(ValidateGameRoot).not.toHaveBeenCalled();
     expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('checkbox de pular linhas idênticas começa desmarcado e alterna', () => {
+    localStorage.removeItem('ff13.skipIdenticalText');
+    render(<ConfigDialogContent />);
+
+    const checkbox = screen.getByRole('checkbox', { name: /Pular linhas idênticas/ });
+    expect(checkbox).not.toBeChecked();
+
+    fireEvent.click(checkbox);
+
+    expect(checkbox).toBeChecked();
+    expect(localStorage.getItem('ff13.skipIdenticalText')).toBe('1');
   });
 
   it('caminho configurado e inválido pinta o input e notifica', async () => {

@@ -40,6 +40,7 @@ func (s *Service) PreviewImportNode(part, unitID, path string, opts dto.TextImpo
 
 // ImportNode revalida e aplica o arquivo na unidade.
 func (s *Service) ImportNode(part, unitID, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+	opts = normalizedTextImportOptions(opts)
 	summary, err := s.PreviewImportNode(part, unitID, path, opts)
 	if err != nil {
 		return summary, err
@@ -91,7 +92,7 @@ func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts dto
 	opts = normalizedTextImportOptions(opts)
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	v, err := s.ValidateText(part, source, dto.TextValidateItem{
-		UnitID: unitID, Path: path,
+		UnitID: unitID, Path: path, SkipIdentical: opts.SkipIdentical, OverlayMods: true,
 	})
 	if err != nil {
 		summary.Errors = append(summary.Errors, err.Error())
@@ -325,41 +326,6 @@ func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto
 	return nil
 }
 
-func textNodeMatch(content *UnitContent, rows []dto.TextRow) (byKey map[string]string, changed, present, missing, extra int) {
-	byKey = make(map[string]string, len(content.Cur))
-	for k, v := range content.Cur {
-		byKey[k] = v
-	}
-	targets := map[string]string{}
-	seen := map[string]bool{}
-	for _, r := range rows {
-		name := textNodeRowName(r)
-		if name == "" {
-			extra++
-			continue
-		}
-		seen[name] = true
-		targets[name] = r.Target
-	}
-	for name := range seen {
-		if cur, ok := content.Cur[name]; ok {
-			present++
-			if t := targets[name]; t != "" && t != cur {
-				changed++
-				byKey[name] = t
-			}
-		} else {
-			extra++
-		}
-	}
-	for k := range content.Cur {
-		if !seen[k] {
-			missing++
-		}
-	}
-	return byKey, changed, present, missing, extra
-}
-
 func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.ImportSummary, source string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
 	c, _, err := parseTextArtifact(path)
 	if err != nil {
@@ -373,11 +339,29 @@ func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.Imp
 	if err != nil {
 		return summary, err
 	}
-	content, err := loadTextContent(part, unit, textOverlayMods(effective, unit))
+	content, err := loadTextContent(part, unit, true)
 	if err != nil {
 		return summary, err
 	}
-	byKey, changed, _, _, _ := textNodeMatch(content, entry.Rows)
+	m := matchTextRows(unitID, entry.Rows, content, opts.SkipIdentical)
+	summary.ChangedTexts = m.changed
+	if len(summary.Entries) > 0 {
+		summary.Entries[0].ChangedTexts = m.changed
+	}
+	if m.changed == 0 {
+		// Nada aplicável: o preview já carrega o aviso (idêntico/100% ou nada a
+		// importar) e o binário atual NÃO é tocado.
+		return summary, nil
+	}
+	// O escritor precisa do mapa COMPLETO: linhas puladas/iguais continuam com
+	// o texto atual; só as mudanças reais sobrescrevem.
+	byKey := make(map[string]string, len(content.Cur))
+	for k, v := range content.Cur {
+		byKey[k] = v
+	}
+	for k, v := range m.byKey {
+		byKey[k] = v
+	}
 	plan := &textImportPlan{
 		batch:   dto.ImportBatch{Kinds: []string{}, Files: []string{}, Errors: []string{}, Warnings: []string{}},
 		summary: summary,
@@ -385,7 +369,7 @@ func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.Imp
 		source:  effective,
 		units: []*textImportUnitPlan{{
 			unitID: unitID, kind: unit.Kind, unit: unit,
-			byKey: byKey, rows: len(entry.Rows), changed: changed,
+			byKey: byKey, rows: len(entry.Rows), changed: m.changed,
 		}},
 	}
 	if err := s.applyTextImportPlan(part, plan, opts); err != nil {

@@ -13,4 +13,9 @@ package dto
 type TextImportOptions struct {
 	WriteMods      bool `json:"write_mods"`
 	InsertFilelist bool `json:"insert_filelist"`
+	// SkipIdentical vale SÓ para artefatos de TEXTO: linhas cujo value é igual
+	// ao texto atual do ZTR ou ao original/pristine não são aplicadas (o texto
+	// atual permanece). Import de binário pronto ignora esta opção; as chaves
+	// continuam sendo validadas.
+	SkipIdentical bool `json:"skip_identical,omitempty"`
 }

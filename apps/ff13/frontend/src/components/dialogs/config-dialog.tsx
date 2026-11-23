@@ -41,12 +41,13 @@ import {
 } from '@/lib/ffx/config-store';
 import { editDraft } from '@/lib/ffx/edit-draft';
 import { isDesktop } from '@/lib/ffx/env';
+import { GAME_VERSIONS } from '@/lib/ffx/game-version';
+import { setSkipIdenticalText, useSkipIdenticalText } from '@/lib/ffx/import-preferences';
 import {
   languageLabel,
   languageOptionLabel,
   SOURCE_LANGUAGE_CODES,
 } from '@/lib/ffx/language-labels';
-import { GAME_VERSIONS } from '@/lib/ffx/game-version';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
   type LocalConfigSnapshot,
@@ -91,6 +92,7 @@ export function ConfigDialog({
  */
 export function ConfigDialogContent() {
   const config = useAppConfig();
+  const skipIdenticalText = useSkipIdenticalText();
 
   // Catálogo de source do FRONTEND: o backend só valida a sigla. A lista é
   // estática para o menu abrir mesmo sem binding e para o i18n trocar só o
@@ -365,6 +367,24 @@ export function ConfigDialogContent() {
             Ligado, a tabela mostra a tradução de <code className="mx-1">mods/</code>; desligado,
             mostra o original de <code className="mx-1">data/</code>. O export sempre usa o original
             como fonte e a tradução como destino.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-start gap-2 pt-2">
+        <Checkbox
+          id="SkipIdenticalText"
+          checked={skipIdenticalText}
+          onCheckedChange={(v) => setSkipIdenticalText(Boolean(v))}
+        />
+        <div className="grid gap-1 leading-none">
+          <Label htmlFor="SkipIdenticalText" className="cursor-pointer">
+            Pular linhas idênticas no import de texto
+          </Label>
+          <p className="text-xs text-muted-foreground">
+            Ao importar artefatos de texto, ignora linhas cujo value é igual ao texto atual do ZTR
+            ou ao original/pristine. Não se aplica a import de binário pronto; as chaves continuam
+            validadas.
           </p>
         </div>
       </div>
