@@ -138,22 +138,42 @@ func scanBulkBinaries(part string) ([]bulkBinaryFile, error) {
 	return out, walkErr
 }
 
-// bulkTextFiles devolve os artefatos do formato escolhido e quantos ficaram
-// de fora por serem de outro formato.
-func bulkTextFiles(part, format string) (files []string, other int, err error) {
-	root := TranslatedTextRoot(part)
-	all, err := walkTextArtifacts(root)
-	if err != nil {
-		return nil, 0, err
+// bulkTextArtifact é um artefato de texto encontrado no bulk.
+type bulkTextArtifact struct {
+	Path string // caminho absoluto
+	Rel  string // caminho relativo à raiz (para mensagens)
+	Root string // raiz da varredura
+}
+
+// bulkTextFiles devolve os artefatos do formato escolhido em translated/text e
+// edits (exportados/avulsos) e quantos ficaram de fora por serem de outro
+// formato.
+func bulkTextFiles(part, format string) (files []bulkTextArtifact, other int, err error) {
+	roots := []string{TranslatedTextRoot(part)}
+	if modsRoot, rerr := config.DataRoot("mods"); rerr == nil {
+		roots = append(roots, filepath.Join(modsRoot, "edits"))
 	}
-	for _, f := range all {
-		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(f)), ".")
-		if format == "" || ext == format {
-			files = append(files, f)
-			continue
+	seen := map[string]bool{}
+	for _, root := range roots {
+		all, werr := walkTextArtifacts(root)
+		if werr != nil {
+			return nil, 0, werr
 		}
-		other++
+		for _, rel := range all {
+			path := filepath.Join(root, filepath.FromSlash(rel))
+			if seen[path] {
+				continue
+			}
+			seen[path] = true
+			ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(rel)), ".")
+			if format == "" || ext == format {
+				files = append(files, bulkTextArtifact{Path: path, Rel: rel, Root: root})
+				continue
+			}
+			other++
+		}
 	}
+	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return files, other, nil
 }
 
@@ -164,12 +184,11 @@ func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateIt
 	if err != nil {
 		return nil, 0, nil, nil, err
 	}
-	root := TranslatedTextRoot(part)
-	for _, rel := range files {
-		path := filepath.Join(root, filepath.FromSlash(rel))
+	for _, artifact := range files {
+		path := artifact.Path
 		c, _, perr := parseTextArtifact(path)
 		if perr != nil {
-			errs = append(errs, fmt.Sprintf("%s: %v", rel, perr))
+			errs = append(errs, fmt.Sprintf("%s: %v", artifact.Rel, perr))
 			continue
 		}
 		for _, key := range c.SortedKeys() {
@@ -184,7 +203,7 @@ func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateIt
 				}
 			}
 			if id == "" {
-				warnings = append(warnings, fmt.Sprintf("%s: entrada sem unidade no metadata", rel))
+				warnings = append(warnings, fmt.Sprintf("%s: entrada sem unidade no metadata", artifact.Rel))
 				continue
 			}
 			items = append(items, dto.TextValidateItem{UnitID: id, Path: path})
@@ -224,11 +243,25 @@ func (s *Service) bulkImageItems(part string) ([]dto.ImageValidateItem, error) {
 	return items, nil
 }
 
-// PreviewBulkImport monta o sumário SEM aplicar. Conta tudo o que foi// encontrado e calcula o que o modo escolhido realmente aplica.
+// PreviewBulkImport monta o sumário SEM aplicar com o destino padrão
+// (Comprimir). Mantido para compatibilidade; a UI usa a variante com options.
 func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImportPreview, error) {
+	return s.PreviewBulkImportWithOptions(part, mode, textFormat, dto.TextImportOptions{WriteMods: true})
+}
+
+// PreviewBulkImportWithOptions monta o sumário SEM aplicar. Conta tudo o que
+// foi encontrado e calcula o que o modo/destino escolhido realmente aplica.
+func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, opts dto.TextImportOptions) (dto.BulkImportPreview, error) {
 	part = config.NormalizePart(part)
+	opts = normalizedTextImportOptions(opts)
+	if opts.InsertFilelist && !insertAvailable(part) {
+		return dto.BulkImportPreview{}, fmt.Errorf(
+			"inserir no filelist exige uma instalação válida do jogo para %s", part)
+	}
 	mode = normalizeBulkMode(mode)
 	format := normalizeBulkTextFormat(textFormat)
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	baseMode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
 	root, _ := config.PartRoot("mods", part)
 	out := dto.BulkImportPreview{
 		Mode: mode, Format: format, Root: root,
@@ -242,28 +275,44 @@ func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImpo
 		return out, err
 	}
 	out.Binaries = len(binaries)
-	binaryKeys := make(map[string]bool, len(binaries))
-	for _, b := range binaries {
+	validBinaries := binaries
+	var binaryVals []bulkBinaryValidation
+	if mode != BulkModeTextImage {
+		binaryVals = validateBulkBinaries(part, binaries, baseMode)
+		validBinaries = make([]bulkBinaryFile, 0, len(binaries))
+		for i, v := range binaryVals {
+			out.Warnings = append(out.Warnings, v.Warnings...)
+			for _, e := range v.Errors {
+				out.Errors = append(out.Errors, e)
+				out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "binary", Path: v.Rel, Reason: e})
+			}
+			if v.Compatible {
+				validBinaries = append(validBinaries, binaries[i])
+			}
+		}
+	}
+	binaryKeys := make(map[string]bool, len(validBinaries))
+	for _, b := range validBinaries {
 		binaryKeys[b.Key] = true
 	}
-	out.Warnings = append(out.Warnings, bulkBinarySizeWarnings(part, binaries)...)
+	out.Warnings = append(out.Warnings, bulkBinarySizeWarnings(part, validBinaries, baseMode)...)
 
-	// ---- TEXTO: artefatos de translated/text, baseline data/partN ----
+	// ---- TEXTO: translated/text + edits, baseline pelo destino ----
 	textItems, other, textWarn, textErrs, err := s.bulkTextItems(part, format)
 	if err != nil {
 		return out, err
 	}
 	if format != "" && other > 0 && len(textItems) == 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf(
-			"nenhum artefato .%s em %s; %d artefato(s) de outro formato ignorado(s)",
-			format, TranslatedTextRoot(part), other))
+			"nenhum artefato .%s em translated/text nem edits; %d artefato(s) de outro formato ignorado(s)",
+			format, other))
 	}
 	out.Warnings = append(out.Warnings, textWarn...)
 	for _, e := range textErrs {
 		out.Errors = append(out.Errors, e)
 		out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
 	}
-	textVals, err := s.ValidateTexts(part, dto.ValidationSourceData, textItems)
+	textVals, err := s.ValidateTexts(part, source, textItems)
 	if err != nil {
 		return out, err
 	}
@@ -288,12 +337,12 @@ func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImpo
 	}
 	out.Texts = len(allTextUnits)
 
-	// ---- IMAGEM: DDS exportados (edits/images) + translated/images ----
+	// ---- IMAGEM: edits/images + translated/images, baseline pelo destino ----
 	imageItems, err := s.bulkImageItems(part)
 	if err != nil {
 		return out, err
 	}
-	imageVals, err := s.ValidateImages(part, dto.ValidationSourceData, imageItems)
+	imageVals, err := s.ValidateImagesWithSource(part, source, imageItems)
 	if err != nil {
 		return out, err
 	}
@@ -313,12 +362,12 @@ func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImpo
 	// ---- seleção pelo modo + precedência ----
 	switch mode {
 	case BulkModeBinary:
-		out.SelectedBinaries = len(binaries)
+		out.SelectedBinaries = len(validBinaries)
 	case BulkModeTextImage:
 		out.SelectedTexts = len(textUnits)
 		out.SelectedImages = len(imageFound)
 	default:
-		out.SelectedBinaries = len(binaries)
+		out.SelectedBinaries = len(validBinaries)
 		for _, v := range textUnits {
 			if binaryKeys[bulkKey(v.TargetPath)] {
 				out.IgnoredTexts++
@@ -342,12 +391,8 @@ func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImpo
 }
 
 // bulkBinarySizeWarnings compara o tamanho do binário de mods/ com o original
-// em data/partN. O baseline é SEMPRE data; ausência = aviso (sem fallback).
-func bulkBinarySizeWarnings(part string, files []bulkBinaryFile) []string {
-	root, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil
-	}
+// da fonte do destino. Fonte ausente = aviso (o conteúdo já foi validado).
+func bulkBinarySizeWarnings(part string, files []bulkBinaryFile, mode baselineMode) []string {
 	out := make([]string, 0)
 	for _, f := range files {
 		st, serr := os.Stat(f.Path)
@@ -355,14 +400,14 @@ func bulkBinarySizeWarnings(part string, files []bulkBinaryFile) []string {
 			out = append(out, fmt.Sprintf("binário %s: %v", f.Rel, serr))
 			continue
 		}
-		orig, oerr := os.Stat(filepath.Join(root, filepath.FromSlash(f.Rel)))
+		_, orig, oerr := resolveBaseline(part, f.Rel, mode)
 		if oerr != nil {
 			out = append(out, fmt.Sprintf(
-				"binário %s: não encontrado em data/partN — tamanho não verificado (extraia pelo contexto do filelist)",
+				"binário %s: original não encontrado na fonte do destino — tamanho não verificado",
 				f.Rel))
 			continue
 		}
-		origLen := orig.Size()
+		origLen := int64(len(orig))
 		newLen := st.Size()
 		if origLen <= 0 {
 			continue
@@ -370,7 +415,7 @@ func bulkBinarySizeWarnings(part string, files []bulkBinaryFile) []string {
 		if newLen < origLen*7/10 || newLen > origLen*13/10 {
 			pct := float64(newLen-origLen) * 100 / float64(origLen)
 			out = append(out, fmt.Sprintf(
-				"binário %s: tamanho fora de 30%% do original em data (original %d, importado %d, %+.1f%%)",
+				"binário %s: tamanho fora de 30%% do original (original %d, importado %d, %+.1f%%)",
 				f.Rel, origLen, newLen, pct))
 		}
 	}
@@ -415,8 +460,14 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportOptions) (dto.BulkImportResult, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
+	if opts.InsertFilelist && !insertAvailable(part) {
+		return dto.BulkImportResult{}, fmt.Errorf(
+			"inserir no filelist exige uma instalação válida do jogo para %s", part)
+	}
 	mode = normalizeBulkMode(mode)
 	format := normalizeBulkTextFormat(textFormat)
+	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	baseMode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
 	res := dto.BulkImportResult{
 		Mode:     mode,
 		Issues:   []dto.BulkImportIssue{},
@@ -427,13 +478,30 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	if err != nil {
 		return res, err
 	}
-	binaryKeys := make(map[string]bool, len(binaries))
-	for _, b := range binaries {
+	validBinaries := binaries
+	if mode != BulkModeTextImage {
+		binaryVals := validateBulkBinaries(part, binaries, baseMode)
+		validBinaries = make([]bulkBinaryFile, 0, len(binaries))
+		for i, v := range binaryVals {
+			for _, w := range v.Warnings {
+				res.Warnings = append(res.Warnings, "binário: "+w)
+			}
+			for _, e := range v.Errors {
+				res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "binary", Path: v.Rel, Reason: e})
+				res.BinaryErrors++
+			}
+			if v.Compatible {
+				validBinaries = append(validBinaries, binaries[i])
+			}
+		}
+	}
+	binaryKeys := make(map[string]bool, len(validBinaries))
+	for _, b := range validBinaries {
 		binaryKeys[b.Key] = true
 	}
 
 	if mode == BulkModeBinary {
-		s.applyBulkBinaries(part, binaries, opts, &res)
+		s.applyBulkBinaries(part, validBinaries, opts, &res)
 		res.Applied = res.BinariesApplied
 		return res, nil
 	}
@@ -450,7 +518,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 		res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
 		res.TextErrors++
 	}
-	textVals, err := s.ValidateTexts(part, dto.ValidationSourceData, textItems)
+	textVals, err := s.ValidateTexts(part, source, textItems)
 	if err != nil {
 		return res, err
 	}
@@ -467,12 +535,16 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 			compatible[v.UnitID] = true
 		}
 	}
-	planFiles, _, ferr := bulkTextFiles(part, format)
+	planArtifacts, _, ferr := bulkTextFiles(part, format)
 	if ferr != nil {
 		return res, ferr
 	}
-	plan, err := buildTextImportPlan(part, TranslatedTextRoot(part),
-		planFiles, nil, false, nil, dto.ValidationSourceData, opts)
+	planFiles := make([]string, 0, len(planArtifacts))
+	for _, a := range planArtifacts {
+		planFiles = append(planFiles, a.Path)
+	}
+	plan, err := buildTextImportPlan(part, "",
+		planFiles, nil, false, nil, source, opts)
 	if err != nil {
 		return res, err
 	}
@@ -517,7 +589,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	if err != nil {
 		return res, err
 	}
-	imageVals, err := s.ValidateImages(part, dto.ValidationSourceData, imageItems)
+	imageVals, err := s.ValidateImagesWithSource(part, source, imageItems)
 	if err != nil {
 		return res, err
 	}
@@ -530,7 +602,11 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 			skipImage[k] = true
 		}
 	}
-	byRoot := map[string][]dto.ImageImportSelectionEntry{}
+	type imageGroup struct {
+		root   string
+		source string
+	}
+	byGroup := map[imageGroup][]dto.ImageImportSelectionEntry{}
 	for i, v := range imageVals {
 		for _, w := range v.Warnings {
 			res.Warnings = append(res.Warnings, "imagem: "+w)
@@ -545,15 +621,19 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 		if skipImage[bulkKey(v.Container)] || skipImage[bulkKey(v.Payload)] {
 			continue
 		}
-		root := imageItemRoot(part, imageItems[i])
-		byRoot[root] = append(byRoot[root], dto.ImageImportSelectionEntry{ID: v.Path, Image: true})
+		src := v.Source
+		if src == "" {
+			src = dto.ValidationSourceData
+		}
+		key := imageGroup{root: imageItemRoot(part, imageItems[i]), source: src}
+		byGroup[key] = append(byGroup[key], dto.ImageImportSelectionEntry{ID: v.Path, Image: true})
 	}
-	for root, entries := range byRoot {
+	for g, entries := range byGroup {
 		out, oerr := s.ImportImages(part, dto.ImageImportSelection{
 			WriteMods:      opts.WriteMods,
 			InsertFilelist: opts.InsertFilelist,
-			Source:         dto.ValidationSourceData,
-			Root:           root,
+			Source:         g.source,
+			Root:           g.root,
 			Entries:        entries,
 		})
 		if oerr != nil {
@@ -572,7 +652,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	}
 
 	if mode == BulkModeDefault {
-		s.applyBulkBinaries(part, binaries, opts, &res)
+		s.applyBulkBinaries(part, validBinaries, opts, &res)
 	}
 	res.Applied = res.BinariesApplied + res.TextsApplied + res.ImagesApplied
 	return res, nil

@@ -5,7 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/codecs/wpd"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/shared/dto"
 )
 
@@ -116,8 +118,137 @@ func TestBulkBinaryKnownFormats(t *testing.T) {
 	}
 }
 
-// TestBulkImportPrecedence: binário em mods/ vence o texto do mesmo alvo no
-// modo Padrão; os outros modos isolam a fonte.
+// TestBulkTextFromEdits: o bulk também valida o texto exportado/avulso em
+// mods/edits, não só translated/text.
+func TestBulkTextFromEdits(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/zone/ac/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"A"}))
+	editsRoot, err := config.DataRoot("mods")
+	if err != nil {
+		t.Fatal(err)
+	}
+	art := filepath.Join(editsRoot, "edits", "ac.json")
+	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "B"}))
+
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeTextImage, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.SelectedTexts != 1 || len(got.Errors) != 0 {
+		t.Fatalf("texto de edits não validado: %+v", got)
+	}
+}
+// TestBulkPreviewBinaryImagePayload: .imgb é validado pelo layout da tabela
+// alvo; tamanho errado bloqueia, tamanho certo passa.
+func TestBulkPreviewBinaryImagePayload(t *testing.T) {
+	root := setupBulkRoot(t)
+	tableRel := "gui/tex.win32.xgr"
+	payloadRel := "gui/tex.win32.imgb"
+	table := testImageWPD(t, testGTEXSection(imgbcore.GTEXFormatDXT1, 64, 32, 3, 16))
+	writeFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(tableRel)), table)
+	writeFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(payloadRel)), make([]byte, 48))
+
+	writeFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(payloadRel)), make([]byte, 48))
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeBinary, "")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.SelectedBinaries != 1 || len(got.Errors) != 0 {
+		t.Fatalf("payload compatível deveria ser selecionado: %+v", got)
+	}
+
+	writeFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(payloadRel)), make([]byte, 16))
+	got, err = (&Service{}).PreviewBulkImport("part1", BulkModeBinary, "")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.SelectedBinaries != 0 || len(got.Errors) == 0 {
+		t.Fatalf("payload curto deveria falhar: %+v", got)
+	}
+}
+// TestBulkPreviewBinaryTextIncompatibleIsError: binário ZTR sem nenhuma chave
+// do alvo vira erro por arquivo e não é selecionado.
+func TestBulkPreviewBinaryTextIncompatibleIsError(t *testing.T) {
+	root := setupBulkRoot(t)
+	rel := "txtres/zone/ac/txtres_us.ztr"
+	writeFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(rel)),
+		testZtrBlob(t, []string{"real1"}, []string{"A"}))
+	writeFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(rel)),
+		testZtrBlob(t, []string{"other"}, []string{"B"}))
+
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeBinary, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.SelectedBinaries != 0 || len(got.Errors) == 0 {
+		t.Fatalf("esperado erro e 0 selecionados: %+v", got)
+	}
+	if len(got.Issues) == 0 || got.Issues[0].Kind != "binary" {
+		t.Fatalf("issue = %+v", got.Issues)
+	}
+}
+
+// TestBulkPreviewBinaryTextPartialIsWarning: algumas chaves casam → warning e
+// o binário continua selecionado.
+func TestBulkPreviewBinaryTextPartialIsWarning(t *testing.T) {
+	root := setupBulkRoot(t)
+	rel := "txtres/zone/ac/txtres_us.ztr"
+	writeFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(rel)),
+		testZtrBlob(t, []string{"id1", "id2"}, []string{"A", "B"}))
+	writeFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(rel)),
+		testZtrBlob(t, []string{"id1", "extra"}, []string{"A", "C"}))
+
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeBinary, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.SelectedBinaries != 1 || len(got.Errors) != 0 || len(got.Warnings) == 0 {
+		t.Fatalf("esperado warning e 1 selecionado: %+v", got)
+	}
+}
+
+// TestBulkPreviewBinaryTextNoBaselineIsWarning: sem baseline em data o
+// conteúdo não é validado, mas o binário segue selecionado.
+func TestBulkPreviewBinaryTextNoBaselineIsWarning(t *testing.T) {
+	root := setupBulkRoot(t)
+	rel := "txtres/zone/ac/txtres_us.ztr"
+	writeFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(rel)),
+		testZtrBlob(t, []string{"id1"}, []string{"A"}))
+
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeBinary, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.SelectedBinaries != 1 || len(got.Errors) != 0 || len(got.Warnings) == 0 {
+		t.Fatalf("esperado warning e 1 selecionado: %+v", got)
+	}
+}
+
+// TestBulkInvalidBinaryDoesNotSuppressText: binário inválido não pode vencer a
+// precedência contra um texto válido do mesmo alvo.
+func TestBulkInvalidBinaryDoesNotSuppressText(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/zone/ac/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"real1"}, []string{"A"}))
+	writeFile(t, filepath.Join(root, "mods", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"other"}, []string{"B"}))
+	art := filepath.Join(TranslatedTextRoot("part1"), "ac.json")
+	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
+		dto.TextRow{Index: 0, Name: "real1", Source: "A", Target: "B"}))
+
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeDefault, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.SelectedBinaries != 0 || got.SelectedTexts != 1 {
+		t.Fatalf("binário inválido não pode suprimir o texto: %+v", got)
+	}
+}
+
 func TestBulkImportPrecedence(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
