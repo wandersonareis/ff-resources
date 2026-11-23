@@ -99,6 +99,11 @@ export function SelectImageFile(version: unknown, id: string): Promise<string> {
   return Promise.resolve(svc.SelectImageFile(partOf(version), id, '') ?? '');
 }
 
+/** Seletor do import no contexto da árvore: DDS ou binário pronto. */
+export function SelectImageNodeFile(version: unknown, id: string): Promise<string> {
+  return Promise.resolve(svc.SelectImageNodeFile(partOf(version), id) ?? '');
+}
+
 export function SelectImageSavePath(
   version: unknown,
   format: string,
@@ -164,6 +169,30 @@ export function ImportImageFile(
   options?: any,
 ): Promise<any> {
   return svc.ImportImageFile(partOf(version), ref, path, options ?? defaultImportOptions);
+}
+
+/** Import do nó de imagem no contexto da árvore: DDS ou binário pronto. */
+export function PreviewImportImageNodeBinary(
+  version: unknown,
+  ref: string,
+  path: string,
+  options?: any,
+): Promise<any> {
+  return svc.PreviewImportImageNodeBinary(
+    partOf(version),
+    ref,
+    path,
+    options ?? defaultImportOptions,
+  );
+}
+
+export function ImportImageNodeBinary(
+  version: unknown,
+  ref: string,
+  path: string,
+  options?: any,
+): Promise<any> {
+  return svc.ImportImageNodeBinary(partOf(version), ref, path, options ?? defaultImportOptions);
 }
 
 /** Desfaz as inserções no filelist (trunca os bins e restaura os índices). */

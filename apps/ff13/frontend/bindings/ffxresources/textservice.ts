@@ -201,6 +201,28 @@ export async function PreviewBulkImport(
   return ff13.PreviewBulkImport(partOf(version), mode, format);
 }
 
+/**
+ * Preview do bulk com o destino explícito. Cai no PreviewBulkImport antigo
+ * quando os bindings ainda não foram regenerados.
+ */
+export async function PreviewBulkImportWithOptions(
+  version: unknown,
+  mode: string,
+  format: string,
+  options?: any,
+): Promise<any> {
+  const svc = ff13 as any;
+  if (typeof svc.PreviewBulkImportWithOptions === 'function') {
+    return svc.PreviewBulkImportWithOptions(
+      partOf(version),
+      mode,
+      format,
+      options ?? defaultTextImportOptions,
+    );
+  }
+  return ff13.PreviewBulkImport(partOf(version), mode, format);
+}
+
 /** Aplica o bulk no modo escolhido (Padrão/Binário/Texto-Imagem). */
 export async function ImportBulk(
   version: unknown,

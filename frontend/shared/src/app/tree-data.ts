@@ -418,6 +418,13 @@ export function selectImageFile(id: string, version: GameVersionId): Promise<str
   return api().selectImageFile(id, version);
 }
 
+/** Seletor do import no CONTEXTO DA ÁRVORE: DDS ou binário pronto. */
+export function selectImageNodeFile(id: string, version: GameVersionId): Promise<string> {
+  const call = api().selectImageNodeFile;
+  if (!call) return Promise.reject(new Error('Seletor de binário de imagem indisponível.'));
+  return call(version, id);
+}
+
 /** Diálogo "Salvar como" para .dds/.png, já no diretório de trabalho da textura. */
 export function selectImageSavePath(
   format: 'dds' | 'png',
@@ -530,10 +537,11 @@ export function previewBulkImport(
   version: GameVersionId,
   mode: string,
   format: string,
+  options?: dto.ImportDestination,
 ): Promise<dto.BulkImportPreview> {
   const call = api().previewBulkImport;
   if (!call) return Promise.reject(new Error('Import em lote indisponível.'));
-  return call(version, mode, format);
+  return call(version, mode, format, options);
 }
 
 export function importBulk(
@@ -595,6 +603,28 @@ export function importImageFile(
 ): Promise<dto.ImageImportFileSummary> {
   const call = api().importImageFile;
   if (!call) return Promise.reject(new Error('Import de imagem indisponível.'));
+  return call(version, ref, path, options);
+}
+
+export function previewImportImageNodeBinary(
+  version: GameVersionId,
+  ref: string,
+  path: string,
+  options?: dto.ImageImportOptions,
+): Promise<dto.ImageImportFileSummary> {
+  const call = api().previewImportImageNodeBinary;
+  if (!call) return Promise.reject(new Error('Import de binário de imagem indisponível.'));
+  return call(version, ref, path, options);
+}
+
+export function importImageNodeBinary(
+  version: GameVersionId,
+  ref: string,
+  path: string,
+  options?: dto.ImageImportOptions,
+): Promise<dto.ImageImportFileSummary> {
+  const call = api().importImageNodeBinary;
+  if (!call) return Promise.reject(new Error('Import de binário de imagem indisponível.'));
   return call(version, ref, path, options);
 }
 

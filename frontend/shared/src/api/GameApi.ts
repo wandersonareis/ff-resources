@@ -161,8 +161,11 @@ export interface GameApi {
   importNode?(version: string, unitId: string, path: string, options?: any): Promise<any>;
   previewImportImageFile?(version: string, ref: string, path: string, options?: any): Promise<any>;
   importImageFile?(version: string, ref: string, path: string, options?: any): Promise<any>;
+  selectImageNodeFile?(version: string, ref: string): Promise<string>;
+  previewImportImageNodeBinary?(version: string, ref: string, path: string, options?: any): Promise<any>;
+  importImageNodeBinary?(version: string, ref: string, path: string, options?: any): Promise<any>;
   /** FF13: import em lote (binário > texto > imagem). */
-  previewBulkImport?(version: string, mode: string, format: string): Promise<any>;
+  previewBulkImport?(version: string, mode: string, format: string, options?: any): Promise<any>;
   importBulk?(version: string, mode: string, format: string, options?: any): Promise<any>;
   listLanguages(): Promise<Language[]>;
 

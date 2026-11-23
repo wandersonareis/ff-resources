@@ -113,7 +113,15 @@ export const ff13Api: GameApi = {
     image.PreviewImportImageFile(version, ref, path, options),
   importImageFile: (version, ref, path, options) =>
     image.ImportImageFile(version, ref, path, options),
-  previewBulkImport: (version, mode, format) => text.PreviewBulkImport(version, mode, format),
+  previewImportImageNodeBinary: (version, ref, path, options) =>
+    (image as any).PreviewImportImageNodeBinary(version, ref, path, options),
+  importImageNodeBinary: (version, ref, path, options) =>
+    (image as any).ImportImageNodeBinary(version, ref, path, options),
+  previewBulkImport: (version, mode, format, options) => {
+    const withOptions = (text as any).PreviewBulkImportWithOptions;
+    if (withOptions) return withOptions(version, mode, format, options);
+    return text.PreviewBulkImport(version, mode, format);
+  },
   importBulk: (version, mode, format, options) =>
     text.ImportBulk(version, mode, format, options),
   listLanguages: () => text.ListLanguages() as Promise<any>,
@@ -168,6 +176,7 @@ export const ff13Api: GameApi = {
   },
   selectImageExportDir: (version) => image.SelectImageExportDir(version ?? 'part1'),
   selectImageFile: (_id, version) => image.SelectImageFile(version, _id),
+  selectImageNodeFile: (_id, version) => (image as any).SelectImageNodeFile(version, _id),
   selectImageSavePath: (format, suggestedName, id, version) =>
     image.SelectImageSavePath(version, format, suggestedName, id),
 

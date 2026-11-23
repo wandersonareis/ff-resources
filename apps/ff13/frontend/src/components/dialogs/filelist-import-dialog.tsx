@@ -19,10 +19,13 @@ import type { GameVersionId } from '@/lib/ffx/game-version';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
   importImageFile,
+  importImageNodeBinary,
   importNode,
   previewImportImageFile,
+  previewImportImageNodeBinary,
   previewImportNode,
   selectImageFile,
+  selectImageNodeFile,
   selectImportNodeFile,
 } from '@/lib/ffx/tree-data';
 import { useInsertAvailability } from '@/lib/ffx/use-insert-availability';
@@ -57,6 +60,7 @@ export function FilelistImportDialog({
   const [summary, setSummary] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [issuesOpen, setIssuesOpen] = useState<'warnings' | 'errors' | null>(null);
+  const [imageMode, setImageMode] = useState<'image' | 'binary'>('image');
   const isImage = target?.image === true;
   const hasDestination = options.write_mods || options.insert_filelist;
   const insert = useInsertAvailability(version, options.insert_filelist);
@@ -69,6 +73,7 @@ export function FilelistImportDialog({
     setPath('');
     setSummary(null);
     setIssuesOpen(null);
+    setImageMode('image');
   }, [open]);
 
   if (!target) return null;
@@ -80,7 +85,9 @@ export function FilelistImportDialog({
     setBusy(true);
     try {
       const s = isImage
-        ? await previewImportImageFile(version, target.id, file, options)
+        ? imageMode === 'binary'
+          ? await previewImportImageNodeBinary(version, target.id, file, options)
+          : await previewImportImageFile(version, target.id, file, options)
         : await previewImportNode(version, target.id, file, options);
       setSummary(s);
       const warnings = s.warnings ?? [];
@@ -107,7 +114,9 @@ export function FilelistImportDialog({
     }
     try {
       const file = isImage
-        ? await selectImageFile(target.id, version)
+        ? imageMode === 'binary'
+          ? await selectImageNodeFile(target.id, version)
+          : await selectImageFile(target.id, version)
         : await selectImportNodeFile(version);
       if (file) await validate(file);
     } catch (error) {
@@ -120,7 +129,11 @@ export function FilelistImportDialog({
     setBusy(true);
     try {
       if (isImage) {
-        await importImageFile(version, target.id, file, options);
+        if (imageMode === 'binary') {
+          await importImageNodeBinary(version, target.id, file, options);
+        } else {
+          await importImageFile(version, target.id, file, options);
+        }
       } else {
         await importNode(version, target.id, file, options);
       }
@@ -156,6 +169,36 @@ export function FilelistImportDialog({
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
+            {isImage ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted-foreground">Arquivo:</span>
+                <Button
+                  size="sm"
+                  variant={imageMode === 'image' ? 'default' : 'outline'}
+                  disabled={busy}
+                  onClick={() => {
+                    setImageMode('image');
+                    setPath('');
+                    setSummary(null);
+                  }}
+                >
+                  Imagem (DDS)
+                </Button>
+                <Button
+                  size="sm"
+                  variant={imageMode === 'binary' ? 'default' : 'outline'}
+                  disabled={busy}
+                  onClick={() => {
+                    setImageMode('binary');
+                    setPath('');
+                    setSummary(null);
+                  }}
+                >
+                  Binário pronto
+                </Button>
+              </div>
+            ) : null}
+
             <ImportDestinationOptions options={options} onChange={setOptions} disabled={busy} />
 
             {insertBlocked ? (
@@ -178,7 +221,11 @@ export function FilelistImportDialog({
 
             {summary ? (
               <div className="space-y-2 rounded-md border p-2 text-xs">
-                {summary.binary ? (
+                {summary.binary && summary.ref ? (
+                  <p>
+                    Binário de imagem: {summary.compatible === false ? 'incompatível' : 'compatível'}
+                  </p>
+                ) : summary.binary ? (
                   <p>
                     Tamanho: original {summary.size_original} · importado {summary.size_imported} (
                     {Number(summary.size_percent ?? 0).toFixed(1)}%)

@@ -94,11 +94,13 @@ function BulkCounts({
               translated/images).
             </li>
             <li>
-              Compatibilidade validada somente contra <code>data/{version}</code>: o que não existir
-              lá vira aviso — extraia pelo contexto do filelist e importe de novo.
+              Compatibilidade validada em memória contra o destino: Comprimir lê o
+              filelist/white bin primeiro e cai para <code>data/{version}</code>; só
+              Inserir exige jogo válido e lê o filelist.
             </li>
-            <li>Nenhuma chave em comum = incompatível.</li>
-            <li>Binário vence texto e imagem no mesmo alvo.</li>
+            <li>Binário de texto: nenhuma chave em comum = incompatível; parcial = aviso.</li>
+            <li>Binário de imagem: nome do registro + DX, dimensões e mipmaps.</li>
+            <li>Binário válido vence texto e imagem no mesmo alvo.</li>
           </ul>
         </TooltipContent>
       </Tooltip>
@@ -137,7 +139,7 @@ export function BulkImportDialog({
     let cancelled = false;
     setBusy(true);
     setPreview(null);
-    previewBulkImport(version, mode, format)
+    previewBulkImport(version, mode, format, options)
       .then((p) => {
         if (!cancelled) setPreview(p);
       })
@@ -150,7 +152,7 @@ export function BulkImportDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, version, format, report]);
+  }, [open, mode, version, format, options, report]);
 
   const hasDestination = options.write_mods || options.insert_filelist;
   const insert = useInsertAvailability(version, options.insert_filelist);
