@@ -45,6 +45,24 @@ func (FF13Service) SelectImageFile(part, id, version string) string {
 		application.FileFilter{DisplayName: "Texturas DDS (*.dds)", Pattern: "*.dds"})
 }
 
+// SelectImageNodeFile abre o seletor do import pelo CONTEXTO DA ÁRVORE de um
+// nó de imagem: DDS ou binário pronto (.imgb/container).
+func (FF13Service) SelectImageNodeFile(part, id string) string {
+	dir := imageExportRoot(part)
+	if strings.TrimSpace(id) != "" {
+		if path, err := (whiteservice.Service{}).ImageExportPath(part, id, "dds"); err == nil {
+			if candidate := filepath.Dir(path); dirExists(candidate) {
+				dir = candidate
+			}
+		}
+	}
+	return dialog.PickFile("Importar imagem ou binário pronto", dir,
+		application.FileFilter{DisplayName: "Imagem DDS (*.dds)", Pattern: "*.dds"},
+		application.FileFilter{DisplayName: "Binário .imgb (*.imgb)", Pattern: "*.imgb"},
+		application.FileFilter{DisplayName: "Container (*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs)", Pattern: "*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs"},
+	)
+}
+
 // dirExists diz se o caminho é um diretório existente.
 func dirExists(path string) bool {
 	st, err := os.Stat(path)

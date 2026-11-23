@@ -6,6 +6,9 @@ package service
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"ffresources/internal/shared/dto"
 )
@@ -28,6 +31,128 @@ func (s *Service) PreviewImportImageFile(part, ref, path string, opts dto.ImageI
 		Warnings:   v.Warnings,
 	}
 	return out, nil
+}
+
+// PreviewImportImageNodeBinary é o import do CONTEXTO DA ÁRVORE de um nó de
+// imagem: aceita DDS (nome não importa) ou um binário pronto (.imgb ou
+// container). O view da imagem continua usando PreviewImportImageFile.
+func (s *Service) PreviewImportImageNodeBinary(part, ref, path string, opts dto.ImageImportOptions) (dto.ImageImportFileSummary, error) {
+	opts = normalizeImageImportOptions(opts)
+	refDecoded, err := DecodeImageRef(ref)
+	if err != nil {
+		return dto.ImageImportFileSummary{}, err
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	switch ext {
+	case ".dds":
+		return s.PreviewImportImageFile(part, ref, path, opts)
+	}
+
+	tableFile, err := ResolveImageFile(part, refDecoded)
+	if err != nil {
+		return dto.ImageImportFileSummary{}, err
+	}
+	tableRaw, err := tableFile.Read()
+	if err != nil {
+		return dto.ImageImportFileSummary{}, err
+	}
+	candidate, err := os.ReadFile(path)
+	if err != nil {
+		return dto.ImageImportFileSummary{}, err
+	}
+	out := dto.ImageImportFileSummary{
+		Path: path, Ref: ref, Binary: true, SavesBinary: opts.WriteMods,
+		Errors: []string{}, Warnings: []string{}, Compatible: true,
+	}
+
+	if ext == ".imgb" {
+		target, terr := imageImportTargetFromRef(part, refDecoded)
+		if terr != nil {
+			out.Compatible = false
+			out.Errors = append(out.Errors, terr.Error())
+			return out, nil
+		}
+		report, verr := validateImagePayload(part, target.containerRel, tableRaw, target.payload, candidate)
+		if verr != nil {
+			out.Compatible = false
+			out.Errors = append(out.Errors, verr.Error())
+			return out, nil
+		}
+		if !report.Compatible {
+			out.Compatible = false
+			out.Errors = append(out.Errors, fmt.Sprintf(
+				"payload incompatível (esperado %d bytes, importado %d)", report.Expected, report.Actual))
+		}
+		return out, nil
+	}
+
+	if !IsContainerExt(path) {
+		return out, fmt.Errorf("extensão não suportada: %s", ext)
+	}
+	targetRel := canonicalImageRel(part, refDecoded)
+	report, verr := validateImageContainer(part, targetRel, tableRaw, candidate)
+	if verr != nil {
+		out.Compatible = false
+		out.Errors = append(out.Errors, verr.Error())
+		return out, nil
+	}
+	out.Warnings, out.Errors = imageSetIssues(report)
+	out.Compatible = len(out.Errors) == 0
+	return out, nil
+}
+
+// ImportImageNodeBinary aplica o DDS ou o binário pronto no alvo da ref.
+func (s *Service) ImportImageNodeBinary(part, ref, path string, opts dto.ImageImportOptions) (dto.ImageImportFileSummary, error) {
+	opts = normalizeImageImportOptions(opts)
+	summary, err := s.PreviewImportImageNodeBinary(part, ref, path, opts)
+	if err != nil {
+		return summary, err
+	}
+	if !summary.Compatible {
+		return summary, fmt.Errorf("imagem incompatível")
+	}
+	ext := strings.ToLower(filepath.Ext(path))
+	if ext == ".dds" {
+		return summary, s.ImportImage(part, ref, path, opts)
+	}
+	refDecoded, err := DecodeImageRef(ref)
+	if err != nil {
+		return summary, err
+	}
+	candidate, err := os.ReadFile(path)
+	if err != nil {
+		return summary, err
+	}
+	var rel string
+	if ext == ".imgb" {
+		target, terr := imageImportTargetFromRef(part, refDecoded)
+		if terr != nil {
+			return summary, terr
+		}
+		rel = target.payloadRel
+	} else {
+		rel = canonicalImageRel(part, refDecoded)
+	}
+	if rel == "" {
+		return summary, fmt.Errorf("caminho do alvo vazio")
+	}
+	if opts.WriteMods {
+		if err := writeModsFile(part, rel, candidate); err != nil {
+			return summary, err
+		}
+	}
+	if opts.InsertFilelist {
+		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: rel, Data: candidate}})
+		if ierr != nil {
+			return summary, ierr
+		}
+		if len(out) == 0 || !out[0].Inserted {
+			return summary, fmt.Errorf("não indexado no filelist: %s", rel)
+		}
+	}
+	invalidateCollection(part)
+	InvalidateImageFileIndex(part)
+	return summary, nil
 }
 
 // ImportImageFile aplica o DDS na imagem vista (a ref), sem comparar nome.
