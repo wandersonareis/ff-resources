@@ -11,6 +11,10 @@ import (
 // NAVEGAÇÃO do filelist: as raízes (índices) da part, os filhos de um
 // diretório e a união de uma zona. A descoberta e a árvore moram em
 // backend/formats; aqui só a ponte com o frontend.
+//
+// Tudo aqui é SOMENTE LEITURA: os índices são lidos para a memória e os
+// embutidos são extraídos para o temp do SO — nada é gravado na instalação do
+// jogo. A escrita só existe no fluxo explícito de inserção (filelistinsert.go).
 
 // ListFilelistRoots descobre os filelists da PART informada. Onde procurar é
 // decisão da part (part1: white_data/sys; part2: alba_data/sys+udp; part3:
