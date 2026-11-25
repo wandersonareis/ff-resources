@@ -15,8 +15,9 @@ var (
 // Tables é a composição de UMA tabela (jogo, codepage). O idioma entra como
 // codepage: cada arquivo carrega os valores do seu idioma.
 type Tables struct {
-	Controls  []ByteTag
-	Colors    []Tag
+	Controls       []ByteTag
+	ControlAliases []ByteTag
+	Colors         []Tag
 	Icons     []Tag
 	Buttons   []Tag
 	Specials  []Tag
@@ -61,8 +62,9 @@ func For(game GameCode, cp Codepage) (*Tables, error) {
 	}
 
 	return &Tables{
-		Controls:  controlTags,
-		Colors:    colorList,
+		Controls:       controlTags,
+		ControlAliases: controlAliases,
+		Colors:         colorList,
 		Icons:     icons.expand(ClassIcon, cp),
 		Buttons:   buttons.expand(ClassBtn, cp),
 		Specials:  specials,

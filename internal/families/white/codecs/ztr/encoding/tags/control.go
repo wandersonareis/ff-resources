@@ -13,3 +13,12 @@ var controlTags = []ByteTag{
 	{Key: 0x04, Value: "{ART}"},
 	{Key: 0x05, Value: "{ART2}"},
 }
+
+// controlAliases são tags de ENCODE que apontam para um controle existente.
+// O decode continua canônico: 0x02 sempre volta como {TEXT_ITALIC}. O
+// {TEXT_NORMAL} existe para textos já exportados/editados pelo editor
+// compartilhado, que o usa como fechamento de itálico; os dois nomes gravam
+// os mesmos bytes.
+var controlAliases = []ByteTag{
+	{Key: 0x02, Value: "{TEXT_NORMAL}"},
+}

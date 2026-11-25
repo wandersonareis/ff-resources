@@ -29,6 +29,11 @@ Regra: **o hex manda**. O nome é ignorado no encode. `{COLOR:Nome}` e
 `{TAB:...}` não são aceitos pelo codec do FF13: a cor exige os dois bytes do
 idioma e o antigo “text tab” é um espaço sem quebra.
 
+`{TEXT_NORMAL}` é um **alias de encode** de `{TEXT_ITALIC}`: os dois gravam o
+mesmo byte `0x02` (o decode canônico continua saindo como `{TEXT_ITALIC}`).
+Isso aceita textos já exportados/editados pelo editor compartilhado sem mudar
+o binário.
+
 `{SPACE:85:60}` não é tabulação: é o espaço sem quebra (U+00A0; no francês,
 U+202F). O catálogo/editor mostra NBSP ou NNBSP conforme o idioma.
 

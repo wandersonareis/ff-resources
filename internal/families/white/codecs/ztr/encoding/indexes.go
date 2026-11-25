@@ -25,6 +25,12 @@ func buildIndexes(tc *TextCodec) {
 			tc.controlRev[e.Value] = e.Key
 		}
 	}
+	// Aliases entram SÓ no encode: o decode continua emitindo o nome canônico.
+	for _, e := range tc.ControlAliases {
+		if _, dup := tc.controlRev[e.Value]; !dup {
+			tc.controlRev[e.Value] = e.Key
+		}
+	}
 
 	add := func(list []Tag) {
 		for _, t := range list {

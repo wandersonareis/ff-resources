@@ -14,8 +14,9 @@ type TextCodec struct {
 	Codepage Codepage
 	Charset  Charset // codepage física (texto comum)
 
-	Controls []tags.ByteTag // 0x00..0x05
-	Colors   []Tag
+	Controls       []tags.ByteTag // 0x00..0x05
+	ControlAliases []tags.ByteTag // encode-only (ex.: {TEXT_NORMAL} → 0x02)
+	Colors         []Tag
 	Icons    []Tag
 	Buttons  []Tag
 	Specials []Tag // PAGE/NL/SPACE + VAR/CTR/KEY

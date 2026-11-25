@@ -69,6 +69,28 @@ func (tc *TextCodec) encodeTag(inner string) ([]byte, bool) {
 // máquina de estados inteira.
 func (tc *TextCodec) EncodeTag(inner string) ([]byte, bool) { return tc.encodeTag(inner) }
 
+// HasTag informa se a tag (inner, sem chaves) resolve para um controle ou um
+// PAR presente nas tabelas deste codec. É a validação de catálogo usada pelo
+// lint de import: a identidade é o par; o nome display é ignorado.
+func (tc *TextCodec) HasTag(inner string) bool {
+	head, rest, hasColon := strings.Cut(inner, ":")
+	upper := strings.ToUpper(strings.TrimSpace(head))
+	if !hasColon {
+		_, ok := tc.EncodeControl("{" + upper + "}")
+		return ok
+	}
+	class, ok := tagClassOf(upper)
+	if !ok {
+		return false
+	}
+	b1, b2, ok := hexPair(rest)
+	if !ok {
+		return false
+	}
+	tag, ok := tc.tagByPair(b1, b2)
+	return ok && tag.Class == class
+}
+
 // closeBrace encontra o '}' de uma tag aberta em `open`, limitando o
 // conteúdo interno a 48 runas. Devolve o índice do '}' ou false quando não
 // há fechamento no limite — o '{' vira literal e o conteúdo é reprocessado

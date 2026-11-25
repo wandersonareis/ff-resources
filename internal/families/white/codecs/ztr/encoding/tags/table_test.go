@@ -17,6 +17,10 @@ func TestForPerLanguage(t *testing.T) {
 				t.Errorf("%s/%d: controls=%d glyphs=%d; queria 6/147",
 					g, cp, len(table.Controls), len(table.Glyphs))
 			}
+			if len(table.ControlAliases) != 1 || table.ControlAliases[0].Value != "{TEXT_NORMAL}" {
+				t.Errorf("%s/%d: ControlAliases=%+v; queria {TEXT_NORMAL}",
+					g, cp, table.ControlAliases)
+			}
 		}
 	}
 }

@@ -84,6 +84,7 @@ func TestEncodeTagByClass(t *testing.T) {
 		{"END", []byte{0x00}},
 		{"ESC", []byte{0x01}},
 		{"TEXT_ITALIC", []byte{0x02}},
+		{"TEXT_NORMAL", []byte{0x02}}, // alias de encode do itálico
 		{"LINE", []byte{0x03}},
 		{"ART", []byte{0x04}},
 		{"ART2", []byte{0x05}},
@@ -107,6 +108,54 @@ func TestEncodeTagByClass(t *testing.T) {
 	} {
 		if got, found := tc.encodeTag(inner); found {
 			t.Errorf("encodeTag(%q) casou = % X; queria false", inner, got)
+		}
+	}
+}
+
+// TestTextNormalAlias garante que {TEXT_NORMAL} e {TEXT_ITALIC} gravam o
+// mesmo byte 0x02, mas o decode continua canônico em {TEXT_ITALIC}.
+func TestTextNormalAlias(t *testing.T) {
+	prepareAll(t)
+	tc, err := TextCodecFor(FF132, LatinJapanese)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, inner := range []string{"TEXT_ITALIC", "TEXT_NORMAL", "text_normal"} {
+		got, ok := tc.encodeTag(inner)
+		if !ok || len(got) != 1 || got[0] != 0x02 {
+			t.Errorf("encodeTag(%q) = % X, %v; queria 02", inner, got, ok)
+		}
+	}
+	if len(tc.Controls) != 6 {
+		t.Errorf("Controls = %d; o alias não pode entrar na contagem (6)", len(tc.Controls))
+	}
+	if got, ok := tc.DecodeControl(0x02); !ok || got != "{TEXT_ITALIC}" {
+		t.Errorf("DecodeControl(0x02) = %q, %v; queria {TEXT_ITALIC}", got, ok)
+	}
+}
+
+// TestHasTag valida o catálogo por par (não pelo nome display).
+func TestHasTag(t *testing.T) {
+	prepareAll(t)
+	tc, err := TextCodecFor(FF132, LatinJapanese)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, inner := range []string{
+		"CLR:F9:40:White", "CLR:F9:40:QualquerNome", "ICON:F2:40:Sword",
+		"BTN:F1:40:A", "VAR:F4:40", "CTR:F7:40", "KEY:F6:40", "PAGE:40:70",
+		"NL:40:72", "SPACE:85:60", "TEXT_ITALIC", "TEXT_NORMAL",
+	} {
+		if !tc.HasTag(inner) {
+			t.Errorf("HasTag(%q) = false; queria true", inner)
+		}
+	}
+	for _, inner := range []string{
+		"CLR:F9:7F:NoSuchColor", "ICON:ZZ:40:X", "CLR:F9", "COLOR:White",
+		"TEXT_NORMAL:1", "FOO",
+	} {
+		if tc.HasTag(inner) {
+			t.Errorf("HasTag(%q) = true; queria false", inner)
 		}
 	}
 }

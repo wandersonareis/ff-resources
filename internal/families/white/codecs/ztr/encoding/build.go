@@ -15,11 +15,12 @@ func buildTextCodec(game GameCode, cp Codepage) (*TextCodec, error) {
 		return nil, err
 	}
 	tc := &TextCodec{
-		Game:      game,
-		Codepage:  cp,
-		Charset:   charset,
-		Controls:  table.Controls,
-		Colors:    table.Colors,
+		Game:           game,
+		Codepage:       cp,
+		Charset:        charset,
+		Controls:       table.Controls,
+		ControlAliases: table.ControlAliases,
+		Colors:         table.Colors,
 		Icons:     table.Icons,
 		Buttons:   table.Buttons,
 		Specials:  table.Specials,
