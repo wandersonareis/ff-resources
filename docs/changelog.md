@@ -25,6 +25,17 @@
   idêntico o aviso é único do artefato, sem uma linha por unidade.
 - Bulk passa a varrer texto também em `mods/edits` (exportados/avulsos).
 
+## FINAL FANTASY XIII / FINAL FANTASY X — lint de tags no import
+
+- O import de texto valida as tags do target antes de aplicar: tags
+  malformadas, desconhecidas, valor fora do catálogo fixo, cor sem reset,
+  itálico sem par e quebra de linha crua (LF/CR/CRLF) bloqueiam só a row.
+- O preview mostra o motivo e o log registra arquivo, linha física do artefato
+  e key da row; JSON não tem linha por row e usa `line=0`.
+- No FF13, `{TEXT_NORMAL}` passa a ser aceito como alias de encode de
+  `{TEXT_ITALIC}` (mesmo byte `0x02`); o decode continua emitindo
+  `{TEXT_ITALIC}`.
+
 ## FINAL FANTASY XIII — telas de UI (YKD)
 
 - Novo leitor de `.ykd` (header, blocos, transform, animações, recursos e

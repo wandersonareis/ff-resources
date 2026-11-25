@@ -269,6 +269,13 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   do ZTR **ou** ao original/pristine são puladas e o texto atual é preservado;
   só values realmente novos são aplicados. Import de **binário pronto** ignora
   a opção e continua validando apenas as chaves.
+- **Lint de tags no import de texto**: cada target aplicável passa por
+  `internal/shared/textlint` antes de entrar no plano. Tags malformadas,
+  desconhecidas, valor fora do catálogo fixo, cor sem reset, itálico sem par e
+  **quebra de linha crua** (LF/CR/CRLF; a única quebra válida é por tag)
+  bloqueiam **a row**, não o arquivo. O preview mostra o motivo e o log
+  estruturado guarda `file`, `line`, `key`, `index` e as razões; a linha é a
+  física do artefato (JSON não tem linha por row: `line=0`).
 - **Aviso de 100% e confirmação**: quando todos os values aplicáveis são
   idênticos ao ZTR atual e/ou ao original, o resumo mostra **um** aviso por
   unidade, já com “nada a importar” na mesma linha (nunca “100% idêntico” +
