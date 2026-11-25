@@ -88,6 +88,9 @@ type textImportRow struct {
 	target string
 	source string
 	index  int
+	line   int
+	key    string
+	file   string
 }
 
 // textImportUnitPlan é a unidade já validada contra o pristine atual.
@@ -209,7 +212,7 @@ func isSystemTextUnit(id string) bool {
 
 // addCollection acumula as entradas de UM artefato. Devolve true quando pelo
 // menos uma unidade/row entrou no escopo.
-func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file string, wants map[string]bool) bool {
+func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, wants map[string]bool) bool {
 	added := false
 	for _, key := range c.SortedKeys() {
 		entry := c[key]
@@ -272,6 +275,9 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 				target: row.Target,
 				source: row.Source,
 				index:  row.Index,
+				line:   row.ArtifactLine(),
+				key:    name,
+				file:   sourcePath,
 			}
 		}
 	}
@@ -357,7 +363,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				}
 			}
 		}
-		acc.addCollection(part, p, c, file, wants)
+		acc.addCollection(part, p, c, file, path, wants)
 		if single {
 			summary.Path = path
 		}
@@ -439,6 +445,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		identicalCur := 0
 		identicalOrig := 0
 		skipped := make([]dto.ImportRowIssue, 0)
+		lintOpts := ff13LintOptions(part, u.Kind, unit)
 		for _, name := range names {
 			row := u.Rows[name]
 			cur, ok := content.Cur[name]
@@ -471,6 +478,17 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				continue
 			}
 			if row.target == cur {
+				continue
+			}
+			lintRow := dto.TextRow{
+				Index:  row.index,
+				Key:    row.key,
+				Name:   row.key,
+				Target: row.target,
+			}
+			lintRow.SetArtifactLine(row.line)
+			if issues := lintTextRowFF13(unitID, row.file, lintRow, lintOpts); len(issues) > 0 {
+				skipped = append(skipped, issues...)
 				continue
 			}
 			byKey[name] = row.target

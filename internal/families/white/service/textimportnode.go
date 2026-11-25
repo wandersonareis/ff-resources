@@ -343,7 +343,12 @@ func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.Imp
 	if err != nil {
 		return summary, err
 	}
-	m := matchTextRows(unitID, entry.Rows, content, opts.SkipIdentical)
+	lintOpts := ff13LintOptions(part, unit.Kind, unit)
+	lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
+		return lintTextRowFF13(unitID, path, row, lintOpts)
+	}
+	m := matchTextRows(unitID, entry.Rows, content, opts.SkipIdentical, lintRow)
+	summary.Skipped = append(summary.Skipped, m.lint...)
 	summary.ChangedTexts = m.changed
 	if len(summary.Entries) > 0 {
 		summary.Entries[0].ChangedTexts = m.changed

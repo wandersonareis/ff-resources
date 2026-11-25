@@ -180,6 +180,7 @@ type textMatch struct {
 	identicalOrig int
 	byKey         map[string]string
 	skipped       []dto.ImportRowIssue
+	lint          []dto.ImportRowIssue
 	missingKeys   []string
 }
 
@@ -237,7 +238,7 @@ func textRowIdentical(content *UnitContent, name string, row dto.TextRow) (ident
 // linha cujo Target é igual ao texto atual do ZTR ou ao original não é
 // aplicada (o texto atual permanece). As contagens de idênticos são
 // preenchidas SEMPRE, para o aviso de 100%.
-func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent, skipIdentical bool) textMatch {
+func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent, skipIdentical bool, lintRow func(dto.TextRow) []dto.ImportRowIssue) textMatch {
 	out := textMatch{byKey: make(map[string]string, len(rows))}
 	remaining := make(map[string]int, len(content.IDs))
 	unitCounts := make(map[string]int, len(content.IDs))
@@ -283,6 +284,12 @@ func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent, skip
 			continue
 		}
 		if row.Target != content.Cur[name] {
+			if lintRow != nil {
+				if issues := lintRow(row); len(issues) > 0 {
+					out.lint = append(out.lint, issues...)
+					continue
+				}
+			}
 			out.changed++
 			out.byKey[name] = row.Target
 		}
@@ -383,7 +390,11 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 		return v
 	}
 	report := validateTextArtifact(content.IDs, entry.Rows)
-	m := matchTextRows(unitID, entry.Rows, content, item.SkipIdentical)
+	lintOpts := ff13LintOptions(part, unit.Kind, unit)
+	lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
+		return lintTextRowFF13(unitID, path, row, lintOpts)
+	}
+	m := matchTextRows(unitID, entry.Rows, content, item.SkipIdentical, lintRow)
 	v.Rows = len(entry.Rows)
 	v.UnitKeys = len(content.IDs)
 	v.KeysPresent = report.Present
@@ -405,12 +416,30 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 		v.Warnings = append(v.Warnings, fmt.Sprintf(
 			"%s: %d linha(s) do artefato não existem na unidade; serão ignoradas", unitID, report.Extra))
 	}
-	if msg := textIdenticalMessage(
+	if len(m.lint) > 0 {
+		v.Warnings = append(v.Warnings, lintWarnings(unitID, m.lint)...)
+	} else if msg := textIdenticalMessage(
 		unitID+": ", m.applicable, m.identicalCur, m.identicalOrig, m.changed,
 	); msg != "" {
 		v.Warnings = append(v.Warnings, msg)
 	}
 	return v
+}
+
+// lintWarnings espelha as rows bloqueadas no preview de validação. O detalhe
+// completo fica no log; aqui limitamos para não inundar o modal.
+func lintWarnings(unitID string, issues []dto.ImportRowIssue) []string {
+	const max = 20
+	out := make([]string, 0, len(issues)+1)
+	for i, issue := range issues {
+		if i >= max {
+			out = append(out, fmt.Sprintf(
+				"%s: +%d linha(s) bloqueada(s) por tag; detalhes no log", unitID, len(issues)-max))
+			break
+		}
+		out = append(out, fmt.Sprintf("%s: %s", unitID, issue.Reason))
+	}
+	return out
 }
 
 func missingInDataMessage(unitID string) string {

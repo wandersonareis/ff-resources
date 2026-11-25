@@ -111,6 +111,77 @@ func TestImportNodeTextWritesModsCreatesDirs(t *testing.T) {
 	}
 }
 
+// TestImportNodeTextBlocksInvalidTag garante que uma row com tag inválida é
+// bloqueada (não grava mods) e o preview carrega o motivo.
+func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
+	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
+	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+	art := filepath.Join(root, "in.json")
+	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello",
+			Target: "{CLR:F9:41:IceBlue}Ola"},
+	))
+
+	got, err := (&Service{}).PreviewImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Compatible || got.ChangedTexts != 0 {
+		t.Fatalf("summary = %+v, queria compatível e 0 alterações", got)
+	}
+	joined := strings.Join(got.Warnings, "\n")
+	if !strings.Contains(joined, "tag inválida") || !strings.Contains(joined, "cor sem reset") {
+		t.Fatalf("warnings = %v, queria motivo de tag/cor", got.Warnings)
+	}
+
+	if _, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true}); err != nil {
+		t.Fatal(err)
+	}
+	mods := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	if _, err := os.Stat(mods); !os.IsNotExist(err) {
+		t.Fatalf("mods não deveria ser criado para row bloqueada: %v", err)
+	}
+}
+
+// TestImportNodeTextAcceptsTextNormalAlias: {TEXT_NORMAL} fecha o itálico no
+// FF13 (mesmo byte) e não bloqueia.
+func TestImportNodeTextAcceptsTextNormalAlias(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
+	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
+	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+	art := filepath.Join(root, "in.json")
+	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello",
+			Target: "{TEXT_ITALIC}Ola{TEXT_NORMAL}"},
+	))
+
+	got, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Compatible || got.ChangedTexts != 1 {
+		t.Fatalf("summary = %+v, queria 1 alteração", got)
+	}
+	if len(got.Skipped) != 0 {
+		t.Fatalf("TEXT_NORMAL não deveria bloquear: %+v", got.Skipped)
+	}
+	mods := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	if _, err := os.Stat(mods); err != nil {
+		t.Fatalf("mods deveria ser criado: %v", err)
+	}
+}
+
 // TestImportNodeTextModsWriteFailureSurfaces garante que uma falha real de
 // escrita não vira "sucesso": o alvo é um diretório, então os.WriteFile falha.
 func TestImportNodeTextModsWriteFailureSurfaces(t *testing.T) {
