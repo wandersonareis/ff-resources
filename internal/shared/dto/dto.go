@@ -94,7 +94,18 @@ type TextRow struct {
 	// volta) também o usa. NUNCA entra em export/display: o formatter
 	// reconstrói a row campo a campo e o dedupe de display não o lê.
 	Divergent bool `json:"divergent,omitempty"`
+
+	// artifactLine é a linha FÍSICA do artefato importado onde o Target foi
+	// definido. Só o import de texto preenche (0 = desconhecida, ex.: JSON);
+	// fica fora do JSON/DTO e não entra em export/display.
+	artifactLine int
 }
+
+// SetArtifactLine registra a linha física do artefato importado.
+func (r *TextRow) SetArtifactLine(line int) { r.artifactLine = line }
+
+// ArtifactLine devolve a linha física do artefato importado (0 = desconhecida).
+func (r TextRow) ArtifactLine() int { return r.artifactLine }
 
 // RefLink é a anotação de EXIBIÇÃO de uma row de referência dedupada
 // (Text[us] == "$hash"): o texto atual da def, o pristine dela e onde ela

@@ -746,6 +746,22 @@ func TestV1ReadsSourceTargetFields(t *testing.T) {
 	}
 }
 
+// TestArtifactLineTarget: a linha física exposta é a da linha de TARGET do
+// v2 (não a do header nem a do source).
+func TestArtifactLineTarget(t *testing.T) {
+	raw := "/*key=ffx/events/ev001/ev001.bin row_count=1 version=2 source=us target=br*/\n" +
+		"ev001:0:us║$" + hash.Sum64Hex("Hello") + " = Hello\n" +
+		"ev001:0:br║$" + hash.Sum64Hex("Ola") + " = Ola\n"
+	c, err := fmtstrings.Unmarshal([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := c["ev001"].Rows[0]
+	if got := row.ArtifactLine(); got != 3 {
+		t.Fatalf("ArtifactLine() = %d, queria 3 (linha do target)", got)
+	}
+}
+
 // Versão de formato desconhecida (ou bloco v2 sem o mapa) é ERRO — nunca
 // parsear errado em silêncio.
 func TestRejectsBadHeaders(t *testing.T) {

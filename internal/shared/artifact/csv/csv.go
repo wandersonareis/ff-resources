@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/csv"
 	"fmt"
+	"io"
 	"sort"
 	"strings"
 
@@ -228,9 +229,22 @@ func (CSVFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto.
 	reader.LazyQuotes = true // mais tolerante
 	reader.TrimLeadingSpace = true
 
-	records, err := reader.ReadAll()
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse CSV: %w", err)
+	var records [][]string
+	var recordLines []int
+	for {
+		rec, rerr := reader.Read()
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("failed to parse CSV: %w", rerr)
+		}
+		records = append(records, rec)
+		line := 0
+		if len(rec) > 0 {
+			line, _ = reader.FieldPos(0)
+		}
+		recordLines = append(recordLines, line)
 	}
 	if len(records) == 0 {
 		return dto.Collection{}, nil
@@ -270,7 +284,7 @@ func (CSVFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto.
 	}
 
 	// Segunda passada: constrói a Collection
-	for _, rec := range records[1:] {
+	for i, rec := range records[1:] {
 		if len(rec) < len(csvHeader) {
 			continue
 		}
@@ -373,6 +387,9 @@ func (CSVFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto.
 		}
 		if opts.IdentityOf() == dto.IdentityKey {
 			row.Key = name
+		}
+		if i+1 < len(recordLines) {
+			row.SetArtifactLine(recordLines[i+1])
 		}
 
 		// Remove row existente se houver

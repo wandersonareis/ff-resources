@@ -174,3 +174,17 @@ func TestUnmarshalToleraHashVazio(t *testing.T) {
 		t.Errorf("target %q != %q", got, "Texto feito à mão")
 	}
 }
+
+// TestArtifactLine: a row expõe a linha física do registro CSV.
+func TestArtifactLine(t *testing.T) {
+	raw := "key,id,name,index,lang,hash,text,source,target,divergent\n" +
+		"ffx/events/ev001.bin,ev001,,0,us,,Hello,Hello,Ola,false\n"
+	c, err := NewCSVFormatter().Unmarshal([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := c["ev001"].Rows[0]
+	if got := row.ArtifactLine(); got != 2 {
+		t.Fatalf("ArtifactLine() = %d, queria 2", got)
+	}
+}

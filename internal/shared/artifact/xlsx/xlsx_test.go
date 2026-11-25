@@ -404,3 +404,20 @@ func TestUnmarshalToleraHashVazio(t *testing.T) {
 		t.Errorf("target %q != %q", got, "Texto feito à mão")
 	}
 }
+
+// TestArtifactLine: a row expõe a linha da planilha (header = 1).
+func TestArtifactLine(t *testing.T) {
+	c := sampleCollection()
+	raw, err := NewXLSXFormatter().Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back, err := NewXLSXFormatter().Unmarshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := back["azit0000"].Rows[0]
+	if got := row.ArtifactLine(); got != 2 {
+		t.Fatalf("ArtifactLine() = %d, queria 2", got)
+	}
+}

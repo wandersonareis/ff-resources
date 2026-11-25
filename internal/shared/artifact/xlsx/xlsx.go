@@ -471,7 +471,7 @@ func (XLSXFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto
 	}
 
 	// Segunda passada: constrói a Collection
-	for _, rec := range rows[1:] {
+	for i, rec := range rows[1:] {
 		if len(rec) < len(xlsxHeader) {
 			continue
 		}
@@ -560,6 +560,8 @@ func (XLSXFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto
 			Source: source,
 			Target: target,
 		}
+		// Cabeçalho = linha 1; rows[1:] começa na linha 2.
+		row.SetArtifactLine(i + 2)
 
 		// Remove row existente se houver
 		newRows := make([]dto.TextRow, 0, len(entry.Rows)+1)

@@ -23,6 +23,7 @@ type parsedLine struct {
 	value  string // literal (com escapes desfeitos) ou "" quando ref
 	source string // referência us de data/ (v1: campo da linha do idioma default)
 	target string // tradução de mods/ — o texto que o import aplica
+	lineno int    // linha física do artefato (1-based)
 }
 
 // headerInfo é o cabeçalho de bloco /*key=… row_count=… version=… source=…
@@ -69,6 +70,7 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 		hash    string
 		target  bool // linha do idioma alvo: resolve em Target, não em Text
 		source  bool // linha do idioma fonte (v2): o texto resolvido também é o Source
+		lineno  int
 	}
 	var refs []pendingRef
 	table := make(map[string]string) // bare hash -> texto (defs do arquivo)
@@ -139,11 +141,15 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 		// idiomas de jogo. O mapa do header diz qual idioma é o alvo.
 		if block.version >= formatVersion && pl.lang == block.target {
 			if pl.ref {
-				refs = append(refs, pendingRef{entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash, target: true})
+				refs = append(refs, pendingRef{
+					entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash,
+					target: true, lineno: pl.lineno,
+				})
 				continue
 			}
 			registerDef(table, pl.hash, pl.value)
 			row.Target = pl.value
+			row.SetArtifactLine(pl.lineno)
 			continue
 		}
 		// v1: o par source/target vive como CAMPOS na linha do idioma
@@ -152,6 +158,9 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 		if block.version < formatVersion && pl.lang == opts.Source() {
 			row.Source = pl.source
 			row.Target = pl.target
+			if pl.target != "" {
+				row.SetArtifactLine(pl.lineno)
+			}
 		}
 		// Linha do idioma-fonte: no v2 é a do mapa do header (o valor dela É
 		// o source); no v1 é a do idioma default, onde o par vivia — é nela
@@ -160,7 +169,8 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 		isPairLine := isSourceLine || (block.version < formatVersion && pl.lang == opts.Source())
 		if pl.ref {
 			refs = append(refs, pendingRef{
-				entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash, source: isSourceLine,
+				entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash,
+				source: isSourceLine, lineno: pl.lineno,
 			})
 			continue
 		}
@@ -201,6 +211,7 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 		}
 		if r.target {
 			row.Target = v
+			row.SetArtifactLine(r.lineno)
 			continue
 		}
 		row.Text[r.lang] = v
@@ -369,7 +380,7 @@ func parseLine(line string, lineno int, opts formatters.Options) (parsedLine, er
 	if stdstrings.TrimSpace(id) == "" {
 		return fail("empty id in %q", keyPart)
 	}
-	pl := parsedLine{id: id, name: name, index: index, lang: lang, hash: bare, source: source, target: target}
+	pl := parsedLine{id: id, name: name, index: index, lang: lang, hash: bare, source: source, target: target, lineno: lineno}
 	if rv, isRef := hash.Strip(value); isRef && rv == bare {
 		pl.ref = true
 		return pl, nil

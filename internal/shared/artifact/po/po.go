@@ -324,6 +324,7 @@ type poEntry struct {
 	hasMsgid  bool
 	hasMsgstr bool
 	plural    bool // msgid_plural/msgstr[n]: o jogo não tem plurais
+	line      int  // linha física do msgstr (1-based)
 }
 
 // addComment guarda um comentário da entrada. Só os extraídos ("#.") e as
@@ -402,6 +403,7 @@ func parsePO(text string) ([]poEntry, error) {
 			}
 			cur.msgstr = value
 			cur.hasMsgstr = true
+			cur.line = i + 1
 			i = last
 		}
 	}
@@ -575,6 +577,7 @@ func (e *poEntry) toRow(opts formatters.Options) (dto.TextRow, string, string, b
 		Target: e.msgstr,
 		Text:   map[string]string{},
 	}
+	row.SetArtifactLine(e.line)
 	if row.Source != "" {
 		row.Text[opts.Source()] = row.Source
 	}

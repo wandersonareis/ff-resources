@@ -416,3 +416,21 @@ func TestRoundTrip(t *testing.T) {
 		t.Fatalf("referência sp perdida: %q", row.Text["sp"])
 	}
 }
+
+// TestArtifactLineMsgstr: a linha exposta é a da keyword msgstr.
+func TestArtifactLineMsgstr(t *testing.T) {
+	raw := `#. import: {"file":"ffx/events/ev001/ev001.bin","name":"ev001","index":0,"lang":"us","hash":""}
+#: ffx/events/ev001/ev001.bin:0
+msgctxt "ev001|0"
+msgid "Hello"
+msgstr "Ola"
+`
+	c, err := unmarshal([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := c["ev001"].Rows[0]
+	if got := row.ArtifactLine(); got != 5 {
+		t.Fatalf("ArtifactLine() = %d, queria 5 (linha do msgstr)", got)
+	}
+}
