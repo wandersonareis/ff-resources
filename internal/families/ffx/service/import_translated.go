@@ -153,6 +153,10 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		for _, w := range plan.summary.Warnings {
 			batch.Warnings = append(batch.Warnings, fmt.Sprintf("%s: %s", name, w))
 		}
+		if n := len(plan.summary.Skipped); n > 0 {
+			batch.Warnings = append(batch.Warnings,
+				fmt.Sprintf("%s: %d linha(s) ignorada(s) — detalhes no log", name, n))
+		}
 
 		// Erros globais (dicionário macro) pulam o arquivo inteiro; sem
 		// entrada mesclada não há o que aplicar.

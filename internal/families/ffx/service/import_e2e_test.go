@@ -111,6 +111,52 @@ func TestImportE2ESwappedOrder(t *testing.T) {
 	}
 }
 
+// TestImportE2EBlocksInvalidTag garante que a row com tag inválida fica fora
+// do import (as demais entram) e o resumo carrega o motivo.
+func TestImportE2EBlocksInvalidTag(t *testing.T) {
+	seedEventsTempRoot(t)
+	clearEventsForTest(t)
+	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+		"Primeira frase do evento",
+		"Segunda frase do evento",
+		"Terceira frase do evento",
+	})
+	raw := collectionRawForTest(t)
+	art := catArtifact(raw)
+	entry := art["zev001"]
+	entry.Rows[0].Target = "{CLR:RED}Sem reset"
+	entry.Rows[1].Target = "Segunda traduzida"
+	entry.Rows[2].Target = "Terceira traduzida"
+	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	impPath := filepath.Join(tempdir.TempDir(t), "lint.json")
+	if err := os.WriteFile(impPath, out, 0o644); err != nil {
+		t.Fatalf("write artifact: %v", err)
+	}
+
+	svc := NewMetadataService(nil)
+	summary, err := svc.PreviewImport(impPath, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if summary.ChangedTexts != 2 {
+		t.Fatalf("changed=%d, queria 2 (uma row bloqueada)", summary.ChangedTexts)
+	}
+	if len(summary.Skipped) != 1 || !strings.Contains(summary.Skipped[0].Reason, "cor sem reset") {
+		t.Fatalf("skipped=%+v, queria 1 row com cor sem reset", summary.Skipped)
+	}
+
+	changed, err := svc.ImportFile(impPath, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("import: %v", err)
+	}
+	if changed != 2 {
+		t.Fatalf("import changed=%d, queria 2", changed)
+	}
+}
+
 // TestImportE2EPartial: artefato com menos textos que o total (1 de 3).
 func TestImportE2EPartial(t *testing.T) {
 	seedEventsTempRoot(t)

@@ -317,6 +317,7 @@ type importMatch struct {
 	pairs      []rowPair      // a gravar
 	unmatched  []dto.TextRow  // sem origem/coordenada na store
 	tagLost    []tagViolation // tags de controle divergentes
+	lint       []dto.ImportRowIssue
 }
 
 // matchImportEntry casa por coordenada e, quando orig for fornecido, valida o
@@ -326,7 +327,7 @@ type importMatch struct {
 // A filtragem acontece AQUI (e não no merge) para que a row rejeitada nem
 // chegue em mergeImportUs: é por isso que ela não aparece em merged[id] e a
 // função de uso nunca a vê.
-func matchImportEntry(imp, se dto.FileEntry, orig *dto.FileEntry) importMatch {
+func matchImportEntry(imp, se dto.FileEntry, orig *dto.FileEntry, lint func(dto.TextRow) []dto.ImportRowIssue) importMatch {
 	m := importMatch{candidates: countCandidates(imp.Rows)}
 	pairs, unmatched := matchRows(imp, se, orig)
 	m.unmatched = unmatched
@@ -341,6 +342,12 @@ func matchImportEntry(imp, se dto.FileEntry, orig *dto.FileEntry) importMatch {
 		// de tag PRÉ-EXISTENTE na tradução (ex.: MCR de speaker que o
 		// original EN não tem) vira aviso em todo re-import sem edição.
 		changed := usText(p.imported) != usText(p.store)
+		if changed && lint != nil {
+			if issues := lint(p.imported); len(issues) > 0 {
+				m.lint = append(m.lint, issues...)
+				continue
+			}
+		}
 		if changed && origByText != nil {
 			if want, ok := origByText[binaryRowKey(p.store)]; ok {
 				if issues := converter.ControlTagDiff(want, usText(p.imported)); len(issues) > 0 {
@@ -904,6 +911,7 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 
 	valid := make(dto.Collection, len(known))
 	matched := make(map[string][]rowPair, len(known))
+	lintOpts := ffxLintOptions(version)
 	var totalChanged, totalIndices int
 	for _, id := range imported.SortedKeys() {
 		imp := imported[id]
@@ -926,7 +934,10 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 
 		// Referência de origem/tags = data/ (ou o .vbf ativo). Nil dentro de
 		// matchImportEntry pula as duas checagens (data/ incompleto).
-		m := matchImportEntry(imp, se, s.originalEntryFor(kind, id, version))
+		lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
+			return lintImportRowFFX(path, id, row, lintOpts)
+		}
+		m := matchImportEntry(imp, se, s.originalEntryFor(kind, id, version), lintRow)
 		info.ChangedTexts = m.changed
 		totalChanged += m.changed
 
@@ -955,6 +966,10 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 				Text:   truncateRowIssue(importText(v.row)),
 				Reason: reasonTagLost + fmt.Sprint(v.issues),
 			})
+		}
+		for _, issue := range m.lint {
+			skippedRows++
+			summary.Skipped = append(summary.Skipped, issue)
 		}
 		info.SkippedRows = skippedRows
 		common.LogInfo(logImportInserted, id, m.inserted, m.candidates)
@@ -1106,7 +1121,7 @@ func (s *MetadataService) CountChangedTexts(imported, store dto.Collection) int 
 		if !ok {
 			continue
 		}
-		total += matchImportEntry(imported[id], se, nil).changed
+		total += matchImportEntry(imported[id], se, nil, nil).changed
 	}
 	return total
 }

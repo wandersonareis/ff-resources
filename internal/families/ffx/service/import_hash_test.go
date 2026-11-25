@@ -48,12 +48,12 @@ func hEditRow(index int, name, exportText, newText string) dto.TextRow {
 // matchSimple casa sem referência de data/ (a checagem de origem/tags é
 // pulada — é a degradação quando data/ não está disponível).
 func matchSimple(imp, se dto.FileEntry) importMatch {
-	return matchImportEntry(imp, se, nil)
+	return matchImportEntry(imp, se, nil, nil)
 }
 
 // matchWithOriginal casa validando a origem (hash do `us` de data/).
 func matchWithOriginal(imp, se, orig dto.FileEntry) importMatch {
-	return matchImportEntry(imp, se, &orig)
+	return matchImportEntry(imp, se, &orig, nil)
 }
 
 // store de 5 rows: 0 e 2 em branco ("-", texto próprio do jogo), 1 e 3 com
@@ -340,6 +340,7 @@ func TestMatchWithoutOriginalSkipsChecks(t *testing.T) {
 			hEditRow(1, "a", "Alpha line", "Alpha {PAUSE}"),
 		}},
 		dto.FileEntry{Metadata: hTestMeta(), Rows: []dto.TextRow{hRow(1, "a", "Alpha line")}},
+		nil,
 		nil,
 	)
 	if len(m.tagLost) != 0 || m.inserted != 1 || m.changed != 1 {
