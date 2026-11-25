@@ -232,7 +232,10 @@ export interface ImportEntryInfo {
 /** Row do artefato que ficou fora do import (chave inexistente etc.). */
 export interface ImportRowIssue {
   id: string;
+  key?: string;
   index: number;
+  line?: number;
+  file?: string;
   hash: string;
   text: string;
   reason: string;

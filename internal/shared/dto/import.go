@@ -32,8 +32,11 @@ type ImportEntryInfo struct {
 // velha no lugar do inglês esperado) ou a tradução divergiu das tags de
 // controle do original. Era log-only; agora espelha no resumo do modal.
 type ImportRowIssue struct {
-	ID     string `json:"id"`     // entrada (ex.: menumain_btl)
-	Index  int    `json:"index"`  // índice da row no artefato
+	ID     string `json:"id"` // entrada (ex.: menumain_btl)
+	Key    string `json:"key,omitempty"`
+	Index  int    `json:"index"` // índice da row no artefato
+	Line   int    `json:"line,omitempty"`
+	File   string `json:"file,omitempty"`
 	Hash   string `json:"hash"`   // hash 'us' da row ($hash do arquivo)
 	Text   string `json:"text"`   // truncado para o modal (inteiro no log)
 	Reason string `json:"reason"` // "hash não encontrado" | "tag de controle divergente"
