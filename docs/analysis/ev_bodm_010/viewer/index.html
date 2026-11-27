@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visualizador de quads vanm/veff (.xfv)</title>
+<style>
+  :root {
+    --bg:#0e1117; --panel:#171c26; --line:#2a3242; --text:#e6edf3;
+    --muted:#8b98a9; --accent:#5ac8fa; --warn:#ffb454; --bad:#ff6b6b;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  header h1 { font-size:15px; margin:0 auto 0 0; font-weight:650; letter-spacing:.2px; }
+  header h1 small { color:var(--muted); font-weight:400; margin-left:8px; }
+  .btn { background:#253044; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; font-size:12px; }
+  .btn:hover { border-color:var(--accent); }
+  .btn.primary { background:#1d6fa5; border-color:#1d6fa5; color:#fff; }
+  .btn:disabled { opacity:.45; cursor:not-allowed; }
+  input[type=file] { display:none; }
+  label.drop { border:1px dashed var(--line); border-radius:6px; padding:7px 12px; cursor:pointer; color:var(--muted); }
+  label.drop:hover { border-color:var(--accent); color:var(--text); }
+  main { display:grid; grid-template-columns:minmax(420px,1fr) minmax(360px,1fr); gap:16px; padding:16px; align-items:start; }
+  @media (max-width:1000px) { main { grid-template-columns:1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; margin-bottom:16px; }
+  section h2 { font-size:12px; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin:0 0 12px; }
+  .canvas-wrap { position:relative; width:100%; overflow:auto; background:#0a0d12; border:1px solid var(--line); border-radius:6px; }
+  canvas { display:block; image-rendering:pixelated; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); gap:8px; }
+  .stat { background:#101620; border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+  .stat b { display:block; font-size:18px; color:var(--accent); }
+  .stat span { color:var(--muted); font-size:11px; }
+  table { width:100%; border-collapse:collapse; font-size:11.5px; }
+  th,td { text-align:left; padding:5px 7px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--muted); font-weight:500; position:sticky; top:0; background:var(--panel); }
+  tr.q { cursor:pointer; }
+  tr.q:hover { background:#1d2634; }
+  tr.sel { background:#1c3a52; }
+  .swatch { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .tag { font-size:10px; padding:2px 6px; border-radius:10px; background:#243044; color:var(--muted); }
+  .tag.warn { background:#3a2c14; color:var(--warn); }
+  .edit-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .edit-grid label { color:var(--muted); font-size:11px; display:block; }
+  .edit-grid input { width:100%; background:#0d131c; border:1px solid var(--line); color:var(--text); border-radius:5px; padding:6px; font:12px ui-monospace,monospace; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  code { font-family:ui-monospace,Consolas,monospace; color:#9fd3ff; }
+  .mono { font-family:ui-monospace,Consolas,monospace; font-size:11.5px; }
+  .msg { padding:8px 10px; border-radius:6px; margin-top:10px; font-size:12px; }
+  .msg.ok { background:#12291e; color:#7ee2a8; }
+  .msg.warn { background:#2e2413; color:var(--warn); }
+  .msg.err { background:#2d1515; color:var(--bad); }
+  .hint { color:var(--muted); font-size:11px; }
+  #log { max-height:150px; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Visualizador de quads <small>vanm / veff dentro de .xfv</small></h1>
+  <label class="drop">Abrir .xfv<input type="file" id="xfvFile" accept=".xfv"></label>
+  <label class="drop">Abrir textura .png<input type="file" id="pngFile" accept="image/png"></label>
+  <button class="btn" id="demoBtn">Carregar exemplo (ev_bodm_010)</button>
+  <button class="btn primary" id="saveBtn" disabled>Baixar .xfv alterado</button>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>Visão geral</h2>
+      <div class="stats" id="stats"></div>
+      <div id="compatibility"></div>
+    </section>
+
+    <section>
+      <h2>Textura / retângulos UV</h2>
+      <div class="canvas-wrap"><canvas id="texCanvas" width="512" height="256"></canvas></div>
+      <p class="hint">Cada retângulo é um quad de um registro <code>vanm</code>. Clique na tabela para destacar.</p>
+    </section>
+
+    <section>
+      <h2>Cena / posições dos quads</h2>
+      <div class="canvas-wrap"><canvas id="sceneCanvas" width="640" height="320"></canvas></div>
+      <p class="hint">Desenho dos campos <code>pos.xy</code> (tamanho e posição relativos). Mostra como os pedaços se distanciam.</p>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>Quads detectados</h2>
+      <div style="max-height:340px;overflow:auto">
+        <table>
+          <thead><tr><th>#</th><th>vanm</th><th>UV (px)</th><th>pos</th><th>obs</th></tr></thead>
+          <tbody id="quadTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section>
+      <h2>Editar quad selecionado</h2>
+      <div id="editPanel"><p class="hint">Selecione um quad na tabela.</p></div>
+    </section>
+
+    <section>
+      <h2>Registros WPD</h2>
+      <div style="max-height:220px;overflow:auto" id="log"><table>
+        <thead><tr><th>#</th><th>nome</th><th>ext</th><th>offset</th><th>tamanho</th></tr></thead>
+        <tbody id="recordTable"></tbody>
+      </table></div>
+    </section>
+  </div>
+</main>
+
+<script>
+"use strict";
+
+const COLORS = ["#ff5b5b","#59c8ff","#ffd257","#7dff9b","#d68aff","#ff9d5c","#5affd5","#ff7ab8"];
+let xfvBytes = null, xfvName = "modificado.xfv", image = null;
+let records = [], quads = [], selected = -1;
+
+/* ---------- float16 ---------- */
+function halfToFloat(h) {
+  const s = (h & 0x8000) ? -1 : 1;
+  const e = (h >>> 10) & 0x1f, m = h & 0x3ff;
+  if (e === 0) return s * (m / 1024) * Math.pow(2, -14);
+  if (e === 31) return m ? NaN : s * Infinity;
+  return s * (1 + m / 1024) * Math.pow(2, e - 15);
+}
+function floatToHalf(val) {
+  if (!isFinite(val)) return val > 0 ? 0x7c00 : 0xfc00;
+  if (val === 0) return 0;
+  const s = val < 0 ? 0x8000 : 0;
+  let v = Math.abs(val);
+  if (v < 6.103515625e-5) {
+    v /= 6.103515625e-5;
+    return s | Math.max(0, Math.min(0x3ff, Math.round(v)));
+  }
+  let e = Math.floor(Math.log2(v));
+  if (e > 15) return s | 0x7c00;
+  const m = Math.round((v / Math.pow(2, e) - 1) * 1024);
+  if (m === 1024) { e++; if (e > 15) return s | 0x7c00; }
+  return s | ((e + 15) << 10) | (m & 0x3ff);
+}
+const f2 = x => (Math.round(x * 10000) / 10000).toFixed(4);
+
+/* ---------- WPD ---------- */
+function cstr(buf, off, len) {
+  let s = "";
+  for (let i = 0; i < len; i++) {
+    const c = buf[off + i];
+    if (c === 0) break;
+    s += String.fromCharCode(c);
+  }
+  return s;
+}
+function parseWPD(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  if (buf.length < 16 || dv.getUint32(0, false) !== 0x57504400) throw new Error("magic WPD invalido");
+  const total = dv.getUint32(4, false);
+  const out = [];
+  for (let i = 0; i < total; i++) {
+    const o = 16 + i * 32;
+    if (o + 32 > buf.length) throw new Error("tabela WPD truncada");
+    out.push({
+      i, name: cstr(buf, o, 16),
+      offset: dv.getUint32(o + 16, false),
+      size: dv.getUint32(o + 20, false),
+      ext: cstr(buf, o + 24, 8).toLowerCase()
+    });
+  }
+  return out;
+}
+
+function h2(dv, off) {
+  return [halfToFloat(dv.getUint16(off, true)), halfToFloat(dv.getUint16(off + 2, true))];
+}
+function writeH2(dv, off, a, b) {
+  dv.setUint16(off, floatToHalf(a), true);
+  dv.setUint16(off + 2, floatToHalf(b), true);
+}
+function valid(v, lim) { return isFinite(v) && Math.abs(v) < lim; }
+
+function detectQuads(buf, rec) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const end = Math.min(buf.length, rec.offset + rec.size);
+  const out = [];
+  for (let rel = 0; rel + 112 <= end - rec.offset; rel += 4) {
+    const base = rec.offset + rel;
+    const verts = [];
+    let ok = true;
+    for (let k = 0; k < 4; k++) {
+      const o = base + k * 28;
+      if (o + 28 > end) { ok = false; break; }
+      const p = h2(dv, o), u = h2(dv, o + 12);
+      const pd = h2(dv, o + 20), ud = h2(dv, o + 24);
+      if (p[0] !== pd[0] || p[1] !== pd[1] || u[0] !== ud[0] || u[1] !== ud[1]) { ok = false; break; }
+      if (!valid(p[0], 2000) || !valid(p[1], 2000)) { ok = false; break; }
+      if (!valid(u[0], 4) || !valid(u[1], 4)) { ok = false; break; }
+      if (Math.max(Math.abs(p[0]), Math.abs(p[1])) < 0.05) { ok = false; break; }
+      verts.push({
+        pos: p, uv: u,
+        posOff: o, uvOff: o + 12, dupPosOff: o + 20, dupUvOff: o + 24
+      });
+    }
+    if (!ok) continue;
+    const us = verts.map(v => v.uv[0]), vs = verts.map(v => v.uv[1]);
+    const xs = verts.map(v => v.pos[0]), ys = verts.map(v => v.pos[1]);
+    const du = Math.max(...us) - Math.min(...us), dv2 = Math.max(...vs) - Math.min(...vs);
+    if (du < 0.0005 || dv2 < 0.0005) continue;
+    if ((Math.max(...xs) - Math.min(...xs)) < 0.05 && (Math.max(...ys) - Math.min(...ys)) < 0.05) continue;
+    const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+    out.push({
+      vanm: rec.name, rec, rel, abs: base, verts,
+      u: [u0, u1], v: [v0, v1],
+      x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)],
+      outside: u0 < -0.001 || u1 > 1.001 || v0 < -0.001 || v1 > 1.001
+    });
+  }
+  // remove sobreposicoes de alinhamento
+  const uniq = [];
+  for (const q of out) if (!uniq.length || q.abs - uniq[uniq.length - 1].abs >= 28) uniq.push(q);
+  return uniq;
+}
+
+/* ---------- render ---------- */
+function drawTexture() {
+  const c = document.getElementById("texCanvas"), g = c.getContext("2d");
+  const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H);
+  g.fillStyle = "#0a0d12"; g.fillRect(0, 0, W, H);
+  if (image) g.drawImage(image, 0, 0, W, H);
+  else {
+    g.strokeStyle = "#1b2230"; g.lineWidth = 1;
+    for (let x = 0; x <= W; x += 32) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+    for (let y = 0; y <= H; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  }
+  quads.forEach((q, i) => {
+    const x = q.u[0] * W, y = q.v[0] * H;
+    const w = (q.u[1] - q.u[0]) * W, h = (q.v[1] - q.v[0]) * H;
+    const col = COLORS[i % COLORS.length];
+    g.strokeStyle = col; g.lineWidth = i === selected ? 3 : 1.5;
+    g.setLineDash(q.outside ? [5, 3] : []);
+    g.strokeRect(x + .5, y + .5, Math.max(1, w), Math.max(1, h));
+    g.setLineDash([]);
+    g.fillStyle = col; g.font = "bold 12px ui-monospace,monospace";
+    g.fillText("Q" + (i + 1), x + 3, Math.max(11, y + 12));
+    if (i === selected) {
+      g.fillStyle = col + "22"; g.fillRect(x, y, Math.max(1, w), Math.max(1, h));
+    }
+  });
+}
+function drawScene() {
+  const c = document.getElementById("sceneCanvas"), g = c.getContext("2d");
+  const W = c.width, H = c.height;
+  g.fillStyle = "#0a0d12"; g.fillRect(0, 0, W, H);
+  if (!quads.length) return;
+  const pad = 24;
+  const minX = Math.min(...quads.map(q => q.x[0])), maxX = Math.max(...quads.map(q => q.x[1]));
+  const minY = Math.min(...quads.map(q => q.y[0])), maxY = Math.max(...quads.map(q => q.y[1]));
+  const sx = (W - 2 * pad) / Math.max(0.001, maxX - minX);
+  const sy = (H - 2 * pad) / Math.max(0.001, maxY - minY);
+  const s = Math.min(sx, sy);
+  const ox = pad + (W - 2 * pad - (maxX - minX) * s) / 2;
+  const oy = pad + (H - 2 * pad - (maxY - minY) * s) / 2;
+  const px = x => ox + (x - minX) * s, py = y => oy + (y - minY) * s;
+  g.strokeStyle = "#2a3242"; g.setLineDash([3, 4]);
+  g.beginPath(); g.moveTo(px(0), 0); g.lineTo(px(0), H); g.moveTo(0, py(0)); g.lineTo(W, py(0)); g.stroke();
+  g.setLineDash([]);
+  quads.forEach((q, i) => {
+    const x = px(q.x[0]), y = py(q.y[1]);
+    const w = (q.x[1] - q.x[0]) * s, h = (q.y[1] - q.y[0]) * s;
+    const col = COLORS[i % COLORS.length];
+    g.strokeStyle = col; g.lineWidth = i === selected ? 3 : 1.5;
+    g.strokeRect(x, y, Math.max(1, w), Math.max(1, h));
+    g.fillStyle = col + (i === selected ? "38" : "18"); g.fillRect(x, y, Math.max(1, w), Math.max(1, h));
+    g.fillStyle = col; g.font = "bold 11px ui-monospace,monospace";
+    g.fillText("Q" + (i + 1), x + 4, y + 13);
+  });
+}
+
+function renderTables() {
+  const tb = document.getElementById("quadTable");
+  tb.innerHTML = "";
+  quads.forEach((q, i) => {
+    const tr = document.createElement("tr");
+    tr.className = "q" + (i === selected ? " sel" : "");
+    tr.onclick = () => { selected = i; render(); };
+    const col = COLORS[i % COLORS.length];
+    const px = v => Math.round(v * 512), py = v => Math.round(v * 256);
+    tr.innerHTML = `<td><span class="swatch" style="background:${col}"></span>Q${i + 1}</td>` +
+      `<td class="mono">${q.vanm}</td>` +
+      `<td class="mono">${px(q.u[0])}..${px(q.u[1])}<br>${py(q.v[0])}..${py(q.v[1])}</td>` +
+      `<td class="mono">${f2(q.x[0])}..${f2(q.x[1])}<br>${f2(q.y[0])}..${f2(q.y[1])}</td>` +
+      `<td>${q.outside ? '<span class="tag warn">fora</span>' : '<span class="tag">ok</span>'}</td>`;
+    tb.appendChild(tr);
+  });
+  const rt = document.getElementById("recordTable");
+  rt.innerHTML = records.map(r => `<tr><td>${r.i}</td><td class="mono">${r.name}</td>` +
+    `<td class="mono">${r.ext}</td><td class="mono">0x${r.offset.toString(16).toUpperCase()}</td>` +
+    `<td class="mono">0x${r.size.toString(16).toUpperCase()}</td></tr>`).join("");
+}
+
+function renderStats() {
+  const vanm = records.filter(r => r.ext === "vanm").length;
+  const veff = records.filter(r => r.ext === "veff").length;
+  const vtex = records.filter(r => r.ext === "vtex").length;
+  const noQuad = records.filter(r => r.ext === "vanm" && !quads.some(q => q.rec === r)).length;
+  document.getElementById("stats").innerHTML = [
+    ["registros", records.length], ["vtex", vtex], ["vanm", vanm],
+    ["veff", veff], ["quads", quads.length], ["sem quad", noQuad]
+  ].map(([k, v]) => `<div class="stat"><b>${v}</b><span>${k}</span></div>`).join("");
+  let html = "";
+  if (vanm && !veff) html += '<div class="msg err">vanm sem veff — formato inesperado.</div>';
+  if (noQuad) html += `<div class="msg warn">${noQuad} registro(s) vanm sem quad detectável (UV degenerado/fora da textura). O visualizador marca como “fora” e não permite editá-los.</div>`;
+  if (!html) html = '<div class="msg ok">Formato compatível: todo vanm tem veff e todos os quads usam stride 28 com campos duplicados íntegros.</div>';
+  document.getElementById("compatibility").innerHTML = html;
+}
+
+function renderEdit() {
+  const p = document.getElementById("editPanel");
+  if (selected < 0 || !quads[selected]) { p.innerHTML = '<p class="hint">Selecione um quad na tabela.</p>'; return; }
+  const q = quads[selected];
+  const f = (name, val, off) => `<label>${name}<input data-k="${name}" value="${f2(val)}"></label><div class="hint mono">0x${off.toString(16).toUpperCase()}</div>`;
+  p.innerHTML =
+    `<div class="mono" style="margin-bottom:10px">${q.vanm} · quad @ 0x${q.abs.toString(16).toUpperCase()} · 4 vértices × 28 B</div>` +
+    '<div class="edit-grid">' +
+      f("u0", q.u[0], q.verts[0].uvOff) + f("v0", q.v[0], q.verts[0].uvOff + 2) +
+      f("u1", q.u[1], q.verts[1].uvOff) + f("v1", q.v[1], q.verts[2].uvOff + 2) +
+    '</div>' +
+    '<div class="edit-grid" style="margin-top:10px">' +
+      f("x0", q.x[0], q.verts[0].posOff) + f("y0", q.y[0], q.verts[0].posOff + 2) +
+      f("x1", q.x[1], q.verts[1].posOff) + f("y1", q.y[1], q.verts[2].posOff + 2) +
+    '</div>' +
+    '<div class="row"><button class="btn primary" id="applyBtn">Aplicar ao bytes</button>' +
+    '<button class="btn" id="resetBtn">Recarregar do arquivo</button></div>' +
+    '<div id="editMsg"></div>';
+  document.getElementById("applyBtn").onclick = applyEdit;
+  document.getElementById("resetBtn").onclick = () => loadXFV(xfvBytes, xfvName);
+}
+
+function applyEdit() {
+  const q = quads[selected];
+  if (!xfvBytes || !q) return;
+  const dv = new DataView(xfvBytes.buffer, xfvBytes.byteOffset, xfvBytes.byteLength);
+  const vals = {};
+  for (const el of document.querySelectorAll("#editPanel input")) {
+    const v = parseFloat(el.value.replace(",", "."));
+    if (!isFinite(v)) { document.getElementById("editMsg").innerHTML = '<div class="msg err">Valor inválido.</div>'; return; }
+    vals[el.dataset.k] = v;
+  }
+  // mapa: v0=(u0,v0) v1=(u1,v0) v2=(u0,v1) v3=(u1,v1)
+  const uv = [[vals.u0, vals.v0], [vals.u1, vals.v0], [vals.u0, vals.v1], [vals.u1, vals.v1]];
+  const pos = [[vals.x0, vals.y0], [vals.x1, vals.y0], [vals.x0, vals.y1], [vals.x1, vals.y1]];
+  q.verts.forEach((v, i) => {
+    writeH2(dv, v.uvOff, uv[i][0], uv[i][1]);
+    writeH2(dv, v.dupUvOff, uv[i][0], uv[i][1]);
+    writeH2(dv, v.posOff, pos[i][0], pos[i][1]);
+    writeH2(dv, v.dupPosOff, pos[i][0], pos[i][1]);
+  });
+  loadXFV(xfvBytes, xfvName);
+  const msg = document.getElementById("editMsg");
+  if (msg) msg.innerHTML = '<div class="msg ok">Aplicado. Use “Baixar .xfv alterado” para salvar. As cópias em +20/+24 foram sincronizadas.</div>';
+  document.getElementById("saveBtn").disabled = false;
+}
+
+function render() { drawTexture(); drawScene(); renderTables(); renderStats(); renderEdit(); }
+
+/* ---------- carga ---------- */
+function loadXFV(buf, name) {
+  xfvBytes = new Uint8Array(buf);
+  xfvName = name || "modificado.xfv";
+  records = parseWPD(xfvBytes);
+  quads = [];
+  for (const r of records) if (r.ext === "vanm") quads.push(...detectQuads(xfvBytes, r));
+  if (selected >= quads.length) selected = -1;
+  document.getElementById("saveBtn").disabled = false;
+  render();
+}
+async function loadPNG(file) {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+  image = img;
+  URL.revokeObjectURL(url);
+  drawTexture();
+}
+
+document.getElementById("xfvFile").onchange = e => {
+  const f = e.target.files[0];
+  if (f) f.arrayBuffer().then(b => { loadXFV(b, f.name); });
+};
+document.getElementById("pngFile").onchange = e => { if (e.target.files[0]) loadPNG(e.target.files[0]); };
+document.getElementById("saveBtn").onclick = () => {
+  if (!xfvBytes) return;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([xfvBytes], { type: "application/octet-stream" }));
+  a.download = xfvName.replace(/(\.xfv)?$/, "") + "_editado.xfv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+document.getElementById("demoBtn").onclick = async () => {
+  try {
+    const r = await fetch("./map.json");
+    if (!r.ok) throw new Error("map.json indisponível (abra via servidor HTTP)");
+    const map = await r.json();
+    const png = await fetch("./overlay.png");
+    if (png.ok) image = await createImageBitmap(await png.blob());
+    // o map.json nao traz o xfv; carrega o example.dat se existir
+    const x = await fetch("./example.xfv");
+    if (x.ok) loadXFV(await x.arrayBuffer(), "veffs.us.win32.xfv");
+    else {
+      render();
+      document.getElementById("compatibility").innerHTML =
+        '<div class="msg warn">Exemplo: textura carregada. Para editar, abra o .xfv manualmente (ou coloque example.xfv nesta pasta).</div>';
+    }
+  } catch (err) {
+    document.getElementById("compatibility").innerHTML = `<div class="msg err">${err.message}</div>`;
+  }
+};
+
+render();
+</script>
+</body>
+</html>

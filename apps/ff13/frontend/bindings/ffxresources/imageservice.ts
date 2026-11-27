@@ -216,3 +216,22 @@ export function ExtractImageFiles(
 export function RefreshImageDuplicates(): Promise<void> {
   return Promise.resolve();
 }
+
+/** Quantidade de quads editáveis — zero esconde o botão do editor. */
+export function ImageQuadCount(version: unknown, ref: string): Promise<number> {
+  return svc.ImageQuadCount(partOf(version), ref);
+}
+
+/** Documento de quads vanm/veff de um .xfv (leitura). */
+export function ImageQuads(version: unknown, ref: string): Promise<any> {
+  return svc.ImageQuads(partOf(version), ref);
+}
+
+/** Aplica edições de UV/pos e grava o .xfv no overlay de mods/. */
+export function ImageQuadsApply(
+  version: unknown,
+  ref: string,
+  edits: Array<Record<string, number>>,
+): Promise<any> {
+  return svc.ImageQuadsApply(partOf(version), ref, edits);
+}

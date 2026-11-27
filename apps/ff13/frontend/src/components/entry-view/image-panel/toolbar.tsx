@@ -1,6 +1,6 @@
 'use client';
 
-import { Copy, FlipVertical, RefreshCw } from 'lucide-react';
+import { Copy, FlipVertical, RefreshCw, ScanLine } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SHORTCUTS, shortcutTip } from '@/lib/ffx/shortcuts';
 import { ImageExportMenu } from './export-menu';
@@ -32,6 +32,8 @@ export function ImageToolbar({
   onToggleFlip,
   onToggleInfo,
   onRefresh,
+  onOpenQuads,
+  showQuads = false,
   showImport = true,
   showReplicate = true,
   showRefresh = true,
@@ -60,6 +62,10 @@ export function ImageToolbar({
   /** Oculta/exibe a coluna de informações ao lado da prévia. */
   onToggleInfo: () => void;
   onRefresh: () => void;
+  /** Abre o editor de retângulos vanm/veff do container. */
+  onOpenQuads: () => void;
+  /** Só aparece quando o container tem pelo menos um quad. */
+  showQuads?: boolean;
 }) {
   return (
     // justify-between: as ações da textura ficam agrupadas à esquerda (e
@@ -110,6 +116,17 @@ export function ImageToolbar({
           <FlipVertical size={16} />
           {flipped ? 'Flip (on)' : 'Flip'}
         </Button>
+        {showQuads ? (
+          <Button
+            size="sm"
+            variant="outline"
+            title="Edita os retângulos UV/pos dos registros vanm dentro do .xfv (arraste para mover e redimensionar)"
+            onClick={onOpenQuads}
+          >
+            <ScanLine size={16} />
+            Quads
+          </Button>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {showRefresh && !readOnly ? (
