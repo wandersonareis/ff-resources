@@ -83,7 +83,10 @@ export function QuadsDialog({
 	const [drag, setDrag] = useState<Drag | null>(null);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const sceneRef = useRef<HTMLCanvasElement>(null);
+	const boxRef = useRef<HTMLDivElement>(null);
 	const imageRefDom = useRef<HTMLImageElement | null>(null);
+	/** Tamanho de exibição do canvas: cabe no box SEM distorcer a proporção. */
+	const [displaySize, setDisplaySize] = useState({ w: 512, h: 256 });
 
 	/**
 	 * Ordem de EXIBIÇÃO (de cima para baixo, esquerda para direita), independente
@@ -124,6 +127,26 @@ export function QuadsDialog({
 		img.src = pngData;
 	}, [pngData]);
 
+	/** Encaixa a textura no box disponível mantendo a proporção (sem stretch). */
+	useEffect(() => {
+		const box = boxRef.current;
+		if (!box || !doc) return;
+		const fit = () => {
+			const pad = 24;
+			const availW = Math.max(120, box.clientWidth - pad);
+			const availH = Math.max(80, box.clientHeight - pad);
+			const scale = Math.min(availW / doc.width, availH / doc.height);
+			setDisplaySize({
+				w: Math.max(120, Math.round(doc.width * scale)),
+				h: Math.max(60, Math.round(doc.height * scale)),
+			});
+		};
+		fit();
+		const ro = new ResizeObserver(fit);
+		ro.observe(box);
+		return () => ro.disconnect();
+	}, [doc]);
+
 	/** Desenha textura + retângulos e a cena (caixas pos). */
 	function draw() {
 		const canvas = canvasRef.current;
@@ -132,10 +155,23 @@ export function QuadsDialog({
 		if (!g) return;
 		const { width: W, height: H } = doc;
 		g.clearRect(0, 0, W, H);
-		g.fillStyle = '#0a0d12';
+		// Área da IMAGEM: cor própria + xadrez fraco mostra onde a textura
+		// existe (transparência) e onde é só fundo — fora dela não se pode ir.
+		g.fillStyle = '#1b2634';
 		g.fillRect(0, 0, W, H);
+		const cell = 16;
+		g.fillStyle = '#212e3f';
+		for (let cy = 0; cy < H; cy += cell) {
+			for (let cx = 0; cx < W; cx += cell) {
+				if (((cx / cell) + (cy / cell)) % 2 === 0) g.fillRect(cx, cy, cell, cell);
+			}
+		}
 		const img = imageRefDom.current;
 		if (img?.complete && img.naturalWidth) g.drawImage(img, 0, 0, W, H);
+		// moldura delimitando exatamente a textura
+		g.strokeStyle = '#6b83a6';
+		g.lineWidth = 1;
+		g.strokeRect(0.5, 0.5, W - 1, H - 1);
 
 		displayOrder.forEach((idx, pos) => {
 			const q = draft[idx];
@@ -383,8 +419,8 @@ export function QuadsDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-w-6xl">
-				<DialogHeader>
+			<DialogContent className="flex max-h-[calc(100vh-2rem)] max-w-6xl flex-col overflow-hidden">
+				<DialogHeader className="shrink-0">
 					<DialogTitle>Quads vanm/veff — {label}</DialogTitle>
 					<DialogDescription>
 						Arraste o retângulo para mover; arraste as alças brancas para mudar largura/altura.
@@ -392,6 +428,7 @@ export function QuadsDialog({
 					</DialogDescription>
 				</DialogHeader>
 
+				<div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
 				{busy && !doc ? (
 					<p className="flex items-center gap-2 opacity-70">
 						<Loader2 className="animate-spin" size={16} /> Lendo quads…
@@ -402,16 +439,33 @@ export function QuadsDialog({
 				{doc ? (
 					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
 						<div className="space-y-3">
-							<canvas
-								ref={canvasRef}
-								width={doc.width}
-								height={doc.height}
-								className="w-full cursor-crosshair border border-border image-pixelated touch-none"
-								onPointerDown={onPointerDown}
-								onPointerMove={onPointerMove}
-								onPointerUp={onPointerUp}
-								onPointerCancel={onPointerUp}
-							/>
+							<div
+								ref={boxRef}
+								className="flex min-h-[300px] items-center justify-center rounded-md border border-border bg-[#0a0e14] p-3"
+							>
+								<canvas
+									ref={canvasRef}
+									width={doc.width}
+									height={doc.height}
+									style={{ width: displaySize.w, height: displaySize.h }}
+									className="cursor-crosshair image-pixelated touch-none rounded-sm shadow-lg"
+									onPointerDown={onPointerDown}
+									onPointerMove={onPointerMove}
+									onPointerUp={onPointerUp}
+									onPointerCancel={onPointerUp}
+								/>
+							</div>
+							<div className="flex flex-wrap items-center gap-3 text-[11px] opacity-70">
+								<span className="flex items-center gap-1">
+									<span className="inline-block h-3 w-3 border border-[#6b83a6] bg-[#1b2634]" />
+									área da imagem {doc.width}×{doc.height}
+								</span>
+								<span className="flex items-center gap-1">
+									<span className="inline-block h-3 w-3 bg-[#0a0e14]" />
+									fundo do box
+								</span>
+								<span>Os retângulos ficam travados dentro da área da imagem (UV 0..1).</span>
+							</div>
 							<p className="text-xs opacity-60">Cena (pos.xy):</p>
 							<canvas ref={sceneRef} width={640} height={240} className="w-full border border-border" />
 						</div>
@@ -485,8 +539,9 @@ export function QuadsDialog({
 						</div>
 					</div>
 				) : null}
+				</div>
 
-				<DialogFooter>
+				<DialogFooter className="shrink-0">
 					<Button variant="ghost" onClick={() => onOpenChange(false)}>
 						Fechar
 					</Button>
