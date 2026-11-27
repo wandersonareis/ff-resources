@@ -93,6 +93,8 @@ export function QuadsDialog({
 	const [drag, setDrag] = useState<Drag | null>(null);
 	/** Índice da textura ativa quando o .xfv tem mais de um vtex. */
 	const [activeTex, setActiveTex] = useState(0);
+	/** A cena é informativa; escondida por padrão para não gerar rolagem. */
+	const [showScene, setShowScene] = useState(false);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const sceneRef = useRef<HTMLCanvasElement>(null);
 	const boxRef = useRef<HTMLDivElement>(null);
@@ -268,7 +270,7 @@ export function QuadsDialog({
 
 	useEffect(() => {
 		draw();
-	}, [draft, selected, doc]);
+	}, [draft, selected, doc, showScene]);
 
 	function handlePoints(x: number, y: number, w: number, h: number) {
 		return [
@@ -469,10 +471,10 @@ export function QuadsDialog({
 				{error ? <p className="text-sm text-red-400">{error}</p> : null}
 
 				{doc ? (
-					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
-						<div className="space-y-3">
+					<div className="grid h-full grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+						<div className="flex min-h-0 flex-1 flex-col gap-3">
 							{groups.length > 1 ? (
-								<div className="flex flex-wrap gap-1">
+								<div className="flex flex-wrap items-center gap-1">
 									{groups.map((g, gi) => (
 										<Button
 											key={g.name}
@@ -487,16 +489,24 @@ export function QuadsDialog({
 											{g.name.slice(0, 12)} · {g.width}×{g.height} · {g.quads.length}q
 										</Button>
 									))}
+									<Button
+										size="sm"
+										variant={showScene ? 'default' : 'outline'}
+										title="Mostra/oculta a caixa de posições (cena)"
+										onClick={() => setShowScene((v) => !v)}
+									>
+										Cena {showScene ? 'on' : 'off'}
+									</Button>
 								</div>
 							) : null}
 							<div
 								ref={boxRef}
-								className="flex min-h-[300px] items-center justify-center rounded-md border border-border bg-[#0a0e14] p-3"
+								className="flex min-h-[110px] flex-1 items-center justify-center rounded-md border border-border bg-[#0a0e14] p-3"
 							>
 								<canvas
 									ref={canvasRef}
-									width={doc.width}
-									height={doc.height}
+									width={activeGroup?.width ?? doc.width}
+									height={activeGroup?.height ?? doc.height}
 									style={{ width: displaySize.w, height: displaySize.h }}
 									className="cursor-crosshair image-pixelated touch-none rounded-sm shadow-lg"
 									onPointerDown={onPointerDown}
@@ -516,8 +526,17 @@ export function QuadsDialog({
 								</span>
 								<span>Os retângulos ficam travados dentro da área da imagem (UV 0..1).</span>
 							</div>
-							<p className="text-xs opacity-60">Cena (pos.xy):</p>
-							<canvas ref={sceneRef} width={640} height={240} className="w-full border border-border" />
+							{showScene ? (
+								<>
+									<p className="text-xs opacity-60">Cena (pos.xy):</p>
+									<canvas
+										ref={sceneRef}
+										width={640}
+										height={240}
+										className="h-[80px] w-full border border-border object-contain"
+									/>
+								</>
+							) : null}
 						</div>
 
 						<div className="space-y-3">
