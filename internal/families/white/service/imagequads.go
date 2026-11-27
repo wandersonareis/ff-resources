@@ -249,6 +249,29 @@ func (Service) ImageQuads(part, ref string) (XfvDocument, error) {
 	return buildXfvDocument(part, ref, raw, imageFileInMods(part, f.Rel)), nil
 }
 
+// ImageQuadCount devolve quantos quads editáveis existem na ref. É usado pela
+// UI para esconder o botão do editor em containers que só têm textura (sem
+// vanm) — a prévia da imagem já existe no painel de imagem.
+func (Service) ImageQuadCount(part, ref string) int {
+	part = config.NormalizePart(part)
+	r, err := DecodeImageRef(ref)
+	if err != nil {
+		return 0
+	}
+	f, err := ResolveImageFile(part, r)
+	if err != nil {
+		return 0
+	}
+	raw, err := f.Read()
+	if err != nil {
+		return 0
+	}
+	if len(xfvRecords(raw)) == 0 {
+		return 0
+	}
+	return len(parseAllQuads(raw))
+}
+
 // ImageQuadsApply aplica as edições e grava o .xfv em mods/<part>/.
 // Não há mudança de tamanho: só os 8 pares float16 dos quads.
 func (Service) ImageQuadsApply(part, ref string, edits []XfvQuadEditDTO) (XfvDocument, error) {

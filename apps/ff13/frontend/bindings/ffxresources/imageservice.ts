@@ -217,6 +217,11 @@ export function RefreshImageDuplicates(): Promise<void> {
   return Promise.resolve();
 }
 
+/** Quantidade de quads editáveis — zero esconde o botão do editor. */
+export function ImageQuadCount(version: unknown, ref: string): Promise<number> {
+  return svc.ImageQuadCount(partOf(version), ref);
+}
+
 /** Documento de quads vanm/veff de um .xfv (leitura). */
 export function ImageQuads(version: unknown, ref: string): Promise<any> {
   return svc.ImageQuads(partOf(version), ref);

@@ -33,6 +33,7 @@ export function ImageToolbar({
   onToggleInfo,
   onRefresh,
   onOpenQuads,
+  showQuads = false,
   showImport = true,
   showReplicate = true,
   showRefresh = true,
@@ -63,6 +64,8 @@ export function ImageToolbar({
   onRefresh: () => void;
   /** Abre o editor de retângulos vanm/veff do container. */
   onOpenQuads: () => void;
+  /** Só aparece quando o container tem pelo menos um quad. */
+  showQuads?: boolean;
 }) {
   return (
     // justify-between: as ações da textura ficam agrupadas à esquerda (e
@@ -113,15 +116,17 @@ export function ImageToolbar({
           <FlipVertical size={16} />
           {flipped ? 'Flip (on)' : 'Flip'}
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          title="Edita os retângulos UV/pos dos registros vanm dentro do .xfv (arraste para mover e redimensionar)"
-          onClick={onOpenQuads}
-        >
-          <ScanLine size={16} />
-          Quads
-        </Button>
+        {showQuads ? (
+          <Button
+            size="sm"
+            variant="outline"
+            title="Edita os retângulos UV/pos dos registros vanm dentro do .xfv (arraste para mover e redimensionar)"
+            onClick={onOpenQuads}
+          >
+            <ScanLine size={16} />
+            Quads
+          </Button>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1">
         {showRefresh && !readOnly ? (

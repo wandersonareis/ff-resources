@@ -1,7 +1,8 @@
 'use client';
 
 import { useSelector } from '@tanstack/react-store';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ImageQuadCount } from '@/bindings/ffxresources/imageservice';
 import { EntryActionsMenu } from '@/components/entry-view/entry-actions-menu';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
 import { ImagePreview } from '@/components/entry-view/image-panel/image-preview';
@@ -49,6 +50,18 @@ export function ImagePanel({ view }: { view: EntryView }) {
   const [menuTarget, setMenuTarget] = useState<EntryMenuTarget | null>(null);
   /** Editor de quads vanm/veff do container (botão "Quads" da barra). */
   const [quadsOpen, setQuadsOpen] = useState(false);
+  const [quadCount, setQuadCount] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    setQuadCount(0);
+    void ImageQuadCount(view.version, entry?.id ?? '').then((n) => {
+      if (alive) setQuadCount(Number(n) || 0);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [entry?.id, view.version]);
   /**
    * Largura da coluna de informações persistida. O painel monta/desmonta ao
    * trocar de kind, então o initializer relê o localStorage a cada abertura —
@@ -163,6 +176,7 @@ export function ImagePanel({ view }: { view: EntryView }) {
           onToggleInfo={toggleImageInfo}
           onRefresh={() => void onRefresh()}
           onOpenQuads={() => setQuadsOpen(true)}
+          showQuads={quadCount > 0}
           showReplicate={false}
           showRefresh={false}
         />
@@ -242,7 +256,7 @@ export function ImagePanel({ view }: { view: EntryView }) {
         />
 
         <QuadsDialog
-          open={quadsOpen}
+          open={quadsOpen && quadCount > 0}
           onOpenChange={setQuadsOpen}
           version={view.version}
           imageRef={entry.id}

@@ -5,6 +5,14 @@ import (
 	"testing"
 )
 
+func TestImageQuadCountWithoutDisk(t *testing.T) {
+	// O contador depende da resolução de arquivo; aqui só validamos o caminho
+	// de "sem dados" devolver zero em vez de errar.
+	if n := (Service{}).ImageQuadCount("part1", "ref-invalida"); n != 0 {
+		t.Errorf("ref inválida: contador = %d, esperado 0", n)
+	}
+}
+
 func TestXfvMultiTextureGroups(t *testing.T) {
 	data, err := os.ReadFile("../codecs/imgb/core/testdata/ac_eark_011.xfv")
 	if err != nil {
