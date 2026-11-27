@@ -129,6 +129,28 @@ está integrada ao app:
   distorcer o glifo (o centro é preservado). O segundo canvas mostra essas
   caixas e a distância entre os pedaços.
 
+### Container com várias texturas
+
+Alguns `.xfv` têm mais de um registro `vtex` com dimensões diferentes. O
+`ac_eark_011`, por exemplo, tem 10 registros: `vee767e3abaeba6` (512×256),
+`v6cbdfa7079be8b` (512×512), 6 `vanm` (10 quads) e 1 `veff`. Cada `vanm`
+carrega, no offset relativo `0xFC`, o hash do `vtex` que ele amostra (seguido
+de `vtex` em `0x10C`) — foi assim que os 10 quads ficaram separados em 7 para
+a textura 512×512 e 3 para a 512×256.
+
+O parser e o diálogo tratam isso agora:
+
+- `VanmQuad.TextureName` guarda o hash lido de cada `vanm`;
+- `ImageQuads` devolve `textures[]`, um grupo por `vtex`, com dimensões, PNG e
+  os índices dos quads daquele grupo;
+- a UI mostra um botão por textura (`hash · WxH · Nq`), abre já na textura do
+  entry clicado e desenha/colisiona **apenas** os quads do grupo ativo.
+
+Antes disso o serviço usava a primeira `vtex` para tudo — o que misturava UVs
+de texturas diferentes e gerava colisões falsas. Texturas sem nenhum quad não
+têm PNG decodificado pelo backend (evita payload enorme em containers com
+dezenas de `vtex`).
+
 ### Limitação: não é possível adicionar um retângulo novo
 
 **A ferramenta se limita a mover e redimensionar os quads existentes.**

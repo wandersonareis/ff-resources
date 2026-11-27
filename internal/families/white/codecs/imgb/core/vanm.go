@@ -15,6 +15,7 @@ package imgbcore
 // em +20/+24 precisam ser escritas junto: é o que o jogo consome quando o
 // modelo é desenhado com o shader VFX_SIMPLE_VANM_SHADER.
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -40,6 +41,7 @@ type VanmVertex struct {
 // VanmQuad é um retângulo de texto mapeado numa textura vtex.
 type VanmQuad struct {
 	VanmName   string
+	TextureName string // hash do vtex alvo, lido do registro vanm (offset 0xFC)
 	RecordOff  int // início do registro vanm no arquivo
 	QuadOff    int // início dos 4 vértices no arquivo
 	Verts      [4]VanmVertex
@@ -135,12 +137,33 @@ func writePair(data []byte, off int, a, b float64) {
 	binary.LittleEndian.PutUint16(data[off+2:], FloatToHalf(b))
 }
 
+// VanmTextureRef devolve o hash do vtex alvo de um registro vanm. O campo fica
+// em 0xFC (16 bytes terminados em zero) e é seguido da extensão "vtex" em
+// 0x10C. É isso que permite separar quads de containers com mais de uma
+// textura — um único .xfv pode ter vtex 512x256 e vtex 512x512 simultaneamente.
+func VanmTextureRef(data []byte, base, size int) string {
+	if base < 0 || size < 0x110 || base+size > len(data) {
+		return ""
+	}
+	name := string(bytes.TrimRight(data[base+0xFC:base+0x10C], "\x00"))
+	if len(name) < 3 || name[0] != 'v' {
+		return ""
+	}
+	for _, c := range name[1:] {
+		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+			return ""
+		}
+	}
+	return name
+}
+
 // ParseVanmQuads varre um registro .vanm e devolve todos os quads encontrados.
 // base é o offset absoluto do registro no arquivo; size, o tamanho do registro.
 func ParseVanmQuads(data []byte, base, size int, name string) []VanmQuad {
 	if base < 0 || size <= 0 || base+size > len(data) {
 		return nil
 	}
+	texture := VanmTextureRef(data, base, size)
 	end := base + size
 	var out []VanmQuad
 	for rel := 0; rel+VanmQuadSize <= end-base; rel += 4 {
@@ -190,7 +213,7 @@ func ParseVanmQuads(data []byte, base, size int, name string) []VanmQuad {
 		if len(out) > 0 && start-out[len(out)-1].QuadOff < VanmVertexStride {
 			continue // mesmo quad detectado num alinhamento deslocado
 		}
-		q.VanmName, q.RecordOff, q.QuadOff = name, base, start
+		q.VanmName, q.TextureName, q.RecordOff, q.QuadOff = name, texture, base, start
 		q.U0, q.V0, q.U1, q.V1 = minU, minV, maxU, maxV
 		q.X0, q.Y0, q.X1, q.Y1 = minX, minY, maxX, maxY
 		q.Outside = minU < -0.001 || maxU > 1.001 || minV < -0.001 || maxV > 1.001

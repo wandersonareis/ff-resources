@@ -17,6 +17,7 @@ import (
 type XfvQuadDTO struct {
 	Index    int     `json:"index"`
 	Vanm     string  `json:"vanm"`
+	Texture  string  `json:"texture"`
 	QuadOff  int     `json:"quadOff"`
 	U0       float64 `json:"u0"`
 	V0       float64 `json:"v0"`
@@ -41,14 +42,28 @@ type XfvRecordDTO struct {
 	Size   int    `json:"size"`
 }
 
+// XfvTextureGroup agrupa os quads que usam a MESMA textura vtex. Um .xfv pode
+// ter várias vtex (ex.: ac_eark_011 tem 512x256 e 512x512) e cada vanm aponta
+// para uma delas pelo hash — misturá-las numa única imagem gera UV errado e
+// colisões falsas entre texturas diferentes.
+type XfvTextureGroup struct {
+	Name    string       `json:"name"`
+	Width   int          `json:"width"`
+	Height  int          `json:"height"`
+	PNGData string       `json:"pngData"`
+	Quads   []XfvQuadDTO `json:"quads"`
+	Indices []int        `json:"indices"` // índices na lista global de quads
+}
+
 // XfvDocument é o resultado de ImageQuads.
 type XfvDocument struct {
-	Ref     string         `json:"ref"`
-	Records []XfvRecordDTO `json:"records"`
-	Quads   []XfvQuadDTO   `json:"quads"`
-	Width   int            `json:"width"`
-	Height  int            `json:"height"`
-	Modded  bool           `json:"modded"`
+	Ref      string             `json:"ref"`
+	Records  []XfvRecordDTO     `json:"records"`
+	Quads    []XfvQuadDTO       `json:"quads"`
+	Textures []XfvTextureGroup  `json:"textures"`
+	Width    int                `json:"width"`  // primeira textura (compat)
+	Height   int                `json:"height"` // primeira textura (compat)
+	Modded   bool               `json:"modded"`
 }
 
 // XfvQuadEditDTO é a edição de um quad. Índices são os de XfvDocument.Quads.
@@ -97,12 +112,39 @@ func parseAllQuads(data []byte) []imgbcore.VanmQuad {
 	return out
 }
 
-func quadsToDTO(quads []imgbcore.VanmQuad, w, h int) []XfvQuadDTO {
+// xfvTextureDims devolve as dimensões de TODOS os vtex, indexadas pelo hash.
+func xfvTextureDims(data []byte) map[string][2]int {
+	h, err := wpd.ReadTable(data)
+	if err != nil {
+		return nil
+	}
+	out := map[string][2]int{}
+	for _, r := range h.Records {
+		if r.Extension != "vtex" || int(r.Offset+r.Size) > len(data) {
+			continue
+		}
+		sec := data[int(r.Offset):int(r.Offset+r.Size)]
+		if g, err := imgbcore.SectionGTEX(sec); err == nil && g.Width > 0 && g.Height > 0 {
+			out[r.Name] = [2]int{int(g.Width), int(g.Height)}
+		}
+	}
+	return out
+}
+
+func quadsToDTO(quads []imgbcore.VanmQuad, dims map[string][2]int) []XfvQuadDTO {
 	out := make([]XfvQuadDTO, 0, len(quads))
 	for i, q := range quads {
+		w, h := 512, 256
+		if d, ok := dims[q.TextureName]; ok {
+			w, h = d[0], d[1]
+		} else if len(dims) == 1 {
+			for _, d := range dims {
+				w, h = d[0], d[1]
+			}
+		}
 		x0, y0, x1, y1 := q.UVBoxPixels(w, h)
 		out = append(out, XfvQuadDTO{
-			Index: i, Vanm: q.VanmName, QuadOff: q.QuadOff,
+			Index: i, Vanm: q.VanmName, Texture: q.TextureName, QuadOff: q.QuadOff,
 			U0: q.U0, V0: q.V0, U1: q.U1, V1: q.V1,
 			X0: q.X0, Y0: q.Y0, X1: q.X1, Y1: q.Y1,
 			Width: x1 - x0, Height: y1 - y0, Outside: q.Outside,
@@ -111,22 +153,67 @@ func quadsToDTO(quads []imgbcore.VanmQuad, w, h int) []XfvQuadDTO {
 	return out
 }
 
-// xfvDims lê a dimensão do primeiro vtex (GTEX) ou devolve 512x256.
-func xfvDims(data []byte) (int, int) {
-	h, err := wpd.ReadTable(data)
+// xfvTexturePNG reusa GetImageEntry para decodificar um vtex específico do
+// container, mantendo source/root/payload da entrada original.
+func xfvTexturePNG(part string, base ImageRef, name string) string {
+	child := base
+	child.Entry = fmt.Sprintf("rec:%s.vtex", name)
+	entry, err := (Service{}).GetImageEntry(part, EncodeImageRef(child))
 	if err != nil {
-		return 512, 256
+		return ""
 	}
-	for _, r := range h.Records {
-		if r.Extension != "vtex" || int(r.Offset+r.Size) > len(data) {
+	return entry.PNGData
+}
+
+func buildXfvDocument(part, ref string, raw []byte, modded bool) XfvDocument {
+	recs := xfvRecords(raw)
+	dims := xfvTextureDims(raw)
+	quads := parseAllQuads(raw)
+	all := quadsToDTO(quads, dims)
+
+	base, _ := DecodeImageRef(ref)
+	used := map[string]bool{}
+	for _, q := range quads {
+		if q.TextureName != "" {
+			used[q.TextureName] = true
+		}
+	}
+	groups := make([]XfvTextureGroup, 0, len(dims))
+	for _, rec := range recs {
+		if rec.Ext != "vtex" {
 			continue
 		}
-		sec := data[int(r.Offset):int(r.Offset+r.Size)]
-		if g, err := imgbcore.SectionGTEX(sec); err == nil && g.Width > 0 && g.Height > 0 {
-			return int(g.Width), int(g.Height)
+		// containers com dezenas de vtex e nenhum vanm não precisam decodificar
+		// todas as texturas — só as que têm quad para mostrar.
+		png := ""
+		if used[rec.Name] {
+			png = xfvTexturePNG(part, base, rec.Name)
 		}
+		w, h := 512, 256
+		if d, ok := dims[rec.Name]; ok {
+			w, h = d[0], d[1]
+		}
+		group := XfvTextureGroup{
+			Name: rec.Name, Width: w, Height: h,
+			PNGData: png,
+			Quads:   []XfvQuadDTO{}, Indices: []int{},
+		}
+		for i, q := range quads {
+			if q.TextureName == rec.Name || (q.TextureName == "" && len(dims) == 1) {
+				group.Quads = append(group.Quads, all[i])
+				group.Indices = append(group.Indices, i)
+			}
+		}
+		groups = append(groups, group)
 	}
-	return 512, 256
+	fw, fh := 512, 256
+	if len(groups) > 0 {
+		fw, fh = groups[0].Width, groups[0].Height
+	}
+	return XfvDocument{
+		Ref: ref, Records: recs, Quads: all, Textures: groups,
+		Width: fw, Height: fh, Modded: modded,
+	}
 }
 
 // xfvModPath devolve o caminho do overlay em mods/<part>/<rel>.
@@ -158,13 +245,7 @@ func (Service) ImageQuads(part, ref string) (XfvDocument, error) {
 	if len(recs) == 0 {
 		return XfvDocument{}, fmt.Errorf("imagem: %s não é um container WPD", r.Path)
 	}
-	w, h := xfvDims(raw)
-	doc := XfvDocument{
-		Ref: ref, Records: recs, Width: w, Height: h,
-		Quads: quadsToDTO(parseAllQuads(raw), w, h),
-		Modded: imageFileInMods(part, f.Rel),
-	}
-	return doc, nil
+	return buildXfvDocument(part, ref, raw, imageFileInMods(part, f.Rel)), nil
 }
 
 // ImageQuadsApply aplica as edições e grava o .xfv em mods/<part>/.
@@ -207,9 +288,5 @@ func (Service) ImageQuadsApply(part, ref string, edits []XfvQuadEditDTO) (XfvDoc
 	if err := os.WriteFile(dst, buf, 0o644); err != nil {
 		return XfvDocument{}, fmt.Errorf("gravando overlay: %w", err)
 	}
-	w, h := xfvDims(buf)
-	return XfvDocument{
-		Ref: ref, Records: xfvRecords(buf), Width: w, Height: h,
-		Quads: quadsToDTO(parseAllQuads(buf), w, h), Modded: true,
-	}, nil
+	return buildXfvDocument(part, ref, buf, true), nil
 }

@@ -42,10 +42,20 @@ type QuadDTO = {
 	outside: boolean;
 };
 
+type TextureGroupDTO = {
+	name: string;
+	width: number;
+	height: number;
+	pngData: string;
+	quads: QuadDTO[];
+	indices: number[];
+};
+
 type Doc = {
 	ref: string;
 	records: Array<{ index: number; name: string; ext: string; offset: number; size: number }>;
 	quads: QuadDTO[];
+	textures?: TextureGroupDTO[];
 	width: number;
 	height: number;
 	modded: boolean;
@@ -81,6 +91,8 @@ export function QuadsDialog({
 	const [error, setError] = useState('');
 	const [warning, setWarning] = useState('');
 	const [drag, setDrag] = useState<Drag | null>(null);
+	/** Índice da textura ativa quando o .xfv tem mais de um vtex. */
+	const [activeTex, setActiveTex] = useState(0);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const sceneRef = useRef<HTMLCanvasElement>(null);
 	const boxRef = useRef<HTMLDivElement>(null);
@@ -93,8 +105,17 @@ export function QuadsDialog({
 	 * da ordem dos registros no WPD. O índice do backend continua em `q.index`;
 	 * só os rótulos Q1..Qn e as cores seguem esta ordem visual.
 	 */
-	const displayOrder = draft
-		.map((_, i) => i)
+	// Um .xfv pode ter várias vtex (ex.: 512x256 e 512x512). Cada vanm aponta
+	// para uma delas pelo hash; nunca misture os quads de texturas diferentes.
+	const groups: TextureGroupDTO[] = doc?.textures?.length
+		? doc.textures
+		: [{
+				name: 'vtex', width: doc?.width ?? 512, height: doc?.height ?? 256,
+				pngData, quads: draft, indices: draft.map((q) => q.index),
+			}];
+	const activeGroup = groups[Math.min(activeTex, groups.length - 1)];
+	const displayOrder = (activeGroup?.indices ?? [])
+		.slice()
 		.sort((a, b) => draft[a].v0 - draft[b].v0 || draft[a].u0 - draft[b].u0);
 	const displayLabel = (i: number) => `Q${displayOrder.indexOf(i) + 1}`;
 
@@ -103,49 +124,56 @@ export function QuadsDialog({
 		setError('');
 		try {
 			const result = (await ImageQuads(version, imageRef)) as Doc;
+			const wanted = label.split('.')[0];
+			const idx = result.textures?.findIndex((t) => t.name === wanted) ?? -1;
+			const use = idx >= 0 ? idx : 0;
 			setDoc(result);
 			setDraft(result.quads);
-			setSelected(0);
+			setActiveTex(use);
+			setSelected(result.textures?.[use]?.indices?.[0] ?? 0);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
 		} finally {
 			setBusy(false);
 		}
-	}, [version, imageRef]);
+	}, [version, imageRef, label]);
 
 	useEffect(() => {
 		if (open) void load();
 	}, [open, load]);
 
+	const activePng = activeGroup?.pngData || pngData;
 	useEffect(() => {
-		if (!pngData) return;
+		if (!activePng) return;
 		const img = new Image();
 		img.onload = () => {
 			imageRefDom.current = img;
 			draw();
 		};
-		img.src = pngData;
-	}, [pngData]);
+		img.src = activePng;
+	}, [activePng]);
 
 	/** Encaixa a textura no box disponível mantendo a proporção (sem stretch). */
 	useEffect(() => {
 		const box = boxRef.current;
 		if (!box || !doc) return;
+		const texW = activeGroup?.width ?? doc.width;
+		const texH = activeGroup?.height ?? doc.height;
 		const fit = () => {
 			const pad = 24;
 			const availW = Math.max(120, box.clientWidth - pad);
 			const availH = Math.max(80, box.clientHeight - pad);
-			const scale = Math.min(availW / doc.width, availH / doc.height);
+			const scale = Math.min(availW / texW, availH / texH);
 			setDisplaySize({
-				w: Math.max(120, Math.round(doc.width * scale)),
-				h: Math.max(60, Math.round(doc.height * scale)),
+				w: Math.max(120, Math.round(texW * scale)),
+				h: Math.max(60, Math.round(texH * scale)),
 			});
 		};
 		fit();
 		const ro = new ResizeObserver(fit);
 		ro.observe(box);
 		return () => ro.disconnect();
-	}, [doc]);
+	}, [doc, activeGroup?.width, activeGroup?.height]);
 
 	/** Desenha textura + retângulos e a cena (caixas pos). */
 	function draw() {
@@ -153,7 +181,8 @@ export function QuadsDialog({
 		if (!canvas || !doc) return;
 		const g = canvas.getContext('2d');
 		if (!g) return;
-		const { width: W, height: H } = doc;
+		const W = activeGroup?.width ?? doc.width;
+		const H = activeGroup?.height ?? doc.height;
 		g.clearRect(0, 0, W, H);
 		// Área da IMAGEM: cor própria + xadrez fraco mostra onde a textura
 		// existe (transparência) e onde é só fundo — fora dela não se pode ir.
@@ -334,7 +363,10 @@ export function QuadsDialog({
 				proposed = { u0: s.u0, v0: s.v0, u1: s.u1 + du, v1: s.v1 + dv };
 		}
 		const clamped = clampRect(normalizeRect(proposed));
-		const hits = conflicts(draft.map(rectOf), drag.index, clamped);
+		const localRects = displayOrder.map((i) => rectOf(draft[i]));
+		const hits = conflicts(localRects, displayOrder.indexOf(drag.index), clamped).map(
+			(j) => displayOrder[j],
+		);
 		if (hits.length) {
 			setWarning(`Colide com ${hits.map((i) => displayLabel(i)).join(', ')} — solte em espaço livre.`);
 			return;
@@ -403,8 +435,8 @@ export function QuadsDialog({
 					? {
 							...q, ...rect,
 							x0: pos.x0, y0: pos.y0, x1: pos.x1, y1: pos.y1,
-							width: Math.round(w * (doc?.width ?? 512)),
-							height: Math.round(h * (doc?.height ?? 256)),
+							width: Math.round(w * (activeGroup?.width ?? doc?.width ?? 512)),
+							height: Math.round(h * (activeGroup?.height ?? doc?.height ?? 256)),
 							outside: false,
 						}
 					: q,
@@ -439,6 +471,24 @@ export function QuadsDialog({
 				{doc ? (
 					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
 						<div className="space-y-3">
+							{groups.length > 1 ? (
+								<div className="flex flex-wrap gap-1">
+									{groups.map((g, gi) => (
+										<Button
+											key={g.name}
+											size="sm"
+											variant={gi === activeTex ? 'default' : 'outline'}
+											title={`Quads que usam a textura ${g.name}`}
+											onClick={() => {
+												setActiveTex(gi);
+												setSelected(g.indices[0] ?? 0);
+											}}
+										>
+											{g.name.slice(0, 12)} · {g.width}×{g.height} · {g.quads.length}q
+										</Button>
+									))}
+								</div>
+							) : null}
 							<div
 								ref={boxRef}
 								className="flex min-h-[300px] items-center justify-center rounded-md border border-border bg-[#0a0e14] p-3"
@@ -458,7 +508,7 @@ export function QuadsDialog({
 							<div className="flex flex-wrap items-center gap-3 text-[11px] opacity-70">
 								<span className="flex items-center gap-1">
 									<span className="inline-block h-3 w-3 border border-[#6b83a6] bg-[#1b2634]" />
-									área da imagem {doc.width}×{doc.height}
+									área da imagem {activeGroup?.width ?? doc.width}×{activeGroup?.height ?? doc.height}
 								</span>
 								<span className="flex items-center gap-1">
 									<span className="inline-block h-3 w-3 bg-[#0a0e14]" />
@@ -496,10 +546,10 @@ export function QuadsDialog({
 													/>
 													Q{pos + 1}
 												</td>
-												<td className="px-2 py-1 font-mono">{item.vanm.slice(0, 10)}</td>
+												<td className="px-2 py-1 font-mono" title={item.vanm}>{item.vanm.slice(0, 10)}</td>
 												<td className="px-2 py-1 font-mono">
-													{Math.round(item.u0 * doc.width)}..{Math.round(item.u1 * doc.width)} /{' '}
-													{Math.round(item.v0 * doc.height)}..{Math.round(item.v1 * doc.height)}
+													{Math.round(item.u0 * (activeGroup?.width ?? doc.width))}..{Math.round(item.u1 * (activeGroup?.width ?? doc.width))} /{' '}
+													{Math.round(item.v0 * (activeGroup?.height ?? doc.height))}..{Math.round(item.v1 * (activeGroup?.height ?? doc.height))}
 												</td>
 											</tr>
 											);

@@ -48,6 +48,9 @@ func TestParseVanmQuads(t *testing.T) {
 		if quads[i].VanmName != w.name {
 			t.Errorf("quad %d: vanm %q, esperado %q", i, quads[i].VanmName, w.name)
 		}
+		if quads[i].TextureName != "v8528d8b3cc5230" {
+			t.Errorf("quad %d: textura %q, esperado v8528d8b3cc5230", i, quads[i].TextureName)
+		}
 	}
 }
 
