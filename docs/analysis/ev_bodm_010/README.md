@@ -118,6 +118,10 @@ está integrada ao app:
 - **Arrastar** o corpo do retângulo move o quad (UV).
 - **Alças brancas** nas bordas/cantos mudam largura (`u0`/`u1`) e **altura**
   (`v0`/`v1`) — sim, a altura é alterável.
+- Os rótulos **Q1..Qn seguem a ordem de exibição** (topo → base, esquerda →
+  direita), não a ordem dos registros na WPD: neste exemplo Q1 = ornamento,
+  Q2 = "11", Q3 = "The Seaside C", Q4 = "ity of Bodhum", Q5 = "Day". O índice
+  do backend continua intacto para gravar os edits.
 - **Bordas:** o retângulo é travado em `0..1`; propostas que saem da textura
   ou colidem com outro quad são recusadas, com aviso e o botão Aplicar
   desabilitado até resolver.

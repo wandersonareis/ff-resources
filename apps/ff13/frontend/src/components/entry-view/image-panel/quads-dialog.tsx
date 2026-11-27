@@ -85,6 +85,16 @@ export function QuadsDialog({
 	const sceneRef = useRef<HTMLCanvasElement>(null);
 	const imageRefDom = useRef<HTMLImageElement | null>(null);
 
+	/**
+	 * Ordem de EXIBIÇÃO (de cima para baixo, esquerda para direita), independente
+	 * da ordem dos registros no WPD. O índice do backend continua em `q.index`;
+	 * só os rótulos Q1..Qn e as cores seguem esta ordem visual.
+	 */
+	const displayOrder = draft
+		.map((_, i) => i)
+		.sort((a, b) => draft[a].v0 - draft[b].v0 || draft[a].u0 - draft[b].u0);
+	const displayLabel = (i: number) => `Q${displayOrder.indexOf(i) + 1}`;
+
 	const load = useCallback(async () => {
 		setBusy(true);
 		setError('');
@@ -127,21 +137,22 @@ export function QuadsDialog({
 		const img = imageRefDom.current;
 		if (img?.complete && img.naturalWidth) g.drawImage(img, 0, 0, W, H);
 
-		draft.forEach((q, i) => {
+		displayOrder.forEach((idx, pos) => {
+			const q = draft[idx];
 			const x = q.u0 * W;
 			const y = q.v0 * H;
 			const w = (q.u1 - q.u0) * W;
 			const h = (q.v1 - q.v0) * H;
-			const col = COLORS[i % COLORS.length];
+			const col = COLORS[pos % COLORS.length];
 			g.strokeStyle = col;
-			g.lineWidth = i === selected ? 2 : 1;
+			g.lineWidth = idx === selected ? 2 : 1;
 			g.setLineDash(q.outside ? [5, 3] : []);
 			g.strokeRect(x + 0.5, y + 0.5, Math.max(1, w), Math.max(1, h));
 			g.setLineDash([]);
 			g.fillStyle = col;
 			g.font = 'bold 12px ui-monospace,monospace';
-			g.fillText(`Q${i + 1}`, x + 3, Math.max(11, y + 12));
-			if (i === selected) {
+			g.fillText(`Q${pos + 1}`, x + 3, Math.max(11, y + 12));
+			if (idx === selected) {
 				g.fillStyle = `${col}22`;
 				g.fillRect(x, y, Math.max(1, w), Math.max(1, h));
 				for (const [hx, hy] of handlePoints(x, y, w, h)) {
@@ -172,20 +183,21 @@ export function QuadsDialog({
 		const oy = pad + (SH - 2 * pad - (maxY - minY) * s) / 2;
 		const px = (x: number) => ox + (x - minX) * s;
 		const py = (y: number) => oy + (y - minY) * s;
-		draft.forEach((q, i) => {
-			const col = COLORS[i % COLORS.length];
+		displayOrder.forEach((idx, pos) => {
+			const q = draft[idx];
+			const col = COLORS[pos % COLORS.length];
 			const x = px(Math.min(q.x0, q.x1));
 			const y = py(Math.max(q.y0, q.y1));
 			const w = Math.max(1, Math.abs(q.x1 - q.x0) * s);
 			const h = Math.max(1, Math.abs(q.y1 - q.y0) * s);
 			sg.strokeStyle = col;
-			sg.lineWidth = i === selected ? 3 : 1;
+			sg.lineWidth = idx === selected ? 3 : 1;
 			sg.strokeRect(x, y, w, h);
 			sg.fillStyle = `${col}22`;
 			sg.fillRect(x, y, w, h);
 			sg.fillStyle = col;
 			sg.font = 'bold 11px ui-monospace,monospace';
-			sg.fillText(`Q${i + 1}`, x + 4, y + 13);
+			sg.fillText(`Q${pos + 1}`, x + 4, y + 13);
 		});
 	}
 
@@ -205,10 +217,12 @@ export function QuadsDialog({
 		const c = e.currentTarget;
 		const r = c.getBoundingClientRect();
 		if (!doc) return { u: 0, v: 0, tol: 0 };
+		// u/v já são normalizados 0..1: o retângulo CSS do canvas representa
+		// a textura inteira. Multiplicar por doc.width aqui travava tudo em 1.
 		return {
-			u: Math.max(0, Math.min(1, ((e.clientX - r.left) / r.width) * doc.width)),
-			v: Math.max(0, Math.min(1, ((e.clientY - r.top) / r.height) * doc.height)),
-			tol: (8 * doc.width) / r.width,
+			u: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+			v: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)),
+			tol: (8 * doc.width) / r.width, // 8 px de tela em pixels da textura
 		};
 	}
 
@@ -286,7 +300,7 @@ export function QuadsDialog({
 		const clamped = clampRect(normalizeRect(proposed));
 		const hits = conflicts(draft.map(rectOf), drag.index, clamped);
 		if (hits.length) {
-			setWarning(`Colide com Q${hits.map((i) => i + 1).join(', Q')} — solte em espaço livre.`);
+			setWarning(`Colide com ${hits.map((i) => displayLabel(i)).join(', ')} — solte em espaço livre.`);
 			return;
 		}
 		setWarning('');
@@ -413,18 +427,20 @@ export function QuadsDialog({
 										</tr>
 									</thead>
 									<tbody>
-										{draft.map((item, i) => (
+										{displayOrder.map((idx, pos) => {
+											const item = draft[idx];
+											return (
 											<tr
-												key={`${item.vanm}-${i}`}
-												className={`cursor-pointer hover:bg-muted ${i === selected ? 'bg-muted' : ''}`}
-												onClick={() => setSelected(i)}
+												key={`${item.vanm}-${idx}`}
+												className={`cursor-pointer hover:bg-muted ${idx === selected ? 'bg-muted' : ''}`}
+												onClick={() => setSelected(idx)}
 											>
 												<td className="px-2 py-1">
 													<span
 														className="mr-1 inline-block h-2 w-2 rounded-sm"
-														style={{ background: COLORS[i % COLORS.length] }}
+														style={{ background: COLORS[pos % COLORS.length] }}
 													/>
-													Q{i + 1}
+													Q{pos + 1}
 												</td>
 												<td className="px-2 py-1 font-mono">{item.vanm.slice(0, 10)}</td>
 												<td className="px-2 py-1 font-mono">
@@ -432,14 +448,15 @@ export function QuadsDialog({
 													{Math.round(item.v0 * doc.height)}..{Math.round(item.v1 * doc.height)}
 												</td>
 											</tr>
-										))}
+											);
+										})}
 									</tbody>
 								</table>
 							</div>
 
 							{q ? (
 								<div className="rounded border border-border p-3 text-xs space-y-1">
-									<p className="font-mono">Q{selected + 1} · {q.vanm} @ 0x{q.quadOff.toString(16)}</p>
+									<p className="font-mono">{displayLabel(selected)} · {q.vanm} @ 0x{q.quadOff.toString(16)}</p>
 									<p>largura: {q.width} px · altura: {q.height} px</p>
 									<p>
 										pos: {q.x0.toFixed(3)}..{q.x1.toFixed(3)} / {q.y0.toFixed(3)}..{q.y1.toFixed(3)}
@@ -454,7 +471,10 @@ export function QuadsDialog({
 								<Button size="sm" variant="outline" onClick={() => void load()} title="Recarregar do arquivo">
 									<RotateCcw size={14} /> Recarregar
 								</Button>
-								<Button size="sm" variant="outline" disabled={busy || draft.length < 2} onClick={() => cloneTo((selected + 1) % draft.length)}>
+								<Button size="sm" variant="outline" disabled={busy || draft.length < 2}
+									onClick={() =>
+										cloneTo(displayOrder[(displayOrder.indexOf(selected) + 1) % displayOrder.length])
+									}>
 									<Copy size={14} /> Reutilizar forma
 								</Button>
 							</div>
