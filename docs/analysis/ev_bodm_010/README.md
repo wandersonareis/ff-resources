@@ -129,29 +129,56 @@ está integrada ao app:
   distorcer o glifo (o centro é preservado). O segundo canvas mostra essas
   caixas e a distância entre os pedaços.
 
-### Sobre criar um 3º quad para o nome do local
+### Limitação: não é possível adicionar um retângulo novo
 
-A ferramenta offer **“Reutilizar forma”**: copia a forma de um quad existente
-para **outro quad existente** (ex.: reapontar o `line01_us`, o ornamento do
-topo, para uma terceira linha de texto). Isso não cria geometria e é seguro.
+**A ferramenta se limita a mover e redimensionar os quads existentes.**
+Não há como acrescentar um 3º retângulo ao local, nem criar um 6º quad, e
+**reaproveitar um quad de outro elemento não é uma solução**.
 
-Criar um **6º quad do zero dentro do mesmo `vanm`** exigiria reconstruir a
-malha `vmdl`: acrescentar 4 vértices (112 B), estender o buffer de índices,
-atualizar contadores de vértices/índices, os offsets/tamanhos da tabela de
-seções (em `0xCC`–`0xF0`), o tamanho do registro na WPD e ainda adicionar um nó
-`DrawResource` no `veff`. A comparação entre `line01_us` (1 quad, 5.304 B) e
-`locname_us` (2 quads, 5.732 B) mostra +428 B distribuídos nessa estrutura.
-Isso não foi implementado porque não há como validar o resultado dentro do
-jogo aqui — uma reconstrução errada corromperia a malha.
+Por que não dá para criar:
 
-Na prática, para uma tradução que precisa de 3 linhas no nome do local:
+- um quad novo dentro de um `vanm` existente exige reconstruir a malha
+  `vmdl`: acrescentar 4 vértices (112 B), estender o buffer de índices,
+  atualizar contadores de vértices/índices, recalcular os offsets/tamanhos da
+  tabela de seções (em `0xCC`–`0xF0`) e o tamanho do registro na WPD;
+- um `vanm` novo exige, além disso, um nó `DrawResource` no `veff` apontando
+  para um hash novo;
+- a comparação entre `line01_us` (1 quad, 5.304 B) e `locname_us` (2 quads,
+  5.732 B) mostra +428 B distribuídos nessa estrutura — não é um patch de
+  bytes, é uma reconstrução de modelo;
+- não há como validar o resultado dentro do jogo aqui: uma reconstrução errada
+  corrompe a malha.
 
-1. redimensione os dois quads do `locname` para as linhas 1 e 2,
-2. use “Reutilizar forma” no `line01_us` e arraste-o para o space livre,
-3. arraste **“11”** (Q5) e **“Day”** (Q2) para abrir largura — a detecção de
-   colisão impede que eles voltem a invadir o texto.
+Por que **reusar não serve**:
 
-Tudo isso é feito só com UV/pos, sem tocar na animação do `veff`.
+- cada `vanm` está ligado no `veff` a um nó de animação/transformação/cor
+  próprio. Repontar os UVs de um quad de outro elemento não muda esse vínculo:
+  a nova linha de texto herdaria a animação do elemento de origem e o
+  resultado fica visualmente errado;
+- é o caso do 6º quad da versão japonesa. Ele não é um quad do local: é o
+  **segundo kanji do nome do dia**, com seu próprio modelo
+  (`v184be5d868cc95`) e seu próprio nó no `veff` (confirmado em 0xC120).
+  Buscar esse modelo para uma linha do local traria a animação do dia junto;
+- o mesmo vale para o ornamento `line01_us`: embora apareça 4 vezes no
+  `veff`, ele pertence ao objeto decorativo do topo, não ao texto do local.
+
+### Onde o ganho de espaço vem
+
+A única forma segura é **realocar os retângulos que já existem e aumentar
+sua largura/altura** — exatamente o que o japonês fez ao mover o "Day" de
+x 302–511 / y 196–254 para x 409–468 / y 76–135, liberando o canto inferior
+direito. No editor:
+
+1. arraste **“11”** e **“Day”** para abrir a faixa necessária;
+2. aumente a largura/altura dos quads do `locname` dentro da área liberada;
+3. a detecção de colisão impede que eles invadam uns aos outros.
+
+Tudo isso é feito só com UV/`pos`, sem tocar na animação do `veff`.
+
+**Se ainda não couber, a tradução precisa ser ajustada** (texto mais curto ou
+outra redação). O arquivo não pode ser modificado além disso: não há quad
+novo, nem modelo novo, nem troca de elemento — o conjunto de retângulos e suas
+animações é fixo.
 
 ## Arquivos do projeto
 

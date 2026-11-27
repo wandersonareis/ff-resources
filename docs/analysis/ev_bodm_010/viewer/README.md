@@ -57,3 +57,20 @@ Isso significa que a detecção pode ser aplicada a qualquer `.xfv` sem risco:
 quando o formato não se aplica, nada é exibido/editado em vez de gerar
 corrupção. A limitação é apenas esse registro degenerado e os arquivos sem
 `vanm`.
+
+## Limitação de edição (importante)
+
+O editor **não cria retângulos novos**: apenas move e redimensiona os quads
+existentes. Adicionar um 3º quad ao local exigiria reconstruir a malha `vmdl`
+(vértices, índices, contadores, tabela de seções, tamanho do registro WPD e um
+nó `DrawResource` novo no `veff`), o que não pode ser validado aqui.
+
+Reaproveitar um quad de outro elemento também não serve: cada `vanm` tem seu
+próprio nó de animação no `veff`, então a nova linha herdaria a animação
+errada. É o caso do 6º quad da versão japonesa — ele é o segundo kanji do nome
+do dia (`v184be5d868cc95`), com animação própria, não um quad do local.
+
+O ganho de espaço vem de **realocar os retângulos existentes e aumentar
+largura/altura**, como o japonês fez ao mover o "Day" para perto do "11". Se a
+tradução ainda não couber, ela precisa ser encurtada — o arquivo não pode ser
+modificado além disso.
