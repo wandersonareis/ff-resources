@@ -276,7 +276,7 @@ export function QuadsDialog({
 
 	useEffect(() => {
 		draw();
-	}, [draft, selected, doc, showScene]);
+	}, [draft, selected, doc, showScene, activeGroup?.name]);
 
 	function handlePoints(x: number, y: number, w: number, h: number) {
 		return [

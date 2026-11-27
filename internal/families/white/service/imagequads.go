@@ -183,10 +183,11 @@ func buildXfvDocument(part, ref string, raw []byte, modded bool) XfvDocument {
 		if rec.Ext != "vtex" {
 			continue
 		}
-		// containers com dezenas de vtex e nenhum vanm não precisam decodificar
-		// todas as texturas — só as que têm quad para mostrar.
+		// Mesmo sem vanm o diálogo permite alternar entre as vtex para
+		// visualizar. Decodifica todas quando o número é pequeno; em containers
+		// com dezenas de vtex limita o payload às texturas que têm quad.
 		png := ""
-		if used[rec.Name] {
+		if used[rec.Name] || len(dims) <= 16 {
 			png = xfvTexturePNG(part, base, rec.Name)
 		}
 		w, h := 512, 256
