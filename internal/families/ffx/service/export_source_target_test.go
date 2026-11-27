@@ -5,10 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/artifact"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/testdata/ffx/tempdir"
@@ -194,7 +193,7 @@ func TestImportAppliesTargetIntoMods(t *testing.T) {
 }
 
 // TestPrepareImportRejectsOldFormat: artefato sem source/target (formato
-// antigo) não é importável — erro de arquivo mandando re-exportar.
+// antigo, v1) não é importável — erro de arquivo mandando re-exportar.
 func TestPrepareImportRejectsOldFormat(t *testing.T) {
 	seedEventsTempRoot(t)
 	event.ClearAllEvents()
@@ -203,16 +202,8 @@ func TestPrepareImportRejectsOldFormat(t *testing.T) {
 		t.Fatalf("prepare version: %v", err)
 	}
 
-	old := dto.Collection{
-		"zev001": {
-			Metadata: dto.Metadata{Key: "ffx-2/event/ze/zev001.bin", ID: "zev001"},
-			Rows:     []dto.TextRow{hRow(0, "", "Texto antigo")},
-		},
-	}
-	raw, err := jsonfmt.JSONFormatter{}.Marshal(old)
-	if err != nil {
-		t.Fatal(err)
-	}
+	// JSON v1 cru: só text, sem source/target e sem format_version.
+	raw := []byte(`{"zev001":{"metadata":{"key":"ffx-2/event/ze/zev001.bin","id":"zev001"},"rows":[{"index":0,"text":{"us":"Texto antigo"}}]}}`)
 	path := filepath.Join(tempdir.TempDir(t), "old.json")
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		t.Fatal(err)

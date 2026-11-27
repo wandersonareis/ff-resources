@@ -34,9 +34,9 @@ type Options struct {
 	// Nil = sem validação.
 	CheckWrite func(path string) error
 	// StrictSource exige que formatos que DECLARAM o idioma fonte no próprio
-	// arquivo (.strings v2) usem o mesmo código de Options.SourceLang. Formatos
-	// sem declaração (JSON/CSV/XLSX/PO e .strings v1) continuam aceitos para
-	// não perder traduções antigas.
+	// arquivo (.strings v2, JSON v2 e CSV/XLSX v2) usem o mesmo código de
+	// Options.SourceLang. Formatos sem declaração (v1 de todos e PO) continuam
+	// aceitos para não perder traduções antigas.
 	StrictSource bool
 }
 

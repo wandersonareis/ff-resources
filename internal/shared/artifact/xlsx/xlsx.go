@@ -1,17 +1,19 @@
 // Package xlsx implementa o formato XLSX (Excel) para exportação/importação
 // dos arquivos de localização. Usa github.com/xuri/excelize/v2.
+//
+// A gramática (headers, detecção v1/v2, projeção e parse) vive no pacote
+// tabular, compartilhado com o CSV. Este arquivo é só o CODEC: células Excel ↔
+// [][]string / []tabular.Row, mais estilos/larguras/proteção. As versões ficam
+// em v1.go (antiga, só leitura) e v2.go (nova, a única gravada).
 package xlsx
 
 import (
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
-	"ffresources/internal/shared/artifact"
-	"ffresources/internal/shared/dto"
-	"ffresources/internal/shared/hash"
+	"ffresources/internal/shared/artifact/tabular"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -24,99 +26,47 @@ func ExtensionXLSX() string {
 	return extensionXLSX
 }
 
-// XLSXFormatter formata a Collection textual para XLSX.
-type XLSXFormatter struct{}
-
-// NewXLSXFormatter constrói o formatter XLSX.
-func NewXLSXFormatter() XLSXFormatter {
-	return XLSXFormatter{}
-}
-
-// Extension retorna a extensão produzida por este formatter.
-func (XLSXFormatter) Extension() string {
-	return extensionXLSX
-}
-
-// xlsxHeader define as colunas do XLSX. A coluna key é a metadata.key
-// COMPLETA (version/pattern/arquivo) — a identidade da entrada no app: é
-// dela que saem o kind, a versão e o casamento por basename, então um
-// artefato com VÁRIAS entradas (events_all, objects_all) volta inteiro no
-// import. id é o metadata.ID (ex.: chunk_07 do dicionário, que não vive
-// no nome do arquivo).
-// source = idioma fonte (us) de data/vbf, target = idioma alvo (pt-BR) de mods.
-var xlsxHeader = []string{
-	"key",
-	"id",
-	"name",
-	"index",
-	"lang",
-	"hash",
-	"text",
-	"source",
-	"target",
-	"divergent",
-}
-
-// Índices das colunas calculadas no xlsxHeader (key=0 … divergent=9).
-const (
-	colKey       = 0
-	colID        = 1
-	colName      = 2
-	colIndex     = 3
-	colLang      = 4
-	colHash      = 5
-	colText      = 6
-	colSource    = 7
-	colTarget    = 8
-	colDivergent = 9
-)
-
-// Mensagem da validação das colunas de metadata (A–F): aparece quando
-// alguém digita em metadata com a planilha desprotegida.
+// Mensagem da validação das colunas de metadata (A–F): aparece quando alguém
+// digita em metadata com a planilha desprotegida.
 const (
 	metadataEditErrorTitle = "Edição não permitida"
 	metadataEditErrorMsg   = "Não altere os valores desta coluna."
 )
 
-// xlsxWidthMax é o teto das colunas calculadas (texto que passa disso
-// fica com a linha quebrada pelo WrapText da coluna text).
+// xlsxWidthMax é o teto das colunas calculadas (texto que passa disso fica
+// com a linha quebrada pelo WrapText da coluna text).
 const xlsxWidthMax = 80
 
-// xlsxWidths rastreia a largura (em CARACTERES — runes, não bytes: o texto
-// do jogo tem CJK e PUA) de cada coluna: TODAS começam em xlsxWidthBase e
-// crescem até o maior texto observado, clampado no teto. excelize não tem
-// autofit; esta é a aproximação padrão.
+// xlsxWidthBase é a largura inicial (e mínima) de TODAS as colunas.
+var xlsxWidthBase = 10
+
+// xlsxWidths rastreia a largura (em CARACTERES — runes, não bytes) de cada
+// coluna: todas começam em xlsxWidthBase e crescem até o maior texto observado,
+// clampado no teto.
 type xlsxWidths struct {
 	current []int
 	caps    []int
 }
 
-// xlsxWidthBase é a largura inicial (e mínima) de TODAS as colunas. Var
-// (não const) de propósito: é o botão de ajuste fino — 10 já acomoda o
-// maior nome de header ("divergent"), sem precisar medir nome antes do
-// conteúdo.
-var xlsxWidthBase = 10
-
-// newXlsxWidths semeia TODAS as colunas com xlsxWidthBase — nada de medir
-// o nome do header. Depois o observe() cuida do crescimento: coluna só
-// aumenta ou fica igual, nunca encolhe abaixo da base.
-func newXlsxWidths() *xlsxWidths {
+// newXlsxWidths semeia todas as colunas com xlsxWidthBase.
+func newXlsxWidths(n int) *xlsxWidths {
 	w := &xlsxWidths{
-		current: make([]int, len(xlsxHeader)),
-		caps:    make([]int, len(xlsxHeader)),
+		current: make([]int, n),
+		caps:    make([]int, n),
 	}
-	for i := range xlsxHeader {
+	for i := 0; i < n; i++ {
 		w.current[i] = xlsxWidthBase
 		w.caps[i] = xlsxWidthMax
 	}
 	return w
 }
 
-// observe registra um texto: se é o maior da coluna (e respeita o teto),
-// a largura da coluna sobe para ele. Texto maior que o teto clampa a
-// coluna no teto (min(n, cap)) — nunca deixa a coluna presa no header
-// quando TODOS os textos estouram.
+// observe registra um texto: se é o maior da coluna (e respeita o teto), a
+// largura da coluna sobe para ele.
 func (w *xlsxWidths) observe(col int, text string) {
+	if col < 0 || col >= len(w.current) {
+		return
+	}
 	n := utf8.RuneCountInString(text)
 	if n <= w.current[col] {
 		return
@@ -127,27 +77,13 @@ func (w *xlsxWidths) observe(col int, text string) {
 	w.current[col] = n
 }
 
-// Marshal organiza a Collection pronta no formato XLSX (todos os idiomas).
-func (XLSXFormatter) Marshal(c dto.Collection) ([]byte, error) {
-	return (XLSXFormatter{}).MarshalOptions(c, formatters.DefaultOptions())
-}
-
-// MarshalLangs organiza a Collection pronta no formato XLSX contendo
-// só os idiomas pedidos (nil/vazio = todos).
-func (XLSXFormatter) MarshalLangs(c dto.Collection, langs []string) ([]byte, error) {
-	opts := formatters.DefaultOptions()
-	opts.Languages = langs
-	return (XLSXFormatter{}).MarshalOptions(c, opts)
-}
-
-// MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
-func (XLSXFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
-
+// encode escreve o header e as linhas de dados na planilha, com estilos,
+// larguras calculadas, autofilter, freeze e proteção da metadata.
+func encode(headers []string, rows [][]string) ([]byte, error) {
 	f := excelize.NewFile()
 	sheet := "Sheet1"
 	f.SetSheetName(f.GetSheetName(0), sheet)
 
-	// Header style
 	headerStyle, err := f.NewStyle(&excelize.Style{
 		Font:      &excelize.Font{Bold: true},
 		Fill:      excelize.Fill{Type: "pattern", Color: []string{"#E0E0E0"}, Pattern: 1},
@@ -163,24 +99,14 @@ func (XLSXFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) (
 		return nil, err
 	}
 
-	// Escreve header
-	for i, h := range xlsxHeader {
+	for i, h := range headers {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
 		f.SetCellValue(sheet, cell, h)
 		f.SetCellStyle(sheet, cell, cell, headerStyle)
 	}
 
-	// Largura por coluna: TODAS começam em xlsxWidthBase (10) e crescem
-	// pelo maior TEXTO observado (runes), teto 80 — excelize não tem
-	// autofit. Aplicada no FINAL, quando o máximo é conhecido.
-	widths := newXlsxWidths()
+	widths := newXlsxWidths(len(headers))
 
-	// Estilo de queca de linha da coluna text: UM estilo, aplicado em
-	// range no final. Com WrapText e SEM altura de linha explícita, o
-	// Excel cresce a altura da linha sozinho ao abrir (regra: nunca
-	// SetRowHeight, senão o excedente fica escondido). É uma das
-	// colunas editáveis: Protection destrava a célula para quando a
-	// planilha é protegida (ver protectMetadataColumns).
 	textStyle, err := f.NewStyle(&excelize.Style{
 		Alignment:  &excelize.Alignment{WrapText: true, Vertical: "top"},
 		Protection: &excelize.Protection{Locked: false},
@@ -188,126 +114,46 @@ func (XLSXFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) (
 	if err != nil {
 		return nil, err
 	}
-
-	// Source column (H) style: editable with blue background to highlight
-	// the source language (us/English from data/vbf).
-	sourceStyle, err := f.NewStyle(&excelize.Style{
-		Alignment:  &excelize.Alignment{WrapText: true, Vertical: "top"},
-		Protection: &excelize.Protection{Locked: false},
-		Fill:       excelize.Fill{Type: "pattern", Color: []string{"#0ea5e9"}, Pattern: 1},
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	// Target column (I) style: editable, no special background.
-	targetStyle, err := f.NewStyle(&excelize.Style{
-		Alignment:  &excelize.Alignment{WrapText: true, Vertical: "top"},
+	editableStyle, err := f.NewStyle(&excelize.Style{
+		Alignment:  &excelize.Alignment{Vertical: "top"},
 		Protection: &excelize.Protection{Locked: false},
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	// Divergent column (J) style: editable, no WrapText ("true"/"false" não quebra linha).
-	divergentStyle, err := f.NewStyle(&excelize.Style{
-		Protection: &excelize.Protection{Locked: false},
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	seen := make(map[string]string) // hashHex bare -> texto (só default lang)
 
 	rowIdx := 2
-	for _, k := range c.SortedKeys() {
-		entry := c[k]
-		rows := opts.SortedRows(entry.Rows)
-
-		key, id := entryColumns(entry, k)
-
-		for _, row := range rows {
-			for _, lang := range rowLangs(row, opts) {
-				text := row.Text[lang]
-				if text == "" && !formatters.HasSourceTarget(row, lang, opts) {
+	for _, rec := range rows {
+		for i, v := range rec {
+			cell, _ := excelize.CoordinatesToCellName(i+1, rowIdx)
+			if i == tabular.ColIndex {
+				if n, aerr := strconv.Atoi(strings.TrimSpace(v)); aerr == nil {
+					f.SetCellValue(sheet, cell, n)
+					widths.observe(i, v)
 					continue
 				}
-				h := row.Hash[lang]
-				if h == "" {
-					h = hash.Sum64Hex(text)
-				}
-				ph := hash.Prefix(h)
-
-				// Dedup: no idioma default, textos repetidos viram ref "$hash"
-				value := text
-				if opts.DedupEnabled() && lang == opts.Source() && !row.Divergent && hash.IsDedupEligible(text) {
-					if _, dup := seen[h]; dup {
-						value = ph
-					} else {
-						seen[h] = text
-					}
-				}
-
-				divergent := "false"
-				if row.Divergent {
-					divergent = "true"
-				}
-
-				source, target := formatters.SourceTarget(row, lang, opts)
-
-				f.SetCellValue(sheet, fmt.Sprintf("A%d", rowIdx), key)
-				f.SetCellValue(sheet, fmt.Sprintf("B%d", rowIdx), id)
-				f.SetCellValue(sheet, fmt.Sprintf("C%d", rowIdx), formatters.RowIdentityName(row, opts))
-				f.SetCellValue(sheet, fmt.Sprintf("D%d", rowIdx), row.Index)
-				f.SetCellValue(sheet, fmt.Sprintf("E%d", rowIdx), lang)
-				f.SetCellValue(sheet, fmt.Sprintf("F%d", rowIdx), ph)
-				f.SetCellValue(sheet, fmt.Sprintf("G%d", rowIdx), value)
-				f.SetCellValue(sheet, fmt.Sprintf("H%d", rowIdx), source)
-				f.SetCellValue(sheet, fmt.Sprintf("I%d", rowIdx), target)
-				f.SetCellValue(sheet, fmt.Sprintf("J%d", rowIdx), divergent)
-
-				// Alimenta as larguras: TODAS as colunas observam o
-				// conteúdo (runes) — hash pega o "$"+hex de 17, divergent o
-				// "true"/"false".
-				widths.observe(colKey, key)
-				widths.observe(colID, id)
-				widths.observe(colName, formatters.RowIdentityName(row, opts))
-				widths.observe(colIndex, strconv.Itoa(row.Index))
-				widths.observe(colLang, lang)
-				widths.observe(colHash, ph)
-				widths.observe(colText, value)
-				widths.observe(colSource, source)
-				widths.observe(colTarget, target)
-				widths.observe(colDivergent, divergent)
-
-				rowIdx++
 			}
+			f.SetCellValue(sheet, cell, v)
+			widths.observe(i, v)
 		}
+		rowIdx++
 	}
 
-	// Larguras finais: só agora o máximo de cada coluna é conhecido.
 	for i, w := range widths.current {
 		col, _ := excelize.ColumnNumberToName(i + 1)
 		f.SetColWidth(sheet, col, col, float64(w))
 	}
 
-	// Queca de linha da coluna text (G) e destravamento da source, target, divergent
-	// (H, I, J): UM estilo, UM range cada (não um por linha).
 	if rowIdx > 2 {
-		f.SetCellStyle(sheet, "G2", fmt.Sprintf("G%d", rowIdx-1), textStyle)
-		// Source column (H) with blue background
-		f.SetCellStyle(sheet, "H2", fmt.Sprintf("H%d", rowIdx-1), sourceStyle)
-		// Target column (I) editable, no special background
-		f.SetCellStyle(sheet, "I2", fmt.Sprintf("I%d", rowIdx-1), targetStyle)
-		// Divergent column (J) editable, no WrapText
-		f.SetCellStyle(sheet, "J2", fmt.Sprintf("J%d", rowIdx-1), divergentStyle)
-	}
-
-	// Auto-filter
-	if rowIdx > 2 {
-		endCell, _ := excelize.CoordinatesToCellName(len(xlsxHeader), rowIdx-1)
+		last := rowIdx - 1
+		// text (G): quebra de linha e edição liberada.
+		f.SetCellStyle(sheet, "G2", fmt.Sprintf("G%d", last), textStyle)
+		// divergent/source/target (H–J): edição liberada (booleanos/flag).
+		for _, col := range []string{"H", "I", "J"} {
+			f.SetCellStyle(sheet, col+"2", fmt.Sprintf("%s%d", col, last), editableStyle)
+		}
+		endCell, _ := excelize.CoordinatesToCellName(len(headers), last)
 		f.AutoFilter(sheet, "A1:"+endCell, []excelize.AutoFilterOptions{})
-		// Freeze primeira linha
 		f.SetPanes(sheet, &excelize.Panes{
 			Freeze:      true,
 			YSplit:      1,
@@ -315,8 +161,6 @@ func (XLSXFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) (
 		})
 	}
 
-	// Proteção: metadata (A–F) e header travados, só text, source, target e divergent
-	// editáveis — sem senha, é contra edição acidental.
 	if err := protectMetadataColumns(f, sheet); err != nil {
 		return nil, err
 	}
@@ -328,77 +172,44 @@ func (XLSXFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) (
 	return buf.Bytes(), nil
 }
 
-// entryColumns devolve a coluna key (metadata.key completa) e a coluna id
-// (metadata.ID, com fallback para a chave da Collection) de uma entrada.
-func entryColumns(entry dto.FileEntry, mapKey string) (key, id string) {
-	key = entry.Metadata.Key
-	id = entry.Metadata.ID
-	if id == "" {
-		id = mapKey
+// decode separa o header das linhas de dados da primeira aba, preservando a
+// linha física de cada registro (header = 1).
+func decode(data []byte) (header []string, rows []tabular.Row, err error) {
+	f, err := excelize.OpenReader(strings.NewReader(string(data)))
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to open XLSX: %w", err)
 	}
-	return key, id
+	defer f.Close()
+
+	sheets := f.GetSheetList()
+	if len(sheets) == 0 {
+		return nil, nil, nil
+	}
+	sheet := sheets[0]
+	raw, err := f.GetRows(sheet)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to read rows: %w", err)
+	}
+	if len(raw) == 0 {
+		return nil, nil, nil
+	}
+	header = raw[0]
+	for i, rec := range raw[1:] {
+		rows = append(rows, tabular.Row{Fields: rec, Line: i + 2})
+	}
+	return header, rows, nil
 }
 
-// langSet normaliza o filtro de idiomas (nil = todos).
-func langSet(langs []string) map[string]bool {
-	if len(langs) == 0 {
-		return nil
-	}
-	set := make(map[string]bool, len(langs))
-	for _, l := range langs {
-		if l = strings.TrimSpace(l); l != "" {
-			set[l] = true
-		}
-	}
-	return set
-}
-
-// rowLangs devolve os idiomas da row com texto, ordenados e filtrados.
-func rowLangs(row dto.TextRow, opts formatters.Options) []string {
-	langs := make([]string, 0, len(row.Text))
-	for lang, text := range row.Text {
-		if text == "" {
-			continue
-		}
-		if !opts.Includes(lang) {
-			continue
-		}
-		langs = append(langs, lang)
-	}
-	// A linha de `us` entra também quando só há source/target: o target é o
-	// que o import aplica, mesmo sem texto no original.
-	if formatters.HasSourceTarget(row, opts.Source(), opts) && opts.Includes(opts.Source()) {
-		hasUS := false
-		for _, l := range langs {
-			if l == opts.Source() {
-				hasUS = true
-				break
-			}
-		}
-		if !hasUS {
-			langs = append(langs, opts.Source())
-		}
-	}
-	sort.Strings(langs)
-	return langs
-}
-
-// protectMetadataColumns trava as colunas de metadata (A–F, header
-// incluso) contra edição ERRADA — o alvo é o acidente, não a segurança:
-// a planilha é protegida SEM senha (desproteger é um clique em Revisão,
-// e colar bypassa a validação), então quem insistir ainda edita. Célula
-// travada é o PADRÃO do xlsx; só text (G), source (H), target (I) e divergent (J)
-// saem dos marshallers com estilo Protection{Locked: false}. O aviso
-// customizado vive numa DataValidation "custom" sempre-inválida
-// (Formula1 FALSE) sobre A:F: com a planilha desprotegida, digitar em
-// metadata mostra "Edição não permitida" e rejeita — protegida, quem
-// digita recebe o aviso padrão do próprio Excel (o formato não permite
-// customizar aquele aviso).
+// protectMetadataColumns trava as colunas de metadata (A–F, header incluso)
+// contra edição ERRADA — o alvo é o acidente, não a segurança: a planilha é
+// protegida SEM senha. Célula travada é o PADRÃO do xlsx; só text (G) e
+// divergent/source/target (H–J) saem dos marshallers com
+// Protection{Locked: false}.
 func protectMetadataColumns(f *excelize.File, sheet string) error {
 	if err := f.ProtectSheet(sheet, &excelize.SheetProtectionOptions{
-		SelectLockedCells:   true, // deixa clicar/copiar células travadas
+		SelectLockedCells:   true,
 		SelectUnlockedCells: true,
-		AutoFilter:          true, // mantém o AutoFilter da planilha usável
+		AutoFilter:          true,
 		Sort:                true,
 	}); err != nil {
 		return err
@@ -410,215 +221,4 @@ func protectMetadataColumns(f *excelize.File, sheet string) error {
 	dv.Formula1 = "FALSE"
 	dv.SetError(excelize.DataValidationErrorStyleStop, metadataEditErrorTitle, metadataEditErrorMsg)
 	return f.AddDataValidation(sheet, dv)
-}
-
-// Unmarshal parseia o XLSX de volta para a Collection (DTO).
-func (XLSXFormatter) Unmarshal(data []byte) (dto.Collection, error) {
-	return (XLSXFormatter{}).UnmarshalOptions(data, formatters.DefaultOptions())
-}
-
-// UnmarshalOptions parseia respeitando a identidade e o idioma fonte.
-func (XLSXFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, error) {
-	f, err := excelize.OpenReader(strings.NewReader(string(data)))
-	if err != nil {
-		return nil, fmt.Errorf("failed to open XLSX: %w", err)
-	}
-	defer f.Close()
-
-	sheets := f.GetSheetList()
-	if len(sheets) == 0 {
-		return dto.Collection{}, nil
-	}
-	sheet := sheets[0]
-
-	rows, err := f.GetRows(sheet)
-	if err != nil {
-		return nil, fmt.Errorf("failed to read rows: %w", err)
-	}
-	if len(rows) == 0 {
-		return dto.Collection{}, nil
-	}
-
-	// Valida header: as colunas do formato (nome E ordem). O XLSX aceita
-	// colunas extras depois das conhecidas.
-	if len(rows[0]) < len(xlsxHeader) {
-		return nil, fmt.Errorf("invalid XLSX header: expected at least %d columns, got %d", len(xlsxHeader), len(rows[0]))
-	}
-	for i, want := range xlsxHeader {
-		if got := strings.TrimSpace(rows[0][i]); got != want {
-			return nil, fmt.Errorf("invalid XLSX header column %d: expected %q, got %q", i, want, got)
-		}
-	}
-
-	c := make(dto.Collection)
-	table := make(map[string]string) // hashHex bare -> texto canonical (default lang)
-
-	// Primeira passada: coleta definições canônicas
-	for _, rec := range rows[1:] {
-		if len(rec) < len(xlsxHeader) {
-			continue
-		}
-		lang := rec[colLang]
-		hashHex, _ := hash.Strip(rec[colHash])
-		text := rec[colText]
-		divergent := rec[colDivergent] == "true"
-
-		if lang == opts.Source() && !divergent && text != "" && !hash.IsRef(text) {
-			if _, exists := table[hashHex]; !exists {
-				table[hashHex] = text
-			}
-		}
-	}
-
-	// Segunda passada: constrói a Collection
-	for i, rec := range rows[1:] {
-		if len(rec) < len(xlsxHeader) {
-			continue
-		}
-		key := strings.TrimSpace(rec[0])
-		if key == "" {
-			// Sem a key completa não há kind/versão/casamento — o formato
-			// exige uma key por linha (nada de reconstruir por id).
-			return nil, fmt.Errorf("linha sem metadata.key (re-exporte o arquivo no formato atual)")
-		}
-		id := rec[colID]
-		name := rec[colName]
-		indexStr := rec[colIndex]
-		lang := rec[colLang]
-		// Polícia estrita do formato: todo hash de artefato tem prefixo $
-		// (a mesma régua do .strings). Célula vazia é tolerada — artefato
-		// feito à mão, o import recalcula pelo texto.
-		hashHex, hasPrefix := hash.Strip(rec[colHash])
-		if !hasPrefix && hashHex != "" {
-			return nil, fmt.Errorf("hash %q sem prefixo $ (re-exporte o arquivo no formato atual)", rec[colHash])
-		}
-		text := rec[colText]
-		source := rec[colSource]
-		target := rec[colTarget]
-		divergent := rec[colDivergent] == "true"
-
-		// Row sem texto no original ainda entra quando carrega o par
-		// source/target: o target é o que o import aplica.
-		if text == "" && source == "" && target == "" {
-			continue
-		}
-
-		// Resolve referências "$hash"
-		if refHash, isRef := hash.Strip(text); isRef {
-			if canonical, ok := table[refHash]; ok {
-				text = canonical
-			}
-		}
-
-		index, _ := strconv.Atoi(indexStr)
-
-		entry, ok := c[id]
-		if !ok {
-			entry = dto.FileEntry{
-				Metadata: dto.Metadata{
-					Key: key,
-					ID:  id,
-				},
-				Rows: make([]dto.TextRow, 0),
-			}
-		}
-
-		// Preserva hashes/textos existentes da row
-		hashMap := make(map[string]string)
-		textMap := make(map[string]string)
-		for _, r := range entry.Rows {
-			if formatters.RowMatches(r, index, name, opts) {
-				hashMap = r.Hash
-				textMap = r.Text
-				break
-			}
-		}
-		if hashMap == nil {
-			hashMap = make(map[string]string)
-		}
-		if textMap == nil {
-			textMap = make(map[string]string)
-		}
-		hashMap[lang] = hashHex
-		textMap[lang] = text
-
-		keyValue := ""
-		if opts.IdentityOf() == dto.IdentityKey {
-			keyValue = name
-		}
-		row := dto.TextRow{
-			Index:     index,
-			Key:       keyValue,
-			Name:      name,
-			Hash:      hashMap,
-			Text:      textMap,
-			Divergent: divergent,
-			Character: "",
-			Kind:      "",
-			// A projeção source/target só existe na linha do idioma default
-			// (é lá que a tradução vive); o import lê apenas o target.
-			Source: source,
-			Target: target,
-		}
-		// Cabeçalho = linha 1; rows[1:] começa na linha 2.
-		row.SetArtifactLine(i + 2)
-
-		// Remove row existente se houver
-		newRows := make([]dto.TextRow, 0, len(entry.Rows)+1)
-		for _, r := range entry.Rows {
-			if !formatters.RowMatches(r, index, name, opts) {
-				newRows = append(newRows, r)
-			}
-		}
-		newRows = append(newRows, row)
-		dto.SortRowsBy(newRows, opts.IdentityOf())
-
-		entry.Rows = newRows
-		// Chave do mapa = id (como no JSON/DTO); a key completa vive na
-		// Metadata — é dela que saem kind/versão/casamento.
-		c[id] = entry
-	}
-
-	// Ordena rows finais
-	for k, entry := range c {
-		dto.SortRowsBy(entry.Rows, opts.IdentityOf())
-		c[k] = entry
-	}
-
-	return c, nil
-}
-
-func init() {
-	formatters.Register("xlsx", NewXLSXFormatter())
-	formatters.Register("xlsx-no-dedup", XLSXFormatterNoDedup{})
-}
-
-// XLSXFormatterNoDedup serializa SEM dedup (todo texto literal).
-type XLSXFormatterNoDedup struct{}
-
-func (XLSXFormatterNoDedup) Extension() string {
-	return extensionXLSX
-}
-
-func (XLSXFormatterNoDedup) Marshal(c dto.Collection) ([]byte, error) {
-	return (XLSXFormatterNoDedup{}).MarshalOptions(c, formatters.DefaultOptions())
-}
-
-func (XLSXFormatterNoDedup) MarshalLangs(c dto.Collection, langs []string) ([]byte, error) {
-	opts := formatters.DefaultOptions()
-	opts.Languages = langs
-	return (XLSXFormatterNoDedup{}).MarshalOptions(c, opts)
-}
-
-func (XLSXFormatterNoDedup) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	opts.DisableDedup = true
-	return (XLSXFormatter{}).MarshalOptions(c, opts)
-}
-
-func (XLSXFormatterNoDedup) Unmarshal(data []byte) (dto.Collection, error) {
-	return NewXLSXFormatter().Unmarshal(data)
-}
-
-func (XLSXFormatterNoDedup) UnmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, error) {
-	return NewXLSXFormatter().UnmarshalOptions(data, opts)
 }

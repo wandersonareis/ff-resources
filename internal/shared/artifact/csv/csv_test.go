@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/shared/artifact/tabular"
 	"ffresources/internal/shared/dto"
 )
 
@@ -84,8 +85,9 @@ func TestUnmarshalRoundTripBulk(t *testing.T) {
 	}
 }
 
-// A ordem das linhas por idioma é alfabética e a linha que carrega o target
-// (o `us`) é a última do grupo — o target não é uma linha própria no CSV.
+// A ordem das linhas por idioma é alfabética e a linha do alvo (br) é a
+// última. As colunas source/target viraram booleanos de declaração: uma linha
+// source=true (o fonte) e uma target=true (o alvo) por arquivo.
 func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 	c := dto.Collection{
 		"ev001": {
@@ -106,21 +108,38 @@ func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
-	if len(lines) != 5 {
-		t.Fatalf("linhas = %d, queria header + 4 idiomas:\n%s", len(lines), raw)
+	if len(lines) != 6 {
+		t.Fatalf("linhas = %d, queria header + 5 idiomas (4 de jogo + alvo):\n%s", len(lines), raw)
+	}
+	if lines[0] != strings.Join(tabular.HeaderV2, ",") {
+		t.Fatalf("header v2 = %q", lines[0])
 	}
 	var got []string
 	for _, line := range lines[1:] {
 		fields := strings.Split(line, ",")
-		if len(fields) < 9 {
+		if len(fields) < tabular.ColCount {
 			t.Fatalf("linha malformada: %q", line)
 		}
-		got = append(got, fields[4])
-		if fields[4] == "us" && fields[8] != "Ola" {
-			t.Fatalf("target deveria estar na última linha (us): %q", line)
+		got = append(got, fields[tabular.ColLang])
+		switch fields[tabular.ColLang] {
+		case "us":
+			if fields[tabular.ColV2Source] != "true" || fields[tabular.ColV2Target] != "false" {
+				t.Fatalf("us deveria declarar source=true: %q", line)
+			}
+		case "br":
+			if fields[tabular.ColV2Target] != "true" || fields[tabular.ColV2Source] != "false" {
+				t.Fatalf("br deveria declarar target=true: %q", line)
+			}
+			if fields[tabular.ColText] != "Ola" {
+				t.Fatalf("alvo = %q, queria Ola", fields[tabular.ColText])
+			}
+		default:
+			if fields[tabular.ColV2Source] == "true" || fields[tabular.ColV2Target] == "true" {
+				t.Fatalf("referência %q não pode declarar source/target", line)
+			}
 		}
 	}
-	want := []string{"ch", "fr", "sp", "us"}
+	want := []string{"ch", "fr", "sp", "us", "br"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ordem dos idiomas = %v, queria %v\n%s", got, want, raw)
 	}

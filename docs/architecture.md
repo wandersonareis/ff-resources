@@ -258,6 +258,15 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   pristino vem da fonte **validada** (filelist/white bin), com `data/` só como
   fallback quando a unidade não está indexada. Os destinos são os mesmos do
   import de imagens: **Comprimir** e/ou **Inserir**.
+- **Formatos de texto v2**: JSON, CSV e XLSX exportam **v2** e continuam lendo
+  **v1**. JSON declara `format_version`/`source_lang`/`target_lang` no
+  `metadata` e leva a tradução no próprio `text` (no idioma alvo, sempre
+  literal); a row não tem mais `source`/`target` de conteúdo. CSV/XLSX emitem a
+  tradução como linha própria do idioma alvo; as colunas `source`/`target` são
+  booleanos (no máximo uma linha `source=true` e uma `target=true` por arquivo,
+  com erro manual se houver mais de uma) e a versão é detectada pelo **header**,
+  nunca pelo valor das células. PO continua no formato atual (`msgid`/`msgstr`
+  já separam fonte/alvo).
 - **Values idênticos no import de texto**: a opção
   **Pular linhas idênticas no import de texto** em Configurações (global,
   desligada por padrão, persistida no `localStorage` como tema/layout) viaja em

@@ -1,5 +1,17 @@
 # Não lançado
 
+## FINAL FANTASY XIII / FINAL FANTASY X — formatos de texto v2
+
+- JSON, CSV e XLSX passam a gravar **v2** e continuam lendo **v1**.
+- JSON declara `format_version`/`source_lang`/`target_lang` no `metadata` e leva
+  a tradução no `text` do idioma alvo (literal); a row não tem mais
+  `source`/`target` de conteúdo.
+- CSV/XLSX emitem a tradução como linha própria do idioma alvo; `source`/`target`
+  viram booleanos de declaração (no máximo uma de cada por arquivo, com erro se
+  houver mais de uma) e a versão é detectada pelo header, não pelo valor.
+- O `source`/`target` de texto do v1 continua importando para não perder
+  traduções antigas. PO fica no formato atual.
+
 ## FINAL FANTASY XIII — validação de conteúdo no import
 
 - Binários de `mods/partN` agora são validados em memória contra a fonte do

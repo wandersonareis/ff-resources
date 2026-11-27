@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/shared/artifact/tabular"
 	"ffresources/internal/shared/dto"
 
 	"github.com/xuri/excelize/v2"
@@ -46,8 +47,9 @@ func sampleCollection() dto.Collection {
 
 const jpKey = "jp"
 
-// A ordem das linhas por idioma é alfabética e a linha que carrega o target
-// (o `us`) é a última do grupo — o target não é uma linha própria no XLSX.
+// A ordem das linhas por idioma é alfabética e a linha do alvo (br) é a
+// última. As colunas source/target viraram booleanos de declaração: uma linha
+// source=true (o fonte) e uma target=true (o alvo) por arquivo.
 func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 	c := dto.Collection{
 		"ev001": {
@@ -76,20 +78,34 @@ func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRows: %v", err)
 	}
-	if len(rows) != 5 {
-		t.Fatalf("linhas = %d, queria header + 4 idiomas", len(rows))
+	if len(rows) != 6 {
+		t.Fatalf("linhas = %d, queria header + 5 idiomas (4 de jogo + alvo)", len(rows))
 	}
 	var got []string
 	for _, row := range rows[1:] {
-		if len(row) < 9 {
+		if len(row) < tabular.ColCount {
 			t.Fatalf("linha malformada: %v", row)
 		}
-		got = append(got, row[4])
-		if row[4] == "us" && row[8] != "Ola" {
-			t.Fatalf("target deveria estar na última linha (us): %v", row)
+		got = append(got, row[tabular.ColLang])
+		switch row[tabular.ColLang] {
+		case "us":
+			if row[tabular.ColV2Source] != "true" || row[tabular.ColV2Target] != "false" {
+				t.Fatalf("us deveria declarar source=true: %v", row)
+			}
+		case "br":
+			if row[tabular.ColV2Target] != "true" || row[tabular.ColV2Source] != "false" {
+				t.Fatalf("br deveria declarar target=true: %v", row)
+			}
+			if row[tabular.ColText] != "Ola" {
+				t.Fatalf("alvo = %q, queria Ola", row[tabular.ColText])
+			}
+		default:
+			if row[tabular.ColV2Source] == "true" || row[tabular.ColV2Target] == "true" {
+				t.Fatalf("referência %v não pode declarar source/target", row)
+			}
 		}
 	}
-	want := []string{"ch", "fr", "sp", "us"}
+	want := []string{"ch", "fr", "sp", "us", "br"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("ordem dos idiomas = %v, queria %v", got, want)
 	}
@@ -348,7 +364,7 @@ func manualWorkbook(t *testing.T, row []string) []byte {
 	f := excelize.NewFile()
 	sheet := "Sheet1"
 	f.SetSheetName(f.GetSheetName(0), sheet)
-	for i, h := range xlsxHeader {
+	for i, h := range tabular.HeaderV1 {
 		cell, _ := excelize.CoordinatesToCellName(i+1, 1)
 		f.SetCellValue(sheet, cell, h)
 	}

@@ -1,0 +1,137 @@
+package tabular
+
+import (
+	"sort"
+	"strconv"
+
+	formatters "ffresources/internal/shared/artifact"
+	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/hash"
+)
+
+// BuildV1 devolve as linhas de DADOS (sem header) da gramática antiga: uma por
+// (row, idioma), com source/target de TEXTO na linha do idioma fonte.
+func BuildV1(c dto.Collection, opts formatters.Options) [][]string {
+	seen := make(map[string]string) // hashHex bare -> texto (só idioma fonte)
+	out := make([][]string, 0)
+	for _, k := range c.SortedKeys() {
+		entry := c[k]
+		key, id := EntryColumns(entry, k)
+		for _, row := range opts.SortedRows(entry.Rows) {
+			name := formatters.RowIdentityName(row, opts)
+			for _, lang := range rowLangsV1(row, opts) {
+				text := row.Text[lang]
+				if text == "" && !formatters.HasSourceTarget(row, lang, opts) {
+					continue
+				}
+				h := row.Hash[lang]
+				if h == "" {
+					h = hash.Sum64Hex(text)
+				}
+				value := text
+				if opts.DedupEnabled() && lang == opts.Source() && !row.Divergent && hash.IsDedupEligible(text) {
+					if _, dup := seen[h]; dup {
+						value = hash.Prefix(h)
+					} else {
+						seen[h] = text
+					}
+				}
+				divergent := "false"
+				if row.Divergent {
+					divergent = "true"
+				}
+				source, target := formatters.SourceTarget(row, lang, opts)
+				out = append(out, []string{
+					key, id, name, strconv.Itoa(row.Index), lang,
+					hash.Prefix(h), value, source, target, divergent,
+				})
+			}
+		}
+	}
+	return out
+}
+
+// BuildV2 devolve as linhas de DADOS (sem header) da gramática nova. Cada row
+// emite o fonte e as referências em ordem alfabética e, por último, a linha do
+// alvo (sempre literal). O primeiro fonte emitido leva source=true e o primeiro
+// alvo leva target=true (declaração do arquivo); as demais linhas ficam false.
+func BuildV2(c dto.Collection, opts formatters.Options) [][]string {
+	seen := make(map[string]string) // hashHex bare -> texto (só idioma fonte)
+	out := make([][]string, 0)
+	sourceAllowed := opts.Includes(opts.Source())
+	sourceDeclared, targetDeclared := false, false
+	for _, k := range c.SortedKeys() {
+		entry := c[k]
+		key, id := EntryColumns(entry, k)
+		for _, row := range opts.SortedRows(entry.Rows) {
+			name := formatters.RowIdentityName(row, opts)
+			src := row.Text[opts.Source()]
+			if src == "" {
+				src = row.Source
+			}
+			langs := rowLangsV2(row, opts)
+			// O fonte é emitido quando há texto OU quando há alvo (mesmo com
+			// original vazio): a linha do fonte é a declaração source=true e o
+			// alvo precisa dela para existir no arquivo.
+			if sourceAllowed && (src != "" || row.Target != "") {
+				langs = append(langs, opts.Source())
+				sort.Strings(langs)
+			}
+			for _, lang := range langs {
+				if lang == opts.Source() {
+					h := row.Hash[lang]
+					if h == "" {
+						h = hash.Sum64Hex(src)
+					}
+					value := src
+					if opts.DedupEnabled() && !row.Divergent && hash.IsDedupEligible(src) {
+						if _, dup := seen[h]; dup {
+							value = hash.Prefix(h)
+						} else {
+							seen[h] = src
+						}
+					}
+					divergent := "false"
+					if row.Divergent {
+						divergent = "true"
+					}
+					isSource := "false"
+					if !sourceDeclared {
+						isSource = "true"
+						sourceDeclared = true
+					}
+					out = append(out, []string{
+						key, id, name, strconv.Itoa(row.Index), lang,
+						hash.Prefix(h), value, divergent, isSource, "false",
+					})
+					continue
+				}
+				text := row.Text[lang]
+				if text == "" {
+					continue
+				}
+				h := row.Hash[lang]
+				if h == "" {
+					h = hash.Sum64Hex(text)
+				}
+				out = append(out, []string{
+					key, id, name, strconv.Itoa(row.Index), lang,
+					hash.Prefix(h), text, "false", "false", "false",
+				})
+			}
+			if sourceAllowed && row.Target != "" {
+				th := hash.Sum64Hex(row.Target)
+				isTarget := "false"
+				if !targetDeclared {
+					isTarget = "true"
+					targetDeclared = true
+				}
+				out = append(out, []string{
+					key, id, name, strconv.Itoa(row.Index), opts.Target(),
+					hash.Prefix(th), row.Target, "false", "false", isTarget,
+				})
+			}
+		}
+	}
+	return out
+}

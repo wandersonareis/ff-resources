@@ -1,21 +1,24 @@
-// Package json implementa o formato JSON usado na exportação/importação
-// dos arquivos de localização. É o único ponto público do formato JSON:
-// os pacotes de domínio (event, objectsfile, macrodic) desconhecem JSON.
+// Package json implementa o formato JSON usado na exportação/importação dos
+// arquivos de localização.
 //
-// Os formatters recebem apenas DTO pronto (backend/dto) e devolvem DTO:
-// quem monta o DTO é backend/builders e quem aplica o DTO de volta no
-// binário é o applier do domínio.
+// v2 (o que o app ESCREVE): o `metadata` declara `format_version`, `source_lang`
+// e `target_lang`; a row não tem `source`/`target` de conteúdo — a tradução vive
+// no próprio `text`, no idioma alvo (sempre literal). O equivalente ao header
+// por bloco do `.strings` v2.
+//
+// v1 (o parser LÊ, ninguém escreve mais): `source`/`target` como campos de
+// conteúdo da row e `metadata` sem a declaração. Artefatos antigos continuam
+// importando.
 package json
 
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/shared/hash"
-	logging "ffresources/internal/shared/logging"
 )
 
 // extensionJSON é a extensão produzida pelos formatters JSON.
@@ -25,6 +28,9 @@ const extensionJSON = ".json"
 func ExtensionJSON() string {
 	return extensionJSON
 }
+
+// formatVersion é a versão do formato que o app ESCREVE.
+const formatVersion = 2
 
 // marshalNoEscape serializa v com indentação de 2 espaços e sem escapar HTML
 // (`&`, `<`, `>` saem literais).
@@ -37,100 +43,6 @@ func marshalNoEscape(v any) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
-}
-
-// marshalCollection serializa a Collection com chaves e rows ordenadas
-// (saída determinística), com todos os idiomas. Recebe apenas DTO pronto.
-func marshalCollection(c dto.Collection) ([]byte, error) {
-	return marshalCollectionOpts(c, formatters.DefaultOptions())
-}
-
-// MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
-func MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	return marshalCollectionOpts(c, opts)
-}
-
-// MarshalNoDedup serializa SEM o dedup de conteúdo: todo texto do idioma
-// default sai literal, inclusive repetições (não colapsam em ref "$hash").
-// É a direção "dupe/resolve" do menu/CLI: expandir os hashes de conteúdo de
-// volta ao texto completo. O hash de identidade das rows continua no
-// artefato, como no marshal com dedup.
-func MarshalNoDedup(c dto.Collection) ([]byte, error) {
-	opts := formatters.DefaultOptions()
-	opts.DisableDedup = true
-	return marshalCollectionOpts(c, opts)
-}
-
-// MarshalNoDedupLangs é MarshalNoDedup com o filtro de idiomas
-// (nil/vazio = todos).
-func MarshalNoDedupLangs(c dto.Collection, langs []string) ([]byte, error) {
-	opts := formatters.DefaultOptions()
-	opts.Languages = langs
-	opts.DisableDedup = true
-	return marshalCollectionOpts(c, opts)
-}
-
-// marshalCollectionLangs serializa a Collection contendo só os idiomas
-// pedidos (nil/vazio = todos).
-//
-// Na saída, todo hash ganha o prefixo `$` e, só no idioma default, textos
-// repetidos (hash.IsDedupEligible: > MinDedupRunes runes) viram referência
-// `$hash` — mesma regra do DedupHelpDTO do builders. O DTO de entrada nunca é mutado.
-func marshalCollectionLangs(c dto.Collection, langs []string) ([]byte, error) {
-	opts := formatters.DefaultOptions()
-	opts.Languages = langs
-	return marshalCollectionOpts(c, opts)
-}
-
-// marshalCollectionOpt é o motor único do marshal: dedup=false desliga só o
-// colapso do TEXTO repetido em ref "$hash" — o hash de identidade da row
-// (com prefixo `$`) permanece em qualquer modo.
-func marshalCollectionOpts(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	filter := langSet(opts.Languages)
-	seen := make(map[string]string) // hashHex bare -> texto (só default lang)
-	ordered := make(map[string]dto.FileEntry, len(c))
-	for _, k := range c.SortedKeys() {
-		entry := c[k]
-		rows := make([]dto.TextRow, 0, len(entry.Rows))
-		for _, row := range entry.Rows {
-			r := dto.TextRow{Index: row.Index, Key: row.Key, Character: row.Character, Kind: row.Kind, Name: row.Name}
-			if row.Hash != nil {
-				r.Hash = make(map[string]string, len(row.Hash))
-				for lang, h := range row.Hash {
-					if filter != nil && !filter[lang] {
-						continue
-					}
-					r.Hash[lang] = hash.Prefix(h)
-				}
-			}
-			if row.Text != nil {
-				r.Text = make(map[string]string, len(row.Text))
-				for lang, t := range row.Text {
-					if filter != nil && !filter[lang] {
-						continue
-					}
-					r.Text[lang] = t
-				}
-			}
-			// Copy Source and Target fields
-			r.Source = row.Source
-			r.Target = row.Target
-			if t := r.Text[opts.Source()]; opts.DedupEnabled() && !row.Divergent && hash.IsDedupEligible(t) {
-				if h, _ := hash.Strip(r.Hash[opts.Source()]); h != "" {
-					if _, ok := seen[h]; ok {
-						r.Text[opts.Source()] = hash.Prefix(h)
-					} else {
-						seen[h] = t
-					}
-				}
-			}
-			rows = append(rows, r)
-		}
-		dto.SortRowsBy(rows, opts.IdentityOf())
-		entry.Rows = rows
-		ordered[k] = entry
-	}
-	return marshalNoEscape(ordered)
 }
 
 // langSet normaliza o filtro de idiomas (nil = todos).
@@ -147,75 +59,79 @@ func langSet(langs []string) map[string]bool {
 	return set
 }
 
-// unmarshalCollection parseia o JSON de volta para a Collection (DTO),
-// com rows ordenados por Index para reconstrução posicional do binário.
-//
-// O import nunca recalcula nem valida hash: o hash é ponteiro opaco.
-// Remove o `$` dos hashes (DTO volta a hex puro) e expande referências
-// `$hash` pelo valor atual da tabela hash→texto do próprio arquivo —
-// seja qual for o valor ali (inclusive texto editado sob hash antigo).
-// Literal diferente sob o mesmo hash é marcado Divergent (edição externa
-// da cópia); a definição canônica continua sendo a primeira literal.
-// `$` órfão (fora da tabela = JSON danificado) é mantido + LogVerbose.
-func unmarshalCollection(data []byte) (dto.Collection, error) {
-	return unmarshalCollectionOpts(data, formatters.DefaultOptions())
+// versionInfo é o resultado da detecção de versão do documento JSON.
+type versionInfo struct {
+	Version    int
+	SourceLang string
+	TargetLang string
 }
 
-// UnmarshalOptions parseia respeitando o idioma fonte e a identidade.
-func unmarshalCollectionOpts(data []byte, opts formatters.Options) (dto.Collection, error) {
-	var c dto.Collection
-	if err := json.Unmarshal(data, &c); err != nil {
-		return nil, err
+// detectVersion escolhe a gramática pelo `metadata` de cada entrada. v2 exige
+// a declaração completa e consistente; entradas v1 e v2 misturadas são erro.
+func detectVersion(data []byte) (versionInfo, error) {
+	var probe map[string]struct {
+		Metadata struct {
+			FormatVersion *int   `json:"format_version"`
+			SourceLang    string `json:"source_lang"`
+			TargetLang    string `json:"target_lang"`
+		} `json:"metadata"`
 	}
-	table := make(map[string]string)
-	for _, k := range c.SortedKeys() {
-		entry := c[k]
-		dto.SortRowsBy(entry.Rows, opts.IdentityOf())
-		for i := range entry.Rows {
-			row := &entry.Rows[i]
-			for lang, h := range row.Hash {
-				bare, _ := hash.Strip(h)
-				row.Hash[lang] = bare
-			}
-			t := row.Text[opts.Source()]
-			ref, isRef := hash.Strip(t)
-			if isRef && ref == row.Hash[opts.Source()] {
-				continue // referência: resolve na segunda passada
-			}
-			if own := row.Hash[opts.Source()]; own != "" && t != "" {
-				if canonical, exists := table[own]; !exists {
-					table[own] = t
-				} else if canonical != t {
-					// Um export normal tem a primeira ocorrência literal e
-					// as cópias como $hash. Se um editor externo substituiu
-					// o conteúdo $hash por texto válido, esse literal diferente
-					// é uma divergência da cópia — não uma nova definição.
-					row.Divergent = true
-				}
-			}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return versionInfo{}, err
+	}
+	info := versionInfo{Version: 1}
+	sawV2, sawV1 := false, false
+	for _, e := range probe {
+		if e.Metadata.FormatVersion == nil {
+			sawV1 = true
+			continue
 		}
-		c[k] = entry
-	}
-	for _, k := range c.SortedKeys() {
-		entry := c[k]
-		for i := range entry.Rows {
-			row := &entry.Rows[i]
-			t := row.Text[opts.Source()]
-			ref, isRef := hash.Strip(t)
-			if !isRef || ref != row.Hash[opts.Source()] {
-				continue
-			}
-			if v, ok := table[ref]; ok {
-				row.Text[opts.Source()] = v
-			} else {
-				logging.Verbose("orphan dedup reference %q kept as-is", t)
-			}
+		v := *e.Metadata.FormatVersion
+		if v != formatVersion {
+			return versionInfo{}, fmt.Errorf("json: versão de formato %d não suportada (máximo %d)", v, formatVersion)
 		}
-		c[k] = entry
+		if e.Metadata.SourceLang == "" || e.Metadata.TargetLang == "" {
+			return versionInfo{}, fmt.Errorf("json: bloco v%d sem source_lang/target_lang", v)
+		}
+		sawV2 = true
+		if info.SourceLang == "" {
+			info.SourceLang = e.Metadata.SourceLang
+			info.TargetLang = e.Metadata.TargetLang
+		} else if info.SourceLang != e.Metadata.SourceLang || info.TargetLang != e.Metadata.TargetLang {
+			return versionInfo{}, fmt.Errorf("json: declaração source_lang/target_lang inconsistente entre entradas")
+		}
 	}
-	for k, entry := range c {
-		dto.SortRowsBy(entry.Rows, opts.IdentityOf())
-		c[k] = entry
+	if sawV2 && sawV1 {
+		return versionInfo{}, fmt.Errorf("json: entradas v1 e v2 misturadas")
 	}
-	return c, nil
+	if sawV2 {
+		info.Version = formatVersion
+		if info.SourceLang == info.TargetLang {
+			return versionInfo{}, fmt.Errorf("json: source_lang e target_lang são o mesmo idioma (%q)", info.SourceLang)
+		}
+	}
+	return info, nil
+}
+
+// MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
+func MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	return marshalV2(c, opts)
+}
+
+// MarshalNoDedup serializa SEM o dedup de conteúdo: todo texto sai literal,
+// inclusive repetições (não colapsam em ref "$hash"). É a direção "dupe/resolve"
+// do menu/CLI.
+func MarshalNoDedup(c dto.Collection) ([]byte, error) {
+	opts := formatters.DefaultOptions()
+	opts.DisableDedup = true
+	return marshalV2(c, opts)
+}
+
+// MarshalNoDedupLangs é MarshalNoDedup com o filtro de idiomas (nil/vazio =
+// todos).
+func MarshalNoDedupLangs(c dto.Collection, langs []string) ([]byte, error) {
+	opts := formatters.DefaultOptions()
+	opts.Languages = langs
+	opts.DisableDedup = true
+	return marshalV2(c, opts)
 }
