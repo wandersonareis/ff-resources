@@ -66,6 +66,24 @@ export function rescalePos(before: UVRect, after: UVRect, box: PosBox): PosBox {
 	return { x0: cx - hw, y0: cy - hh, x1: cx + hw, y1: cy + hh };
 }
 
+/** Campos gravados no .xfv por quad. */
+export type QuadValues = {
+	u0: number; v0: number; u1: number; v1: number;
+	x0: number; y0: number; x1: number; y1: number;
+};
+
+/** Diz se `draft` difere de `baseline` nos campos que a ferramenta grava. */
+export function quadsDirty(a: QuadValues[], b: QuadValues[]): boolean {
+	if (a.length !== b.length) return true;
+	return a.some((q, i) => {
+		const o = b[i];
+		return (
+			q.u0 !== o.u0 || q.v0 !== o.v0 || q.u1 !== o.u1 || q.v1 !== o.v1 ||
+			q.x0 !== o.x0 || q.y0 !== o.y0 || q.x1 !== o.x1 || q.y1 !== o.y1
+		);
+	});
+}
+
 /** Converte pixels da textura em UV. */
 export function pxToUV(x: number, y: number, w: number, h: number) {
 	return { u: Math.max(0, Math.min(1, x / w)), v: Math.max(0, Math.min(1, y / h)) };

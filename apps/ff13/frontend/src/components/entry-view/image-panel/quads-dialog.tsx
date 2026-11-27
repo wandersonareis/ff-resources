@@ -19,6 +19,7 @@ import {
 	clampRect,
 	conflicts,
 	normalizeRect,
+	quadsDirty,
 	rescalePos,
 	type PosBox,
 	type UVRect,
@@ -86,6 +87,8 @@ export function QuadsDialog({
 }) {
 	const [doc, setDoc] = useState<Doc | null>(null);
 	const [draft, setDraft] = useState<QuadDTO[]>([]);
+	/** Cópia do estado carregado/gravado — só habilita salvar se divergir. */
+	const [baseline, setBaseline] = useState<QuadDTO[]>([]);
 	const [selected, setSelected] = useState(0);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState('');
@@ -121,6 +124,8 @@ export function QuadsDialog({
 		.sort((a, b) => draft[a].v0 - draft[b].v0 || draft[a].u0 - draft[b].u0);
 	const displayLabel = (i: number) => `Q${displayOrder.indexOf(i) + 1}`;
 
+	const dirty = quadsDirty(draft, baseline);
+
 	const load = useCallback(async () => {
 		setBusy(true);
 		setError('');
@@ -131,6 +136,7 @@ export function QuadsDialog({
 			const use = idx >= 0 ? idx : 0;
 			setDoc(result);
 			setDraft(result.quads);
+			setBaseline(result.quads.map((q) => ({ ...q })));
 			setActiveTex(use);
 			setSelected(result.textures?.[use]?.indices?.[0] ?? 0);
 		} catch (err) {
@@ -410,6 +416,7 @@ export function QuadsDialog({
 			)) as Doc;
 			setDoc(result);
 			setDraft(result.quads);
+			setBaseline(result.quads.map((q) => ({ ...q })));
 			toast.success('Quads gravados em mods/. Recarregue a textura para ver o resultado.');
 		} catch (err) {
 			setError(err instanceof Error ? err.message : String(err));
@@ -611,10 +618,17 @@ export function QuadsDialog({
 				</div>
 
 				<DialogFooter className="shrink-0">
+					<span className={`mr-auto text-xs ${dirty ? 'text-amber-400' : 'opacity-50'}`}>
+						{dirty ? 'alterações não salvas' : 'sem alterações'}
+					</span>
 					<Button variant="ghost" onClick={() => onOpenChange(false)}>
 						Fechar
 					</Button>
-					<Button disabled={!doc || busy || Boolean(warning)} onClick={() => void save()}>
+					<Button
+						disabled={!doc || !dirty || busy || Boolean(warning)}
+						title={dirty ? 'Grava os retângulos alterados em mods/' : 'Nenhum retângulo foi alterado'}
+						onClick={() => void save()}
+					>
 						<Save size={14} /> {busy ? 'Gravando…' : 'Aplicar em mods/'}
 					</Button>
 				</DialogFooter>

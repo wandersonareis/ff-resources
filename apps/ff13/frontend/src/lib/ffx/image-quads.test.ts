@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampRect, conflicts, normalizeRect, rescalePos } from './image-quads';
+import { clampRect, conflicts, normalizeRect, quadsDirty, rescalePos } from './image-quads';
 
 describe('geometria dos quads', () => {
 	it('normaliza cantos cruzados ao arrastar', () => {
@@ -28,6 +28,16 @@ describe('geometria dos quads', () => {
 		expect(
 			conflicts(quads, 0, { ...quads[0], v1: quads[1].v1 }),
 		).toEqual([1]);
+	});
+
+	it('detecta alterações só nos campos gravados', () => {
+		const quad = { u0: 0.1, v0: 0.2, u1: 0.6, v1: 0.8, x0: -1, y0: -0.3, x1: 1, y1: 0.3 };
+		const base = [{ ...quad }];
+		expect(quadsDirty([{ ...quad }], base)).toBe(false);
+		expect(quadsDirty([{ ...quad, u1: 0.7 }], base)).toBe(true);
+		expect(quadsDirty([{ ...quad }, { ...quad }], base)).toBe(true);
+		// campos que não são gravados não contam como alteração
+		expect(quadsDirty([{ ...quad, index: 99 } as never], base as never)).toBe(false);
 	});
 
 	it('ao crescer a largura, a caixa pos cresce proporcionalmente', () => {
