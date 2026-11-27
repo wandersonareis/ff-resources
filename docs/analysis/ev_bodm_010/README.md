@@ -97,6 +97,58 @@ Não encontrei integridade que impeça a edição:
 - Os nomes `v53948a4fc57264` etc. são **chaves de lookup** usadas pelo `veff` para referenciar os modelos e pelo `.imgb` para localizar os pixels da textura (`v8528d8b3cc5230`). Não são hashes de integridade do conteúdo: os 4 `vanm` apontam para o mesmo `.dds` de origem e têm nomes diferentes. **Mantenha os nomes iguais** e a referência continua válida.
 - O `veff` controla animação/transformação/cor, mas **não contém UV**. Alterar os retângulos nos `vanm` não quebra a animação.
 
+## Integração no app ff13
+
+O visualizador standalone serviu para validar o formato; a ferramenta de uso
+está integrada ao app:
+
+- **Ponto de entrada:** botão **Quads** em `apps/ff13/frontend/src/components/
+  entry-view/image-panel/toolbar.tsx`, que abre `quads-dialog.tsx` a partir de
+  `image-panel/index.tsx` (o painel da textura já tem o PNG e o `ref`).
+- **Leitura/escrita:** `internal/families/white/service/imagequads.go`
+  (`ImageQuads` / `ImageQuadsApply`). A gravação vai **sempre** para
+  `mods/<part>/<rel>` — nunca altera `data/` nem o white bin.
+- **Parser/patcher:** `internal/families/white/codecs/imgb/core/vanm.go`
+  (junto com GTEX/SEDB, onde o restante do core de imagem já vive).
+- **Bindings:** regenerados por `task run:server` (`wails3 generate bindings`);
+  os adaptadores ficam em `bindings/ffxresources/imageservice.ts`.
+
+### O que a ferramenta faz
+
+- **Arrastar** o corpo do retângulo move o quad (UV).
+- **Alças brancas** nas bordas/cantos mudam largura (`u0`/`u1`) e **altura**
+  (`v0`/`v1`) — sim, a altura é alterável.
+- **Bordas:** o retângulo é travado em `0..1`; propostas que saem da textura
+  ou colidem com outro quad são recusadas, com aviso e o botão Aplicar
+  desabilitado até resolver.
+- A caixa `pos.xy` é reescalada na mesma proporção da mudança UV para não
+  distorcer o glifo (o centro é preservado). O segundo canvas mostra essas
+  caixas e a distância entre os pedaços.
+
+### Sobre criar um 3º quad para o nome do local
+
+A ferramenta offer **“Reutilizar forma”**: copia a forma de um quad existente
+para **outro quad existente** (ex.: reapontar o `line01_us`, o ornamento do
+topo, para uma terceira linha de texto). Isso não cria geometria e é seguro.
+
+Criar um **6º quad do zero dentro do mesmo `vanm`** exigiria reconstruir a
+malha `vmdl`: acrescentar 4 vértices (112 B), estender o buffer de índices,
+atualizar contadores de vértices/índices, os offsets/tamanhos da tabela de
+seções (em `0xCC`–`0xF0`), o tamanho do registro na WPD e ainda adicionar um nó
+`DrawResource` no `veff`. A comparação entre `line01_us` (1 quad, 5.304 B) e
+`locname_us` (2 quads, 5.732 B) mostra +428 B distribuídos nessa estrutura.
+Isso não foi implementado porque não há como validar o resultado dentro do
+jogo aqui — uma reconstrução errada corromperia a malha.
+
+Na prática, para uma tradução que precisa de 3 linhas no nome do local:
+
+1. redimensione os dois quads do `locname` para as linhas 1 e 2,
+2. use “Reutilizar forma” no `line01_us` e arraste-o para o space livre,
+3. arraste **“11”** (Q5) e **“Day”** (Q2) para abrir largura — a detecção de
+   colisão impede que eles voltem a invadir o texto.
+
+Tudo isso é feito só com UV/pos, sem tocar na animação do `veff`.
+
 ## Arquivos do projeto
 
 ```

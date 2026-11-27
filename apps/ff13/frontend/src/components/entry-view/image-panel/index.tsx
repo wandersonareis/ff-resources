@@ -17,6 +17,7 @@ import { ImageInfoPanel } from './image-info-panel';
 import { ImageImportDialog } from './import-dialog';
 import { ImportImagesDetailedDialog } from './import-images-detailed-dialog';
 import { ImageToolbar } from './toolbar';
+import { QuadsDialog } from './quads-dialog';
 import { useImageActions } from './use-image-actions';
 
 /**
@@ -46,6 +47,8 @@ export function ImagePanel({ view }: { view: EntryView }) {
    * aberto e null quando fechado.
    */
   const [menuTarget, setMenuTarget] = useState<EntryMenuTarget | null>(null);
+  /** Editor de quads vanm/veff do container (botão "Quads" da barra). */
+  const [quadsOpen, setQuadsOpen] = useState(false);
   /**
    * Largura da coluna de informações persistida. O painel monta/desmonta ao
    * trocar de kind, então o initializer relê o localStorage a cada abertura —
@@ -159,6 +162,7 @@ export function ImagePanel({ view }: { view: EntryView }) {
           onToggleFlip={preview.toggleFlip}
           onToggleInfo={toggleImageInfo}
           onRefresh={() => void onRefresh()}
+          onOpenQuads={() => setQuadsOpen(true)}
           showReplicate={false}
           showRefresh={false}
         />
@@ -235,6 +239,15 @@ export function ImagePanel({ view }: { view: EntryView }) {
           onCancel={() => setPendingImport(null)}
           onImportOne={() => pendingImport && void runImport(pendingImport, false)}
           onImportAll={() => pendingImport && void runImport(pendingImport, duplicates.length > 0)}
+        />
+
+        <QuadsDialog
+          open={quadsOpen}
+          onOpenChange={setQuadsOpen}
+          version={view.version}
+          imageRef={entry.id}
+          pngData={image.pngData}
+          label={entry.label}
         />
 
         <ImportImagesDetailedDialog

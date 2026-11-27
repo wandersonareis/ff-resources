@@ -1,0 +1,480 @@
+'use client';
+
+// Editor de retângulos vanm/veff de um .xfv. A textura vem do ImageEntry
+// (data URL); os retângulos vêm do backend (ImageQuads). Arrastar altera UV
+// e/ou pos; toda proposta passa por clamp nas bordas e checagem de colisão.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Copy, Loader2, RotateCcw, Save } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from '@/components/ui/dialog';
+import { ImageQuads, ImageQuadsApply } from '@/bindings/ffxresources/imageservice';
+import {
+	clampRect,
+	conflicts,
+	normalizeRect,
+	rescalePos,
+	type PosBox,
+	type UVRect,
+} from '@/lib/ffx/image-quads';
+import { loggedToast as toast } from '@/lib/ffx/toast-logged';
+
+type QuadDTO = {
+	index: number;
+	vanm: string;
+	quadOff: number;
+	u0: number;
+	v0: number;
+	u1: number;
+	v1: number;
+	x0: number;
+	y0: number;
+	x1: number;
+	y1: number;
+	width: number;
+	height: number;
+	outside: boolean;
+};
+
+type Doc = {
+	ref: string;
+	records: Array<{ index: number; name: string; ext: string; offset: number; size: number }>;
+	quads: QuadDTO[];
+	width: number;
+	height: number;
+	modded: boolean;
+};
+
+type Handle = 'move' | 'u0' | 'u1' | 'v0' | 'v1' | 'u0v0' | 'u1v0' | 'u0v1' | 'u1v1';
+type Drag = { index: number; handle: Handle; start: UVRect; startPos: PosBox; origin: { u: number; v: number } };
+
+const COLORS = ['#ff5b5b', '#59c8ff', '#ffd257', '#7dff9b', '#d68aff', '#ff9d5c', '#5affd5', '#ff7ab8'];
+
+const rectOf = (q: QuadDTO): UVRect => ({ u0: q.u0, v0: q.v0, u1: q.u1, v1: q.v1 });
+const posOf = (q: QuadDTO): PosBox => ({ x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1 });
+
+export function QuadsDialog({
+	open,
+	onOpenChange,
+	version,
+	imageRef,
+	pngData,
+	label,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	version: string;
+	imageRef: string;
+	pngData: string;
+	label: string;
+}) {
+	const [doc, setDoc] = useState<Doc | null>(null);
+	const [draft, setDraft] = useState<QuadDTO[]>([]);
+	const [selected, setSelected] = useState(0);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState('');
+	const [warning, setWarning] = useState('');
+	const [drag, setDrag] = useState<Drag | null>(null);
+	const canvasRef = useRef<HTMLCanvasElement>(null);
+	const sceneRef = useRef<HTMLCanvasElement>(null);
+	const imageRefDom = useRef<HTMLImageElement | null>(null);
+
+	const load = useCallback(async () => {
+		setBusy(true);
+		setError('');
+		try {
+			const result = (await ImageQuads(version, imageRef)) as Doc;
+			setDoc(result);
+			setDraft(result.quads);
+			setSelected(0);
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	}, [version, imageRef]);
+
+	useEffect(() => {
+		if (open) void load();
+	}, [open, load]);
+
+	useEffect(() => {
+		if (!pngData) return;
+		const img = new Image();
+		img.onload = () => {
+			imageRefDom.current = img;
+			draw();
+		};
+		img.src = pngData;
+	}, [pngData]);
+
+	/** Desenha textura + retângulos e a cena (caixas pos). */
+	function draw() {
+		const canvas = canvasRef.current;
+		if (!canvas || !doc) return;
+		const g = canvas.getContext('2d');
+		if (!g) return;
+		const { width: W, height: H } = doc;
+		g.clearRect(0, 0, W, H);
+		g.fillStyle = '#0a0d12';
+		g.fillRect(0, 0, W, H);
+		const img = imageRefDom.current;
+		if (img?.complete && img.naturalWidth) g.drawImage(img, 0, 0, W, H);
+
+		draft.forEach((q, i) => {
+			const x = q.u0 * W;
+			const y = q.v0 * H;
+			const w = (q.u1 - q.u0) * W;
+			const h = (q.v1 - q.v0) * H;
+			const col = COLORS[i % COLORS.length];
+			g.strokeStyle = col;
+			g.lineWidth = i === selected ? 2 : 1;
+			g.setLineDash(q.outside ? [5, 3] : []);
+			g.strokeRect(x + 0.5, y + 0.5, Math.max(1, w), Math.max(1, h));
+			g.setLineDash([]);
+			g.fillStyle = col;
+			g.font = 'bold 12px ui-monospace,monospace';
+			g.fillText(`Q${i + 1}`, x + 3, Math.max(11, y + 12));
+			if (i === selected) {
+				g.fillStyle = `${col}22`;
+				g.fillRect(x, y, Math.max(1, w), Math.max(1, h));
+				for (const [hx, hy] of handlePoints(x, y, w, h)) {
+					g.fillStyle = '#fff';
+					g.fillRect(hx - 3, hy - 3, 6, 6);
+					g.strokeStyle = col;
+					g.strokeRect(hx - 3, hy - 3, 6, 6);
+				}
+			}
+		});
+
+		const sc = sceneRef.current;
+		if (!sc) return;
+		const sg = sc.getContext('2d');
+		if (!sg) return;
+		const SW = sc.width;
+		const SH = sc.height;
+		sg.fillStyle = '#0a0d12';
+		sg.fillRect(0, 0, SW, SH);
+		if (!draft.length) return;
+		const pad = 22;
+		const minX = Math.min(...draft.map((q) => Math.min(q.x0, q.x1)));
+		const maxX = Math.max(...draft.map((q) => Math.max(q.x0, q.x1)));
+		const minY = Math.min(...draft.map((q) => Math.min(q.y0, q.y1)));
+		const maxY = Math.max(...draft.map((q) => Math.max(q.y0, q.y1)));
+		const s = Math.min((SW - 2 * pad) / Math.max(0.001, maxX - minX), (SH - 2 * pad) / Math.max(0.001, maxY - minY));
+		const ox = pad + (SW - 2 * pad - (maxX - minX) * s) / 2;
+		const oy = pad + (SH - 2 * pad - (maxY - minY) * s) / 2;
+		const px = (x: number) => ox + (x - minX) * s;
+		const py = (y: number) => oy + (y - minY) * s;
+		draft.forEach((q, i) => {
+			const col = COLORS[i % COLORS.length];
+			const x = px(Math.min(q.x0, q.x1));
+			const y = py(Math.max(q.y0, q.y1));
+			const w = Math.max(1, Math.abs(q.x1 - q.x0) * s);
+			const h = Math.max(1, Math.abs(q.y1 - q.y0) * s);
+			sg.strokeStyle = col;
+			sg.lineWidth = i === selected ? 3 : 1;
+			sg.strokeRect(x, y, w, h);
+			sg.fillStyle = `${col}22`;
+			sg.fillRect(x, y, w, h);
+			sg.fillStyle = col;
+			sg.font = 'bold 11px ui-monospace,monospace';
+			sg.fillText(`Q${i + 1}`, x + 4, y + 13);
+		});
+	}
+
+	useEffect(() => {
+		draw();
+	}, [draft, selected, doc]);
+
+	function handlePoints(x: number, y: number, w: number, h: number) {
+		return [
+			[x, y], [x + w / 2, y], [x + w, y],
+			[x, y + h / 2], [x + w, y + h / 2],
+			[x, y + h], [x + w / 2, y + h], [x + w, y + h],
+		] as Array<[number, number]>;
+	}
+
+	function pointerUV(e: React.PointerEvent<HTMLCanvasElement>) {
+		const c = e.currentTarget;
+		const r = c.getBoundingClientRect();
+		if (!doc) return { u: 0, v: 0, tol: 0 };
+		return {
+			u: Math.max(0, Math.min(1, ((e.clientX - r.left) / r.width) * doc.width)),
+			v: Math.max(0, Math.min(1, ((e.clientY - r.top) / r.height) * doc.height)),
+			tol: (8 * doc.width) / r.width,
+		};
+	}
+
+	function hitHandle(u: number, v: number, tol: number, q: QuadDTO): Handle {
+		const W = doc?.width ?? 512;
+		const H = doc?.height ?? 256;
+		const x0 = q.u0 * W;
+		const x1 = q.u1 * W;
+		const y0 = q.v0 * H;
+		const y1 = q.v1 * H;
+		const px = u * W;
+		const py = v * H;
+		const near = (a: number, b: number) => Math.abs(a - b) <= tol;
+		const left = near(px, x0), right = near(px, x1), top = near(py, y0), bottom = near(py, y1);
+		if (left && top) return 'u0v0';
+		if (right && top) return 'u1v0';
+		if (left && bottom) return 'u0v1';
+		if (right && bottom) return 'u1v1';
+		if (left) return 'u0';
+		if (right) return 'u1';
+		if (top) return 'v0';
+		if (bottom) return 'v1';
+		if (px >= x0 && px <= x1 && py >= y0 && py <= y1) return 'move';
+		return 'move';
+	}
+
+	function onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
+		if (!doc || !draft.length) return;
+		const { u, v, tol } = pointerUV(e);
+		const q = draft[selected];
+		const handle = hitHandle(u, v, tol, q);
+		try {
+			e.currentTarget.setPointerCapture(e.pointerId);
+		} catch {
+			// ponteiros sintéticos (testes) não têm captura ativa
+		}
+		setDrag({ index: selected, handle, start: rectOf(q), startPos: posOf(q), origin: { u, v } });
+	}
+
+	function onPointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
+		if (!drag || !doc) return;
+		const { u, v } = pointerUV(e);
+		const du = u - drag.origin.u;
+		const dv = v - drag.origin.v;
+		const s = drag.start;
+		let proposed: UVRect;
+		switch (drag.handle) {
+			case 'move':
+				proposed = { u0: s.u0 + du, v0: s.v0 + dv, u1: s.u1 + du, v1: s.v1 + dv };
+				break;
+			case 'u0':
+				proposed = { ...s, u0: s.u0 + du };
+				break;
+			case 'u1':
+				proposed = { ...s, u1: s.u1 + du };
+				break;
+			case 'v0':
+				proposed = { ...s, v0: s.v0 + dv };
+				break;
+			case 'v1':
+				proposed = { ...s, v1: s.v1 + dv };
+				break;
+			case 'u0v0':
+				proposed = { u0: s.u0 + du, v0: s.v0 + dv, u1: s.u1, v1: s.v1 };
+				break;
+			case 'u1v0':
+				proposed = { u0: s.u0, v0: s.v0 + dv, u1: s.u1 + du, v1: s.v1 };
+				break;
+			case 'u0v1':
+				proposed = { u0: s.u0 + du, v0: s.v0, u1: s.u1, v1: s.v1 + dv };
+				break;
+			default:
+				proposed = { u0: s.u0, v0: s.v0, u1: s.u1 + du, v1: s.v1 + dv };
+		}
+		const clamped = clampRect(normalizeRect(proposed));
+		const hits = conflicts(draft.map(rectOf), drag.index, clamped);
+		if (hits.length) {
+			setWarning(`Colide com Q${hits.map((i) => i + 1).join(', Q')} — solte em espaço livre.`);
+			return;
+		}
+		setWarning('');
+		const pos = drag.handle === 'move' ? drag.startPos : rescalePos(s, clamped, drag.startPos);
+		setDraft((prev) =>
+			prev.map((q, i) =>
+				i === drag.index
+					? {
+							...q,
+							u0: clamped.u0, v0: clamped.v0, u1: clamped.u1, v1: clamped.v1,
+							x0: pos.x0, y0: pos.y0, x1: pos.x1, y1: pos.y1,
+							width: Math.round((clamped.u1 - clamped.u0) * (doc?.width ?? 512)),
+							height: Math.round((clamped.v1 - clamped.v0) * (doc?.height ?? 256)),
+							outside: false,
+						}
+					: q,
+			),
+		);
+	}
+
+	function onPointerUp() {
+		setDrag(null);
+	}
+
+	async function save() {
+		if (!doc) return;
+		setBusy(true);
+		setError('');
+		try {
+			const result = (await ImageQuadsApply(
+				version,
+				imageRef,
+				draft.map((q) => ({
+					index: q.index, u0: q.u0, v0: q.v0, u1: q.u1, v1: q.v1,
+					x0: q.x0, y0: q.y0, x1: q.x1, y1: q.y1,
+				})),
+			)) as Doc;
+			setDoc(result);
+			setDraft(result.quads);
+			toast.success('Quads gravados em mods/. Recarregue a textura para ver o resultado.');
+		} catch (err) {
+			setError(err instanceof Error ? err.message : String(err));
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	/** Reaponta OUTRO quad existente com a forma do selecionado — sem criar geometria. */
+	function cloneTo(target: number) {
+		if (target === selected) return;
+		const src = draft[selected];
+		const dst = draft[target];
+		const w = src.u1 - src.u0;
+		const h = src.v1 - src.v0;
+		const rect = clampRect({ u0: dst.u0, v0: dst.v0, u1: dst.u0 + w, v1: dst.v0 + h });
+		if (conflicts(draft.map(rectOf), target, rect).length) {
+			setWarning('Não há espaço livre abaixo/à direita do quad de destino.');
+			return;
+		}
+		const pos = rescalePos(rectOf(dst), rect, posOf(dst));
+		setDraft((prev) =>
+			prev.map((q, i) =>
+				i === target
+					? {
+							...q, ...rect,
+							x0: pos.x0, y0: pos.y0, x1: pos.x1, y1: pos.y1,
+							width: Math.round(w * (doc?.width ?? 512)),
+							height: Math.round(h * (doc?.height ?? 256)),
+							outside: false,
+						}
+					: q,
+			),
+		);
+		setSelected(target);
+		setWarning('');
+		toast.info('Forma copiada para o quad de destino. Arraste-o para o espaço livre.');
+	}
+
+	const q = draft[selected];
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="max-w-6xl">
+				<DialogHeader>
+					<DialogTitle>Quads vanm/veff — {label}</DialogTitle>
+					<DialogDescription>
+						Arraste o retângulo para mover; arraste as alças brancas para mudar largura/altura.
+						A caixa <code>pos</code> acompanha a proporção para não distorcer o texto.
+					</DialogDescription>
+				</DialogHeader>
+
+				{busy && !doc ? (
+					<p className="flex items-center gap-2 opacity-70">
+						<Loader2 className="animate-spin" size={16} /> Lendo quads…
+					</p>
+				) : null}
+				{error ? <p className="text-sm text-red-400">{error}</p> : null}
+
+				{doc ? (
+					<div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+						<div className="space-y-3">
+							<canvas
+								ref={canvasRef}
+								width={doc.width}
+								height={doc.height}
+								className="w-full cursor-crosshair border border-border image-pixelated touch-none"
+								onPointerDown={onPointerDown}
+								onPointerMove={onPointerMove}
+								onPointerUp={onPointerUp}
+								onPointerCancel={onPointerUp}
+							/>
+							<p className="text-xs opacity-60">Cena (pos.xy):</p>
+							<canvas ref={sceneRef} width={640} height={240} className="w-full border border-border" />
+						</div>
+
+						<div className="space-y-3">
+							<div className="max-h-64 overflow-auto rounded border border-border">
+								<table className="w-full text-xs">
+									<thead className="sticky top-0 bg-background">
+										<tr>
+											<th className="px-2 py-1 text-left">#</th>
+											<th className="px-2 py-1 text-left">vanm</th>
+											<th className="px-2 py-1 text-left">UV px</th>
+										</tr>
+									</thead>
+									<tbody>
+										{draft.map((item, i) => (
+											<tr
+												key={`${item.vanm}-${i}`}
+												className={`cursor-pointer hover:bg-muted ${i === selected ? 'bg-muted' : ''}`}
+												onClick={() => setSelected(i)}
+											>
+												<td className="px-2 py-1">
+													<span
+														className="mr-1 inline-block h-2 w-2 rounded-sm"
+														style={{ background: COLORS[i % COLORS.length] }}
+													/>
+													Q{i + 1}
+												</td>
+												<td className="px-2 py-1 font-mono">{item.vanm.slice(0, 10)}</td>
+												<td className="px-2 py-1 font-mono">
+													{Math.round(item.u0 * doc.width)}..{Math.round(item.u1 * doc.width)} /{' '}
+													{Math.round(item.v0 * doc.height)}..{Math.round(item.v1 * doc.height)}
+												</td>
+											</tr>
+										))}
+									</tbody>
+								</table>
+							</div>
+
+							{q ? (
+								<div className="rounded border border-border p-3 text-xs space-y-1">
+									<p className="font-mono">Q{selected + 1} · {q.vanm} @ 0x{q.quadOff.toString(16)}</p>
+									<p>largura: {q.width} px · altura: {q.height} px</p>
+									<p>
+										pos: {q.x0.toFixed(3)}..{q.x1.toFixed(3)} / {q.y0.toFixed(3)}..{q.y1.toFixed(3)}
+									</p>
+									{q.outside ? <p className="text-amber-400">UV degenerado/fora da textura.</p> : null}
+								</div>
+							) : null}
+
+							{warning ? <p className="rounded bg-amber-950 p-2 text-xs text-amber-300">{warning}</p> : null}
+
+							<div className="flex flex-wrap gap-1">
+								<Button size="sm" variant="outline" onClick={() => void load()} title="Recarregar do arquivo">
+									<RotateCcw size={14} /> Recarregar
+								</Button>
+								<Button size="sm" variant="outline" disabled={busy || draft.length < 2} onClick={() => cloneTo((selected + 1) % draft.length)}>
+									<Copy size={14} /> Reutilizar forma
+								</Button>
+							</div>
+							<p className="text-[11px] opacity-60">
+								“Reutilizar forma” reaponta outro quad existente — não cria geometria nova. Criar um 6º quad
+								exige reconstruir a malha vmdl e não é feito aqui.
+							</p>
+						</div>
+					</div>
+				) : null}
+
+				<DialogFooter>
+					<Button variant="ghost" onClick={() => onOpenChange(false)}>
+						Fechar
+					</Button>
+					<Button disabled={!doc || busy || Boolean(warning)} onClick={() => void save()}>
+						<Save size={14} /> {busy ? 'Gravando…' : 'Aplicar em mods/'}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}
