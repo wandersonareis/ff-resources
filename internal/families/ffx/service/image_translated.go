@@ -11,10 +11,11 @@ import (
 	"strings"
 	"sync"
 
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/uilog"
+	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 // ps3DataPrefix é o trecho do caminho interno a partir do qual o id da
@@ -155,8 +156,8 @@ func buildImageCandidate(root, srcPath string, version common.GameVersion, trans
 	relSlash := filepath.ToSlash(rel)
 	id, _ := translateImageID(relSlash)
 	c := imageCandidate{
-		id: id,
-		srcPath:     srcPath,
+		id:      id,
+		srcPath: srcPath,
 		// Exibição: caminho relativo à raiz traduzida, COM extensão —
 		// semelhante ao interno do .vbf e sem o prefixo absoluto.
 		displayPath: relSlash,
@@ -299,9 +300,11 @@ func (s *MetadataService) PreviewImportImages(version common.GameVersion) (dto.I
 // inteira. A imagem entra quando o modal pede (Image), inclusive a
 // regravação de uma idêntica ao binário (o modal a marca para manter o
 // grupo coerente quando só as cópias são marcadas).
-func (s *MetadataService) ImportImages(version common.GameVersion, selection dto.ImageImportSelection) (dto.ImageImportResult, error) {
+func (s *MetadataService) ImportImages(version common.GameVersion, selection dto.ImageImportSelection) (result dto.ImageImportResult, retErr error) {
+	op := logging.StartLongOperation("image.import", imageOperationFields(version, "images", "dds.phyre", "translated"))
+	defer func() { op.Finish(retErr, countsFromImageImportResult(result)) }()
 	root := TranslatedImagesRoot()
-	result := dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Total: 0}
+	result = dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Total: 0}
 
 	for _, e := range selection.Entries {
 		if e.ID == "" {

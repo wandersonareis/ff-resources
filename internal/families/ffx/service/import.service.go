@@ -47,20 +47,21 @@ import (
 	"strings"
 
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
 	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/families/ffx/codecs/lockit"
 	"ffresources/internal/families/ffx/codecs/objectsfile"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
-	"ffresources/internal/shared/artifact"
-	"ffresources/internal/shared/hash"
-	"ffresources/internal/shared/progress"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/uilog"
+	"ffresources/internal/shared/artifact"
+	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/hash"
+	logging "ffresources/internal/shared/logging"
+	"ffresources/internal/shared/progress"
 )
 
 // importUint16Limit é o teto de bytes por binário: os offsets são uint16
@@ -1038,11 +1039,14 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 
 // PreviewImport parseia e valida o arquivo (sem aplicar) e devolve o resumo
 // para o modal de confirmação.
-func (s *MetadataService) PreviewImport(path string, version common.GameVersion) (dto.ImportSummary, error) {
+func (s *MetadataService) PreviewImport(path string, version common.GameVersion) (summary dto.ImportSummary, retErr error) {
+	op := logging.StartLongOperation("text.import.preview", textOperationFields(version, "artifact", detectImportFormat(path), nil))
+	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	plan, err := s.prepareImport(path, version)
 	if err != nil {
 		return dto.ImportSummary{}, err
 	}
+	op.SetFields(textOperationFields(version, plan.kind, plan.summary.Format, plan.summary.Languages))
 	return plan.summary, nil
 }
 
@@ -1056,12 +1060,22 @@ func (s *MetadataService) PreviewImport(path string, version common.GameVersion)
 // granularidade é POR BINÁRIO: o gravador de gravações de common informa
 // quais binários foram recompilados e em que destino de mods/ (ver
 // import_log.go) — nenhum binário escrito ou falhado fica de fora do log.
-func (s *MetadataService) ImportFile(path string, version common.GameVersion) (int, error) {
+func (s *MetadataService) ImportFile(path string, version common.GameVersion) (changed int, retErr error) {
+	op := logging.StartLongOperation("text.import.apply", textOperationFields(version, "artifact", detectImportFormat(path), nil))
+	written := 0
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written, Failed: failed, ChangedTexts: changed})
+	}()
 	plan, err := s.prepareImport(path, version)
 	if err != nil {
 		uilog.Error("Import", "%s: %v", filepath.Base(path), err)
 		return 0, err
 	}
+	op.SetFields(textOperationFields(version, plan.kind, plan.summary.Format, plan.summary.Languages))
 	if len(plan.summary.Errors) > 0 {
 		err := fmt.Errorf("importação bloqueada: %v", plan.summary.Errors)
 		uilog.Error("Import", "%s: %v", filepath.Base(path), err)
@@ -1080,8 +1094,9 @@ func (s *MetadataService) ImportFile(path string, version common.GameVersion) (i
 	uilog.Info("Import", "%s: importando", filepath.Base(path))
 
 	sum, err := applyRecorded(version, "Import", "importado de um "+format, func() error {
-		return s.ApplyTextCollection(plan.kind, version, plan.merged)
+		return s.applyTextCollection(plan.kind, version, plan.merged)
 	})
+	written = sum.Written
 	if err != nil {
 		uilog.Error("Import", "%s: falha ao aplicar: %v", filepath.Base(path), err)
 		return 0, err

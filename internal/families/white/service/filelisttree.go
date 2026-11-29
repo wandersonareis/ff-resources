@@ -412,8 +412,7 @@ func CheckSource(idx *FilelistIndex, source string, entries []IndexEntry) {
 		if _, loaded := warnedSources.LoadOrStore(idx.Path, true); loaded {
 			return
 		}
-		logging.Warn("filelist: indice %s mantem a plataforma %s, mas a entrada %s e de outra plataforma (%s)",
-			idx.Path, source, BaseName(e.Path), other)
+		logging.Warn("filelist: entrada de outra plataforma (%s, esperado %s)", other, source)
 		return
 	}
 }

@@ -23,6 +23,13 @@ export class AppConfigSnapshot {
     "enable_mods": boolean;
     "game_version": string;
 
+    /**
+     * DefaultLanguage/TargetLanguage são o source/alvo dos artefatos.
+     * Ausentes em snapshots antigos = "us"/"br".
+     */
+    "default_language": string;
+    "target_language": string;
+
     /** Creates a new AppConfigSnapshot instance. */
     constructor($$source: Partial<AppConfigSnapshot> = {}) {
         if (!("game_files_location" in $$source)) {
@@ -40,6 +47,12 @@ export class AppConfigSnapshot {
         if (!("game_version" in $$source)) {
             this["game_version"] = "";
         }
+        if (!("default_language" in $$source)) {
+            this["default_language"] = "";
+        }
+        if (!("target_language" in $$source)) {
+            this["target_language"] = "";
+        }
 
         Object.assign(this, $$source);
     }
@@ -56,11 +69,12 @@ export class AppConfigSnapshot {
 /**
  * BatchResult é o resultado genérico de uma operação em lote sobre imagens
  * (extrair / replicar / deletar): o que deu certo, o que falhou (id:
- * motivo) e o total considerado.
+ * motivo), o que foi pulado (já existe) e o total considerado.
  */
 export class BatchResult {
     "done": string[];
     "failed": string[];
+    "skipped"?: string[];
     "total": number;
 
     /** Creates a new BatchResult instance. */
@@ -84,12 +98,16 @@ export class BatchResult {
     static createFrom($$source: any = {}): BatchResult {
         const $$createField0_0 = $$createType0;
         const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("done" in $$parsedSource) {
             $$parsedSource["done"] = $$createField0_0($$parsedSource["done"]);
         }
         if ("failed" in $$parsedSource) {
             $$parsedSource["failed"] = $$createField1_0($$parsedSource["failed"]);
+        }
+        if ("skipped" in $$parsedSource) {
+            $$parsedSource["skipped"] = $$createField2_0($$parsedSource["skipped"]);
         }
         return new BatchResult($$parsedSource as Partial<BatchResult>);
     }
@@ -618,11 +636,13 @@ export class ImageImportPreviewEntry {
 
 /**
  * ImageImportResult é o resultado de uma importação em lote: o que entrou,
- * o que falhou (id: motivo) e o total considerado.
+ * o que falhou (id: motivo), os avisos (não indexado no filelist, jogo não
+ * configurado…) e o total considerado.
  */
 export class ImageImportResult {
     "updated": string[];
     "failed": string[];
+    "warnings": string[];
     "total": number;
 
     /** Creates a new ImageImportResult instance. */
@@ -632,6 +652,9 @@ export class ImageImportResult {
         }
         if (!("failed" in $$source)) {
             this["failed"] = [];
+        }
+        if (!("warnings" in $$source)) {
+            this["warnings"] = [];
         }
         if (!("total" in $$source)) {
             this["total"] = 0;
@@ -646,6 +669,7 @@ export class ImageImportResult {
     static createFrom($$source: any = {}): ImageImportResult {
         const $$createField0_0 = $$createType0;
         const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("updated" in $$parsedSource) {
             $$parsedSource["updated"] = $$createField0_0($$parsedSource["updated"]);
@@ -653,21 +677,45 @@ export class ImageImportResult {
         if ("failed" in $$parsedSource) {
             $$parsedSource["failed"] = $$createField1_0($$parsedSource["failed"]);
         }
+        if ("warnings" in $$parsedSource) {
+            $$parsedSource["warnings"] = $$createField2_0($$parsedSource["warnings"]);
+        }
         return new ImageImportResult($$parsedSource as Partial<ImageImportResult>);
     }
 }
 
 /**
  * ImageImportSelection é a seleção do modal: só o que está aqui é
- * aplicado — nunca a pasta traduzida inteira.
+ * aplicado — nunca a pasta traduzida inteira. Os destinos seguem
+ * ImageImportOptions: os dois independentes.
  */
 export class ImageImportSelection {
     "entries": ImageImportSelectionEntry[];
+    "write_mods": boolean;
+    "insert_filelist": boolean;
+
+    /**
+     * Source é o baseline usado para resolver o alvo: "data" no bulk
+     * (translated/images) e "filelist" no import pelo nó. Vazio = filelist.
+     */
+    "source"?: string;
+
+    /**
+     * Root é a pasta de onde os DDS são lidos (bulk pode usar edits/images ou
+     * translated/images). Vazio = TranslatedImagesRoot(part).
+     */
+    "root"?: string;
 
     /** Creates a new ImageImportSelection instance. */
     constructor($$source: Partial<ImageImportSelection> = {}) {
         if (!("entries" in $$source)) {
             this["entries"] = [];
+        }
+        if (!("write_mods" in $$source)) {
+            this["write_mods"] = false;
+        }
+        if (!("insert_filelist" in $$source)) {
+            this["insert_filelist"] = false;
         }
 
         Object.assign(this, $$source);
@@ -837,6 +885,13 @@ export class ImportEntryInfo {
      * de cada uma está em ImportSummary.Skipped.
      */
     "skipped_rows": number;
+
+    /**
+     * Contadores de compatibilidade por CHAVE (import por unidade).
+     */
+    "keys_present"?: number;
+    "keys_missing"?: number;
+    "keys_extra"?: number;
     "error"?: string;
 
     /** Creates a new ImportEntryInfo instance. */
@@ -883,11 +938,14 @@ export class ImportRowIssue {
      * entrada (ex.: menumain_btl)
      */
     "id": string;
+    "key"?: string;
 
     /**
      * índice da row no artefato
      */
     "index": number;
+    "line"?: number;
+    "file"?: string;
 
     /**
      * hash 'us' da row ($hash do arquivo)
@@ -941,7 +999,7 @@ export class ImportSummary {
     "path": string;
 
     /**
-     * "json" | "strings"
+     * "json" | "strings" | "ztr" | "bin"
      */
     "format": string;
     "kind": string;
@@ -950,6 +1008,48 @@ export class ImportSummary {
     "entry_count": number;
     "total_indices": number;
     "changed_texts": number;
+
+    /**
+     * ---- import por UNIDADE (texto/binário) ----
+     * Unit é o id da unidade alvo ("<dir>/<base>").
+     */
+    "unit"?: string;
+
+    /**
+     * Compatible=false bloqueia o Importar (nenhuma chave casou ou o
+     * arquivo não tem a unidade). Warnings podem ser confirmados.
+     */
+    "compatible": boolean;
+
+    /**
+     * Rows é o número de linhas do artefato; UnitKeys é o número de chaves
+     * atuais da unidade.
+     */
+    "rows"?: number;
+    "unit_keys"?: number;
+
+    /**
+     * KeysPresent/Missing/Extra comparam as chaves do artefato com a unidade.
+     */
+    "keys_present"?: number;
+    "keys_missing"?: number;
+    "keys_extra"?: number;
+    "missing_keys"?: string[];
+
+    /**
+     * ---- import BINÁRIO/container ----
+     * Tamanhos para o alerta de 30% (fora de 70%–130% do original).
+     */
+    "size_original"?: number;
+    "size_imported"?: number;
+    "size_delta"?: number;
+    "size_percent"?: number;
+    "size_warning"?: boolean;
+
+    /**
+     * Binary marca o caminho binário (sem validação de chaves).
+     */
+    "binary"?: boolean;
 
     /**
      * SavesBinary avisa no modal que a confirmação reconstrói e grava os
@@ -1008,6 +1108,9 @@ export class ImportSummary {
         if (!("changed_texts" in $$source)) {
             this["changed_texts"] = 0;
         }
+        if (!("compatible" in $$source)) {
+            this["compatible"] = false;
+        }
         if (!("saves_binary" in $$source)) {
             this["saves_binary"] = false;
         }
@@ -1035,29 +1138,33 @@ export class ImportSummary {
      */
     static createFrom($$source: any = {}): ImportSummary {
         const $$createField4_0 = $$createType0;
-        const $$createField9_0 = $$createType15;
-        const $$createField10_0 = $$createType17;
-        const $$createField11_0 = $$createType0;
-        const $$createField12_0 = $$createType19;
-        const $$createField13_0 = $$createType0;
+        const $$createField15_0 = $$createType0;
+        const $$createField23_0 = $$createType15;
+        const $$createField24_0 = $$createType17;
+        const $$createField25_0 = $$createType0;
+        const $$createField26_0 = $$createType19;
+        const $$createField27_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
             $$parsedSource["languages"] = $$createField4_0($$parsedSource["languages"]);
         }
+        if ("missing_keys" in $$parsedSource) {
+            $$parsedSource["missing_keys"] = $$createField15_0($$parsedSource["missing_keys"]);
+        }
         if ("entries" in $$parsedSource) {
-            $$parsedSource["entries"] = $$createField9_0($$parsedSource["entries"]);
+            $$parsedSource["entries"] = $$createField23_0($$parsedSource["entries"]);
         }
         if ("usages" in $$parsedSource) {
-            $$parsedSource["usages"] = $$createField10_0($$parsedSource["usages"]);
+            $$parsedSource["usages"] = $$createField24_0($$parsedSource["usages"]);
         }
         if ("warnings" in $$parsedSource) {
-            $$parsedSource["warnings"] = $$createField11_0($$parsedSource["warnings"]);
+            $$parsedSource["warnings"] = $$createField25_0($$parsedSource["warnings"]);
         }
         if ("skipped" in $$parsedSource) {
-            $$parsedSource["skipped"] = $$createField12_0($$parsedSource["skipped"]);
+            $$parsedSource["skipped"] = $$createField26_0($$parsedSource["skipped"]);
         }
         if ("errors" in $$parsedSource) {
-            $$parsedSource["errors"] = $$createField13_0($$parsedSource["errors"]);
+            $$parsedSource["errors"] = $$createField27_0($$parsedSource["errors"]);
         }
         return new ImportSummary($$parsedSource as Partial<ImportSummary>);
     }

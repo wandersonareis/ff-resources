@@ -20,6 +20,7 @@ package uilog
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,18 +58,23 @@ const (
 // a linha de arquivo: "caminho — status: mensagem" na mesma linha; sem Path
 // é linha de ação: "[ação] mensagem".
 type Entry struct {
-	// Time é o momento da entrada (Unix milliseconds).
-	Time int64 `json:"time"`
-	// Level decide a cor: info | success | warn | error.
-	Level string `json:"level"`
-	// Action rotula a operação ("Import", "Export", "VBF"…).
-	Action string `json:"action,omitempty"`
-	// Message é o texto da linha (ou o detalhe/motivo, nas linhas de arquivo).
-	Message string `json:"message"`
-	// Path é o arquivo envolvido (binário compilado, artefato importado).
-	Path string `json:"path,omitempty"`
-	// Status é o resultado na MESMA linha do path ("ok", "falha"…).
-	Status string `json:"status,omitempty"`
+	Time         int64  `json:"time"`
+	Level        string `json:"level"`
+	Action       string `json:"action,omitempty"`
+	Message      string `json:"message"`
+	Path         string `json:"path,omitempty"`
+	Status       string `json:"status,omitempty"`
+	Event        string `json:"event,omitempty"`
+	OperationID  string `json:"operation_id,omitempty"`
+	Result       string `json:"result,omitempty"`
+	DurationMS   int64  `json:"duration_ms,omitempty"`
+	ErrorCode    string `json:"error_code,omitempty"`
+	Total        int    `json:"total,omitempty"`
+	Processed    int    `json:"processed,omitempty"`
+	Written      int    `json:"written,omitempty"`
+	Failed       int    `json:"failed,omitempty"`
+	Skipped      int    `json:"skipped,omitempty"`
+	ChangedTexts int    `json:"changed_texts,omitempty"`
 }
 
 // bufferCap é o teto de segurança do histórico da sessão: além disso, as
@@ -83,6 +89,10 @@ var (
 	// guardar log no frontend não sobrevive a fechar/abrir a janela.
 	entries []Entry
 )
+
+func init() {
+	loggingService.AddSink(acceptLogEvent)
+}
 
 // Info registra uma linha de ação em nível info (azul).
 func Info(action, format string, args ...any) {
@@ -135,49 +145,113 @@ func History() []Entry {
 	return out
 }
 
-// publish é o caminho único: (1) write-through no loggingService (console
-// colorido + arquivo JSON), (2) buffer da sessão, (3) evento para as
-// exibições abertas. Sem app Wails (testes/dev puro) o emit é no-op —
-// arquivo e console seguem valendo.
 func publish(level, action, message, path, status string) {
 	e := Entry{
 		Time:    time.Now().UnixMilli(),
 		Level:   level,
 		Action:  action,
-		Message: message,
-		Path:    path,
+		Message: loggingService.RedactText(message),
+		Path:    loggingService.RedactPath(path),
 		Status:  status,
+		Event:   eventForAction(action),
+		Result:  resultForLevel(level),
 	}
-	writeThrough(e)
+	fields := loggingService.Fields{
+		"ui_level": e.Level,
+		"source":   "ui",
+		"action":   e.Action,
+		"path":     e.Path,
+		"status":   e.Status,
+		"result":   e.Result,
+		"detail":   e.Message,
+	}
+	loggingService.RecordLevel(level, e.Event, consoleLine(e, action), fields)
+}
 
+func acceptLogEvent(level, event, message string, fields loggingService.Fields) {
+	uiLevel := level
+	if value, ok := fields["ui_level"].(string); ok && value != "" {
+		uiLevel = value
+	}
+	action, _ := fields["action"].(string)
+	if action == "" {
+		action, _ = fields["operation"].(string)
+	}
+	path, _ := fields["path"].(string)
+	status, _ := fields["status"].(string)
+	operationID, _ := fields["operation_id"].(string)
+	result, _ := fields["result"].(string)
+	errorCode, _ := fields["error_code"].(string)
+	detail, _ := fields["detail"].(string)
+	if detail == "" {
+		detail = message
+	}
+	e := Entry{
+		Time:         time.Now().UnixMilli(),
+		Level:        uiLevel,
+		Action:       action,
+		Message:      detail,
+		Path:         loggingService.RedactPath(path),
+		Status:       status,
+		Event:        event,
+		OperationID:  operationID,
+		Result:       result,
+		DurationMS:   int64(intValue(fields["duration_ms"])),
+		ErrorCode:    errorCode,
+		Total:        intValue(fields["total"]),
+		Processed:    intValue(fields["processed"]),
+		Written:      intValue(fields["written"]),
+		Failed:       intValue(fields["failed"]),
+		Skipped:      intValue(fields["skipped"]),
+		ChangedTexts: intValue(fields["changed_texts"]),
+	}
 	mu.Lock()
 	entries = append(entries, e)
 	if len(entries) > bufferCap {
 		entries = entries[len(entries)-bufferCap:]
 	}
 	mu.Unlock()
-
 	if app := application.Get(); app != nil {
 		app.Event.Emit(EventAppend, e)
 	}
 }
 
-// writeThrough grava a MESMA linha no sistema de log do app: o nível vira
-// o nível do zerolog (success→info: é a mesma "notícia boa") e a linha leva
-// ação, path e status juntos — a linha curta do console e o JSON do arquivo
-// carregam o conteúdo da janela.
-func writeThrough(e Entry) {
-	action := e.Action
-	if action == "" {
-		action = "app"
+func eventForAction(action string) string {
+	switch strings.ToLower(strings.TrimSpace(action)) {
+	case "import":
+		return "ui.import"
+	case "export":
+		return "ui.export"
+	case "save":
+		return "ui.save"
+	case "vbf":
+		return "ui.vbf"
+	default:
+		return "ui.log"
 	}
-	switch e.Level {
+}
+
+func resultForLevel(level string) string {
+	switch level {
 	case LevelError:
-		loggingService.Error("%s", consoleLine(e, action))
+		return "failure"
 	case LevelWarn:
-		loggingService.Warn("%s", consoleLine(e, action))
-	default: // info e success
-		loggingService.Info("%s", consoleLine(e, action))
+		return "partial"
+	default:
+		return "success"
+	}
+}
+
+func intValue(value any) int {
+	switch typed := value.(type) {
+	case int:
+		return typed
+	case int64:
+		return int(typed)
+	case float64:
+		return int(typed)
+	default:
+		return 0
 	}
 }
 

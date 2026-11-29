@@ -12,6 +12,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 // imageModsPath devolve o caminho ABSOLUTO do container em mods/
@@ -218,7 +219,15 @@ func batchTargets(id string, targets []string, version common.GameVersion) ([]st
 
 // ExtractImage grava .dds e .png em mods/images (a cópia de trabalho
 // que o translator edita) e devolve os caminhos escritos.
-func (s *MetadataService) ExtractImage(kind, id string, version common.GameVersion) ([]string, error) {
+func (s *MetadataService) ExtractImage(kind, id string, version common.GameVersion) (paths []string, retErr error) {
+	op := logging.StartLongOperation("image.extract", imageOperationFields(version, kind, "dds+png", "single"))
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Written: len(paths), Failed: failed})
+	}()
 	if !isImageKind(kind) {
 		return nil, fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -254,7 +263,15 @@ func (s *MetadataService) ExtractImage(kind, id string, version common.GameVersi
 // ImportImage reempacota o .dds escolhido sobre o container pristine e grava
 // o resultado em mods/ (mesmo formato, mesma dimensão — realocar fixups é
 // iteração futura, ver o TODO do pacote ddsphyre).
-func (s *MetadataService) ImportImage(kind, id, ddsPath string, version common.GameVersion) error {
+func (s *MetadataService) ImportImage(kind, id, ddsPath string, version common.GameVersion) (retErr error) {
+	op := logging.StartLongOperation("image.import", imageOperationFields(version, kind, "dds", "single"))
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
 	if !isImageKind(kind) {
 		return fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -297,7 +314,9 @@ func (s *MetadataService) ImportImage(kind, id, ddsPath string, version common.G
 // no grupo de mesmo payload ORIGINAL de id (alvo de outro grupo é recusado
 // com erro, nada é escrito). Falhas individuais entram no resultado sem
 // abortar o lote.
-func (s *MetadataService) ImportImageGroup(kind, id, ddsPath string, targets []string, version common.GameVersion) (dto.ImageImportResult, error) {
+func (s *MetadataService) ImportImageGroup(kind, id, ddsPath string, targets []string, version common.GameVersion) (result dto.ImageImportResult, retErr error) {
+	op := logging.StartLongOperation("image.import", imageOperationFields(version, kind, "dds", "group"))
+	defer func() { op.Finish(retErr, countsFromImageImportResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.ImageImportResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -350,7 +369,9 @@ func (s *MetadataService) ImportImageGroup(kind, id, ddsPath string, targets []s
 //
 // Extração só grava artefatos derivados: não muda payload algum, então o
 // índice de duplicatas continua válido (sem invalidação).
-func (s *MetadataService) ExtractImageGroup(kind, id string, targets []string, version common.GameVersion) (dto.BatchResult, error) {
+func (s *MetadataService) ExtractImageGroup(kind, id string, targets []string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	op := logging.StartLongOperation("image.extract", imageOperationFields(version, kind, "dds+png", "group"))
+	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -382,7 +403,9 @@ func (s *MetadataService) ExtractImageGroup(kind, id string, targets []string, v
 
 // ExtractImageSelection extrai somente os ids explicitamente marcados na
 // árvore. Ao contrário de ExtractImageGroup, não expande duplicatas.
-func (s *MetadataService) ExtractImageSelection(kind string, ids []string, version common.GameVersion) (dto.BatchResult, error) {
+func (s *MetadataService) ExtractImageSelection(kind string, ids []string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	op := logging.StartLongOperation("image.extract", imageOperationFields(version, kind, "dds+png", "selection"))
+	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -419,7 +442,9 @@ func (s *MetadataService) ExtractImageSelection(kind string, ids []string, versi
 //
 // A origem NÃO é tocada: ela já mostra essa imagem (data/ ou mods/), só as
 // cópias recebem o arquivo — por isso Total = cópias, não o grupo inteiro.
-func (s *MetadataService) ReplicateImage(kind, id string, targets []string, version common.GameVersion) (dto.BatchResult, error) {
+func (s *MetadataService) ReplicateImage(kind, id string, targets []string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	op := logging.StartLongOperation("image.import", imageOperationFields(version, kind, "dds.phyre", "replicate"))
+	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -483,7 +508,9 @@ func (s *MetadataService) ReplicateImage(kind, id string, targets []string, vers
 //
 // Nunca é cascata implícita: só o que o frontend confirmou (cópias entram
 // por targets, marcadas no diálogo).
-func (s *MetadataService) DeleteImages(kind, id string, targets []string, scope string, version common.GameVersion) (dto.BatchResult, error) {
+func (s *MetadataService) DeleteImages(kind, id string, targets []string, scope string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	op := logging.StartLongOperation("image.delete", imageOperationFields(version, kind, "dds.phyre", scope))
+	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -527,7 +554,9 @@ func (s *MetadataService) DeleteImages(kind, id string, targets []string, scope 
 // DeleteImageSelection aplica o mesmo escopo e a mesma opção de cópias a
 // cada imagem marcada. Cópias sobrepostas são deduplicadas antes de qualquer
 // remoção; sem withCopies, apenas os ids marcados são apagados.
-func (s *MetadataService) DeleteImageSelection(kind string, ids []string, withCopies bool, scope string, version common.GameVersion) (dto.BatchResult, error) {
+func (s *MetadataService) DeleteImageSelection(kind string, ids []string, withCopies bool, scope string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	op := logging.StartLongOperation("image.delete", imageOperationFields(version, kind, "dds.phyre", scope))
+	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -701,7 +730,19 @@ func groupTargets(id string, group []string, targets []string) ([]string, error)
 
 // SaveImage grava .dds ou .png no caminho escolhido pelo usuário, sem
 // obrigar a ter extraído antes (é o "salvar em disco" do painel).
-func (s *MetadataService) SaveImage(kind, id, format, destPath string, version common.GameVersion) error {
+func (s *MetadataService) SaveImage(kind, id, format, destPath string, version common.GameVersion) (retErr error) {
+	op := logging.StartLongOperation("image.export", imageOperationFields(version, kind, format, "single"))
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
+	return s.saveImage(kind, id, format, destPath, version)
+}
+
+func (s *MetadataService) saveImage(kind, id, format, destPath string, version common.GameVersion) error {
 	if !isImageKind(kind) {
 		return fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -738,7 +779,15 @@ func modsImagesRoot() string {
 // textura (raiz da versão + id) — o mesmo que o "Extrair para…" do .vbf faz.
 // destRoot vazio cai no destino padrão (mods/images), igual ao export direto.
 // Devolve o caminho escrito.
-func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version common.GameVersion) (string, error) {
+func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version common.GameVersion) (path string, retErr error) {
+	op := logging.StartLongOperation("image.export", imageOperationFields(version, kind, format, "selection"))
+	defer func() {
+		written := 0
+		if retErr == nil && path != "" {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
 	if !isImageKind(kind) {
 		return "", fmt.Errorf("kind desconhecido: %s", kind)
 	}
@@ -758,7 +807,7 @@ func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version
 		src = pngPath
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		if err := s.SaveImage(kind, id, formatLower, src, version); err != nil {
+		if err := s.saveImage(kind, id, formatLower, src, version); err != nil {
 			return "", err
 		}
 		return src, nil
@@ -770,7 +819,7 @@ func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version
 		return "", fmt.Errorf("caminho interno da textura %s fora de mods/images", id)
 	}
 	dest := filepath.Join(destRoot, rel)
-	if err := s.SaveImage(kind, id, formatLower, dest, version); err != nil {
+	if err := s.saveImage(kind, id, formatLower, dest, version); err != nil {
 		return "", err
 	}
 	return dest, nil

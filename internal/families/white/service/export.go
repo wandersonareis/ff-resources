@@ -98,10 +98,18 @@ func validExportKind(p parts.Part, kind string) bool {
 // por kind no modal de progresso (eventos ProgressStart/Update/End). items:
 // [{kind, ids}] — ids vazio = tudo do kind; format: "json" | "strings" |
 // "csv" | "xlsx" | "po". Os caminhos escritos são devolvidos.
-func (s *Service) ExportArtifactBatch(items []ExportPlanItem, part string, langs []string, format string, options dto.ExportOptions) ([]string, error) {
+func (s *Service) ExportArtifactBatch(items []ExportPlanItem, part string, langs []string, format string, options dto.ExportOptions) (paths []string, retErr error) {
 	// Validação ANTES do batch: erro daqui ainda é toast do frontend.
 	options = normalizeExportOptions(options)
 	format = strings.ToLower(strings.TrimSpace(format))
+	op := logging.StartLongOperation("text.export", textOperationFields(part, "batch", format, "batch", langs))
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: len(items), Written: len(paths), Failed: failed})
+	}()
 	switch format {
 	case "json", "strings", "csv", "xlsx", "po":
 	default:
@@ -169,8 +177,16 @@ func exportStepSpecs(part string, items []ExportPlanItem) []progress.StepSpec {
 // ExportEntry exporta UMA unidade de texto: o mesmo caminho do lote, com
 // o escopo de uma entrada (o par json + strings, como o export do menu de
 // contexto do FFX). langs vazio = todos os idiomas.
-func (s *Service) ExportEntry(part, id string, langs []string) ([]string, error) {
+func (s *Service) ExportEntry(part, id string, langs []string) (paths []string, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("text.export", textOperationFields(part, "text", "pair", "entry", langs))
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Written: len(paths), Failed: failed})
+	}()
 	id = config.NormalizeInternalPath(id)
 	if id == "" {
 		return nil, fmt.Errorf("id vazio")
@@ -219,7 +235,7 @@ func (s *Service) exportText(r *progress.Step, part, kind string, ids []string, 
 		}
 		if options.Extract {
 			if !filelistSource {
-				logging.Warn("export: Extrair ignorado para %s — a fonte não é o filelist", unit.ID)
+				logging.Warn("export: Extrair ignorado — a fonte não é o filelist")
 			} else {
 				done, skipped, failed := extractTextUnit(part, unit, "", options.Overwrite)
 				paths = append(paths, done...)

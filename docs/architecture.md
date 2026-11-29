@@ -152,9 +152,9 @@ espelhando o FFX:
 - **`internal/families/white/family`** — contratos de família/perfil (hoje só
   o White implementa).
 
-No app, **`backend/service`** só registra o `FF13Service` (que EMBUTE o núcleo
-e promove os métodos de domínio para o binding), mais `Parts`, `LocalConfig`
-e os seletores de imagem. **`backend/dialog`** abre os seletores nativos
+No app, **`backend/service`** registra o `FF13Service` (que embute o núcleo
+e promove os métodos de domínio para o binding), mais `Parts`, `LocalConfig`,
+`LogService` e os seletores de imagem. **`backend/dialog`** abre os seletores nativos
 (pasta/arquivo/salvar), como no FFX.
 
 Os testes ficam junto do pacote que exercitam (no `internal`); os caminhos
@@ -177,6 +177,34 @@ Os CODECS e o núcleo de dados do FFX continuam em `internal/families/ffx`
 núcleo. O `profile/metadata` monta as chaves canônicas dos artefatos (event/
 objects/help/macro/image) e o `artifactpaths` resolve os caminhos `edits/` —
 ambos exclusivos do FFX.
+
+## Observabilidade e logs de sessão
+
+- **`internal/shared/logging`** grava JSON Lines por sessão, com `session_id`,
+  `operation_id`, app, versão, evento, resultado, duração, contagens e
+  `error_code`. Plataforma, arquitetura e PID aparecem uma única vez, no banner
+  ASCII de `session.start`. O helper `StartOperation`/`Finish` mede operações
+  longas sem registrar conteúdo.
+- O diretório padrão é `logs/` ao lado do executável. Se não for gravável, o
+  fallback é `os.UserCacheDir()/ff-resources/logs/<app>`. `FF_RESOURCES_LOG_DIR`
+  permite override; `LOG_LEVEL` aceita `debug|info|warn|error` e
+  `VERBOSE_MODE=1` força debug.
+- A rotação mantém arquivos de 5 MB, 10 backups e retenção de 30 dias. O nome
+  inclui timestamp e um sufixo curto da sessão.
+- **`internal/platform/uilog`** mantém o buffer de 10.000 entradas, recebe os
+  eventos estruturados do núcleo e alimenta a janela de logs dos dois apps.
+  A janela permite filtrar por nível, evento e texto e mostrar IDs, duração,
+  erros e contagens.
+- O frontend captura erros globais e rejeições não tratadas como
+  `frontend.error`. Toasts info/sucesso/loading não são copiados; warn/error
+  viram `ui.toast` sem o texto da mensagem.
+- Logs do Wails passam por um adapter `slog.Handler` que descarta `args`,
+  `result` e payloads. Panics do Wails e do `main` viram `app.panic` com stack
+  sanitizado.
+- A política é local e segura por padrão: caminhos absolutos são redigidos,
+  campos do frontend passam por allowlist e textos de tradução, snippets,
+  credenciais e conteúdo de arquivo não entram no log. Não há telemetria
+  remota nem agregação histórica entre sessões.
 
 ## Serialização compartilhada (DTO + Options)
 

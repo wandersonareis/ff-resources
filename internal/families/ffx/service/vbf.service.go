@@ -196,10 +196,7 @@ func (s *MetadataService) ListVbfRoots() ([]dto.VbfRoot, error) {
 		}
 		a, err := vbfArchiveFor(r.Path)
 		if err != nil {
-			// Não é um container legível: some da árvore. Só paths e
-			// contagens no diagnóstico — nunca conteúdo de arquivo.
-			loggingService.DiagInfo("vbf", "ignorando "+r.Name,
-				map[string]any{"path": r.Path, "erro": err.Error()})
+			loggingService.DiagInfo("vbf", "container ilegível ignorado", nil)
 			continue
 		}
 		r.Entries = a.Len()
@@ -268,7 +265,6 @@ func (s *MetadataService) checkVbfSync(roots []dto.VbfRoot) {
 		return
 	}
 	archives := make([]*vbf.Archive, 0, len(roots))
-	names := make([]string, 0, len(roots))
 	keys := make([]string, 0, len(roots))
 	for _, r := range roots {
 		a, err := vbfArchiveFor(r.Path)
@@ -276,7 +272,6 @@ func (s *MetadataService) checkVbfSync(roots []dto.VbfRoot) {
 			continue
 		}
 		archives = append(archives, a)
-		names = append(names, r.Name)
 		keys = append(keys, r.Path)
 	}
 	if len(archives) == 0 {
@@ -334,12 +329,11 @@ func (s *MetadataService) checkVbfSync(roots []dto.VbfRoot) {
 	}
 
 	if len(missing) == 0 {
-		loggingService.DiagInfo("vbf", "mods/ em dia com os containers",
-			map[string]any{"containers": names})
+		loggingService.DiagInfo("vbf", "mods/ em dia com os containers", nil)
 		return
 	}
 
-	// Toast: contagem + poucos caminhos (a lista completa é do log).
+	// Toast: contagem + poucos caminhos; o log guarda apenas a contagem.
 	preview := missing
 	const maxShown = 5
 	if len(preview) > maxShown {
@@ -352,11 +346,9 @@ func (s *MetadataService) checkVbfSync(roots []dto.VbfRoot) {
 	if len(missing) > len(preview) {
 		msg += fmt.Sprintf(" e mais %d", len(missing)-len(preview))
 	}
-	loggingService.DiagWarn("vbf", msg, map[string]any{
-		"containers": names,
-		"contagem":   len(missing),
-		"orfãos":     missing,
-	})
+	loggingService.DiagWarn("vbf",
+		fmt.Sprintf("%d arquivo(s) em mods/ sem contraparte em nenhum .vbf", len(missing)),
+		map[string]any{"contagem": len(missing)})
 	if s != nil && s.notifier != nil {
 		s.notifier.NotifyWarn(msg)
 	}
@@ -630,7 +622,12 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 // os tocados (lote ou propagação), em mods/<rel>; arquivo que só existe no
 // container cria o mods/ na gravação. Qualquer escrita invalida os caches
 // de view (a sessão incluída: a próxima carga re-decodifica pelo mods novo).
-func (s *MetadataService) ApplyVbfTextCollection(vbfPath, kind string, version common.GameVersion, c dto.Collection) error {
+func (s *MetadataService) ApplyVbfTextCollection(vbfPath, kind string, version common.GameVersion, c dto.Collection) (retErr error) {
+	op := loggingService.StartLongOperation("text.apply", textOperationFields(version, kind, "vbf", nil))
+	rows := countCollectionRows(c)
+	defer func() {
+		op.Finish(retErr, loggingService.Counts{Total: len(c), Processed: len(c), ChangedTexts: rows})
+	}()
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if _, err := vbfArchiveFor(vbfPath); err != nil {
 		return fmt.Errorf(".vbf indisponível: %w", err)
@@ -734,7 +731,15 @@ func (s *MetadataService) GetVbfImageEntry(vbfPath, innerPath string) (dto.Image
 
 // ImportVbfImage lê o container original do .vbf, repacka o DDS escolhido e
 // grava o resultado em mods/. O .vbf permanece somente leitura.
-func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) error {
+func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (retErr error) {
+	op := loggingService.StartLongOperation("image.import", loggingService.Fields{"kind": "images", "format": "vbf", "mode": "single"})
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, loggingService.Counts{Total: 1, Processed: 1, Written: written})
+	}()
 	a, target, err := s.vbfTargetOf(vbfPath, innerPath)
 	if err != nil {
 		return err
@@ -778,7 +783,15 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) err
 
 // SaveVbfImage salva DDS ou PNG da imagem atualmente servida pelo .vbf, sem
 // escrever no container nem depender de a árvore data/ estar extraída.
-func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath string) error {
+func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath string) (retErr error) {
+	op := loggingService.StartLongOperation("image.export", loggingService.Fields{"kind": "images", "format": normalizedLogValue(format), "mode": "vbf"})
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, loggingService.Counts{Total: 1, Processed: 1, Written: written})
+	}()
 	a, target, err := s.vbfTargetOf(vbfPath, innerPath)
 	if err != nil {
 		return err

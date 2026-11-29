@@ -207,7 +207,7 @@ func (Service) PreloadVersions(partIDs []string) {
 		}
 		go func(part string) {
 			if _, err := collectionFor(part); err != nil {
-				loggingService.Warn("preload da coleção %s falhou: %v", part, err)
+				loggingService.Warn("preload da coleção %s falhou", part)
 			}
 		}(part)
 	}

@@ -12,6 +12,7 @@ import (
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
+	logging "ffresources/internal/shared/logging"
 )
 
 // TextService e a ponte Wails minima da UI FF13 copiada do FFX. Ela le os
@@ -164,8 +165,13 @@ func (Service) GetTextEntry(part, id, lang, root, indexPath string) (dto.FileEnt
 // primario .ztr segue o fluxo de sempre (o ZTR e reescrito no modo
 // comprimido e com TieMinLast). Unidade com primario .bin (container WPD) e
 // reempacotada: o registro .ztr e reescrito e os demais vao byte a byte.
-func (Service) ApplyTextCollection(part string, c dto.Collection) error {
+func (Service) ApplyTextCollection(part string, c dto.Collection) (retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("text.apply", textOperationFields(part, "text", "collection", "apply", nil))
+	rows := countCollectionRows(c)
+	defer func() {
+		op.Finish(retErr, logging.Counts{Total: len(c), Processed: len(c), ChangedTexts: rows})
+	}()
 	dataDir, err := config.PartRoot("data", part)
 	if err != nil {
 		return err

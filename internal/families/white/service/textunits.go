@@ -351,7 +351,7 @@ func ScanDataDir(dataDir string, part parts.Part) ([]*TextUnit, []string, error)
 			id := UnitID(dir, base)
 			u := buildUnit(dir, base, files, part.EntryType(id), part.TextKind(id))
 			if u.Primary == "" {
-				loggingService.Warn("unidade de texto sem arquivo _%s ignorada: %s", config.DefaultLanguage(), u.ID)
+				loggingService.Warn("unidade de texto sem arquivo padrão ignorada")
 				// A unidade ignorada NAO e "fora do escopo": escondemos os
 				// arquivos dela do inventario de /data para nao aparecerem
 				// como imagem/texto sem editor.

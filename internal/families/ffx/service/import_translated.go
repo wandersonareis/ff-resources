@@ -9,9 +9,10 @@ import (
 	"strings"
 
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/platform/uilog"
+	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 // Subpastas sob a raiz de tradução (TranslateLocation): textos em text/,
@@ -81,7 +82,9 @@ func walkTranslatedCandidates(root string) ([]string, error) {
 
 // PreviewImportTranslated varre <TranslateLocation>/text e monta o resumo do
 // lote SEM aplicar nada — é o que alimenta o diálogo de confirmação.
-func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, kinds []string) (dto.ImportBatch, error) {
+func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, kinds []string) (batch dto.ImportBatch, retErr error) {
+	op := logging.StartLongOperation("text.import.batch.preview", textOperationFields(version, "batch", "translated", nil))
+	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
 	return s.importTranslatedBatch(version, kinds, false)
 }
 
@@ -89,7 +92,9 @@ func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, ki
 // com erro global é pulado individualmente (o dos demais segue); um arquivo
 // com problema em uma ENTRADA aplica as demais entradas e a problemática é
 // ignorada. Falhas e avisos voltam agregados em batch.Errors.
-func (s *MetadataService) ImportTranslated(version common.GameVersion, kinds []string) (dto.ImportBatch, error) {
+func (s *MetadataService) ImportTranslated(version common.GameVersion, kinds []string) (batch dto.ImportBatch, retErr error) {
+	op := logging.StartLongOperation("text.import.batch.apply", textOperationFields(version, "batch", "translated", nil))
+	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
 	return s.importTranslatedBatch(version, kinds, true)
 }
 
@@ -178,7 +183,7 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 
 		// applyRecorded loga uma linha por binário com detalhe "importado de um <format>"
 		sum, aerr := applyRecorded(version, "Import", "importado de um "+format, func() error {
-			return s.ApplyTextCollection(plan.kind, version, plan.merged)
+			return s.applyTextCollection(plan.kind, version, plan.merged)
 		})
 		if aerr != nil {
 			batch.Errors = append(batch.Errors, fmt.Sprintf("%s: %s", name, aerr.Error()))

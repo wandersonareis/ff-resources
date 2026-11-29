@@ -7,9 +7,9 @@ import (
 
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/logging"
-	"ffresources/internal/platform/uilog"
 )
 
 // PrunedRowView é uma linha que o save vai excluir por não existir no
@@ -101,12 +101,9 @@ func logPrunedRows(views []PrunedRowView) {
 		group := byFile[f]
 		details := make([]map[string]any, 0, len(group))
 		for _, v := range group {
-			row := map[string]any{"index": v.Index, "name": v.Name, "text": v.Text}
+			row := map[string]any{"index": v.Index}
 			if v.Block != nil {
 				row["block"] = *v.Block
-			}
-			if len(v.Langs) > 0 {
-				row["langs"] = v.Langs
 			}
 			details = append(details, row)
 		}
@@ -125,8 +122,8 @@ func logPrunedRows(views []PrunedRowView) {
 	// Janela de logs: completo só até o limite; acima, resumo por arquivo.
 	if len(views) <= pruneLogThreshold {
 		for _, v := range views {
-			uilog.Warn("Save", "%s · %s · \"%s\" (%s) — sem par no original (excluída)",
-				pruneLocation(v), v.Name, v.Text, langLabel(v.Langs))
+			uilog.Warn("Save", "%s (%s) — sem par no original (excluída)",
+				pruneLocation(v), langLabel(v.Langs))
 		}
 		return
 	}

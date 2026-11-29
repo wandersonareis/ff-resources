@@ -1,8 +1,10 @@
 'use client';
 
+import { filterLogEntries, formatLogDetails } from '@ff-resources/ui/app/log-filters';
 import { cn } from 'cn';
 import { useEffect, useRef, useState } from 'react';
 import type { Entry } from '@/bindings/ffxresources/backend/uilog/models';
+import { Input } from '@/components/ui/input';
 import { uiLog, useUILog } from '@/lib/ffx/uilog-store';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
 
@@ -42,7 +44,11 @@ export function LogPanel({ className }: { className?: string }) {
   // Seguir o fim: colado no rodo, o auto-scroll roda; usuário subiu para
   // ler = pausa até voltar ao fim (nada de roubar a rolagem).
   const [stick, setStick] = useState(true);
+  const [level, setLevel] = useState('all');
+  const [event, setEvent] = useState('');
+  const [query, setQuery] = useState('');
   const listRef = useRef<HTMLDivElement>(null);
+  const visibleEntries = filterLogEntries(entries, { level, event, query });
 
   useWailsEvent('UILog', (data) => uiLog.append(data as Entry));
   useWailsEvent('UILogCleared', () => uiLog.cleared());
@@ -71,33 +77,69 @@ export function LogPanel({ className }: { className?: string }) {
         className,
       )}
     >
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b bg-background/95 pb-2">
+        <Input
+          aria-label="Filtrar texto do log"
+          className="h-7 min-w-40 flex-1 text-xs"
+          placeholder="Filtrar por operação, evento ou ID"
+          value={query}
+          onChange={(change) => setQuery(change.target.value)}
+        />
+        <Input
+          aria-label="Filtrar evento do log"
+          className="h-7 w-36 text-xs"
+          placeholder="Evento"
+          value={event}
+          onChange={(change) => setEvent(change.target.value)}
+        />
+        <select
+          aria-label="Filtrar nível do log"
+          className="h-7 rounded-md border bg-background px-2 text-xs"
+          value={level}
+          onChange={(change) => setLevel(change.target.value)}
+        >
+          <option value="all">Todos os níveis</option>
+          <option value="info">Info</option>
+          <option value="success">Sucesso</option>
+          <option value="warn">Aviso</option>
+          <option value="error">Erro</option>
+        </select>
+      </div>
       {entries.length === 0 ? (
         <p className="text-muted-foreground">
           Nada registrado ainda — as operações do app (import, export, binários compilados) aparecem
           aqui em tempo real.
         </p>
+      ) : visibleEntries.length === 0 ? (
+        <p className="text-muted-foreground">Nenhuma entrada corresponde aos filtros.</p>
       ) : (
-        entries.map((e) => (
-          <div
-            key={`${e.time}|${e.level}|${e.action ?? ''}|${e.path ?? ''}|${e.status ?? ''}|${e.message}`}
-            className="whitespace-pre-wrap break-all"
-          >
-            <span className="text-muted-foreground">{fmtTime(e.time)} </span>
-            {e.action ? <span className="font-semibold">[{e.action}] </span> : null}
-            {e.path ? (
-              <>
-                <span>{e.path}</span>
-                <span className={cn('font-semibold', levelClass(e.level))}>
-                  {' '}
-                  — {e.status || e.level}
-                  {e.message ? `: ${e.message}` : ''}
-                </span>
-              </>
-            ) : (
-              <span className={levelClass(e.level)}>{e.message}</span>
-            )}
-          </div>
-        ))
+        visibleEntries.map((e) => {
+          const details = formatLogDetails(e);
+          return (
+            <div
+              key={`${e.time}|${e.operation_id ?? ''}|${e.event ?? ''}|${e.level}|${e.action ?? ''}|${e.path ?? ''}|${e.status ?? ''}|${e.message}`}
+              className="whitespace-pre-wrap break-all"
+            >
+              <span className="text-muted-foreground">{fmtTime(e.time)} </span>
+              {e.action ? <span className="font-semibold">[{e.action}] </span> : null}
+              {e.path ? (
+                <>
+                  <span>{e.path}</span>
+                  <span className={cn('font-semibold', levelClass(e.level))}>
+                    {' '}
+                    — {e.status || e.level}
+                    {e.message ? `: ${e.message}` : ''}
+                  </span>
+                </>
+              ) : (
+                <span className={levelClass(e.level)}>{e.message}</span>
+              )}
+              {details ? (
+                <div className="pl-12 text-[10px] text-muted-foreground">{details}</div>
+              ) : null}
+            </div>
+          );
+        })
       )}
     </div>
   );

@@ -96,7 +96,7 @@ func TestTreeDiagCountsParallelDeterministic(t *testing.T) {
 	prevWorkers := diagWorkers
 	defer func() { diagWorkers = prevWorkers }()
 
-	stripTime := regexp.MustCompile(`,"time":"[^"]+"`)
+	stripVolatile := regexp.MustCompile(`,"(?:time|session_id)":"[^"]+"`)
 	// A carga de events roda em background e pode intercalar a própria linha
 	// ("events loaded: N") em qualquer posição: o que este teste compara é o
 	// INVENTÁRIO, que deve ser idêntico com 1 ou N workers.
@@ -108,7 +108,7 @@ func TestTreeDiagCountsParallelDeterministic(t *testing.T) {
 			}
 			kept = append(kept, line)
 		}
-		return stripTime.ReplaceAllString(strings.Join(kept, "\n"), "")
+		return stripVolatile.ReplaceAllString(strings.Join(kept, "\n"), "")
 	}
 
 	diagWorkers = 1

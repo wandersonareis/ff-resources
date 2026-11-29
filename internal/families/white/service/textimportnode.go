@@ -12,6 +12,7 @@ import (
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/contentvalidation"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 func nodeImportFormat(path string) string {
@@ -27,7 +28,13 @@ func isTextArtifactFormat(ext string) bool {
 }
 
 // PreviewImportNode valida UM arquivo contra a unidade alvo.
-func (s *Service) PreviewImportNode(part, unitID, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) PreviewImportNode(part, unitID, path string, opts dto.TextImportOptions) (summary dto.ImportSummary, retErr error) {
+	op := logging.StartLongOperation("text.import.node.preview", textOperationFields(part, "node", nodeImportFormat(path), "preview", nil))
+	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
+	return s.previewImportNode(part, unitID, path, opts)
+}
+
+func (s *Service) previewImportNode(part, unitID, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
 	ext := nodeImportFormat(path)
 	if isTextArtifactFormat(ext) {
 		return s.previewImportNodeText(part, unitID, path, ext, opts)
@@ -39,9 +46,11 @@ func (s *Service) PreviewImportNode(part, unitID, path string, opts dto.TextImpo
 }
 
 // ImportNode revalida e aplica o arquivo na unidade.
-func (s *Service) ImportNode(part, unitID, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) ImportNode(part, unitID, path string, opts dto.TextImportOptions) (summary dto.ImportSummary, retErr error) {
+	op := logging.StartLongOperation("text.import.node.apply", textOperationFields(part, "node", nodeImportFormat(path), "apply", nil))
+	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	opts = normalizedTextImportOptions(opts)
-	summary, err := s.PreviewImportNode(part, unitID, path, opts)
+	summary, err := s.previewImportNode(part, unitID, path, opts)
 	if err != nil {
 		return summary, err
 	}

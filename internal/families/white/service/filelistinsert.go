@@ -533,7 +533,7 @@ func rollbackBins(snapshots map[string]int64, committed map[string]bool) {
 			continue
 		}
 		if err := os.Truncate(bin, orig); err != nil {
-			logging.Error("filelist: rollback de %s falhou: %v", bin, err)
+			logging.Error("filelist: rollback falhou")
 		}
 	}
 }

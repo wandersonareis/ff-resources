@@ -50,12 +50,15 @@ func Verbose(format string, args ...any) {
 }
 
 func emit(level zerolog.Level, format string, args ...any) {
-	ev := log.WithLevel(level)
-	if len(args) > 0 {
-		ev.Msgf(format, args...)
+	if level < resolveLevel() {
 		return
 	}
-	ev.Msg(format)
+	ev := log.WithLevel(level).Str("event", "app.log").Str("entry_point", entryPoint())
+	message := format
+	if len(args) > 0 {
+		message = fmt.Sprintf(format, args...)
+	}
+	ev.Msg(RedactText(message))
 }
 
 // DiagInfo registra um evento de inventário: console recebe a linha curta
@@ -73,14 +76,19 @@ func DiagWarn(key, msg string, details map[string]any) {
 
 func diag(level zerolog.Level, key, msg string, details map[string]any) {
 	Init()
-	ev := diagLog.WithLevel(level).Str("key", key)
+	if level < resolveLevel() {
+		return
+	}
+	msg = RedactText(msg)
+	details = sanitizeDiagnosticDetails(details)
+	ev := diagLog.WithLevel(level).Str("event", "diagnostic").Str("entry_point", entryPoint()).Str("key", key)
 	for _, k := range sortedKeys(details) {
 		ev = ev.Interface(k, details[k])
 	}
 	ev.Msg(msg)
 	// Console: linha curta colorida, SÓ no console — o arquivo já gravou o
 	// evento completo acima (campo `key`), não duplica a linha.
-	consoleLog.WithLevel(level).Msgf("%s: %s", key, msg)
+	consoleLog.WithLevel(level).Str("event", "diagnostic").Str("entry_point", entryPoint()).Msgf("%s: %s", key, msg)
 }
 
 func sortedKeys(m map[string]any) []string {
@@ -120,11 +128,26 @@ func FromFrontend(level, message string, fields map[string]any) error {
 		msg = "(vazio)"
 	}
 
-	ev := log.WithLevel(lvl).Str("source", "frontend")
-	for _, k := range sanitizedFieldKeys(fields) {
-		ev = ev.Interface(k, truncateAny(fields[k]))
+	event := "frontend.log"
+	if value, ok := fields["event"].(string); ok {
+		event = sanitizeEventName(value)
 	}
-	ev.Msg(msg)
+	switch event {
+	case "frontend.error":
+		msg = "Erro não tratado no frontend"
+	case "ui.toast":
+		if lvl >= zerolog.ErrorLevel {
+			msg = "Erro exibido na interface"
+		} else {
+			msg = "Aviso exibido na interface"
+		}
+	default:
+		msg = RedactText(msg)
+	}
+	safe := copyFields(fields)
+	safe["entry_point"] = "ui"
+	safe["source"] = "frontend"
+	emitEvent(lvl, event, msg, safe)
 	return nil
 }
 

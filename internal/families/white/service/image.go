@@ -9,6 +9,7 @@ import (
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 	"fmt"
 	"image"
 	_ "image/png"
@@ -309,7 +310,19 @@ func (Service) ImageDiagnostics(part, ref string) (imgbcore.ImageInfo, error) {
 }
 
 // SaveImage grava .dds ou .png no caminho escolhido.
-func (Service) SaveImage(part, ref, format, destPath string) error {
+func (Service) SaveImage(part, ref, format, destPath string) (retErr error) {
+	op := logging.StartLongOperation("image.export", textOperationFields(part, "image", format, "single", nil))
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
+	return (Service{}).saveImage(part, ref, format, destPath)
+}
+
+func (Service) saveImage(part, ref, format, destPath string) error {
 	part = config.NormalizePart(part)
 	r, err := DecodeImageRef(ref)
 	if err != nil {
@@ -406,9 +419,11 @@ func (Service) SaveImage(part, ref, format, destPath string) error {
 // fonte já descomprime o zlib do white bin. Existente = pulado, salvo force.
 //
 // Só aceita refs com Source == "filelist": data/ não tem o que extrair.
-func (Service) ExtractImageFiles(part string, refs []string, destRoot string, force bool) (dto.BatchResult, error) {
+func (Service) ExtractImageFiles(part string, refs []string, destRoot string, force bool) (res dto.BatchResult, retErr error) {
 	part = config.NormalizePart(part)
-	res := dto.BatchResult{Done: []string{}, Failed: []string{}, Skipped: []string{}, Total: len(refs)}
+	op := logging.StartLongOperation("image.extract", textOperationFields(part, "image", "binary", "files", nil))
+	defer func() { op.Finish(retErr, countsFromBatchResult(res)) }()
+	res = dto.BatchResult{Done: []string{}, Failed: []string{}, Skipped: []string{}, Total: len(refs)}
 	dest := strings.TrimSpace(destRoot)
 	if dest == "" {
 		d, err := config.PartRoot("data", part)
@@ -506,9 +521,11 @@ func (Service) ImageExportPath(part, ref, format string) (string, error) {
 }
 
 // ExtractImageSelection grava DDS+PNG das refs em destRoot.
-func (Service) ExtractImageSelection(part string, refs []string, destRoot string) (dto.BatchResult, error) {
+func (Service) ExtractImageSelection(part string, refs []string, destRoot string) (res dto.BatchResult, retErr error) {
 	part = config.NormalizePart(part)
-	res := dto.BatchResult{Done: []string{}, Failed: []string{}, Total: len(refs)}
+	op := logging.StartLongOperation("image.extract", textOperationFields(part, "image", "dds+png", "selection", nil))
+	defer func() { op.Finish(retErr, countsFromBatchResult(res)) }()
+	res = dto.BatchResult{Done: []string{}, Failed: []string{}, Total: len(refs)}
 	for _, ref := range refs {
 		r, err := DecodeImageRef(ref)
 		if err != nil {
@@ -537,7 +554,7 @@ func (Service) ExtractImageSelection(part string, refs []string, destRoot string
 		}
 		ok := true
 		for _, format := range []string{"dds", "png"} {
-			if serr := (Service{}).SaveImage(part, ref, format, filepath.Join(dir, name+"."+format)); serr != nil {
+			if serr := (Service{}).saveImage(part, ref, format, filepath.Join(dir, name+"."+format)); serr != nil {
 				res.Failed = append(res.Failed, ref+": "+serr.Error())
 				ok = false
 				break
@@ -622,8 +639,10 @@ func (Service) ImageDeletePlans(part string, refs []string) ([]common.ImageDelet
 
 // DeleteImages apaga as tabelas/pares/diretos no escopo escolhido
 // (data, mods ou both). O default da UI é both.
-func (Service) DeleteImages(part string, refs []string, scope string) (dto.BatchResult, error) {
+func (Service) DeleteImages(part string, refs []string, scope string) (res dto.BatchResult, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("image.delete", textOperationFields(part, "image", "binary", scope, nil))
+	defer func() { op.Finish(retErr, countsFromBatchResult(res)) }()
 	scope = strings.ToLower(strings.TrimSpace(scope))
 	if scope == "" {
 		scope = "both"
@@ -637,7 +656,7 @@ func (Service) DeleteImages(part string, refs []string, scope string) (dto.Batch
 	if err != nil {
 		return dto.BatchResult{}, err
 	}
-	res := dto.BatchResult{Done: []string{}, Failed: []string{}, Total: len(refs)}
+	res = dto.BatchResult{Done: []string{}, Failed: []string{}, Total: len(refs)}
 	for _, plan := range plans {
 		ok := true
 		for _, f := range plan.Files {

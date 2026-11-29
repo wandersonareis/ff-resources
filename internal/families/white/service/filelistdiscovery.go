@@ -328,14 +328,14 @@ func CheckFilelistPairs(p parts.Part, indexes []*FilelistIndex) {
 		}
 	}
 
-	for key, bin := range bins {
+	for key := range bins {
 		if !keys[key] {
-			logging.Error("filelist: white bin sem par (nao ha filelist no disco nem indice embutido): %s", bin)
+			logging.Error("filelist: white bin sem par (nao ha filelist no disco nem indice embutido)")
 		}
 	}
-	for key, path := range filelists {
+	for key := range filelists {
 		if _, ok := bins[key]; !ok {
-			logging.Error("filelist: indice sem white bin par: %s", path)
+			logging.Error("filelist: indice sem white bin par")
 		}
 	}
 }

@@ -5,6 +5,7 @@ import (
 
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
+	logging "ffresources/internal/shared/logging"
 )
 
 // ExtractFilelistToData extrai arquivos de um índice do filelist para
@@ -19,9 +20,11 @@ import (
 // todos os arquivos sob ele.
 //
 // force=false (padrão) pula o que já existe em data/; force=true sobrescreve.
-func (Service) ExtractFilelistToData(part, root string, paths []string, force bool) (FilelistExtractResult, error) {
+func (Service) ExtractFilelistToData(part, root string, paths []string, force bool) (result FilelistExtractResult, retErr error) {
 	part = config.NormalizePart(part)
-	result := FilelistExtractResult{Root: root}
+	op := logging.StartLongOperation("filelist.extract", textOperationFields(part, "filelist", "binary", "data", nil))
+	defer func() { op.Finish(retErr, countsFromFilelistExtract(result)) }()
+	result = FilelistExtractResult{Root: root}
 
 	dataDir, err := config.PartRoot("data", part)
 	if err != nil {

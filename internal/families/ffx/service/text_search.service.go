@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 // TextSearchMinQueryRunes é o tamanho mínimo do termo para consultar o
@@ -64,7 +65,11 @@ var textSearchCache = struct {
 // SearchText procura em data/ (Original) e mods/ (Traduzido), somente no
 // idioma us. O índice de cada versão é criado na primeira consulta e mantido
 // até que seus arquivos mudem ou os caches da árvore sejam invalidados.
-func (s *MetadataService) SearchText(version common.GameVersion, query string) (TextSearchResponse, error) {
+func (s *MetadataService) SearchText(version common.GameVersion, query string) (response TextSearchResponse, retErr error) {
+	op := logging.StartLongOperation("text.search", textOperationFields(version, "text", "search", nil))
+	defer func() {
+		op.Finish(retErr, logging.Counts{Total: response.TotalRows, Processed: response.TotalRows})
+	}()
 	if len([]rune(strings.TrimSpace(query))) < TextSearchMinQueryRunes {
 		return TextSearchResponse{}, nil
 	}

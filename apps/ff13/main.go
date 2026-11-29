@@ -2,8 +2,7 @@ package main
 
 import (
 	"embed"
-
-	"log"
+	"os"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -41,8 +40,16 @@ func init() {
 // and starts a goroutine that emits a time-based event every second. It subsequently runs the application and
 // logs any error that might occur.
 func main() {
-	logging.SetAppName("ff13")
+	logging.Configure(logging.Options{App: "ff13", Version: appVersion, EntryPoint: "backend"})
 	logging.Init()
+	logging.StartSession()
+	defer logging.EndSession()
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			logging.LogPanic(recovered)
+			panic(recovered)
+		}
+	}()
 
 	// Create a new Wails application by providing the necessary options.
 	// Variables 'Name' and 'Description' are for application metadata.
@@ -50,10 +57,14 @@ func main() {
 	// 'Bind' is a list of Go struct instances. The frontend has access to the methods of these instances.
 	// 'Mac' options tailor the application when running an macOS.
 	app := application.New(application.Options{
-		Name:        "FF13 Resources Editor",
-		Description: "FINAL FANTASY XIII Trilogy Resources Editor",
+		Name:         "FF13 Resources Editor",
+		Description:  "FINAL FANTASY XIII Trilogy Resources Editor",
+		Logger:       logging.NewSlogLogger(),
+		LogLevel:     logging.SlogLevel(),
+		PanicHandler: logging.HandleWailsPanic,
 		Services: []application.Service{
 			application.NewService(ff13service.New()),
+			application.NewService(&ff13service.LogService{}),
 			application.NewService(&ff13service.WindowService{}),
 			application.NewService(&ff13service.UpdateService{}),
 		},
@@ -71,7 +82,9 @@ func main() {
 		AssetPrefix: "pulse",
 		WindowTitle: "Atualização — FINAL FANTASY XIII Trilogy",
 	}); err != nil {
-		log.Fatalf("updater: %v", err)
+		logging.RecordError("app.startup", err, logging.Fields{"stage": "updater"})
+		logging.EndSession()
+		os.Exit(1)
 	}
 
 	// Create a new window with the necessary options.
@@ -114,6 +127,8 @@ func main() {
 
 	// If an error occurred while running the application, log it and exit.
 	if err != nil {
-		log.Fatal(err)
+		logging.RecordError("app.shutdown", err, logging.Fields{"stage": "run"})
+		logging.EndSession()
+		os.Exit(1)
 	}
 }

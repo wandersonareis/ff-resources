@@ -155,7 +155,7 @@ func DiscoverFilelists(p parts.Part, roots []common.FilelistRoot, bins map[strin
 			}
 			coll, err := ReadEmbeddedIndex(cur, ep, p.GameCode())
 			if err != nil {
-				logging.Warn("filelist: indice embutido ilegivel (%s em %s): %v", ep, cur.Path, err)
+				logging.Warn("filelist: indice embutido ilegivel")
 				continue
 			}
 			seen[id] = true

@@ -19,6 +19,7 @@ import (
 	_ "ffresources/internal/shared/artifact/strings"
 	_ "ffresources/internal/shared/artifact/xlsx"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/progress"
 )
 
@@ -59,6 +60,14 @@ var kindStepLabels = map[string]string{
 func (s *MetadataService) ExportArtifactBatch(items []ExportPlanItem, version common.GameVersion, langs []string, format string) (paths []string, retErr error) {
 	// Validação ANTES do batch: erros daqui ainda são toast do frontend.
 	format = strings.ToLower(strings.TrimSpace(format))
+	op := logging.StartLongOperation("text.export", textOperationFields(version, "batch", format, langs))
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: len(items), Written: len(paths), Failed: failed})
+	}()
 	switch format {
 	case "json", "strings", "csv", "xlsx", "po":
 	default:

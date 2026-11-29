@@ -472,6 +472,14 @@ func objectKeyForID(version common.GameVersion, id string) (string, bool) {
 // UMA ação — o step acompanha a extração (help carrega os 6 painéis).
 func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, id string, langs []string) (paths []string, retErr error) {
 	kind = strings.ToLower(strings.TrimSpace(kind))
+	op := loggingService.StartLongOperation("text.export", textOperationFields(version, kind, "pair", langs))
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, loggingService.Counts{Total: 1, Written: len(paths), Failed: failed})
+	}()
 	// help: o artefato é único e SEMPRE cobre os 6 painéis (as defs do dedup
 	// só resolvem com todos os arquivos no mesmo arquivo) — a seleção da
 	// árvore é validada e ignorada.
@@ -723,7 +731,10 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 // ApplyEntry aplica uma entrada editada (DTO) de volta no binário e persiste.
 // É o "salvar" do editor in-memory (Ver/Editar). Escrita muda o store: o
 // view dedupado (cache por versão) é invalidado.
-func (s *MetadataService) ApplyEntry(kind string, version common.GameVersion, id string, entry dto.FileEntry) error {
+func (s *MetadataService) ApplyEntry(kind string, version common.GameVersion, id string, entry dto.FileEntry) (retErr error) {
+	op := loggingService.StartLongOperation("text.apply", textOperationFields(version, kind, "entry", nil))
+	rows := countEntryRows(entry)
+	defer func() { op.Finish(retErr, loggingService.Counts{Total: rows, Processed: rows, ChangedTexts: rows}) }()
 	clearDedupViewCache()
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if err := ensureVersionReady(version); err != nil {
@@ -779,7 +790,16 @@ func macroChunkHasText(entry dto.FileEntry) bool {
 // É o "salvar" do editor do frontend: recebe só as entradas com edição, mas
 // agrupa por arquivo para reconstruir cada binário uma única vez.
 // Escrever muda o store: o view dedupado (cache por versão) é invalidado.
-func (s *MetadataService) ApplyTextCollection(kind string, version common.GameVersion, c dto.Collection) error {
+func (s *MetadataService) ApplyTextCollection(kind string, version common.GameVersion, c dto.Collection) (retErr error) {
+	op := loggingService.StartLongOperation("text.apply", textOperationFields(version, kind, "collection", nil))
+	rows := countCollectionRows(c)
+	defer func() {
+		op.Finish(retErr, loggingService.Counts{Total: len(c), Processed: len(c), ChangedTexts: rows})
+	}()
+	return s.applyTextCollection(kind, version, c)
+}
+
+func (s *MetadataService) applyTextCollection(kind string, version common.GameVersion, c dto.Collection) error {
 	clearDedupViewCache()
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if len(c) == 0 {

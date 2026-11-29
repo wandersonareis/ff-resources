@@ -26,6 +26,7 @@ import (
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 // Modos aceitos pelo sumário do bulk.
@@ -251,8 +252,10 @@ func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImpo
 
 // PreviewBulkImportWithOptions monta o sumário SEM aplicar. Conta tudo o que
 // foi encontrado e calcula o que o modo/destino escolhido realmente aplica.
-func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, opts dto.TextImportOptions) (dto.BulkImportPreview, error) {
+func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, opts dto.TextImportOptions) (preview dto.BulkImportPreview, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("bulk.import.preview", textOperationFields(part, "bulk", textFormat, mode, nil))
+	defer func() { op.Finish(retErr, countsFromBulkPreview(preview)) }()
 	opts = normalizedTextImportOptions(opts)
 	if opts.InsertFilelist && !insertAvailable(part) {
 		return dto.BulkImportPreview{}, fmt.Errorf(
@@ -457,8 +460,10 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 }
 
 // ImportBulk valida de novo e aplica o lote no modo escolhido.
-func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportOptions) (dto.BulkImportResult, error) {
+func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportOptions) (res dto.BulkImportResult, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("bulk.import.apply", textOperationFields(part, "bulk", textFormat, mode, nil))
+	defer func() { op.Finish(retErr, countsFromBulkResult(res)) }()
 	opts = normalizedTextImportOptions(opts)
 	if opts.InsertFilelist && !insertAvailable(part) {
 		return dto.BulkImportResult{}, fmt.Errorf(
@@ -468,7 +473,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	format := normalizeBulkTextFormat(textFormat)
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	baseMode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
-	res := dto.BulkImportResult{
+	res = dto.BulkImportResult{
 		Mode:     mode,
 		Issues:   []dto.BulkImportIssue{},
 		Warnings: []string{},

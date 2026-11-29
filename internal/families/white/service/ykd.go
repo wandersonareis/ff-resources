@@ -16,6 +16,7 @@ import (
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 // Preview de TELA de um arquivo .ykd: o grafo de blocos + sprites + texturas
@@ -295,8 +296,16 @@ func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
 //
 // Este é o ajuste "de tamanho onde o texto vai": aumentar Width permite mais
 // caracteres; Height/FontSize/Flags controlam a caixa e o modo de exibição.
-func (Service) ApplyYkdText(part, ref string, patch dto.YkdTextPatch) (dto.YkdScreen, error) {
+func (Service) ApplyYkdText(part, ref string, patch dto.YkdTextPatch) (screen dto.YkdScreen, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("image.quads.apply", textOperationFields(part, "ykd", "ykd", "text", nil))
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
 	r, err := DecodeImageRef(ref)
 	if err != nil {
 		return dto.YkdScreen{}, err

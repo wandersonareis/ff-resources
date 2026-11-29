@@ -93,33 +93,33 @@ func TestImportImageGroupLogOkEFalha(t *testing.T) {
 	if h[1].Action != importAction {
 		t.Errorf("linha 1: action = %q, queria %q", h[1].Action, importAction)
 	}
-	if h[1].Path != targetPath {
-		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, targetPath)
+	if h[1].Path != filepath.Base(targetPath) {
+		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, filepath.Base(targetPath))
 	}
 	if h[1].Status != uilog.StatusOk {
 		t.Errorf("linha 1: status = %q, queria %q", h[1].Status, uilog.StatusOk)
 	}
-	if !contains(h[1].Message, "importado de "+ddsPath) {
-		t.Errorf("linha 1: message = %q, queria conter origem %q", h[1].Message, ddsPath)
+	if !contains(h[1].Message, "importado de <path>") {
+		t.Errorf("linha 1: message = %q, queria origem redigida", h[1].Message)
 	}
 	if h[1].Level != uilog.LevelSuccess {
 		t.Errorf("linha 1: level = %q, queria %q", h[1].Level, uilog.LevelSuccess)
 	}
 
 	// Linha 2: File ok (cópia 1)
-	if h[2].Path != copy1Path {
-		t.Errorf("linha 2: path = %q, queria %q", h[2].Path, copy1Path)
+	if h[2].Path != filepath.Base(copy1Path) {
+		t.Errorf("linha 2: path = %q, queria %q", h[2].Path, filepath.Base(copy1Path))
 	}
 	if h[2].Status != uilog.StatusOk {
 		t.Errorf("linha 2: status = %q, queria %q", h[2].Status, uilog.StatusOk)
 	}
-	if !contains(h[2].Message, "importado de "+ddsPath) {
-		t.Errorf("linha 2: message = %q, queria conter origem %q", h[2].Message, ddsPath)
+	if !contains(h[2].Message, "importado de <path>") {
+		t.Errorf("linha 2: message = %q, queria origem redigida", h[2].Message)
 	}
 
 	// Linha 3: File falha (cópia 2)
-	if h[3].Path != copy2Path {
-		t.Errorf("linha 3: path = %q, queria %q", h[3].Path, copy2Path)
+	if h[3].Path != filepath.Base(copy2Path) {
+		t.Errorf("linha 3: path = %q, queria %q", h[3].Path, filepath.Base(copy2Path))
 	}
 	if h[3].Status != uilog.StatusFailed {
 		t.Errorf("linha 3: status = %q, queria %q", h[3].Status, uilog.StatusFailed)
@@ -175,19 +175,19 @@ func TestImportImagesBatchLog(t *testing.T) {
 	}
 
 	// Linha 1: File ok (container 1)
-	if h[1].Path != dest1 {
-		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, dest1)
+	if h[1].Path != filepath.Base(dest1) {
+		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, filepath.Base(dest1))
 	}
-	if !contains(h[1].Message, "importado de "+src1) {
-		t.Errorf("linha 1: message = %q, queria conter origem %q", h[1].Message, src1)
+	if !contains(h[1].Message, "importado de <path>") {
+		t.Errorf("linha 1: message = %q, queria origem redigida", h[1].Message)
 	}
 
 	// Linha 2: File ok (container 2)
-	if h[2].Path != dest2 {
-		t.Errorf("linha 2: path = %q, queria %q", h[2].Path, dest2)
+	if h[2].Path != filepath.Base(dest2) {
+		t.Errorf("linha 2: path = %q, queria %q", h[2].Path, filepath.Base(dest2))
 	}
-	if !contains(h[2].Message, "importado de "+src2) {
-		t.Errorf("linha 2: message = %q, queria conter origem %q", h[2].Message, src2)
+	if !contains(h[2].Message, "importado de <path>") {
+		t.Errorf("linha 2: message = %q, queria origem redigida", h[2].Message)
 	}
 }
 
@@ -219,8 +219,8 @@ func TestImportImageLogErro(t *testing.T) {
 		t.Errorf("linha 0: action = %q, queria %q", h[0].Action, importAction)
 	}
 
-	if h[1].Path != modsPath {
-		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, modsPath)
+	if h[1].Path != filepath.Base(modsPath) {
+		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, filepath.Base(modsPath))
 	}
 	if h[1].Status != uilog.StatusFailed {
 		t.Errorf("linha 1: status = %q, queria %q", h[1].Status, uilog.StatusFailed)
@@ -257,8 +257,8 @@ func TestImportVbfImageLogErro(t *testing.T) {
 		t.Fatalf("queria 2 linhas (1 Info + 1 File falha), veio %d: %+v", len(h), h)
 	}
 
-	if h[1].Path != modsPath {
-		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, modsPath)
+	if h[1].Path != filepath.Base(modsPath) {
+		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, filepath.Base(modsPath))
 	}
 	if h[1].Status != uilog.StatusFailed {
 		t.Errorf("linha 1: status = %q, queria %q", h[1].Status, uilog.StatusFailed)
@@ -300,11 +300,11 @@ func TestMenuNativoImportImageLog(t *testing.T) {
 		t.Errorf("linha 0: message = %q, queria conter %q", h[0].Message, ddsName)
 	}
 
-	if h[1].Path != destPath {
-		t.Errorf("linha 1: path = %q, queria %q (destino real em mods/)", h[1].Path, destPath)
+	if h[1].Path != filepath.Base(destPath) {
+		t.Errorf("linha 1: path = %q, queria %q (destino real em mods/)", h[1].Path, filepath.Base(destPath))
 	}
-	if !contains(h[1].Message, "importado de "+ddsPath) {
-		t.Errorf("linha 1: message = %q, queria conter origem %q", h[1].Message, ddsPath)
+	if !contains(h[1].Message, "importado de <path>") {
+		t.Errorf("linha 1: message = %q, queria origem redigida", h[1].Message)
 	}
 	if h[1].Level != uilog.LevelSuccess {
 		t.Errorf("linha 1: level = %q, queria %q", h[1].Level, uilog.LevelSuccess)
@@ -339,10 +339,10 @@ func TestImportImageSingleLogOk(t *testing.T) {
 		t.Errorf("linha 0: message = %q, queria %q", h[0].Message, id+": importando")
 	}
 
-	if h[1].Path != modsPath {
-		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, modsPath)
+	if h[1].Path != filepath.Base(modsPath) {
+		t.Errorf("linha 1: path = %q, queria %q", h[1].Path, filepath.Base(modsPath))
 	}
-	if !contains(h[1].Message, "importado de "+ddsPath) {
-		t.Errorf("linha 1: message = %q, queria conter origem %q", h[1].Message, ddsPath)
+	if !contains(h[1].Message, "importado de <path>") {
+		t.Errorf("linha 1: message = %q, queria origem redigida", h[1].Message)
 	}
 }

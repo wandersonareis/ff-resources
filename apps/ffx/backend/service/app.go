@@ -12,7 +12,6 @@ import (
 	"ffresources/internal/shared/logging"
 	"ffresources/internal/shared/progress"
 	"fmt"
-	"log"
 	"os"
 	"sync"
 
@@ -107,23 +106,7 @@ func ShouldQuit(a *App) bool {
 // ServiceStartup substitui o OnStartup do v2: roda durante app.Run(), antes
 // do event loop. O ctx recebido é cancelado logo antes do shutdown.
 func (a *App) ServiceStartup(_ context.Context, _ application.ServiceOptions) error {
-	// O arquivo de log nasce aqui: um por início de app, ao lado do
-	// executável (logs/ffx-<início>.log) — antes de qualquer mensagem.
-	// A linha abaixo garante conteúdo desde o primeiro instante (e deixa
-	// o caminho do log à vista no próprio arquivo).
-	loggingService.Init()
-	loggingService.Info("FINAL FANTASY X and X-2 HD Remaster Resources Editor iniciado — log em %s", loggingService.LogDir())
-
-	// Perform your setup here
-	defer func() {
-		if err := recover(); err != nil {
-			log.Println("panic occurred:", err)
-
-			l := loggingService.Get()
-			l.Fatal().Caller(2).Err(err.(error)).Msg("panic occurred")
-		}
-	}()
-
+	loggingService.Record("app.ready", loggingService.Fields{"stage": "service"})
 	return nil
 }
 
@@ -267,6 +250,7 @@ func (a *App) QuitApp() {
 func (a *App) ServiceShutdown() error {
 	// Os .vbf abertos seguram handle de leitura: solta antes de sair.
 	services.CloseVbfArchives()
+	loggingService.EndSession()
 	return nil
 }
 

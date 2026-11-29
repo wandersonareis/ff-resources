@@ -9,8 +9,8 @@ import (
 	"sync"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/shared/logging"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // reset limpa o buffer entre testes (o pacote é estado de sessão).
@@ -58,13 +58,13 @@ func TestFileEntryShape(t *testing.T) {
 		t.Fatalf("queria 1 entrada, veio %d", len(h))
 	}
 	e := h[0]
-	if e.Path != `C:\jogo\command.bin` {
+	if e.Path != "command.bin" {
 		t.Errorf("path = %q", e.Path)
 	}
 	if e.Status != "gravado" {
 		t.Errorf("status = %q", e.Status)
 	}
-	if e.Message != `C:\jogo\imported\command.bin` {
+	if e.Message != "<path>" {
 		t.Errorf("message = %q", e.Message)
 	}
 	if e.Action != "Import" {
@@ -140,18 +140,41 @@ func TestWriteThroughFile(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			t.Fatalf("linha não-JSON: %q (%v)", line, err)
 		}
-		if msg, _ := rec["message"].(string); msg == "Import: C:\\jogo\\fscene.bin — falha: reconstrução inválida" {
+		if rec["event"] == "ui.import" && rec["action"] == "Import" && rec["path"] == "fscene.bin" && rec["status"] == "falha" {
 			sawFile = true
 		}
-		if msg, _ := rec["message"].(string); msg == "Import: lote concluído" {
+		if rec["event"] == "ui.import" && rec["action"] == "Import" && rec["result"] == "success" {
 			sawSuccess = true
 		}
 	}
 	if !sawFile {
-		t.Error("a linha de arquivo (path — status: detalhe) não chegou ao log")
+		t.Errorf("a linha de arquivo (path — status: detalhe) não chegou ao log: %s", raw)
 	}
 	if !sawSuccess {
 		t.Error("a linha de sucesso não chegou ao log")
+	}
+}
+
+func TestCentralOperationAppearsInHistory(t *testing.T) {
+	reset()
+	dir := tempdir.TempDir(t)
+	loggingService.ResetForTest(dir)
+	defer func() { loggingService.ResetForTest(tempdir.TempDir(t)) }()
+
+	loggingService.StartLongOperation("text.import.apply", loggingService.Fields{"format": "json"}).Finish(nil, loggingService.Counts{Total: 1, Written: 1})
+
+	var found *Entry
+	for _, entry := range History() {
+		if entry.Event == "operation.finished" && entry.OperationID != "" {
+			copy := entry
+			found = &copy
+		}
+	}
+	if found == nil {
+		t.Fatalf("operação central ausente no histórico: %+v", History())
+	}
+	if found.Action != "text.import.apply" || found.Result != "success" || found.Written != 1 {
+		t.Fatalf("operação sem campos estruturados: %+v", found)
 	}
 }
 

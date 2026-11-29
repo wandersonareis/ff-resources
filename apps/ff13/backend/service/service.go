@@ -11,6 +11,7 @@ import (
 	"ffresources/internal/families/white"
 	"ffresources/internal/families/white/profile/config"
 	whiteservice "ffresources/internal/families/white/service"
+	logging "ffresources/internal/shared/logging"
 )
 
 // FF13Service é a ponte Wails do app ff13: expõe os perfis da trilogia e o
@@ -22,6 +23,11 @@ type FF13Service struct {
 // New monta o serviço com o núcleo White e a ponte de progresso do Wails.
 func New() *FF13Service {
 	return &FF13Service{Service: whiteservice.New()}
+}
+
+func (FF13Service) ServiceShutdown() error {
+	logging.EndSession()
+	return nil
 }
 
 // Parts devolve os perfis da trilogia (FFXIII/FFXIII-2/LRFFXIII).

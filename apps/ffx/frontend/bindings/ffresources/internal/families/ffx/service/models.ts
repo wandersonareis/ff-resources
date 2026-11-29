@@ -13,6 +13,13 @@ export class EntrySummary {
     "id": string;
     "key": string;
 
+    /**
+     * Status "loading" = o arquivo já está na árvore (descoberta concluída)
+     * mas o conteúdo ainda não foi lido. A UI mostra a folha em carga; clicar
+     * nela espera a carga em vez de erro "não encontrado".
+     */
+    "status"?: string;
+
     /** Creates a new EntrySummary instance. */
     constructor($$source: Partial<EntrySummary> = {}) {
         if (!("id" in $$source)) {

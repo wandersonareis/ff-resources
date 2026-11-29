@@ -737,8 +737,10 @@ func (s *Service) PreviewImportImages(part string) (dto.ImageImportPreview, erro
 // ImportImages aplica a seleção do modal: só as entradas marcadas são
 // gravadas. Cada arquivo é revalidado na hora da gravação (o disco pode ter
 // mudado desde o preview).
-func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) (dto.ImageImportResult, error) {
+func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) (res dto.ImageImportResult, retErr error) {
 	part = config.NormalizePart(part)
+	op := loggingService.StartLongOperation("image.import", textOperationFields(part, "images", "dds.phyre", "translated", nil))
+	defer func() { op.Finish(retErr, countsFromImageImportResult(res)) }()
 	root := TranslatedImagesRoot(part)
 	if strings.TrimSpace(selection.Root) != "" {
 		root = selection.Root
@@ -747,7 +749,7 @@ func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) 
 		WriteMods:      selection.WriteMods,
 		InsertFilelist: selection.InsertFilelist,
 	})
-	res := dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Warnings: []string{}}
+	res = dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Warnings: []string{}}
 	for _, e := range selection.Entries {
 		if e.ID != "" && e.Image {
 			res.Total++
@@ -835,7 +837,9 @@ func pathInside(root, path string) bool {
 
 // ImportImage aplica UM .dds na imagem ABERTA. O nome/caminho do arquivo não
 // é usado para localizar nada: o alvo é a própria ref.
-func (s *Service) ImportImage(part, ref, ddsPath string, opts dto.ImageImportOptions) error {
+func (s *Service) ImportImage(part, ref, ddsPath string, opts dto.ImageImportOptions) (retErr error) {
+	op := loggingService.StartLongOperation("image.import", textOperationFields(part, "image", "dds", "single", nil))
+	defer func() { op.Finish(retErr, loggingService.Counts{Total: 1, Processed: 1}) }()
 	res, err := s.importImageRefs(part, []string{ref}, ddsPath, opts)
 	if err != nil {
 		return err
@@ -843,8 +847,8 @@ func (s *Service) ImportImage(part, ref, ddsPath string, opts dto.ImageImportOpt
 	if len(res.Failed) > 0 {
 		return fmt.Errorf("%s", res.Failed[0])
 	}
-	for _, w := range res.Warnings {
-		loggingService.Warn("%s", w)
+	if len(res.Warnings) > 0 {
+		loggingService.Warn("import de imagem concluído com %d aviso(s)", len(res.Warnings))
 	}
 	return nil
 }
@@ -852,7 +856,9 @@ func (s *Service) ImportImage(part, ref, ddsPath string, opts dto.ImageImportOpt
 // ImportImageGroup aplica o mesmo .dds na imagem e nos alvos extras. No FF13
 // ainda não há índice de duplicatas, então a UI não abre o diálogo de
 // alcance; a função fica pronta para quando o índice existir.
-func (s *Service) ImportImageGroup(part, ref, ddsPath string, targets []string, opts dto.ImageImportOptions) (dto.ImageImportResult, error) {
+func (s *Service) ImportImageGroup(part, ref, ddsPath string, targets []string, opts dto.ImageImportOptions) (res dto.ImageImportResult, retErr error) {
+	op := loggingService.StartLongOperation("image.import", textOperationFields(part, "image", "dds", "group", nil))
+	defer func() { op.Finish(retErr, countsFromImageImportResult(res)) }()
 	all := make([]string, 0, len(targets)+1)
 	if strings.TrimSpace(ref) != "" {
 		all = append(all, ref)

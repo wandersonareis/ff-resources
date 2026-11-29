@@ -239,7 +239,7 @@ func (s *MetadataService) ensureEventsLoaded(version common.GameVersion) error {
 			continue // redescobre na próxima volta
 		}
 		if run.err != nil {
-			loggingService.Warn("carga de events %s falhou: %v", version, run.err)
+			loggingService.Warn("carga de events %s falhou", version)
 			return fmt.Errorf("failed to load all events for version %s: %w", version, run.err)
 		}
 		// A troca de árvore pode ter limpado o store entre o fim da carga e

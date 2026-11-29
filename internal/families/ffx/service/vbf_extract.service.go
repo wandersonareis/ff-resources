@@ -242,7 +242,9 @@ func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, d
 // Progresso: batch de UMA ação (modal do frontend, tick por arquivo). O
 // .vbf nunca é escrito e data/ é tocado só aqui — cópia direta de bytes
 // decomprimidos, sem passar pelos writers do app.
-func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, destRoot string) (dto.BatchResult, error) {
+func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, destRoot string) (result dto.BatchResult, retErr error) {
+	op := loggingService.StartLongOperation("vbf.extract", loggingService.Fields{"kind": "binary", "format": "vbf"})
+	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	a, err := vbfArchiveFor(vbfPath)
 	if err != nil {
 		return dto.BatchResult{}, err
@@ -280,8 +282,7 @@ func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, de
 		out.Done = append(out.Done, e.Path)
 		step.Step(e.Path)
 	}
-	loggingService.Info("vbf: extraídos %d/%d arquivos para %s",
-		len(out.Done), out.Total, destRoot)
+	loggingService.Info("vbf: extraídos %d/%d arquivos", len(out.Done), out.Total)
 	return out, nil
 }
 
@@ -290,7 +291,9 @@ func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, de
 // destRoot/<caminho-interno-no-vbf>, sem alterar o container.
 // destRoot vazio usa mods/images, o destino padrão dos artefatos de
 // trabalho quando uma imagem é extraída da árvore data/.
-func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []string, destRoot string) (dto.BatchResult, error) {
+func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []string, destRoot string) (result dto.BatchResult, retErr error) {
+	op := loggingService.StartLongOperation("vbf.extract", loggingService.Fields{"kind": "images", "format": "dds+png"})
+	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	a, err := vbfArchiveFor(vbfPath)
 	if err != nil {
 		return dto.BatchResult{}, err
@@ -391,8 +394,16 @@ func writeVbfImageArtifact(destRoot, innerPath string, data []byte) (string, err
 // vídeo, .exe, texturas) são ignorados. O DTO é decodificado diretamente
 // do container (sem refs/dedup da tabela de visualização), para o artefato
 // conter entradas completas e não apontar para dados ausentes em data/.
-func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []string, langs []string) ([]string, error) {
+func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []string, langs []string) (exported []string, retErr error) {
 	format = strings.ToLower(strings.TrimSpace(format))
+	op := loggingService.StartLongOperation("vbf.export", loggingService.Fields{"kind": "text", "format": normalizedLogValue(format), "languages": normalizedLanguages(langs)})
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, loggingService.Counts{Total: len(paths), Written: len(exported), Failed: failed})
+	}()
 	if format != "" && format != "json" && format != "strings" {
 		return nil, fmt.Errorf("formato de export desconhecido: %s", format)
 	}
@@ -437,7 +448,7 @@ func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []str
 	}
 	if len(skipped) > 0 {
 		loggingService.DiagInfo("vbf", "export: arquivos fora do escopo ignorados",
-			map[string]any{"count": len(skipped), "first": skipped[0]})
+			map[string]any{"count": len(skipped)})
 	}
 	if len(byKind) == 0 {
 		// Pastas e arquivos fora dos kinds de texto são seleções válidas; a

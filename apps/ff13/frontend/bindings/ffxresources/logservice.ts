@@ -1,16 +1,14 @@
-// Adaptador FF13 do serviço de LOG da UI.
-//
-// O FF13 tem a mesma ponte de log (internal/platform/uilog): o histórico
-// vive no backend e a janela mostra ao vivo pelos eventos. Aqui o histórico
-// começa vazio e o log é escrito pelo WriteLog do adapter de API.
-import type { Entry } from './backend/uilog/models';
+import type { Entry } from '../../bindings-ff13/ffresources/internal/platform/uilog/models';
+import * as LogService from '../../bindings-ff13/ffresources/apps/ff13/backend/service/logservice';
 
-/** Histórico do log da sessão (vazio até o backend expor a consulta). */
-export function History(): Promise<Entry[]> {
-  return Promise.resolve([]);
+export async function History(): Promise<Entry[]> {
+  return (await LogService.History()) ?? [];
 }
 
-/** Limpa o histórico do log. */
-export function ClearLog(): Promise<void> {
-  return Promise.resolve();
+export async function ClearLog(): Promise<void> {
+  await LogService.ClearLog();
+}
+
+export async function WriteLog(level: string, message: string, fields?: Record<string, unknown>): Promise<void> {
+  await LogService.WriteLog(level, message, fields ?? {});
 }

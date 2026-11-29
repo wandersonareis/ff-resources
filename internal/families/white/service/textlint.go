@@ -83,15 +83,11 @@ func textLintIssuesToRowIssue(unitID, file string, row dto.TextRow, text string,
 	reason := fmt.Sprintf("linha %s key %s: tag inválida: %s", lineLabel, key, joined)
 
 	loggingService.DiagWarn("text-lint",
-		fmt.Sprintf("%s:%s key=%s: %s", file, lineLabel, key, joined),
+		fmt.Sprintf("tag inválida na linha %s", lineLabel),
 		map[string]any{
-			"file":    file,
-			"line":    line,
-			"key":     key,
-			"index":   row.Index,
-			"unit":    unitID,
-			"reasons": reasons,
-			"text":    truncateImportText(text),
+			"line":   line,
+			"index":  row.Index,
+			"issues": len(issues),
 		})
 
 	return []dto.ImportRowIssue{{

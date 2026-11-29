@@ -50,7 +50,7 @@ func (s *MetadataService) PreloadVersions(versions []common.GameVersion) {
 				return
 			}
 			if err := s.preloadVersion(version, gen); err != nil {
-				loggingService.Warn("pré-carga %s falhou: %v", version, err)
+				loggingService.Warn("pré-carga %s falhou", version)
 			}
 		}
 	}()

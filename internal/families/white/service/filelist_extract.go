@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 )
 
 // EXTRAÇÃO do filelist para data/.
@@ -79,8 +80,10 @@ func ExtractIndexEntriesToData(dataDir, zone string, idx *FilelistIndex, selecte
 // o índice da raiz, seleciona os caminhos (arquivo ou diretório) e grava os
 // arquivos REAIS (descomprimindo o zlib do white bin) em data/partN, no
 // caminho interno. Existente = pulado, salvo force.
-func (Service) ExtractFilelistEntries(part, root string, paths []string, force bool) (dto.BatchResult, error) {
+func (Service) ExtractFilelistEntries(part, root string, paths []string, force bool) (res dto.BatchResult, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("filelist.extract", textOperationFields(part, "filelist", "binary", "entries", nil))
+	defer func() { op.Finish(retErr, countsFromBatchResult(res)) }()
 	p := parts.Get(part)
 	idx, zone, err := ResolveFilelistIndex(p, root)
 	if err != nil {
@@ -94,20 +97,20 @@ func (Service) ExtractFilelistEntries(part, root string, paths []string, force b
 	if err != nil {
 		return dto.BatchResult{Done: []string{}, Failed: []string{}}, err
 	}
-	res := ExtractIndexEntriesToData(dataDir, zone, idx, selected, force)
-	out := dto.BatchResult{
-		Done:    res.Done,
-		Failed:  res.Errors,
-		Skipped: res.SkippedFiles,
-		Total:   res.Requested,
+	extracted := ExtractIndexEntriesToData(dataDir, zone, idx, selected, force)
+	res = dto.BatchResult{
+		Done:    extracted.Done,
+		Failed:  extracted.Errors,
+		Skipped: extracted.SkippedFiles,
+		Total:   extracted.Requested,
 	}
-	if out.Done == nil {
-		out.Done = []string{}
+	if res.Done == nil {
+		res.Done = []string{}
 	}
-	if out.Failed == nil {
-		out.Failed = []string{}
+	if res.Failed == nil {
+		res.Failed = []string{}
 	}
-	return out, nil
+	return res, nil
 }
 
 // ResolveFilelistIndex resolve a raiz do filelist para o índice e a zona.

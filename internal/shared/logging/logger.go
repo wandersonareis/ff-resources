@@ -50,6 +50,7 @@ var (
 	// consoleOutWriter pode ser trocado em teste (ResetForTest) para
 	// silenciar o stdout.
 	consoleOutWriter io.Writer = os.Stdout
+	userCacheDir               = os.UserCacheDir
 
 	// logDirOverride aponta os arquivos para outro diretório (ResetForTest).
 	logDirOverride string
@@ -79,11 +80,7 @@ var logFilePrefixOverride string
 // SetAppName troca o prefixo dos arquivos de log desta execução. Vale para
 // builds que compartilham este pacote (ffx/ff13); chamar antes do Init.
 func SetAppName(name string) {
-	name = strings.TrimSpace(strings.ToLower(name))
-	if name == "" {
-		return
-	}
-	logFilePrefixOverride = name + "-"
+	Configure(Options{App: name})
 }
 
 // LogDir é o diretório onde os logs são persistidos: absoluto (ao lado do
@@ -109,6 +106,7 @@ func Init() {
 func initLoggers() {
 	zerolog.TimeFieldFormat = time.RFC3339Nano
 	zerolog.ErrorStackMarshaler = pkgerrors.MarshalStack
+	resetSessionState()
 
 	consoleWriter := zerolog.ConsoleWriter{
 		Out:        consoleOut(),
@@ -126,20 +124,21 @@ func initLoggers() {
 			return filepath.Base(fmt.Sprintf("%s", i))
 		},
 		PartsExclude: []string{zerolog.TimestampFieldName},
+		FieldsExclude: []string{
+			"session_id", "app", "app_version", "os", "arch", "pid",
+			"entry_point", "source", "ui_level", "action", "path", "status", "result", "detail",
+			"total", "processed", "written", "failed", "skipped", "changed_texts",
+		},
 	}
 
 	// UM arquivo por início de app, em `logs/` ao lado do executável.
 	// Sem base resolvível ou sem pasta: segue só no console — logging não
 	// pode derrubar a aplicação.
-	dir := logDir()
+	dir := ensureLogDir(logDir())
 	if dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			fmt.Fprintf(os.Stderr, "loggingService: não criou %s: %v\n", dir, err)
-		} else {
-			pruneOldLogs(dir)
-			activeAppFile = rollingFile(filepath.Join(dir, startFileName()))
-			logDirPath = dir
-		}
+		pruneOldLogs(dir)
+		activeAppFile = rollingFile(filepath.Join(dir, startFileName()))
+		logDirPath = dir
 	}
 
 	// Console re-renderiza o evento JSON (colorido por nível); o arquivo
@@ -148,25 +147,31 @@ func initLoggers() {
 	if activeAppFile != nil {
 		sink = zerolog.MultiLevelWriter(consoleWriter, activeAppFile)
 	}
-	log = zerolog.New(sink).
-		Level(resolveLevel()).
-		With().
-		Timestamp().
-		Logger()
-	consoleLog = zerolog.New(consoleWriter).
-		Level(resolveLevel()).
-		With().
-		Timestamp().
-		Logger()
+	log = newLogger(sink, zerolog.DebugLevel)
+	consoleLog = newLogger(consoleWriter, zerolog.DebugLevel)
 
 	// Diagnóstico: MESMO arquivo do app (o campo `key` distingue), sem
 	// repetir a linha curta. Sem arquivo (pasta não criada) os detalhes vão
 	// ao console — nada se perde na degradação.
 	if activeAppFile != nil {
-		diagLog = zerolog.New(activeAppFile).With().Timestamp().Logger()
+		diagLog = newLogger(activeAppFile, zerolog.DebugLevel)
 	} else {
-		diagLog = zerolog.New(consoleWriter).With().Timestamp().Logger()
+		diagLog = newLogger(consoleWriter, zerolog.DebugLevel)
 	}
+}
+
+func newLogger(writer io.Writer, level zerolog.Level) zerolog.Logger {
+	sessionMu.Lock()
+	id := sessionID
+	sessionMu.Unlock()
+	return zerolog.New(writer).
+		Level(level).
+		With().
+		Timestamp().
+		Str("session_id", id).
+		Str("app", appName()).
+		Str("app_version", appVersion()).
+		Logger()
 }
 
 // closeFiles solta o handle de arquivo (Windows trava o arquivo aberto).
@@ -188,11 +193,53 @@ func logDir() string {
 	if logDirOverride != "" {
 		return logDirOverride
 	}
+	if dir := optionValue(func(opts Options) string { return opts.LogDir }); dir != "" {
+		return dir
+	}
+	if dir := strings.TrimSpace(os.Getenv("FF_RESOURCES_LOG_DIR")); dir != "" {
+		return dir
+	}
 	exe, err := os.Executable()
 	if err != nil || exe == "" {
 		return ""
 	}
 	return filepath.Join(filepath.Dir(exe), "logs")
+}
+
+func fallbackLogDir() string {
+	base, err := userCacheDir()
+	if err != nil || strings.TrimSpace(base) == "" {
+		return ""
+	}
+	return filepath.Join(base, "ff-resources", "logs", appName())
+}
+
+func ensureLogDir(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if err := os.MkdirAll(dir, 0o755); err == nil {
+		probe, err := os.CreateTemp(dir, ".ff-log-write-*")
+		if err == nil {
+			name := probe.Name()
+			_ = probe.Close()
+			_ = os.Remove(name)
+			return dir
+		}
+		fmt.Fprintf(os.Stderr, "loggingService: diretório não gravável %s: %v\n", dir, err)
+	} else {
+		fmt.Fprintf(os.Stderr, "loggingService: não criou %s: %v\n", dir, err)
+	}
+	fallback := fallbackLogDir()
+	if fallback == "" || fallback == dir {
+		return ""
+	}
+	if err := os.MkdirAll(fallback, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "loggingService: não criou fallback %s: %v\n", fallback, err)
+		return ""
+	}
+	fmt.Fprintf(os.Stderr, "loggingService: usando fallback %s\n", fallback)
+	return fallback
 }
 
 func consoleOut() io.Writer {
@@ -215,34 +262,55 @@ func rollingFile(name string) *lumberjack.Logger {
 	}
 }
 
-// resolveLevel: o logger geral roda em Debug (nada é cortado no zerolog) —
-// o corte do debug/verbose é POR CHAMADA, para que o VERBOSE_MODE ligado em
-// runtime (env alterado depois do Init) continue valendo.
 func resolveLevel() zerolog.Level {
-	return zerolog.DebugLevel
+	if verboseEnabled() {
+		return zerolog.DebugLevel
+	}
+	raw := optionValue(func(opts Options) string { return opts.Level })
+	if raw == "" {
+		raw = strings.TrimSpace(os.Getenv(logLevelEnv))
+	}
+	switch strings.ToLower(raw) {
+	case "debug":
+		return zerolog.DebugLevel
+	case "info":
+		return zerolog.InfoLevel
+	case "warn", "warning":
+		return zerolog.WarnLevel
+	case "error":
+		return zerolog.ErrorLevel
+	}
+	if numeric, err := strconv.Atoi(raw); err == nil {
+		switch {
+		case numeric <= int(zerolog.DebugLevel):
+			return zerolog.DebugLevel
+		case numeric == int(zerolog.InfoLevel):
+			return zerolog.InfoLevel
+		case numeric == int(zerolog.WarnLevel):
+			return zerolog.WarnLevel
+		default:
+			return zerolog.ErrorLevel
+		}
+	}
+	return zerolog.InfoLevel
 }
 
 func verboseEnabled() bool {
 	return os.Getenv(diagVerboseEnv) == "1"
 }
 
-// debugEnabled decide se eventos debug são emitidos: verbose ligado ou
-// LOG_LEVEL explícito no nível debug.
 func debugEnabled() bool {
-	if verboseEnabled() {
-		return true
-	}
-	if raw, err := strconv.Atoi(strings.TrimSpace(os.Getenv(logLevelEnv))); err == nil &&
-		raw <= int(zerolog.DebugLevel) {
-		return true
-	}
-	return false
+	return resolveLevel() == zerolog.DebugLevel
 }
 
-// startFileName é o nome do arquivo único DESTA execução: o timestamp de
-// início separa dois starts no mesmo dia (ordenável cronologicamente).
 func startFileName() string {
-	return effectivePrefix() + time.Now().Format("2006-01-02_15-04-05") + ".log"
+	sessionMu.Lock()
+	id := sessionID
+	sessionMu.Unlock()
+	if len(id) < 8 {
+		id = newUUID()
+	}
+	return effectivePrefix() + time.Now().Format("2006-01-02_15-04-05") + "-" + id[:8] + ".log"
 }
 
 // effectivePrefix devolve o prefixo ativo (override do app ou o padrão ffx-).

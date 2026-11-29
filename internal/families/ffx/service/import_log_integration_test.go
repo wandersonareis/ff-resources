@@ -12,9 +12,9 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
-	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/platform/uilog"
+	jsonfmt "ffresources/internal/shared/artifact/json"
+	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx/tempdir"
 )
 
@@ -79,7 +79,7 @@ func TestImportFileLogPorBinario(t *testing.T) {
 		filepath.FromSlash("event/obj_ps3/ze/zev001/zev001.bin"))
 	var found bool
 	for _, e := range fileLines {
-		if e.Path == us {
+		if e.Path == filepath.Base(us) {
 			found = true
 			if e.Status != uilog.StatusOk {
 				t.Errorf("status = %q, queria %s", e.Status, uilog.StatusOk)
@@ -89,9 +89,9 @@ func TestImportFileLogPorBinario(t *testing.T) {
 				t.Errorf("detalhe %q deveria ser 'importado de um json'", e.Message)
 			}
 		}
-		// Toda linha de arquivo do import aponta para dentro de mods/.
-		if !strings.Contains(e.Path, string(filepath.Separator)+"mods"+string(filepath.Separator)) {
-			t.Errorf("linha %q deveria apontar para mods/", e.Path)
+		// Toda linha de arquivo usa apenas um rótulo seguro, sem caminho absoluto.
+		if filepath.IsAbs(e.Path) {
+			t.Errorf("linha %q expôs um caminho absoluto", e.Path)
 		}
 	}
 	if !found {
@@ -145,13 +145,12 @@ func TestImportFileLogFalhaDeGravacao(t *testing.T) {
 	for _, e := range uilog.History() {
 		if e.Path != "" && e.Status == "falha" {
 			failed = true
-			// O destino (ou o motivo que o nomeia) precisa estar na linha.
-			if !strings.Contains(e.Message, "destino ") && !strings.Contains(e.Message, e.Path) {
-				t.Errorf("linha de falha %q sem destino (%s)", e.Message, e.Path)
+			// O caminho bruto foi redigido, mas o binário continua identificável.
+			if !strings.Contains(e.Message, "<path>") {
+				t.Errorf("linha de falha %q sem marcador de caminho redigido", e.Message)
 			}
-			// O caminho exibido é o do binário que tentou gravar.
-			if !strings.HasSuffix(e.Path, filepath.Join("ze", "zev001", "zev001.bin")) {
-				t.Errorf("path = %q, queria o destino de zev001.bin", e.Path)
+			if e.Path != filepath.Base(us) {
+				t.Errorf("path = %q, queria o nome seguro de zev001.bin", e.Path)
 			}
 		}
 	}

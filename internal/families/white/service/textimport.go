@@ -39,6 +39,7 @@ import (
 	_ "ffresources/internal/shared/artifact/strings"
 	_ "ffresources/internal/shared/artifact/xlsx"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/progress"
 
 	"ffresources/internal/families/white/profile/config"
@@ -593,8 +594,10 @@ func (s *Service) PreviewImportTranslated(part string, kinds []string) (dto.Impo
 
 // PreviewImportTranslatedWithOptions é o preview do lote com o destino
 // explícito; a fonte do baseline segue o destino (Comprimir/Inserir).
-func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string, opts dto.TextImportOptions) (dto.ImportBatch, error) {
+func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string, opts dto.TextImportOptions) (batch dto.ImportBatch, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("text.import.batch.preview", textOperationFields(part, "batch", "translated", "preview", nil))
+	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
 	opts = normalizedTextImportOptions(opts)
 	wants := textKindSet(kinds)
 	if len(wants) == 0 {
@@ -614,8 +617,10 @@ func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string
 }
 
 // ImportTranslated aplica o lote de texto com os destinos escolhidos.
-func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImportOptions) (dto.ImportBatch, error) {
+func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImportOptions) (batch dto.ImportBatch, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("text.import.batch.apply", textOperationFields(part, "batch", "translated", "apply", nil))
+	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
 	opts = normalizedTextImportOptions(opts)
 	wants := textKindSet(kinds)
 	if len(wants) == 0 {
@@ -638,26 +643,38 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 }
 
 // PreviewImport lê UM arquivo e devolve o resumo do modal "Importar de…".
-func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (summary dto.ImportSummary, retErr error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
+	op := logging.StartLongOperation("text.import.preview", textOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
+	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, opts)
 	if err != nil {
 		return dto.ImportSummary{}, err
 	}
+	op.SetFields(textOperationFields(part, plan.summary.Kind, plan.summary.Format, "single", plan.summary.Languages))
 	return plan.summary, nil
 }
 
 // ImportFile aplica UM arquivo e devolve quantos textos mudaram.
-func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (int, error) {
+func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (changed int, retErr error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
+	op := logging.StartLongOperation("text.import.apply", textOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
+	defer func() {
+		failed := 0
+		if retErr != nil {
+			failed = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Failed: failed, ChangedTexts: changed})
+	}()
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, opts)
 	if err != nil {
 		return 0, err
 	}
+	op.SetFields(textOperationFields(part, plan.summary.Kind, plan.summary.Format, "single", plan.summary.Languages))
 	if err := s.applyTextImportPlan(part, plan, opts); err != nil {
 		return plan.summary.ChangedTexts, err
 	}

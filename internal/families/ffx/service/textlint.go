@@ -106,15 +106,11 @@ func lintImportRowFFX(path, id string, row dto.TextRow, opts textlint.Options) [
 	reason := fmt.Sprintf("linha %s key %s: tag inválida: %s", lineLabel, key, joined)
 
 	loggingService.DiagWarn("text-lint",
-		fmt.Sprintf("%s:%s key=%s: %s", path, lineLabel, key, joined),
+		fmt.Sprintf("tag inválida na linha %s", lineLabel),
 		map[string]any{
-			"file":    path,
-			"line":    line,
-			"key":     key,
-			"index":   row.Index,
-			"entry":   id,
-			"reasons": reasons,
-			"text":    truncateRowIssue(text),
+			"line":   line,
+			"index":  row.Index,
+			"issues": len(issues),
 		})
 
 	return []dto.ImportRowIssue{{

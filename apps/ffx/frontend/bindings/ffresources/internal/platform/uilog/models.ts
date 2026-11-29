@@ -11,35 +11,23 @@ import { Create as $Create } from "@wailsio/runtime";
  * é linha de ação: "[ação] mensagem".
  */
 export class Entry {
-    /**
-     * Time é o momento da entrada (Unix milliseconds).
-     */
     "time": number;
-
-    /**
-     * Level decide a cor: info | success | warn | error.
-     */
     "level": string;
-
-    /**
-     * Action rotula a operação ("Import", "Export", "VBF"…).
-     */
     "action"?: string;
-
-    /**
-     * Message é o texto da linha (ou o detalhe/motivo, nas linhas de arquivo).
-     */
     "message": string;
-
-    /**
-     * Path é o arquivo envolvido (binário compilado, artefato importado).
-     */
     "path"?: string;
-
-    /**
-     * Status é o resultado na MESMA linha do path ("ok", "falha"…).
-     */
     "status"?: string;
+    "event"?: string;
+    "operation_id"?: string;
+    "result"?: string;
+    "duration_ms"?: number;
+    "error_code"?: string;
+    "total"?: number;
+    "processed"?: number;
+    "written"?: number;
+    "failed"?: number;
+    "skipped"?: number;
+    "changed_texts"?: number;
 
     /** Creates a new Entry instance. */
     constructor($$source: Partial<Entry> = {}) {

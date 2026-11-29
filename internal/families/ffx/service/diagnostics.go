@@ -37,6 +37,14 @@ func diagRowOf(index int, name, text string) DiagRow {
 	return DiagRow{Index: index, Name: name, Snippet: snippet(text)}
 }
 
+func diagRowsForLog(rows []DiagRow) []map[string]any {
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, map[string]any{"index": row.Index})
+	}
+	return out
+}
+
 // snippet corta o texto para reconhecimento visual (~24 runes).
 func snippet(text string) string {
 	runes := []rune(text)
@@ -76,8 +84,7 @@ func (d divergeDiag) empty() bool {
 }
 
 // logDivergence emite o aviso de divergência: console curto colorido,
-// arquivo com as listas completas (Index, Name, snippet) e PUSH para a
-// barra de status do frontend (mesmo desalinhamento, canal visual).
+// arquivo com índices e contagens, e PUSH para a barra de status do frontend.
 func logDivergence(d divergeDiag) {
 	if d.empty() {
 		return
@@ -92,8 +99,8 @@ func logDivergence(d divergeDiag) {
 			"version":           d.ref.version.String(),
 			"data_rows":         d.dataRows,
 			"mods_rows":         d.modsRows,
-			"rows_somente_mods": d.onlyInMods,
-			"rows_somente_data": d.onlyInData,
+			"rows_somente_mods": diagRowsForLog(d.onlyInMods),
+			"rows_somente_data": diagRowsForLog(d.onlyInData),
 		})
 
 	// Barra de status: o desalinhamento chega à UI (rotação + alert com os
@@ -218,9 +225,8 @@ func (t *treeDiag) add(p treePresence, key string, rel string) {
 	}
 }
 
-// emit loga o inventário: INFO sempre (o tradutor sabe quanto falta), WARN
-// para cada arquivo só em mods/ (ausente em data/ — investigação). Listas
-// completas ficam no arquivo de diagnóstico.
+// emit loga o inventário: INFO sempre (o tradutor sabe quanto falta) e WARN
+// agregado para arquivos só em mods/ (ausentes em data/ — investigação).
 func (t *treeDiag) emit() {
 	if t.inData == 0 && t.inMods == 0 {
 		return // kind sem arquivos em nenhuma árvore: nada a reportar
@@ -228,13 +234,15 @@ func (t *treeDiag) emit() {
 	loggingService.Info("%s %s: arquivos em data/ = %d — tradução em mods/ = %d — faltam %d para traduzir",
 		t.kind, t.version, t.inData, t.inMods, len(t.missing))
 
-	for _, key := range t.extra {
-		loggingService.Warn("mods com arquivo ausente em data/ — não é exibido (regra 4): %s", key)
+	if len(t.extra) > 0 {
+		loggingService.Warn("mods com arquivo ausente em data/ — não é exibido (regra 4): %d arquivo(s)", len(t.extra))
 	}
 
 	details := map[string]any{
-		"kind":    t.kind,
-		"version": t.version.String(),
+		"kind":                  t.kind,
+		"version":               t.version.String(),
+		"arquivos_sem_traducao": len(t.missing),
+		"arquivos_somente_mods": len(t.extra),
 	}
 	level := func() string {
 		if len(t.missing) > 0 || len(t.extra) > 0 {
@@ -243,8 +251,6 @@ func (t *treeDiag) emit() {
 		return "info"
 	}()
 	if level == "warn" {
-		details["arquivos_sem_traducao"] = t.missing
-		details["arquivos_somente_mods"] = t.extra
 		loggingService.DiagWarn(fmt.Sprintf("%s/%s", t.kind, t.version),
 			fmt.Sprintf("inventário: %d em data/, %d traduzidos, %d sem tradução, %d só em mods",
 				t.inData, t.inMods, len(t.missing), len(t.extra)),

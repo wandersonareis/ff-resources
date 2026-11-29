@@ -1,9 +1,11 @@
 // Adapter do app FF13: implementa o contrato GameApi do pacote compartilhado
 // sobre o adaptor local (bindings/ffxresources/textservice), que por sua vez
 // fala com o FF13Service do Go.
-import * as text from '@/bindings/ffxresources/textservice';
-import * as image from '@/bindings/ffxresources/imageservice';
+
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
+import * as image from '@/bindings/ffxresources/imageservice';
+import * as log from '@/bindings/ffxresources/logservice';
+import * as text from '@/bindings/ffxresources/textservice';
 
 const emptyBatchResult = { ok: 0, failed: 0 };
 
@@ -107,8 +109,7 @@ export const ff13Api: GameApi = {
   selectImportNodeFile: (version) => text.SelectImportNodeFile(version),
   previewImportNode: (version, unitId, path, options) =>
     text.PreviewImportNode(version, unitId, path, options),
-  importNode: (version, unitId, path, options) =>
-    text.ImportNode(version, unitId, path, options),
+  importNode: (version, unitId, path, options) => text.ImportNode(version, unitId, path, options),
   previewImportImageFile: (version, ref, path, options) =>
     image.PreviewImportImageFile(version, ref, path, options),
   importImageFile: (version, ref, path, options) =>
@@ -122,8 +123,7 @@ export const ff13Api: GameApi = {
     if (withOptions) return withOptions(version, mode, format, options);
     return text.PreviewBulkImport(version, mode, format);
   },
-  importBulk: (version, mode, format, options) =>
-    text.ImportBulk(version, mode, format, options),
+  importBulk: (version, mode, format, options) => text.ImportBulk(version, mode, format, options),
   listLanguages: () => text.ListLanguages() as Promise<any>,
 
   /* ---- imagens ---- */
@@ -181,5 +181,5 @@ export const ff13Api: GameApi = {
     image.SelectImageSavePath(version, format, suggestedName, id),
 
   /* ---- log ---- */
-  writeLog: async () => {},
+  writeLog: (level, message, fields) => log.WriteLog(level, message, fields),
 };

@@ -22,6 +22,7 @@ import (
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/textsearch"
 )
 
@@ -128,8 +129,10 @@ func (s *Service) WarmTextSearch(part string) {
 }
 
 // SearchTextEntries busca conteúdo + nome/caminho do filelist.
-func (s *Service) SearchTextEntries(part, query string) (dto.TextSearchResponse, error) {
+func (s *Service) SearchTextEntries(part, query string) (response dto.TextSearchResponse, retErr error) {
 	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("text.search", textOperationFields(part, "text", "search", "query", nil))
+	defer func() { op.Finish(retErr, countsFromTextSearch(response)) }()
 	query = strings.TrimSpace(query)
 	out := dto.TextSearchResponse{Results: []dto.TextSearchResult{}}
 	if len([]rune(query)) < TextSearchMinQueryRunes {

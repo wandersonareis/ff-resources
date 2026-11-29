@@ -80,10 +80,10 @@ func ReadUnitContent(part string, unit *TextUnit) (*UnitContent, error) {
 						}
 					}
 				} else {
-					loggingService.Warn("tradução %s ilegível (decode): %v", unit.Primary, derr)
+					loggingService.Warn("tradução ilegível (decode) no idioma %s", unit.PrimaryLang)
 				}
 			} else {
-				loggingService.Warn("tradução %s ilegível (ZTR): %v", unit.Primary, zerr)
+				loggingService.Warn("tradução ilegível (ZTR) no idioma %s", unit.PrimaryLang)
 			}
 		}
 	}
@@ -95,28 +95,28 @@ func ReadUnitContent(part string, unit *TextUnit) (*UnitContent, error) {
 		if lang == unit.PrimaryLang {
 			continue
 		}
-		rel, ok := unit.Files[lang]
+		_, ok := unit.Files[lang]
 		if !ok {
 			continue
 		}
 		refKS, err := TextCodecForLang(part, lang)
 		if err != nil {
-			loggingService.Warn("referência %s sem charset: %v", rel, err)
+			loggingService.Warn("referência sem charset no idioma %s", lang)
 			continue
 		}
 		raw, err := ReadUnitFile(unit, lang)
 		if err != nil {
-			loggingService.Warn("referência %s ilegível: %v", rel, err)
+			loggingService.Warn("referência ilegível no idioma %s", lang)
 			continue
 		}
 		zf, err := ztr.Read(raw)
 		if err != nil {
-			loggingService.Warn("referência %s ilegível: %v", rel, err)
+			loggingService.Warn("referência ilegível no idioma %s", lang)
 			continue
 		}
 		texts, err := refKS.DecodeLines(zf.Lines)
 		if err != nil {
-			loggingService.Warn("referência %s ilegível: %v", rel, err)
+			loggingService.Warn("referência ilegível no idioma %s", lang)
 			continue
 		}
 		m := make(map[string]string, len(zf.IDs))

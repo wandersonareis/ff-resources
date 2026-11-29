@@ -2,13 +2,12 @@ package main
 
 import (
 	"embed"
-	"fmt"
-	"log"
-	"log/slog"
+	"os"
 
 	"ffresources/internal/platform/appmenu"
 	"ffresources/internal/platform/appupdater"
 	"ffresources/internal/platform/appwindows"
+	logging "ffresources/internal/shared/logging"
 
 	ffxservice "ffresources/apps/ffx/backend/service"
 
@@ -42,14 +41,14 @@ var currentVersion = "dev"
 var appVersion = "dev"
 
 func main() {
-	// Create an instance of the app structure
+	logging.Configure(logging.Options{App: "ffx", Version: appVersion, EntryPoint: "backend"})
+	logging.Init()
+	logging.StartSession()
+	defer logging.EndSession()
 	defer func() {
-		if r := recover(); r != nil {
-			if e, ok := r.(error); ok {
-				fmt.Println("Recovered from panic:", e.Error())
-			} else {
-				fmt.Printf("Recovered from panic: %v\n", r)
-			}
+		if recovered := recover(); recovered != nil {
+			logging.LogPanic(recovered)
+			panic(recovered)
 		}
 	}()
 
@@ -82,10 +81,10 @@ func main() {
 		},
 		// v2: OnBeforeClose. shouldQuit devolve true para PERMITIR a saída,
 		// o inverso do `prevent` do v2.
-		ShouldQuit: func() bool { return ffxservice.ShouldQuit(appInstance) },
-		// v2: LogLevel logger.TRACE — o v3 não tem TRACE; Debug é o nível
-		// mais baixo disponível.
-		LogLevel: slog.LevelDebug,
+		ShouldQuit:   func() bool { return ffxservice.ShouldQuit(appInstance) },
+		Logger:       logging.NewSlogLogger(),
+		LogLevel:     logging.SlogLevel(),
+		PanicHandler: logging.HandleWailsPanic,
 		Windows: application.WindowsOptions{
 			// v2: WebviewUserDataPath: "" (default %APPDATA%\<binário>).
 			WebviewUserDataPath: "",
@@ -105,7 +104,9 @@ func main() {
 			return interactions.NewInteractionService().FFXAppConfig().GetTheme()
 		},
 	}); err != nil {
-		log.Fatalf("updater: %v", err)
+		logging.RecordError("app.startup", err, logging.Fields{"stage": "updater"})
+		logging.EndSession()
+		os.Exit(1)
 	}
 
 	// Menu nativo do app (backend puro, zero JS): os handlers moram em
@@ -157,6 +158,8 @@ func main() {
 	appupdater.StartupCheck(app)
 
 	if err := app.Run(); err != nil {
-		log.Fatal(err)
+		logging.RecordError("app.shutdown", err, logging.Fields{"stage": "run"})
+		logging.EndSession()
+		os.Exit(1)
 	}
 }

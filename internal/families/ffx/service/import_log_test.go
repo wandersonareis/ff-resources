@@ -55,8 +55,8 @@ func TestNarrateImportWritesUmaLinhaPorBinario(t *testing.T) {
 	if e.Action != "Import" {
 		t.Errorf("ação = %q, queria Import", e.Action)
 	}
-	if e.Path != usDestino {
-		t.Errorf("path = %q, queria o destino do 'us' (%q)", e.Path, usDestino)
+	if e.Path != filepath.Base(usDestino) {
+		t.Errorf("path = %q, queria o nome seguro do destino do 'us' (%q)", e.Path, filepath.Base(usDestino))
 	}
 	if e.Status != uilog.StatusOk {
 		t.Errorf("status = %q, queria %s", e.Status, uilog.StatusOk)

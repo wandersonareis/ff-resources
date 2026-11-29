@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/shared/logging"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // reset reinicializa o sistema de logs em um diretório temporário com o
@@ -142,7 +142,7 @@ func TestFromFrontendValidationAndPersist(t *testing.T) {
 	}
 
 	if err := loggingService.FromFrontend("warn", "célula editada sem tag protegida",
-		map[string]any{"arquivo": "command.bin", "chave@ruim": "valor"}); err != nil {
+		map[string]any{"kind": "objects", "chave@ruim": "valor", "translation": "conteúdo sensível"}); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 
@@ -152,12 +152,11 @@ func TestFromFrontendValidationAndPersist(t *testing.T) {
 	content := appLogContent(t, dir)
 	if !strings.Contains(content, `"source":"frontend"`) ||
 		!strings.Contains(content, `"level":"warn"`) ||
-		!strings.Contains(content, `"arquivo":"command.bin"`) {
+		!strings.Contains(content, `"kind":"objects"`) {
 		t.Fatalf("log do frontend ausente:\n%s", content)
 	}
-	// Campo com chave sanitizada gravado; chave inválida descartada.
-	if strings.Contains(content, `"chave@ruim"`) {
-		t.Fatalf("chave não sanitizada no arquivo:\n%s", content)
+	if strings.Contains(content, `"chave@ruim"`) || strings.Contains(content, "conteúdo sensível") {
+		t.Fatalf("campo não permitido persistido no arquivo:\n%s", content)
 	}
 }
 
@@ -172,8 +171,8 @@ func TestSingleFilePerStart(t *testing.T) {
 	if name == "" {
 		t.Fatal("nenhum arquivo de log gerado")
 	}
-	if !regexp.MustCompile(`^ffx-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.log$`).MatchString(name) {
-		t.Fatalf("nome fora do padrão ffx-<AAAA-MM-DD_HH-MM-SS>.log: %q", name)
+	if !regexp.MustCompile(`^ffx-\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}-[0-9a-f]{8}\.log$`).MatchString(name) {
+		t.Fatalf("nome fora do padrão ffx-<timestamp>-<sessão>.log: %q", name)
 	}
 
 	entries, err := os.ReadDir(dir)
@@ -271,5 +270,68 @@ func TestPruneOldLogsBeyondRetention(t *testing.T) {
 	}
 	if logFilesIn(dir) == "" {
 		t.Fatal("arquivo da execução atual ausente após a poda")
+	}
+}
+
+func TestLegacyLogsRedactAbsolutePaths(t *testing.T) {
+	dir := resetForTest(t)
+	loggingService.Info("arquivo C:\\segredo\\texto.ztr")
+	loggingService.Info("gamedata/ps3data/evento: importando")
+	loggingService.DiagWarn("teste", "destino D:\\segredo\\saida", map[string]any{
+		"path": `C:\segredo\texto.ztr`,
+	})
+	content := appLogContent(t, dir)
+	if strings.Contains(content, `C:\segredo`) || strings.Contains(content, `D:\segredo`) {
+		t.Fatalf("caminho absoluto vazou no log legado: %s", content)
+	}
+	if !strings.Contains(content, "<path>") {
+		t.Fatalf("marcador de redação ausente: %s", content)
+	}
+	if !strings.Contains(content, "gamedata/ps3data/evento: importando") {
+		t.Fatalf("caminho relativo foi redigido indevidamente: %s", content)
+	}
+}
+
+func TestLogLevelFiltersEvents(t *testing.T) {
+	dir := resetForTest(t)
+	t.Setenv("LOG_LEVEL", "warn")
+	t.Setenv("VERBOSE_MODE", "0")
+
+	loggingService.Info("info oculta")
+	loggingService.Warn("aviso visível")
+	loggingService.Error("erro visível")
+
+	content := appLogContent(t, dir)
+	if strings.Contains(content, "info oculta") {
+		t.Fatalf("info não foi filtrado: %s", content)
+	}
+	if !strings.Contains(content, "aviso visível") || !strings.Contains(content, "erro visível") {
+		t.Fatalf("warn/error ausentes: %s", content)
+	}
+
+	t.Setenv("LOG_LEVEL", "debug")
+	loggingService.Debug("debug visível")
+	if !strings.Contains(appLogContent(t, dir), "debug visível") {
+		t.Fatal("debug não foi emitido com LOG_LEVEL=debug")
+	}
+}
+
+func TestLogFileNameIncludesUniqueSessionSuffix(t *testing.T) {
+	dir := resetForTest(t)
+	loggingService.Info("primeira sessão")
+	loggingService.ResetForTest(dir)
+	loggingService.Info("segunda sessão")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			names[entry.Name()] = true
+		}
+	}
+	if len(names) != 2 {
+		t.Fatalf("queria 2 arquivos de sessão distintos, achei %v", names)
 	}
 }
