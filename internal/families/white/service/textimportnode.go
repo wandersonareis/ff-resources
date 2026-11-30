@@ -336,7 +336,7 @@ func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto
 }
 
 func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.ImportSummary, source string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
-	c, _, err := parseTextArtifact(path)
+	c, _, _, err := parseTextArtifact(path)
 	if err != nil {
 		return summary, err
 	}

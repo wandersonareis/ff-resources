@@ -95,7 +95,7 @@ func TestExportEventsEternalCalmScope(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export eternalcalm: %v", err)
 	}
-	if base := filepath.Base(paths[0]); base != "events_all_localizations_eternalcalm.json" {
+	if base := filepath.Base(paths[0]); base != "events_all_localizations_US_BR_eternalcalm.json" {
 		t.Fatalf("nome do artefato: %s", base)
 	}
 
@@ -124,7 +124,7 @@ func TestExportEventsFfxScopeHidesEternalCalm(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export ffx: %v", err)
 	}
-	if base := filepath.Base(paths[0]); base != "events_all_localizations_ffx.json" {
+	if base := filepath.Base(paths[0]); base != "events_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("nome do artefato: %s", base)
 	}
 

@@ -357,7 +357,7 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 		v.Errors = append(v.Errors, "caminho do artefato vazio")
 		return v
 	}
-	c, _, err := parseTextArtifact(path)
+	c, _, _, err := parseTextArtifact(path)
 	if err != nil {
 		v.Errors = append(v.Errors, err.Error())
 		return v

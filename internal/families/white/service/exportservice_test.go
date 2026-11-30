@@ -142,17 +142,17 @@ func TestExportArtifactPath(t *testing.T) {
 		want string
 	}{
 		// O kind legado "ztr" (todos os kinds) mantém o nome antigo.
-		{"ztr", nil, "text_all_localizations_part1.json"},
-		{"", nil, "text_all_localizations_part1.json"},
+		{"ztr", nil, "text_all_localizations_US_BR_part1.json"},
+		{"", nil, "text_all_localizations_US_BR_part1.json"},
 		// Cada kind tem o SEU artefato: nunca colidem no mesmo arquivo.
-		{"resident", nil, "resident_all_localizations_part1.json"},
-		{"event", nil, "event_all_localizations_part1.json"},
-		{"scenario", nil, "scenario_all_localizations_part1.json"},
+		{"resident", nil, "resident_all_localizations_US_BR_part1.json"},
+		{"event", nil, "event_all_localizations_US_BR_part1.json"},
+		{"scenario", nil, "scenario_all_localizations_US_BR_part1.json"},
 		// Uma entrada: o kind prefixa e o "/" do id vira "_".
-		{"resident", []string{"txtres/resident/book/txtres"}, "resident_txtres_resident_book_txtres_all_localizations_part1.json"},
-		{"ztr", []string{"txtres/resident/book/txtres"}, "text_txtres_resident_book_txtres_all_localizations_part1.json"},
+		{"resident", []string{"txtres/resident/book/txtres"}, "resident_txtres_resident_book_txtres_all_localizations_US_BR_part1.json"},
+		{"ztr", []string{"txtres/resident/book/txtres"}, "text_txtres_resident_book_txtres_all_localizations_US_BR_part1.json"},
 		// Subconjunto: escopo entra no nome.
-		{"resident", []string{"a/one", "b/two"}, "resident_sel_2_a_one_all_localizations_part1.json"},
+		{"resident", []string{"a/one", "b/two"}, "resident_sel_2_a_one_all_localizations_US_BR_part1.json"},
 	}
 	for _, c := range cases {
 		got, err := exportArtifactPath("part1", c.kind, c.ids)
@@ -192,7 +192,7 @@ func TestExportArtifactBatchWritesFile(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("paths: %v, quer 1 arquivo", paths)
 	}
-	want := filepath.Join(root, "mods", "edits", "text_all_localizations_part1.json")
+	want := filepath.Join(root, "mods", "edits", "text_all_localizations_US_BR_part1.json")
 	if paths[0] != want {
 		t.Fatalf("caminho: %q, quer %q", paths[0], want)
 	}
@@ -230,7 +230,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(event, dto.ExportOptions{}): %v", err)
 	}
-	want := filepath.Join(root, "mods", "edits", "event_all_localizations_part1.json")
+	want := filepath.Join(root, "mods", "edits", "event_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -250,7 +250,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(resident, dto.ExportOptions{}): %v", err)
 	}
-	want = filepath.Join(root, "mods", "edits", "resident_all_localizations_part1.json")
+	want = filepath.Join(root, "mods", "edits", "resident_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -267,7 +267,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(ztr, dto.ExportOptions{}): %v", err)
 	}
-	want = filepath.Join(root, "mods", "edits", "text_all_localizations_part1.json")
+	want = filepath.Join(root, "mods", "edits", "text_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -352,7 +352,7 @@ func TestExportOnlyEmptyUnitsWritesNothing(t *testing.T) {
 	if len(paths) != 0 {
 		t.Fatalf("lote só com unidade vazia não deveria escrever arquivo: %v", paths)
 	}
-	if _, serr := os.Stat(filepath.Join(root, "mods", "edits", "zone_all_localizations_part1.strings")); serr == nil {
+	if _, serr := os.Stat(filepath.Join(root, "mods", "edits", "zone_all_localizations_US_BR_part1.strings")); serr == nil {
 		t.Error("nenhum artefato deveria existir para o kind vazio")
 	}
 
@@ -433,9 +433,9 @@ func TestExportArtifactBatchMultiKindUmStepPorKind(t *testing.T) {
 	}
 	// Um arquivo por kind — nenhum colide.
 	want := []string{
-		filepath.Join(root, "mods", "edits", "event_all_localizations_part3.json"),
-		filepath.Join(root, "mods", "edits", "resident_all_localizations_part3.json"),
-		filepath.Join(root, "mods", "edits", "scenario_all_localizations_part3.json"),
+		filepath.Join(root, "mods", "edits", "event_all_localizations_US_BR_part3.json"),
+		filepath.Join(root, "mods", "edits", "resident_all_localizations_US_BR_part3.json"),
+		filepath.Join(root, "mods", "edits", "scenario_all_localizations_US_BR_part3.json"),
 	}
 	if len(paths) != len(want) {
 		t.Fatalf("arquivos: %v, quer %d", paths, len(want))
@@ -512,8 +512,8 @@ func TestExportEntryWritesPair(t *testing.T) {
 	if len(paths) != 2 {
 		t.Fatalf("paths: %v, quer o par json + strings", paths)
 	}
-	wantJSON := filepath.Join(root, "mods", "edits", "text_txtres_txtres_all_localizations_part1.json")
-	wantStrings := filepath.Join(root, "mods", "edits", "text_txtres_txtres_all_localizations_part1.strings")
+	wantJSON := filepath.Join(root, "mods", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.json")
+	wantStrings := filepath.Join(root, "mods", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.strings")
 	if paths[0] != wantJSON || paths[1] != wantStrings {
 		t.Fatalf("caminhos: %v, quer %v e %v", paths, wantJSON, wantStrings)
 	}
@@ -548,7 +548,7 @@ func TestExportArtifactBatchStringsV2(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("paths: %v, quer 1 arquivo", paths)
 	}
-	want := filepath.Join(root, "mods", "edits", "text_all_localizations_part1.strings")
+	want := filepath.Join(root, "mods", "edits", "text_all_localizations_US_BR_part1.strings")
 	if paths[0] != want {
 		t.Fatalf("caminho: %q, quer %q", paths[0], want)
 	}
@@ -632,7 +632,7 @@ func TestExportWritesIntoDataModsEdits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch: %v", err)
 	}
-	want := filepath.Join(data, "mods", "edits", "text_all_localizations_part1.json")
+	want := filepath.Join(data, "mods", "edits", "text_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("paths: %v, quer [%s]", paths, want)
 	}

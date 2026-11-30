@@ -3,17 +3,19 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/shared/dto"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 func setupBulkRoot(t *testing.T) string {
 	t.Helper()
-	root := t.TempDir()
+	root := tempdir.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
@@ -141,6 +143,7 @@ func TestBulkTextFromEdits(t *testing.T) {
 		t.Fatalf("texto de edits não validado: %+v", got)
 	}
 }
+
 // TestBulkPreviewBinaryImagePayload: .imgb é validado pelo layout da tabela
 // alvo; tamanho errado bloqueia, tamanho certo passa.
 func TestBulkPreviewBinaryImagePayload(t *testing.T) {
@@ -169,6 +172,7 @@ func TestBulkPreviewBinaryImagePayload(t *testing.T) {
 		t.Fatalf("payload curto deveria falhar: %+v", got)
 	}
 }
+
 // TestBulkPreviewBinaryTextIncompatibleIsError: binário ZTR sem nenhuma chave
 // do alvo vira erro por arquivo e não é selecionado.
 func TestBulkPreviewBinaryTextIncompatibleIsError(t *testing.T) {
@@ -324,6 +328,60 @@ func TestBulkImportTextFormat(t *testing.T) {
 	}
 	if len(csvPreview.Warnings) == 0 {
 		t.Fatalf("esperado aviso de artefatos de outro formato, veio %+v", csvPreview)
+	}
+}
+
+func TestBulkPreviewFiltersOtherLanguagePair(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "br.json"),
+		textUnitCollection(unitID, "part1",
+			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
+	spOpts := textArtifactOptions()
+	spOpts.TargetLang = "sp"
+	spOpts.TargetLanguageName = "sp"
+	writeTextArtifactWithOptions(t, filepath.Join(TranslatedTextRoot("part1"), "sp.json"),
+		textUnitCollection(unitID, "part1",
+			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"}), spOpts)
+
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeTextImage, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.Texts != 1 || got.SelectedTexts != 1 {
+		t.Fatalf("bulk = %+v, esperado apenas o par atual", got)
+	}
+	if !strings.Contains(strings.Join(got.Warnings, "\n"), "US→SP") {
+		t.Fatalf("esperado aviso de par ignorado, veio %+v", got.Warnings)
+	}
+}
+
+func TestBulkImportOtherLanguagePairIsNotApplied(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+
+	spOpts := textArtifactOptions()
+	spOpts.TargetLang = "sp"
+	spOpts.TargetLanguageName = "sp"
+	writeTextArtifactWithOptions(t, filepath.Join(TranslatedTextRoot("part1"), "sp.json"),
+		textUnitCollection(unitID, "part1",
+			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"}), spOpts)
+
+	res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "json",
+		dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("ImportBulk: %v", err)
+	}
+	if res.TextsApplied != 0 {
+		t.Fatalf("texto de outro par aplicado: %+v", res)
+	}
+	if _, err := os.Stat(filepath.Join(root, "mods", "part1", unitID+"_us.ztr")); !os.IsNotExist(err) {
+		t.Fatalf("mods não deveria ser gravado (err=%v)", err)
 	}
 }
 

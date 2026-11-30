@@ -65,6 +65,28 @@ func (XLSXFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto
 	return unmarshalV1(rows, opts)
 }
 
+func (XLSXFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	header, rows, err := decode(data)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	if header == nil {
+		return dto.Collection{}, formatters.DocumentInfo{}, nil
+	}
+	v, err := tabular.Detect(header)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	if v == tabular.V2 {
+		return unmarshalV2Info(rows, opts)
+	}
+	c, err := unmarshalV1(rows, opts)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	return c, formatters.DocumentInfo{}, nil
+}
+
 // XLSXFormatterNoDedup serializa SEM dedup (todo texto literal).
 type XLSXFormatterNoDedup struct{}
 
@@ -102,6 +124,10 @@ func (XLSXFormatterNoDedup) Unmarshal(data []byte) (dto.Collection, error) {
 // UnmarshalOptions parseia respeitando o idioma fonte e a identidade.
 func (XLSXFormatterNoDedup) UnmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, error) {
 	return NewXLSXFormatter().UnmarshalOptions(data, opts)
+}
+
+func (XLSXFormatterNoDedup) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return NewXLSXFormatter().UnmarshalOptionsInfo(data, opts)
 }
 
 func init() {

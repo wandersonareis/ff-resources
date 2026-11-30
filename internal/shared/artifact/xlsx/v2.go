@@ -19,5 +19,10 @@ func marshalV2(c dto.Collection, opts formatters.Options) ([]byte, error) {
 
 // unmarshalV2 lê a gramática nova.
 func unmarshalV2(rows []tabular.Row, opts formatters.Options) (dto.Collection, error) {
-	return tabular.ParseV2(rows, opts)
+	c, _, err := unmarshalV2Info(rows, opts)
+	return c, err
+}
+
+func unmarshalV2Info(rows []tabular.Row, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return tabular.ParseV2Info(rows, opts)
 }

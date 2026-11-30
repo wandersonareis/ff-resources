@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	formatters "ffresources/internal/shared/artifact"
 	_ "ffresources/internal/shared/artifact/csv"
@@ -79,19 +80,27 @@ type textImportAccumulator struct {
 }
 
 type textImportUnit struct {
-	ID    string
-	Kind  string
-	Rows  map[string]textImportRow
-	Files map[string]bool
+	ID       string
+	Kind     string
+	Rows     map[string]textImportRow
+	Files    map[string]bool
+	conflict *textImportConflict
 }
 
 type textImportRow struct {
-	target string
-	source string
-	index  int
-	line   int
-	key    string
-	file   string
+	target  string
+	source  string
+	index   int
+	line    int
+	key     string
+	file    string
+	modTime time.Time
+}
+
+type textImportConflict struct {
+	count  int
+	winner string
+	loser  string
 }
 
 // textImportUnitPlan é a unidade já validada contra o pristine atual.
@@ -171,17 +180,49 @@ func walkTextArtifacts(root string) ([]string, error) {
 }
 
 // parseTextArtifact lê UM artefato pelo registry de formatters.
-func parseTextArtifact(path string) (dto.Collection, string, error) {
+func parseTextArtifact(path string) (dto.Collection, string, formatters.DocumentInfo, error) {
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 	f, ok := formatters.Get(ext)
 	if !ok {
-		return nil, ext, fmt.Errorf("formato não suportado: %s (use .json, .strings, .csv, .xlsx ou .po)", ext)
+		return nil, ext, formatters.DocumentInfo{}, fmt.Errorf("formato não suportado: %s (use .json, .strings, .csv, .xlsx ou .po)", ext)
 	}
-	c, err := formatters.NewReader(f, path, textArtifactOptions()).Read()
+	c, info, err := formatters.ReadInfo(f, path, textArtifactOptions())
 	if err != nil {
-		return nil, ext, err
+		return nil, ext, formatters.DocumentInfo{}, err
 	}
-	return c, ext, nil
+	return c, ext, legacyTextArtifactInfo(info), nil
+}
+
+func legacyTextArtifactInfo(info formatters.DocumentInfo) formatters.DocumentInfo {
+	if info.Declared {
+		return info
+	}
+	return formatters.DocumentInfo{SourceLang: "us", TargetLang: "br"}
+}
+
+func textArtifactMatchesConfig(info formatters.DocumentInfo) bool {
+	return formatters.AliasSource(config.DefaultLanguage(), info.SourceLang) &&
+		formatters.AliasTarget(config.TargetLanguage(), info.TargetLang)
+}
+
+func textArtifactPair(info formatters.DocumentInfo) string {
+	return strings.ToUpper(info.SourceLang) + "→" + strings.ToUpper(info.TargetLang)
+}
+
+func sortedTextImportPairs(in map[string]int) []string {
+	out := make([]string, 0, len(in))
+	for pair := range in {
+		out = append(out, pair)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func textImportCandidateWins(a, b textImportRow) bool {
+	if !a.modTime.Equal(b.modTime) {
+		return a.modTime.After(b.modTime)
+	}
+	return strings.ToLower(filepath.ToSlash(a.file)) < strings.ToLower(filepath.ToSlash(b.file))
 }
 
 // normalizedTextImportOptions garante um destino: a UI manda os flags
@@ -213,7 +254,7 @@ func isSystemTextUnit(id string) bool {
 
 // addCollection acumula as entradas de UM artefato. Devolve true quando pelo
 // menos uma unidade/row entrou no escopo.
-func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, wants map[string]bool) bool {
+func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, modTime time.Time, wants map[string]bool) bool {
 	added := false
 	for _, key := range c.SortedKeys() {
 		entry := c[key]
@@ -272,13 +313,37 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 			if row.Target == "" {
 				continue // sem tradução: nada a aplicar
 			}
-			u.Rows[name] = textImportRow{
-				target: row.Target,
-				source: row.Source,
-				index:  row.Index,
-				line:   row.ArtifactLine(),
-				key:    name,
-				file:   sourcePath,
+			candidate := textImportRow{
+				target:  row.Target,
+				source:  row.Source,
+				index:   row.Index,
+				line:    row.ArtifactLine(),
+				key:     name,
+				file:    sourcePath,
+				modTime: modTime,
+			}
+			existing, exists := u.Rows[name]
+			if !exists {
+				u.Rows[name] = candidate
+				continue
+			}
+			if existing.target != candidate.target {
+				winner, loser := existing, candidate
+				if textImportCandidateWins(candidate, existing) {
+					winner, loser = candidate, existing
+					u.Rows[name] = candidate
+				}
+				if u.conflict == nil {
+					u.conflict = &textImportConflict{winner: filepath.Base(winner.file), loser: filepath.Base(loser.file)}
+				} else {
+					u.conflict.winner = filepath.Base(winner.file)
+					u.conflict.loser = filepath.Base(loser.file)
+				}
+				u.conflict.count++
+				continue
+			}
+			if textImportCandidateWins(candidate, existing) {
+				u.Rows[name] = candidate
 			}
 		}
 	}
@@ -320,15 +385,19 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		files: map[string]bool{},
 	}
 	batch := dto.ImportBatch{
-		Root:     root,
-		Kinds:    []string{},
-		Files:    []string{},
-		Errors:   []string{},
-		Warnings: []string{},
+		Root:       root,
+		Kinds:      []string{},
+		Files:      []string{},
+		SourceLang: config.DefaultLanguage(),
+		TargetLang: config.TargetLanguage(),
+		Errors:     []string{},
+		Warnings:   []string{},
 	}
 	summary := dto.ImportSummary{
 		Path:        "",
 		Version:     part,
+		SourceLang:  config.DefaultLanguage(),
+		TargetLang:  config.TargetLanguage(),
 		Languages:   []string{},
 		SavesBinary: opts.WriteMods,
 		Entries:     []dto.ImportEntryInfo{},
@@ -340,13 +409,15 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	langs := map[string]bool{}
 	format := ""
 	kindCounts := map[string]int{}
+	ignoredPairs := map[string]int{}
+	var artifactInfo formatters.DocumentInfo
 
 	for _, file := range files {
 		path := file
 		if !filepath.IsAbs(file) {
 			path = filepath.Join(root, file)
 		}
-		c, ext, err := parseTextArtifact(path)
+		c, ext, info, err := parseTextArtifact(path)
 		if err != nil {
 			if single {
 				return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
@@ -357,6 +428,28 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		if format == "" {
 			format = ext
 		}
+		artifactInfo = info
+		if !textArtifactMatchesConfig(info) {
+			pair := textArtifactPair(info)
+			if single {
+				acc.warnings = append(acc.warnings, fmt.Sprintf(
+					"artefato declara %s, configuração %s→%s; confirme antes de aplicar",
+					pair, strings.ToUpper(config.DefaultLanguage()), strings.ToUpper(config.TargetLanguage())))
+			} else {
+				ignoredPairs[pair]++
+			}
+		}
+		st, serr := os.Stat(path)
+		if serr != nil {
+			if single {
+				return nil, fmt.Errorf("%s: %w", filepath.Base(path), serr)
+			}
+			batch.Errors = append(batch.Errors, fmt.Sprintf("%s: %v", file, serr))
+			continue
+		}
+		if !single && !textArtifactMatchesConfig(info) {
+			continue
+		}
 		for _, entry := range c {
 			for _, row := range entry.Rows {
 				for lang := range row.Text {
@@ -364,10 +457,22 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				}
 			}
 		}
-		acc.addCollection(part, p, c, file, path, wants)
+		acc.addCollection(part, p, c, file, path, st.ModTime(), wants)
 		if single {
 			summary.Path = path
 		}
+	}
+	for _, pair := range sortedTextImportPairs(ignoredPairs) {
+		acc.warnings = append(acc.warnings, fmt.Sprintf(
+			"%d artefato(s) %s ignorado(s); configure o par ou re-exporte",
+			ignoredPairs[pair], pair))
+	}
+	for _, count := range ignoredPairs {
+		batch.IgnoredLanguageFiles += count
+	}
+	if single && (artifactInfo.SourceLang != "" || artifactInfo.TargetLang != "") {
+		summary.SourceLang = artifactInfo.SourceLang
+		summary.TargetLang = artifactInfo.TargetLang
 	}
 	if single && summary.Path == "" && len(files) == 1 {
 		summary.Path = files[0]
@@ -537,6 +642,16 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		plan.summary.EntryCount++
 		plan.summary.TotalIndices += len(u.Rows)
 		plan.summary.ChangedTexts += changed
+	}
+
+	for _, unitID := range unitIDs {
+		u := acc.units[unitID]
+		if u.conflict == nil {
+			continue
+		}
+		acc.warnings = append(acc.warnings, fmt.Sprintf(
+			"%s: %d chave(s) divergentes entre artefatos do mesmo par; vencedor: %s, alternativa: %s",
+			unitID, u.conflict.count, u.conflict.winner, u.conflict.loser))
 	}
 
 	// Um aviso só para o artefato inteiro quando ele não muda nada (ou é 100%

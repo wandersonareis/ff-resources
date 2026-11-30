@@ -15,3 +15,7 @@ const TranslationLanguage = "pt-BR"
 // idiomas de linha do formato — `pt-BR` acima é o nome do header PO, não um
 // código de linha.
 const DefaultTargetLocalization = "br"
+
+// LegacyTargetLocalization é o alvo histórico dos artefatos v1/PO antigos, que
+// não declaram par source/target. Não acompanha um futuro target configurável.
+const LegacyTargetLocalization = "br"

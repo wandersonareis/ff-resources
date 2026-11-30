@@ -220,6 +220,18 @@ entregam o `dto.Collection` pronto e um `formatters.Options` por chamada:
   pelo orquestrador e `DedupEnabled()` devolve `false` quando desligado.
 - `CheckWrite`: a família injeta a própria trava de escrita (o FFX passa
   `common.CheckWritablePath`; o White não precisa).
+- **Nome por par de idioma**: todo export de texto inclui
+  `_<SOURCE>_<TARGET>` em maiúsculas antes do sufixo de versão/part
+  (`resident_all_localizations_US_BR_part1.json`,
+  `events_all_localizations_US_BR_ffx2.json`). O sufixo é identificação visual;
+  a classificação no import usa o metadata do formato (`DocumentInfo`), nunca
+  o nome do arquivo. No FFX, escrita sempre usa o nome novo e leitura canônica
+  tenta o nome novo antes do antigo (fallback para artefatos existentes).
+- **Import por par**: o lote translated/bulk aplica apenas o par configurado.
+  Outros pares são ignorados com aviso; arquivo avulso pode ser confirmado com
+  aviso. Conflito de mesma chave/coordenada no mesmo par escolhe o arquivo com
+  `mtime` mais recente (empate por caminho alfabético) e avisa uma vez por
+  unidade/entrada.
 
 Campos exclusivos de um jogo (`Character`/`Kind`, `Metadata.Files`,
 `ImageEntry.AssetPath/DDSData/...`, `Vbf*`) ficam **opcionais no DTO único**;
@@ -286,6 +298,13 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   pristino vem da fonte **validada** (filelist/white bin), com `data/` só como
   fallback quando a unidade não está indexada. Os destinos são os mesmos do
   import de imagens: **Comprimir** e/ou **Inserir**.
+- **Par source/target no import**: o lote aceita apenas artefatos cujo par
+  declarado case com a configuração atual (`us→br` por padrão); outros pares
+  ficam de fora com contagem e aviso agregado. O arquivo avulso é explícito:
+  mantém o import, mas o resumo avisa quando o par diverge. Quando dois
+  artefatos do MESMO par repetem a mesma chave do ZTR com tradução diferente,
+  o arquivo com `mtime` mais recente vence (empate pelo caminho alfabético) e o
+  resumo emite um único aviso por unidade com o vencedor e a alternativa.
 - **Formatos de texto v2**: JSON, CSV e XLSX exportam **v2** e continuam lendo
   **v1**. JSON declara `format_version`/`source_lang`/`target_lang` no
   `metadata` e leva a tradução no próprio `text` (no idioma alvo, sempre
@@ -294,7 +313,11 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   booleanos (no máximo uma linha `source=true` e uma `target=true` por arquivo,
   com erro manual se houver mais de uma) e a versão é detectada pelo **header**,
   nunca pelo valor das células. PO continua no formato atual (`msgid`/`msgstr`
-  já separam fonte/alvo).
+  já separam fonte/alvo) e passa a declarar o par nos headers
+  `X-Source-Language`/`X-Target-Language`; PO antigo é lido como `us→br`. Os
+  parsers expõem o par como `formatters.DocumentInfo` (`Declared=false` quando
+  o formato não declara); os importadores normalizam artefatos v1/PO antigo
+  para o par histórico `us→br`.
 - **Values idênticos no import de texto**: a opção
   **Pular linhas idênticas no import de texto** em Configurações (global,
   desligada por padrão, persistida no `localStorage` como tema/layout) viaja em
@@ -326,7 +349,10 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   **binários** de `mods/partN` (o que o import com "Comprimir" gravou),
   **textos** de `mods/translated/text/<part>` e `mods/edits` (exportados/avulsos)
   no formato escolhido no seletor global de export, e **imagens** de
-  `mods/edits/images/<part>` e `mods/translated/images/<part>`. Modo **Padrão**
+  `mods/edits/images/<part>` e `mods/translated/images/<part>`. Os textos de
+  outro par source/target não entram na validação nem na contagem de
+  selecionados; o sumário mostra o par ativo e quantos artefatos ficaram fora.
+  Modo **Padrão**
   usa binário válido e completa com texto/imagem (precedência binário > texto >
   imagem por alvo); **Binário** só insere no filelist; **Texto/Imagem** ignora
   binários.
@@ -536,10 +562,10 @@ Onde a regra vive:
   até a UI junto do `Type` (que continua sendo a categoria de **conteúdo**, o
   ícone da linha; `kind` é o escopo — os dois eixos são independentes);
 - **export** `internal/families/white/service/export.go` — `ExportArtifactBatch` filtra por kind e o
-  artefato passa a se chamar `<kind>_all_localizations_<part>.<ext>`
-  (`resident_all_localizations_part1.json`, `event_all_…`), então duas
-  famílias nunca colidem no mesmo arquivo. O kind legado `ztr` continua
-  aceito e significa "todos os kinds da part";
+  artefato passa a se chamar `<kind>_all_localizations_<US_BR>_<part>.<ext>`
+  (`resident_all_localizations_US_BR_part1.json`, `event_all_…`), então duas
+  famílias e dois pares de idioma nunca colidem no mesmo arquivo. O kind legado
+  `ztr` continua aceito e significa "todos os kinds da part";
 - **frontend** `src/lib/ffx/kinds.ts` (lista por part), `src/lib/ffx/text-kind.ts`
   (o mesmo mapeamento do backend, para a folha do filelist abrir a unidade com
   o kind certo antes de qualquer listagem) e `buildUnitTree`

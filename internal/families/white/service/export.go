@@ -567,9 +567,9 @@ func writeArtifact(part, kind string, ids []string, c dto.Collection, format str
 // O KIND entra no nome: cada família de texto tem o seu artefato, então
 // "resident" e "event" nunca colidem no mesmo arquivo.
 //
-//	tudo do kind (ids vazio) → resident_all_localizations_<part>.<ext>
-//	1 entrada                → resident_<id>_all_localizations_<part>.<ext>
-//	N entradas               → resident_sel_<n>_<id1>_all_localizations_<part>.<ext>
+//	tudo do kind (ids vazio) → resident_all_localizations_<US_BR>_<part>.<ext>
+//	1 entrada                → resident_<id>_all_localizations_<US_BR>_<part>.<ext>
+//	N entradas               → resident_sel_<n>_<id1>_all_localizations_<US_BR>_<part>.<ext>
 //
 // kind vazio ou "ztr" (o conjunto antigo, todos os kinds) usa o prefixo
 // "text" — que é o nome que os artefatos antigos já têm.
@@ -584,14 +584,18 @@ func exportArtifactPath(part, kind string, ids []string) (string, error) {
 	}
 	part = config.NormalizePart(part)
 	prefix := sanitizeExportKind(kind)
+	langSuffix, err := formatters.LanguagePairSuffix(config.DefaultLanguage(), config.TargetLanguage())
+	if err != nil {
+		return "", err
+	}
 	var name string
 	switch len(ids) {
 	case 0:
-		name = fmt.Sprintf("%s_all_localizations_%s.json", prefix, part)
+		name = fmt.Sprintf("%s_all_localizations%s_%s.json", prefix, langSuffix, part)
 	case 1:
-		name = fmt.Sprintf("%s_%s_all_localizations_%s.json", prefix, sanitizeExportID(ids[0]), part)
+		name = fmt.Sprintf("%s_%s_all_localizations%s_%s.json", prefix, sanitizeExportID(ids[0]), langSuffix, part)
 	default:
-		name = fmt.Sprintf("%s_sel_%d_%s_all_localizations_%s.json", prefix, len(ids), sanitizeExportID(ids[0]), part)
+		name = fmt.Sprintf("%s_sel_%d_%s_all_localizations%s_%s.json", prefix, len(ids), sanitizeExportID(ids[0]), langSuffix, part)
 	}
 	return filepath.Join(edits, name), nil
 }

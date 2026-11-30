@@ -105,6 +105,50 @@ func (f POFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto
 	return unmarshalOptions(data, opts)
 }
 
+func (f POFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	entries, err := parsePO(string(data))
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	info := formatters.DocumentInfo{}
+	for _, e := range entries {
+		if e.msgctxt != "" || e.msgid != "" {
+			continue
+		}
+		info = poHeaderInfo(e.msgstr)
+		break
+	}
+	c, err := unmarshalOptions(data, opts)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	return c, info, nil
+}
+
+func poHeaderInfo(value string) formatters.DocumentInfo {
+	info := formatters.DocumentInfo{}
+	source, target := "", ""
+	for _, line := range strings.Split(value, "\n") {
+		name, field, found := strings.Cut(strings.TrimSpace(line), ": ")
+		if !found {
+			continue
+		}
+		switch name {
+		case "X-Source-Language":
+			source = strings.ToLower(strings.TrimSpace(field))
+		case "X-Target-Language":
+			target = strings.ToLower(strings.TrimSpace(field))
+		}
+	}
+	if source == "" || target == "" {
+		return info
+	}
+	if _, err := formatters.LanguagePairSuffix(source, target); err != nil {
+		return info
+	}
+	return formatters.DocumentInfo{SourceLang: source, TargetLang: target, Declared: true}
+}
+
 // marshal é o motor único da escrita: cabeçalho PO + uma entrada por row,
 // na ordem das entradas (SortedKeys) e das rows (Index).
 func (f POFormatter) marshal(c dto.Collection, opts formatters.Options) ([]byte, error) {
@@ -140,6 +184,8 @@ func writeHeader(b *strings.Builder, opts formatters.Options) {
 		"Content-Type: text/plain; charset=UTF-8",
 		"Content-Transfer-Encoding: 8bit",
 		"Language: " + opts.TargetLanguage(),
+		"X-Source-Language: " + opts.Source(),
+		"X-Target-Language: " + opts.Target(),
 	} {
 		b.WriteString("\"" + escapePO(field) + "\\n\"\n")
 	}

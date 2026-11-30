@@ -53,6 +53,30 @@ func (JSONFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto
 	return unmarshalV1(data, opts)
 }
 
+func (JSONFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	info, err := detectVersion(data)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	if info.Version >= formatVersion {
+		c, err := unmarshalV2(data, opts, info)
+		if err != nil {
+			return nil, formatters.DocumentInfo{}, err
+		}
+		return c, formatters.DocumentInfo{
+			FormatVersion: info.Version,
+			SourceLang:    info.SourceLang,
+			TargetLang:    info.TargetLang,
+			Declared:      true,
+		}, nil
+	}
+	c, err := unmarshalV1(data, opts)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	return c, formatters.DocumentInfo{}, nil
+}
+
 // JSONNoDedupFormatter serializa SEM o dedup de conteúdo.
 type JSONNoDedupFormatter struct{}
 
@@ -85,6 +109,10 @@ func (JSONNoDedupFormatter) Unmarshal(data []byte) (dto.Collection, error) {
 // UnmarshalOptions parseia respeitando o idioma fonte e a identidade.
 func (JSONNoDedupFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, error) {
 	return (JSONFormatter{}).UnmarshalOptions(data, opts)
+}
+
+func (JSONNoDedupFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return (JSONFormatter{}).UnmarshalOptionsInfo(data, opts)
 }
 
 func init() {

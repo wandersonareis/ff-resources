@@ -850,6 +850,7 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	}
 
 	var imported dto.Collection
+	var documentInfo formatters.DocumentInfo
 	var format string
 	switch ext := strings.ToLower(filepath.Ext(path)); ext {
 	case ".json":
@@ -867,10 +868,11 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	if !ok {
 		return nil, fmt.Errorf("formatter %s não registrado", format)
 	}
-	imported, err = f.Unmarshal(raw)
+	imported, documentInfo, err = formatters.UnmarshalInfo(f, raw, common.ArtifactOptions(nil))
 	if err != nil {
 		return nil, fmt.Errorf("falha ao analisar o arquivo: %w", err)
 	}
+	documentInfo = common.LegacyArtifactInfo(documentInfo)
 	if len(imported) == 0 {
 		return nil, fmt.Errorf("arquivo sem entradas: %s", filepath.Base(path))
 	}
@@ -895,11 +897,13 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	}
 
 	summary := dto.ImportSummary{
-		Path:      path,
-		Format:    format,
-		Kind:      kind,
-		Version:   version.String(),
-		Languages: importLanguages(imported),
+		Path:       path,
+		Format:     format,
+		Kind:       kind,
+		Version:    version.String(),
+		SourceLang: documentInfo.SourceLang,
+		TargetLang: documentInfo.TargetLang,
+		Languages:  importLanguages(imported),
 		// Toda importação confirmada reconstrói e grava os binários em mods/;
 		// o aviso no modal deixa o efeito explícito antes de aplicar.
 		SavesBinary: true,

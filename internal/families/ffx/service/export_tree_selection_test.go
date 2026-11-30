@@ -27,10 +27,10 @@ func TestTreeBulkPrefixSeparatesFromCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatalf("tree: %v", err)
 	}
-	if filepath.Base(canonical) != "events_all_localizations_ffx2.json" {
+	if filepath.Base(canonical) != "events_all_localizations_US_BR_ffx2.json" {
 		t.Fatalf("canonical inesperado: %s", canonical)
 	}
-	if filepath.Base(tree) != "tree_events_all_localizations_ffx2.json" {
+	if filepath.Base(tree) != "tree_events_all_localizations_US_BR_ffx2.json" {
 		t.Fatalf("tree inesperado: %s", tree)
 	}
 	if tree == canonical {
@@ -76,7 +76,7 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("battletext: %v", err)
 	}
-	if filepath.Base(bt) != "tree_battletext_all_localizations_ffx.json" {
+	if filepath.Base(bt) != "tree_battletext_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("battletext: %s", bt)
 	}
 
@@ -84,7 +84,7 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("objects: %v", err)
 	}
-	if filepath.Base(ob) != "tree_objects_all_localizations_ffx.json" {
+	if filepath.Base(ob) != "tree_objects_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("objects: %s", ob)
 	}
 
@@ -92,7 +92,7 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("macro: %v", err)
 	}
-	if filepath.Base(mc) != "tree_macro_dictionary_all_localizations_ffx2.json" {
+	if filepath.Base(mc) != "tree_macro_dictionary_all_localizations_US_BR_ffx2.json" {
 		t.Fatalf("macro: %s", mc)
 	}
 
@@ -100,7 +100,7 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 	if err != nil {
 		t.Fatalf("help: %v", err)
 	}
-	if filepath.Base(hp) != "tree_help_all_localizations_ffx.json" {
+	if filepath.Base(hp) != "tree_help_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("help: %s", hp)
 	}
 }
@@ -166,7 +166,7 @@ func TestTreeSelectionExportImportRoundtrip(t *testing.T) {
 					format, len(paths), paths)
 			}
 			artifact := paths[0]
-			if base := filepath.Base(artifact); base != "tree_battletext_all_localizations_ffx."+format {
+			if base := filepath.Base(artifact); base != "tree_battletext_all_localizations_US_BR_ffx."+format {
 				t.Fatalf("nome do artefato: %s", base)
 			}
 

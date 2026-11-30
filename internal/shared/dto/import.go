@@ -58,6 +58,8 @@ type ImportSummary struct {
 	Format       string   `json:"format"` // "json" | "strings" | "ztr" | "bin"
 	Kind         string   `json:"kind"`
 	Version      string   `json:"version"`
+	SourceLang   string   `json:"source_lang,omitempty"`
+	TargetLang   string   `json:"target_lang,omitempty"`
 	Languages    []string `json:"languages"`
 	EntryCount   int      `json:"entry_count"`
 	TotalIndices int      `json:"total_indices"`
@@ -126,6 +128,8 @@ type BulkImportPreview struct {
 	Format string `json:"format"`
 	// Root é a pasta mods/<part> varrida para os binários.
 	Root             string `json:"root"`
+	SourceLang       string `json:"source_lang,omitempty"`
+	TargetLang       string `json:"target_lang,omitempty"`
 	Binaries         int    `json:"binaries"`
 	Texts            int    `json:"texts"`
 	Images           int    `json:"images"`
@@ -133,8 +137,9 @@ type BulkImportPreview struct {
 	SelectedTexts    int    `json:"selected_texts"`
 	SelectedImages   int    `json:"selected_images"`
 	// Ignored* foram encontrados mas perdem para uma fonte de maior prioridade.
-	IgnoredTexts  int `json:"ignored_texts"`
-	IgnoredImages int `json:"ignored_images"`
+	IgnoredTexts             int `json:"ignored_texts"`
+	IgnoredImages            int `json:"ignored_images"`
+	IgnoredLanguageArtifacts int `json:"ignored_language_artifacts"`
 	// Issues são falhas por arquivo já detectadas no preview (imagem inválida,
 	// artefato ilegível). Não bloqueiam o resto do lote.
 	Issues   []BulkImportIssue `json:"issues"`
@@ -167,9 +172,12 @@ type ImportBatch struct {
 	// Kinds são os kinds pedidos que de fato tiveram arquivo encontrado.
 	Kinds []string `json:"kinds"`
 	// Files são os arquivos varridos, relativos a Root (mantém o resumo legível).
-	Files        []string `json:"files"`
-	EntryCount   int      `json:"entry_count"`
-	ChangedTexts int      `json:"changed_texts"`
+	Files                []string `json:"files"`
+	SourceLang           string   `json:"source_lang,omitempty"`
+	TargetLang           string   `json:"target_lang,omitempty"`
+	IgnoredLanguageFiles int      `json:"ignored_language_files"`
+	EntryCount           int      `json:"entry_count"`
+	ChangedTexts         int      `json:"changed_texts"`
 	// Errors agrega os bloqueadores GLOBAIS por arquivo (estouro do
 	// dicionário macro): o arquivo inteiro é pulado e o lote segue.
 	Errors []string `json:"errors"`

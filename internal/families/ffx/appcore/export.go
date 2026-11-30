@@ -15,14 +15,14 @@ import (
 
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
+	"ffresources/internal/families/ffx/service"
 	"ffresources/internal/shared/artifact"
 	_ "ffresources/internal/shared/artifact/csv"
 	_ "ffresources/internal/shared/artifact/json"
 	_ "ffresources/internal/shared/artifact/po"
 	_ "ffresources/internal/shared/artifact/strings"
 	_ "ffresources/internal/shared/artifact/xlsx"
-	"ffresources/internal/families/ffx/service"
+	"ffresources/internal/shared/dto"
 )
 
 // ExportRequest é o pedido de export de texto (um lote de binários).
@@ -145,7 +145,11 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 	}
 
 	key := artifactKeyOf(d.Kind, c)
-	baseName := ExportBaseName(d.Kind, version, key, req.Format)
+	baseName, err := ExportBaseName(d.Kind, version, key, req.Format)
+	if err != nil {
+		outcome.Reason = err.Error()
+		return outcome
+	}
 	target, existed := ExportOutputPath(input, baseName, req.Collision)
 	if req.OutDir != "" {
 		target = filepath.Join(req.OutDir, filepath.Base(target))

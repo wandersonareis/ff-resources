@@ -89,10 +89,10 @@ func TestTableBulkPathScopes(t *testing.T) {
 		kind string
 		want string
 	}{
-		{KindBattleText, "battletext_all_localizations_ffx.json"},
-		{KindCloud, "cloudsave_all_localizations_ffx.json"},
-		{KindMenuMain, "mainmenu_all_localizations_ffx.json"},
-		{KindTutorial, "tuto_all_localizations_ffx.json"},
+		{KindBattleText, "battletext_all_localizations_US_BR_ffx.json"},
+		{KindCloud, "cloudsave_all_localizations_US_BR_ffx.json"},
+		{KindMenuMain, "mainmenu_all_localizations_US_BR_ffx.json"},
+		{KindTutorial, "tuto_all_localizations_US_BR_ffx.json"},
 	}
 	bulks := make(map[string]bool, len(cases))
 	for _, tc := range cases {
@@ -163,7 +163,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("exportar tudo de battletext: %d arquivo(s) (%v), queria 1", len(paths), paths)
 	}
-	if base := filepath.Base(paths[0]); base != "battletext_all_localizations_ffx.json" {
+	if base := filepath.Base(paths[0]); base != "battletext_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("bulk battletext: %q", base)
 	}
 	read, err := formatters.NewReader(jsonfmt.JSONFormatter{}, paths[0]).Read()
@@ -191,7 +191,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export .strings battletext: %v", err)
 	}
-	if len(spaths) != 1 || filepath.Base(spaths[0]) != "battletext_all_localizations_ffx.strings" {
+	if len(spaths) != 1 || filepath.Base(spaths[0]) != "battletext_all_localizations_US_BR_ffx.strings" {
 		t.Fatalf("bulk .strings battletext: %v", spaths)
 	}
 
@@ -201,7 +201,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export seleção battletext: %v", err)
 	}
-	if len(sel) != 1 || filepath.Base(sel[0]) != "bika00_10_all_localizations_ffx.json" {
+	if len(sel) != 1 || filepath.Base(sel[0]) != "bika00_10_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("seleção battletext: %v", sel)
 	}
 	if sel[0] == paths[0] {
@@ -214,7 +214,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export menumain: %v", err)
 	}
-	if len(mpaths) != 1 || filepath.Base(mpaths[0]) != "mainmenu_all_localizations_ffx.json" {
+	if len(mpaths) != 1 || filepath.Base(mpaths[0]) != "mainmenu_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("bulk menumain: %v", mpaths)
 	}
 	mread, err := formatters.NewReader(jsonfmt.JSONFormatter{}, mpaths[0]).Read()
@@ -240,7 +240,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export cloud: %v", err)
 	}
-	if len(cpaths) != 1 || filepath.Base(cpaths[0]) != "cloudsave_all_localizations_ffx.json" {
+	if len(cpaths) != 1 || filepath.Base(cpaths[0]) != "cloudsave_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("bulk cloud: %v", cpaths)
 	}
 	perCloud, err := ffxpaths.ObjectsJSONPath("cloud", common.GameVersionFFX)

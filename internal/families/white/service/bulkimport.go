@@ -180,16 +180,21 @@ func bulkTextFiles(part, format string) (files []bulkTextArtifact, other int, er
 
 // bulkTextItems enumera (unidade, artefato) a partir do metadata dos
 // artefatos. É a entrada do serviço de validação: um job por unidade.
-func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateItem, other int, warnings, errs []string, err error) {
+func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
 	files, other, err := bulkTextFiles(part, format)
 	if err != nil {
-		return nil, 0, nil, nil, err
+		return nil, 0, 0, nil, nil, err
 	}
+	ignoredPairs := map[string]int{}
 	for _, artifact := range files {
 		path := artifact.Path
-		c, _, perr := parseTextArtifact(path)
+		c, _, info, perr := parseTextArtifact(path)
 		if perr != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", artifact.Rel, perr))
+			continue
+		}
+		if !textArtifactMatchesConfig(info) {
+			ignoredPairs[textArtifactPair(info)]++
 			continue
 		}
 		for _, key := range c.SortedKeys() {
@@ -210,7 +215,13 @@ func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateIt
 			items = append(items, dto.TextValidateItem{UnitID: id, Path: path})
 		}
 	}
-	return items, other, warnings, errs, nil
+	for _, pair := range sortedTextImportPairs(ignoredPairs) {
+		warnings = append(warnings, fmt.Sprintf(
+			"%d artefato(s) %s ignorado(s); configure o par ou re-exporte",
+			ignoredPairs[pair], pair))
+		ignoredLanguage += ignoredPairs[pair]
+	}
+	return items, other, ignoredLanguage, warnings, errs, nil
 }
 
 // bulkImageItems varre as DUAS pastas de imagem: os DDS exportados pelo app
@@ -268,9 +279,11 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	root, _ := config.PartRoot("mods", part)
 	out := dto.BulkImportPreview{
 		Mode: mode, Format: format, Root: root,
-		Issues:   []dto.BulkImportIssue{},
-		Warnings: []string{},
-		Errors:   []string{},
+		SourceLang: config.DefaultLanguage(),
+		TargetLang: config.TargetLanguage(),
+		Issues:     []dto.BulkImportIssue{},
+		Warnings:   []string{},
+		Errors:     []string{},
 	}
 
 	binaries, err := scanBulkBinaries(part)
@@ -301,10 +314,11 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	out.Warnings = append(out.Warnings, bulkBinarySizeWarnings(part, validBinaries, baseMode)...)
 
 	// ---- TEXTO: translated/text + edits, baseline pelo destino ----
-	textItems, other, textWarn, textErrs, err := s.bulkTextItems(part, format)
+	textItems, other, ignoredLanguage, textWarn, textErrs, err := s.bulkTextItems(part, format)
 	if err != nil {
 		return out, err
 	}
+	out.IgnoredLanguageArtifacts = ignoredLanguage
 	if format != "" && other > 0 && len(textItems) == 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf(
 			"nenhum artefato .%s em translated/text nem edits; %d artefato(s) de outro formato ignorado(s)",
@@ -512,7 +526,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	}
 
 	// ---- TEXTO ----
-	textItems, _, textWarn, textErrs, err := s.bulkTextItems(part, format)
+	textItems, _, _, textWarn, textErrs, err := s.bulkTextItems(part, format)
 	if err != nil {
 		return res, err
 	}

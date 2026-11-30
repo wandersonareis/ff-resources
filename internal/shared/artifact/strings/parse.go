@@ -61,6 +61,50 @@ func Unmarshal(data []byte) (dto.Collection, error) {
 // unmarshalOptions parseia respeitando o idioma fonte, a identidade e os
 // prefixos reservados do documento.
 func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, error) {
+	c, _, err := unmarshalOptionsInfo(data, opts)
+	return c, err
+}
+
+func unmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	info, err := documentInfo(data)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	c, err := unmarshalOptionsDocument(data, opts)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	return c, info, nil
+}
+
+func documentInfo(data []byte) (formatters.DocumentInfo, error) {
+	info := formatters.DocumentInfo{}
+	declared := false
+	for _, raw := range stdstrings.Split(string(data), "\n") {
+		h, ok, err := parseHeader(stdstrings.TrimRight(raw, "\r"))
+		if err != nil {
+			return formatters.DocumentInfo{}, err
+		}
+		if !ok || h.version < formatVersion {
+			continue
+		}
+		if declared && (info.SourceLang != h.source || info.TargetLang != h.target) {
+			return formatters.DocumentInfo{}, fmt.Errorf(
+				"strings: par source/target inconsistente entre blocos (%s→%s e %s→%s)",
+				info.SourceLang, info.TargetLang, h.source, h.target)
+		}
+		info = formatters.DocumentInfo{
+			FormatVersion: h.version,
+			SourceLang:    h.source,
+			TargetLang:    h.target,
+			Declared:      true,
+		}
+		declared = true
+	}
+	return info, nil
+}
+
+func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collection, error) {
 	entries := make(map[string]*dto.FileEntry)
 	rows := make(map[string]map[string]*dto.TextRow) // entryID -> "index\x00name" -> row
 	type pendingRef struct {

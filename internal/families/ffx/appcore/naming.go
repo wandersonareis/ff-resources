@@ -40,22 +40,26 @@ const (
 // services/export_paths.go): events usa event_<id>_…, o bulk de macro é o
 // dicionário inteiro (o container é um artefato só), painéis de help
 // ganham o prefixo help_ e o resto usa a própria chave da Collection.
-func ExportBaseName(kind string, version common.GameVersion, key string, format ArtifactFormat) string {
+func ExportBaseName(kind string, version common.GameVersion, key string, format ArtifactFormat) (string, error) {
+	langSuffix, err := common.ArtifactLanguageSuffix()
+	if err != nil {
+		return "", err
+	}
 	var base string
 	switch kind {
 	case services.KindEvents:
-		base = "event_" + key + "_all_localizations"
+		base = "event_" + key + "_all_localizations" + langSuffix
 	case services.KindMacro:
 		// O container é um artefato só por localização (todos os chunks).
-		base = "macro_dictionary_all_localizations"
+		base = "macro_dictionary_all_localizations" + langSuffix
 	case services.KindHelp:
-		base = "help_" + key + "_all_localizations"
+		base = "help_" + key + "_all_localizations" + langSuffix
 	default:
 		// objects/lockit/battletext/cloud/tutorial/menumain: a chave da
 		// Collection é o basename do arquivo (ou o id do layout).
-		base = key + "_all_localizations"
+		base = key + "_all_localizations" + langSuffix
 	}
-	return common.WithVersionSuffixFor(base+format.Ext(), version)
+	return common.WithVersionSuffixFor(base+format.Ext(), version), nil
 }
 
 // ExportOutputPath resolve o destino do export ao lado da entrada, com a

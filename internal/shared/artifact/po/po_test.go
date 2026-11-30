@@ -60,6 +60,8 @@ func TestMarshalShape(t *testing.T) {
 		"\"Content-Type: text/plain; charset=UTF-8\\n\"\n" +
 		"\"Content-Transfer-Encoding: 8bit\\n\"\n" +
 		"\"Language: pt-BR\\n\"\n" +
+		"\"X-Source-Language: us\\n\"\n" +
+		"\"X-Target-Language: br\\n\"\n" +
 		"\n" +
 		fmt.Sprintf("#. import: {\"file\":\"ffx/battle/btl/bika00_10/bika00_10.bin\",\"name\":\"bika00_10\",\"index\":0,\"lang\":\"us\",\"hash\":\"$%s\"}\n", sampleHash()) +
 		"#. ref[fr]: Ouf !\n" +

@@ -123,6 +123,11 @@ func ParseV1(rows []Row, opts formatters.Options) (dto.Collection, error) {
 // de no máximo uma linha declaram os idiomas; a linha do fonte preenche
 // Text/Source e a do alvo preenche Target (nunca Text).
 func ParseV2(rows []Row, opts formatters.Options) (dto.Collection, error) {
+	c, _, err := ParseV2Info(rows, opts)
+	return c, err
+}
+
+func ParseV2Info(rows []Row, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
 	srcLang, trgLang := "", ""
 	srcCount, trgCount := 0, 0
 	for _, r := range rows {
@@ -143,16 +148,16 @@ func ParseV2(rows []Row, opts formatters.Options) (dto.Collection, error) {
 		}
 	}
 	if srcCount > 1 {
-		return nil, fmt.Errorf("mais de uma linha source=true; corrija manualmente")
+		return nil, formatters.DocumentInfo{}, fmt.Errorf("mais de uma linha source=true; corrija manualmente")
 	}
 	if trgCount > 1 {
-		return nil, fmt.Errorf("mais de uma linha target=true; corrija manualmente")
+		return nil, formatters.DocumentInfo{}, fmt.Errorf("mais de uma linha target=true; corrija manualmente")
 	}
 	if srcLang != "" && trgLang != "" && srcLang == trgLang {
-		return nil, fmt.Errorf("source e target são o mesmo idioma (%q)", srcLang)
+		return nil, formatters.DocumentInfo{}, fmt.Errorf("source e target são o mesmo idioma (%q)", srcLang)
 	}
 	if opts.StrictSource && srcLang != "" && !formatters.AliasSource(opts.Source(), srcLang) {
-		return nil, fmt.Errorf("artefato declara source=%q, incompatível com source=%q da config (re-exporte)", srcLang, opts.Source())
+		return nil, formatters.DocumentInfo{}, fmt.Errorf("artefato declara source=%q, incompatível com source=%q da config (re-exporte)", srcLang, opts.Source())
 	}
 
 	// Definições canônicas do idioma fonte (para resolver refs "$hash").
@@ -180,7 +185,7 @@ func ParseV2(rows []Row, opts formatters.Options) (dto.Collection, error) {
 		rec := r.Fields
 		key := strings.TrimSpace(rec[ColKey])
 		if key == "" {
-			return nil, fmt.Errorf("linha sem metadata.key (re-exporte o arquivo no formato atual)")
+			return nil, formatters.DocumentInfo{}, fmt.Errorf("linha sem metadata.key (re-exporte o arquivo no formato atual)")
 		}
 		id := rec[ColID]
 		name := rec[ColName]
@@ -188,7 +193,7 @@ func ParseV2(rows []Row, opts formatters.Options) (dto.Collection, error) {
 		lang := rec[ColLang]
 		hashHex, hasPrefix := hash.Strip(rec[ColHash])
 		if !hasPrefix && hashHex != "" {
-			return nil, fmt.Errorf("hash %q sem prefixo $ (re-exporte o arquivo no formato atual)", rec[ColHash])
+			return nil, formatters.DocumentInfo{}, fmt.Errorf("hash %q sem prefixo $ (re-exporte o arquivo no formato atual)", rec[ColHash])
 		}
 		text := rec[ColText]
 		if refHash, isRef := hash.Strip(text); isRef {
@@ -207,7 +212,7 @@ func ParseV2(rows []Row, opts formatters.Options) (dto.Collection, error) {
 			seenLangs[rowKey] = make(map[string]bool)
 		}
 		if seenLangs[rowKey][lang] {
-			return nil, fmt.Errorf("lang %q repetido na row %s[%d] (corrija manualmente)", lang, name, index)
+			return nil, formatters.DocumentInfo{}, fmt.Errorf("lang %q repetido na row %s[%d] (corrija manualmente)", lang, name, index)
 		}
 		seenLangs[rowKey][lang] = true
 
@@ -272,7 +277,12 @@ func ParseV2(rows []Row, opts formatters.Options) (dto.Collection, error) {
 		dto.SortRowsBy(entry.Rows, opts.IdentityOf())
 		c[k] = entry
 	}
-	return c, nil
+	return c, formatters.DocumentInfo{
+		FormatVersion: int(V2),
+		SourceLang:    srcLang,
+		TargetLang:    trgLang,
+		Declared:      srcLang != "" && trgLang != "",
+	}, nil
 }
 
 // replaceRow remove a row de mesma identidade e insere a nova, reordenando.

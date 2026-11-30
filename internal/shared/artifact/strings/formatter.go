@@ -54,6 +54,10 @@ func (StringsFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (
 	return unmarshalOptions(data, opts)
 }
 
+func (StringsFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return unmarshalOptionsInfo(data, opts)
+}
+
 // StringsNoDedupFormatter serializa SEM o dedup de conteúdo: todo texto
 // sai literal, inclusive os que casariam como repetição (não viram ref
 // "$hash"). É a direção "dupe/resolve" do menu/CLI: expandir os hashes de
@@ -92,6 +96,10 @@ func (StringsNoDedupFormatter) Unmarshal(data []byte) (dto.Collection, error) {
 // UnmarshalOptions parseia respeitando o idioma fonte e a identidade.
 func (StringsNoDedupFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, error) {
 	return unmarshalOptions(data, opts)
+}
+
+func (StringsNoDedupFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return unmarshalOptionsInfo(data, opts)
 }
 
 func init() {

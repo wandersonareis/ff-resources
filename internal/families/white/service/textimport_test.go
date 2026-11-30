@@ -3,22 +3,28 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-
-	formatters "ffresources/internal/shared/artifact"
-	"ffresources/internal/shared/dto"
+	"time"
 
 	"ffresources/internal/families/white/codecs/ztr"
+	formatters "ffresources/internal/shared/artifact"
+	"ffresources/internal/shared/dto"
+	"ffresources/testdata/ffx/tempdir"
 )
 
-// writeTextArtifact grava a Collection no MESMO perfil do export do FF13.
 func writeTextArtifact(t *testing.T, path string, c dto.Collection) {
+	t.Helper()
+	writeTextArtifactWithOptions(t, path, c, textArtifactOptions())
+}
+
+func writeTextArtifactWithOptions(t *testing.T, path string, c dto.Collection, opts formatters.Options) {
 	t.Helper()
 	f, ok := formatters.Get("json")
 	if !ok {
 		t.Fatal("formatter json não registrado")
 	}
-	if _, err := formatters.NewWriter(f, c, path, textArtifactOptions()).Write(); err != nil {
+	if _, err := formatters.NewWriter(f, c, path, opts).Write(); err != nil {
 		t.Fatalf("gravando artefato: %v", err)
 	}
 }
@@ -206,5 +212,139 @@ func TestTextImportSourceAwareFilelist(t *testing.T) {
 	}
 	if unit.Sources["us"].Source.IsDisk() {
 		t.Fatalf("fonte validada deveria ser o white bin, veio %+v", unit.Sources["us"])
+	}
+}
+
+func setupTextImportRoot(t *testing.T) string {
+	t.Helper()
+	root := tempdir.TempDir(t)
+	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
+	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
+	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "sem-config.json"))
+	return root
+}
+
+func TestTextImportLegacyArtifactUsesHistoricalPair(t *testing.T) {
+	setupTextImportRoot(t)
+	path := filepath.Join(tempdir.TempDir(t), "legacy.json")
+	raw := []byte(`{"txtres/resident/book/txtres":{"metadata":{"key":"part1/txtres/resident/book/txtres","id":"txtres/resident/book/txtres"},"rows":[{"index":0,"key":"id1","text":{"us":"Hello"},"source":"Hello","target":"Ola"}]}}`)
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, _, info, err := parseTextArtifact(path)
+	if err != nil {
+		t.Fatalf("parseTextArtifact: %v", err)
+	}
+	if info.Declared || info.SourceLang != "us" || info.TargetLang != "br" {
+		t.Fatalf("info legacy = %+v", info)
+	}
+	if !textArtifactMatchesConfig(info) {
+		t.Fatalf("par legacy não deveria ser filtrado: %+v", info)
+	}
+}
+
+func TestTextImportFiltersOtherLanguagePair(t *testing.T) {
+	root := setupTextImportRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), textUnitCollection(
+		unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
+	))
+	spOpts := textArtifactOptions()
+	spOpts.TargetLang = "sp"
+	spOpts.TargetLanguageName = "sp"
+	writeTextArtifactWithOptions(
+		t, filepath.Join(TranslatedTextRoot("part1"), "resident_sp.json"), textUnitCollection(
+			unitID, "part1",
+			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"},
+		), spOpts,
+	)
+
+	batch, err := (&Service{}).PreviewImportTranslated("part1", []string{"resident"})
+	if err != nil {
+		t.Fatalf("PreviewImportTranslated: %v", err)
+	}
+	if batch.EntryCount != 1 || batch.ChangedTexts != 1 {
+		t.Fatalf("batch = %+v, esperado 1 unidade / 1 texto do par atual", batch)
+	}
+	if !strings.Contains(strings.Join(batch.Warnings, "\n"), "US→SP") {
+		t.Fatalf("esperado aviso de par ignorado, veio %+v", batch.Warnings)
+	}
+}
+
+func TestTextImportConflictNewestFileWins(t *testing.T) {
+	root := setupTextImportRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+
+	base := time.Now().Add(-time.Hour)
+	oldPath := filepath.Join(TranslatedTextRoot("part1"), "z_old.json")
+	newPath := filepath.Join(TranslatedTextRoot("part1"), "a_new.json")
+	writeTextArtifact(t, oldPath, textUnitCollection(
+		unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Old"},
+	))
+	writeTextArtifact(t, newPath, textUnitCollection(
+		unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Novo"},
+	))
+	if err := os.Chtimes(oldPath, base, base); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(newPath, base.Add(time.Minute), base.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+
+	batch, err := (&Service{}).ImportTranslated("part1", []string{"resident"},
+		dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("ImportTranslated: %v", err)
+	}
+	if batch.ChangedTexts != 1 {
+		t.Fatalf("changed = %d, esperado 1", batch.ChangedTexts)
+	}
+	if !strings.Contains(strings.Join(batch.Warnings, "\n"), "1 chave(s)") ||
+		!strings.Contains(strings.Join(batch.Warnings, "\n"), "a_new.json") {
+		t.Fatalf("esperado aviso agregado de conflito, veio %+v", batch.Warnings)
+	}
+
+	raw, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+	if err != nil {
+		t.Fatalf("mods não gravado: %v", err)
+	}
+	if got := decodeUnitText(t, raw); len(got) != 1 || got[0] != "Novo" {
+		t.Fatalf("texto vencedor = %v, esperado [Novo]", got)
+	}
+}
+
+func TestTextImportSingleFileWarnsOnOtherLanguagePair(t *testing.T) {
+	root := setupTextImportRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+
+	spOpts := textArtifactOptions()
+	spOpts.TargetLang = "sp"
+	spOpts.TargetLanguageName = "sp"
+	artifact := filepath.Join(root, "sp.json")
+	writeTextArtifactWithOptions(t, artifact, textUnitCollection(
+		unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"},
+	), spOpts)
+
+	summary, err := (&Service{}).PreviewImport("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("PreviewImport: %v", err)
+	}
+	if summary.ChangedTexts != 1 {
+		t.Fatalf("changed = %d, esperado 1 no import explícito", summary.ChangedTexts)
+	}
+	if !strings.Contains(strings.Join(summary.Warnings, "\n"), "US→SP") {
+		t.Fatalf("esperado aviso de par divergente, veio %+v", summary.Warnings)
 	}
 }

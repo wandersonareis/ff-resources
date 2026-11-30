@@ -126,6 +126,11 @@ export function ImportSummaryDialog({
                 <Badge variant="outline">{summary.format.toUpperCase()}</Badge>
                 <Badge variant="outline">{kindLabel}</Badge>
                 <Badge variant="outline">{summary.version}</Badge>
+                {summary.source_lang && summary.target_lang ? (
+                  <Badge variant="outline">
+                    {summary.source_lang.toUpperCase()} → {summary.target_lang.toUpperCase()}
+                  </Badge>
+                ) : null}
                 <span className="text-muted-foreground">{summary.entry_count} entrada(s)</span>
                 <span className="text-muted-foreground">{summary.total_indices} índice(s)</span>
                 <span className="text-muted-foreground">

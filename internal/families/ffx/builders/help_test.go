@@ -260,10 +260,10 @@ func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 	}
 	// Nome único com sufixo de versão (padrão dos demais kinds); as entradas
 	// se diferenciam pela metadata.key (nome dos .sps2), não por nome de arquivo.
-	if filepath.Base(jp) != "help_all_localizations_ffx.json" {
+	if filepath.Base(jp) != "help_all_localizations_US_BR_ffx.json" {
 		t.Fatalf("nome do artefato único: %s", filepath.Base(jp))
 	}
-	if filepath.Base(sp) != "help_all_localizations_ffx.strings" {
+	if filepath.Base(sp) != "help_all_localizations_US_BR_ffx.strings" {
 		t.Fatalf("nome do artefato strings: %s", filepath.Base(sp))
 	}
 

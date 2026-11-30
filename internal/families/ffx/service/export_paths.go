@@ -42,14 +42,18 @@ func eventsExportPath(version common.GameVersion, ids []string, prefix string) (
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}
+	langSuffix, err := common.ArtifactLanguageSuffix()
+	if err != nil {
+		return "", err
+	}
 	var name string
 	switch len(ids) {
 	case 0:
-		name = prefix + "events_all_localizations.json"
+		name = prefix + "events_all_localizations" + langSuffix + ".json"
 	case 1:
-		name = "event_" + ids[0] + "_all_localizations.json"
+		name = "event_" + ids[0] + "_all_localizations" + langSuffix + ".json"
 	default:
-		name = fmt.Sprintf("events_sel_%d_%s_all_localizations.json", len(ids), ids[0])
+		name = fmt.Sprintf("events_sel_%d_%s_all_localizations%s.json", len(ids), ids[0], langSuffix)
 	}
 	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
 }
@@ -61,7 +65,12 @@ func objectsBulkPath(version common.GameVersion, prefix string) (string, error) 
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(prefix+"objects_all_localizations.json", version)), nil
+	langSuffix, err := common.ArtifactLanguageSuffix()
+	if err != nil {
+		return "", err
+	}
+	name := prefix + "objects_all_localizations" + langSuffix + ".json"
+	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
 // tableBulkNames mapeia kind de tabela → base do artefato bulk em edits/.
@@ -95,7 +104,12 @@ func tableBulkPath(kind string, version common.GameVersion, prefix string) (stri
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(prefix+base+"_all_localizations.json", version)), nil
+	langSuffix, err := common.ArtifactLanguageSuffix()
+	if err != nil {
+		return "", err
+	}
+	name := prefix + base + "_all_localizations" + langSuffix + ".json"
+	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
 // macroExportPath resolve o caminho do artefato JSON do dicionário:
@@ -108,14 +122,18 @@ func macroExportPath(version common.GameVersion, ids []string, prefix string) (s
 	if err != nil {
 		return "", err
 	}
+	langSuffix, err := common.ArtifactLanguageSuffix()
+	if err != nil {
+		return "", err
+	}
 	var name string
 	switch len(ids) {
 	case 0:
 		name = prefix + filepath.Base(canonical)
 	case 1:
-		name = "macro_" + ids[0] + "_all_localizations.json"
+		name = "macro_" + ids[0] + "_all_localizations" + langSuffix + ".json"
 	default:
-		name = fmt.Sprintf("macro_sel_%d_%s_all_localizations.json", len(ids), ids[0])
+		name = fmt.Sprintf("macro_sel_%d_%s_all_localizations%s.json", len(ids), ids[0], langSuffix)
 	}
 	return filepath.Join(filepath.Dir(canonical), common.WithVersionSuffixFor(name, version)), nil
 }

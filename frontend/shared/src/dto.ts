@@ -256,6 +256,8 @@ export interface ImportSummary {
   format: string;
   kind: string;
   version: string;
+  source_lang?: string;
+  target_lang?: string;
   languages: string[];
   entry_count: number;
   total_indices: number;
@@ -294,6 +296,8 @@ export interface BulkImportPreview {
   mode: 'default' | 'binary' | 'text_image' | string;
   format: string;
   root: string;
+  source_lang?: string;
+  target_lang?: string;
   binaries: number;
   texts: number;
   images: number;
@@ -302,6 +306,7 @@ export interface BulkImportPreview {
   selected_images: number;
   ignored_texts: number;
   ignored_images: number;
+  ignored_language_artifacts: number;
   issues: BulkImportIssue[];
   warnings: string[];
   errors: string[];
@@ -326,6 +331,9 @@ export interface ImportBatch {
   root: string;
   kinds: string[];
   files: string[];
+  source_lang?: string;
+  target_lang?: string;
+  ignored_language_files: number;
   entry_count: number;
   changed_texts: number;
   errors: string[];

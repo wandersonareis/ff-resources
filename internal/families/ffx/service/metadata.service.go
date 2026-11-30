@@ -616,7 +616,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if err != nil {
 			return nil, err
 		}
-		path, err := ffxpaths.EventsJSONPath(c, version)
+		path, err := ffxpaths.EventsJSONReadPath(c, version)
 		if err != nil {
 			return nil, err
 		}
@@ -632,7 +632,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		return []string{path}, nil
 
 	case KindObjects:
-		path, err := ffxpaths.ObjectsJSONPath(id, version)
+		path, err := ffxpaths.ObjectsJSONReadPath(id, version)
 		if err != nil {
 			return nil, err
 		}
@@ -668,7 +668,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		return []string{path}, nil
 
 	case KindLockit:
-		path, err := ffxpaths.ObjectsJSONPath(id, version)
+		path, err := ffxpaths.ObjectsJSONReadPath(id, version)
 		if err != nil {
 			return nil, err
 		}
@@ -692,7 +692,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if !helpfile.IsHelpEntry(id) {
 			return nil, fmt.Errorf("painel de ajuda desconhecido: %s", id)
 		}
-		path, err := ffxpaths.HelpJSONPath(version, "")
+		path, err := ffxpaths.HelpJSONReadPath(version, "")
 		if err != nil {
 			return nil, err
 		}
@@ -708,7 +708,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		return []string{path}, nil
 
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
-		path, err := ffxpaths.ObjectsJSONPath(id, version)
+		path, err := ffxpaths.ObjectsJSONReadPath(id, version)
 		if err != nil {
 			return nil, err
 		}

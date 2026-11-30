@@ -67,6 +67,28 @@ func (CSVFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto.
 	return unmarshalV1(rows, opts)
 }
 
+func (CSVFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	header, rows, err := decode(data)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	if header == nil {
+		return dto.Collection{}, formatters.DocumentInfo{}, nil
+	}
+	v, err := tabular.Detect(header)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	if v == tabular.V2 {
+		return unmarshalV2Info(rows, opts)
+	}
+	c, err := unmarshalV1(rows, opts)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, err
+	}
+	return c, formatters.DocumentInfo{}, nil
+}
+
 // CSVFormatterNoDedup serializa SEM dedup (todo texto literal).
 type CSVFormatterNoDedup struct{}
 
@@ -104,6 +126,10 @@ func (CSVFormatterNoDedup) Unmarshal(data []byte) (dto.Collection, error) {
 // UnmarshalOptions parseia respeitando o idioma fonte e a identidade.
 func (CSVFormatterNoDedup) UnmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, error) {
 	return NewCSVFormatter().UnmarshalOptions(data, opts)
+}
+
+func (CSVFormatterNoDedup) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return NewCSVFormatter().UnmarshalOptionsInfo(data, opts)
 }
 
 func init() {

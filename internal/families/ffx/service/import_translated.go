@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/platform/uilog"
+	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
 	logging "ffresources/internal/shared/logging"
 )
@@ -80,6 +82,182 @@ func walkTranslatedCandidates(root string) ([]string, error) {
 	return out, nil
 }
 
+type translatedArtifactCandidate struct {
+	Name       string
+	Path       string
+	Collection dto.Collection
+	Info       formatters.DocumentInfo
+	ModTime    time.Time
+}
+
+type translatedRowCandidate struct {
+	target  string
+	name    string
+	modTime time.Time
+}
+
+type translatedConflictKey struct {
+	kind string
+	id   string
+}
+
+type translatedConflict struct {
+	count  int
+	winner string
+	loser  string
+}
+
+type translatedRowKey struct {
+	kind string
+	id   string
+	row  string
+}
+
+func translatedPairMatches(info formatters.DocumentInfo) bool {
+	return formatters.AliasSource(common.DefaultLocalization, info.SourceLang) &&
+		formatters.AliasTarget(common.DefaultTargetLocalization, info.TargetLang)
+}
+
+func translatedPair(info formatters.DocumentInfo) string {
+	return strings.ToUpper(info.SourceLang) + "→" + strings.ToUpper(info.TargetLang)
+}
+
+func translatedImportCandidates(root string, files []string) ([]translatedArtifactCandidate, int, []string, []string, error) {
+	candidates := make([]translatedArtifactCandidate, 0, len(files))
+	ignoredPairs := map[string]int{}
+	errs := make([]string, 0)
+	for _, name := range files {
+		path := filepath.Join(root, name)
+		raw, err := common.ReadFile(path)
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
+			continue
+		}
+		format := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
+		f, ok := formatters.Get(format)
+		if !ok {
+			errs = append(errs, fmt.Sprintf("%s: formato não suportado: %s", name, format))
+			continue
+		}
+		c, info, err := formatters.UnmarshalInfo(f, raw, common.ArtifactOptions(nil))
+		if err != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
+			continue
+		}
+		info = common.LegacyArtifactInfo(info)
+		if !translatedPairMatches(info) {
+			ignoredPairs[translatedPair(info)]++
+			continue
+		}
+		st, serr := os.Stat(path)
+		if serr != nil {
+			errs = append(errs, fmt.Sprintf("%s: %v", name, serr))
+			continue
+		}
+		candidates = append(candidates, translatedArtifactCandidate{
+			Name:       name,
+			Path:       path,
+			Collection: c,
+			Info:       info,
+			ModTime:    st.ModTime(),
+		})
+	}
+	warnings := make([]string, 0, len(ignoredPairs))
+	ignored := 0
+	pairs := make([]string, 0, len(ignoredPairs))
+	for pair := range ignoredPairs {
+		pairs = append(pairs, pair)
+	}
+	sort.Strings(pairs)
+	for _, pair := range pairs {
+		warnings = append(warnings, fmt.Sprintf(
+			"%d artefato(s) %s ignorado(s); configure o par ou re-exporte",
+			ignoredPairs[pair], pair))
+		ignored += ignoredPairs[pair]
+	}
+	return candidates, ignored, warnings, errs, nil
+}
+
+func translatedCandidateWins(a, b translatedRowCandidate) bool {
+	if !a.modTime.Equal(b.modTime) {
+		return a.modTime.After(b.modTime)
+	}
+	return strings.ToLower(a.name) < strings.ToLower(b.name)
+}
+
+func translatedConflictWarnings(version common.GameVersion, candidates []translatedArtifactCandidate, want map[string]bool) []string {
+	rows := map[translatedRowKey]translatedRowCandidate{}
+	conflicts := map[translatedConflictKey]*translatedConflict{}
+	for _, candidate := range candidates {
+		kind, err := detectImportKind(version, candidate.Collection)
+		if err != nil {
+			continue
+		}
+		if len(want) > 0 && !want[kind] {
+			continue
+		}
+		for _, id := range candidate.Collection.SortedKeys() {
+			for _, row := range candidate.Collection[id].Rows {
+				target := importText(row)
+				if target == "" {
+					continue
+				}
+				key := translatedRowKey{kind: kind, id: id, row: binaryRowKey(row)}
+				current := translatedRowCandidate{target: target, name: candidate.Name, modTime: candidate.ModTime}
+				existing, ok := rows[key]
+				if !ok {
+					rows[key] = current
+					continue
+				}
+				if existing.target == current.target {
+					continue
+				}
+				winner, loser := existing, current
+				if translatedCandidateWins(current, existing) {
+					winner, loser = current, existing
+					rows[key] = current
+				}
+				ck := translatedConflictKey{kind: kind, id: id}
+				conflict := conflicts[ck]
+				if conflict == nil {
+					conflict = &translatedConflict{}
+					conflicts[ck] = conflict
+				}
+				conflict.count++
+				conflict.winner = winner.name
+				conflict.loser = loser.name
+			}
+		}
+	}
+	keys := make([]translatedConflictKey, 0, len(conflicts))
+	for key := range conflicts {
+		keys = append(keys, key)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].kind != keys[j].kind {
+			return keys[i].kind < keys[j].kind
+		}
+		return keys[i].id < keys[j].id
+	})
+	out := make([]string, 0, len(keys))
+	for _, key := range keys {
+		conflict := conflicts[key]
+		out = append(out, fmt.Sprintf(
+			"%s/%s: %d coordenada(s) divergentes entre artefatos do mesmo par; vencedor: %s, alternativa: %s",
+			key.kind, key.id, conflict.count, conflict.winner, conflict.loser))
+	}
+	return out
+}
+
+func sortTranslatedCandidatesForApply(candidates []translatedArtifactCandidate) {
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if !candidates[i].ModTime.Equal(candidates[j].ModTime) {
+			return candidates[i].ModTime.Before(candidates[j].ModTime)
+		}
+		return strings.ToLower(candidates[i].Name) > strings.ToLower(candidates[j].Name)
+	})
+}
+
 // PreviewImportTranslated varre <TranslateLocation>/text e monta o resumo do
 // lote SEM aplicar nada — é o que alimenta o diálogo de confirmação.
 func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, kinds []string) (batch dto.ImportBatch, retErr error) {
@@ -100,7 +278,13 @@ func (s *MetadataService) ImportTranslated(version common.GameVersion, kinds []s
 
 func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kinds []string, apply bool) (dto.ImportBatch, error) {
 	root := TranslatedTextRoot()
-	batch := dto.ImportBatch{Root: root, Errors: []string{}, Warnings: []string{}}
+	batch := dto.ImportBatch{
+		Root:       root,
+		SourceLang: common.DefaultLocalization,
+		TargetLang: common.DefaultTargetLocalization,
+		Errors:     []string{},
+		Warnings:   []string{},
+	}
 
 	files, err := walkTranslatedCandidates(root)
 	if err != nil {
@@ -120,22 +304,32 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		return batch, fmt.Errorf("nenhum kind pedido")
 	}
 
+	candidates, ignored, languageWarnings, candidateErrors, err := translatedImportCandidates(root, files)
+	if err != nil {
+		return batch, err
+	}
+	sortTranslatedCandidatesForApply(candidates)
+	batch.IgnoredLanguageFiles = ignored
+	batch.Warnings = append(batch.Warnings, languageWarnings...)
+	batch.Warnings = append(batch.Warnings, translatedConflictWarnings(version, candidates, want)...)
+	batch.Errors = append(batch.Errors, candidateErrors...)
+
 	if apply {
-		// Detectar formato (assumir strings se tiver .strings, senão json)
 		format := "json"
-		if len(files) > 0 && strings.HasSuffix(strings.ToLower(files[0]), ".strings") {
+		if len(candidates) > 0 && strings.HasSuffix(strings.ToLower(candidates[0].Name), ".strings") {
 			format = "strings"
 		}
-		uilog.Info("Import", "Iniciando import de %d arquivo(s) de um %s", len(files), format)
+		uilog.Info("Import", "Iniciando import de %d arquivo(s) de um %s", len(candidates), format)
 	}
 
 	found := make(map[string]bool, len(want))
-	for _, name := range files {
+	for _, candidate := range candidates {
+		name := candidate.Name
 		// O plano é montado AQUI, arquivo a arquivo: prepareImport mede
 		// contra a store do momento, então o 2º arquivo precisa enxergar o
 		// que o 1º acabou de gravar — um plano pré-montado para todos os
 		// arquivos ficaria defasado e regravaria o que o anterior alterou.
-		plan, perr := s.prepareImport(filepath.Join(root, name), version)
+		plan, perr := s.prepareImport(candidate.Path, version)
 		if perr != nil {
 			batch.Errors = append(batch.Errors, fmt.Sprintf("%s: %s", name, perr.Error()))
 			if apply {
@@ -206,6 +400,7 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		}
 	}
 	sort.Strings(batch.Kinds)
+	sort.Strings(batch.Files)
 
 	if apply {
 		if len(batch.Errors) > 0 {

@@ -17,6 +17,7 @@ func ArtifactOptions(langs []string) formatters.Options {
 		Languages:           langs,
 		Identity:            dto.IdentityIndex,
 		Ordered:             true,
+		StrictSource:        true,
 		CheckWrite:          CheckWritablePath,
 		ReservedKeyPrefixes: []string{"ffx", "ffx2", "lastmiss", "eternalcalm"},
 	}

@@ -801,6 +801,9 @@ export class ImportBatch {
      * Files são os arquivos varridos, relativos a Root (mantém o resumo legível).
      */
     "files": string[];
+    "source_lang"?: string;
+    "target_lang"?: string;
+    "ignored_language_files": number;
     "entry_count": number;
     "changed_texts": number;
 
@@ -828,6 +831,9 @@ export class ImportBatch {
         if (!("files" in $$source)) {
             this["files"] = [];
         }
+        if (!("ignored_language_files" in $$source)) {
+            this["ignored_language_files"] = 0;
+        }
         if (!("entry_count" in $$source)) {
             this["entry_count"] = 0;
         }
@@ -850,8 +856,8 @@ export class ImportBatch {
     static createFrom($$source: any = {}): ImportBatch {
         const $$createField1_0 = $$createType0;
         const $$createField2_0 = $$createType0;
-        const $$createField5_0 = $$createType0;
-        const $$createField6_0 = $$createType0;
+        const $$createField8_0 = $$createType0;
+        const $$createField9_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("kinds" in $$parsedSource) {
             $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
@@ -860,10 +866,10 @@ export class ImportBatch {
             $$parsedSource["files"] = $$createField2_0($$parsedSource["files"]);
         }
         if ("errors" in $$parsedSource) {
-            $$parsedSource["errors"] = $$createField5_0($$parsedSource["errors"]);
+            $$parsedSource["errors"] = $$createField8_0($$parsedSource["errors"]);
         }
         if ("warnings" in $$parsedSource) {
-            $$parsedSource["warnings"] = $$createField6_0($$parsedSource["warnings"]);
+            $$parsedSource["warnings"] = $$createField9_0($$parsedSource["warnings"]);
         }
         return new ImportBatch($$parsedSource as Partial<ImportBatch>);
     }
@@ -1004,6 +1010,8 @@ export class ImportSummary {
     "format": string;
     "kind": string;
     "version": string;
+    "source_lang"?: string;
+    "target_lang"?: string;
     "languages": string[];
     "entry_count": number;
     "total_indices": number;
@@ -1137,34 +1145,34 @@ export class ImportSummary {
      * Creates a new ImportSummary instance from a string or object.
      */
     static createFrom($$source: any = {}): ImportSummary {
-        const $$createField4_0 = $$createType0;
-        const $$createField15_0 = $$createType0;
-        const $$createField23_0 = $$createType15;
-        const $$createField24_0 = $$createType17;
-        const $$createField25_0 = $$createType0;
-        const $$createField26_0 = $$createType19;
+        const $$createField6_0 = $$createType0;
+        const $$createField17_0 = $$createType0;
+        const $$createField25_0 = $$createType15;
+        const $$createField26_0 = $$createType17;
         const $$createField27_0 = $$createType0;
+        const $$createField28_0 = $$createType19;
+        const $$createField29_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
-            $$parsedSource["languages"] = $$createField4_0($$parsedSource["languages"]);
+            $$parsedSource["languages"] = $$createField6_0($$parsedSource["languages"]);
         }
         if ("missing_keys" in $$parsedSource) {
-            $$parsedSource["missing_keys"] = $$createField15_0($$parsedSource["missing_keys"]);
+            $$parsedSource["missing_keys"] = $$createField17_0($$parsedSource["missing_keys"]);
         }
         if ("entries" in $$parsedSource) {
-            $$parsedSource["entries"] = $$createField23_0($$parsedSource["entries"]);
+            $$parsedSource["entries"] = $$createField25_0($$parsedSource["entries"]);
         }
         if ("usages" in $$parsedSource) {
-            $$parsedSource["usages"] = $$createField24_0($$parsedSource["usages"]);
+            $$parsedSource["usages"] = $$createField26_0($$parsedSource["usages"]);
         }
         if ("warnings" in $$parsedSource) {
-            $$parsedSource["warnings"] = $$createField25_0($$parsedSource["warnings"]);
+            $$parsedSource["warnings"] = $$createField27_0($$parsedSource["warnings"]);
         }
         if ("skipped" in $$parsedSource) {
-            $$parsedSource["skipped"] = $$createField26_0($$parsedSource["skipped"]);
+            $$parsedSource["skipped"] = $$createField28_0($$parsedSource["skipped"]);
         }
         if ("errors" in $$parsedSource) {
-            $$parsedSource["errors"] = $$createField27_0($$parsedSource["errors"]);
+            $$parsedSource["errors"] = $$createField29_0($$parsedSource["errors"]);
         }
         return new ImportSummary($$parsedSource as Partial<ImportSummary>);
     }

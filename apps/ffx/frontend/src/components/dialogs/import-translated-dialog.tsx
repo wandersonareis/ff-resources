@@ -59,12 +59,22 @@ export function ImportTranslatedDialog({
                   {KIND_LABELS[k as EntryKind] ?? k}
                 </Badge>
               ))}
+              {batch.source_lang && batch.target_lang ? (
+                <Badge variant="outline">
+                  {batch.source_lang.toUpperCase()} → {batch.target_lang.toUpperCase()}
+                </Badge>
+              ) : null}
             </div>
 
             <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <span>{files.length} arquivo(s)</span>
               <span>{batch.entry_count} entrada(s)</span>
               <span>{batch.changed_texts} texto(s) alterado(s)</span>
+              {batch.ignored_language_files > 0 ? (
+                <span className="text-warning">
+                  {batch.ignored_language_files} arquivo(s) fora do par
+                </span>
+              ) : null}
             </div>
 
             <p className="break-all wrap-break-word text-xs text-muted-foreground">{batch.root}</p>

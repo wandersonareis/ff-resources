@@ -70,6 +70,16 @@ function BulkCounts({
       <Badge variant="outline">{preview?.binaries ?? 0} binário(s)</Badge>
       <Badge variant="outline">{preview?.texts ?? 0} texto(s)</Badge>
       <Badge variant="outline">{preview?.images ?? 0} imagem(ns)</Badge>
+      {preview?.source_lang && preview?.target_lang ? (
+        <Badge variant="outline">
+          {preview.source_lang.toUpperCase()} → {preview.target_lang.toUpperCase()}
+        </Badge>
+      ) : null}
+      {(preview?.ignored_language_artifacts ?? 0) > 0 ? (
+        <Badge variant="outline" className="border-warning/50 text-warning">
+          {preview?.ignored_language_artifacts ?? 0} fora do par
+        </Badge>
+      ) : null}
       {busy ? <span className="text-xs text-muted-foreground">lendo…</span> : null}
       <Tooltip>
         <TooltipTrigger asChild>

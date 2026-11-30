@@ -11,11 +11,14 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 )
 
-// MacroJSONFileName é o nome do JSON do dicionário de macros em
-// edits/macrodic, com textos de todas as localizações num documento só.
-const MacroJSONFileName = "macro_dictionary_all_localizations.json"
+// legacyMacroJSONFileName é o nome antigo do JSON do dicionário de macros em
+// edits/macrodic, mantido apenas como fallback de leitura.
+const legacyMacroJSONFileName = "macro_dictionary_all_localizations.json"
 
-// macroEditsPath garante o diretório edits/macrodic.
+func macroJSONFileName(langSuffix string) string {
+	return "macro_dictionary_all_localizations" + langSuffix + ".json"
+}
+
 func macroEditsPath() (string, error) {
 	path := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
 	if err := common.EnsurePathExists(path); err != nil {
@@ -24,24 +27,34 @@ func macroEditsPath() (string, error) {
 	return path, nil
 }
 
-// MacroJSONPath resolve o caminho do JSON do dicionário de macros.
 func MacroJSONPath(version common.GameVersion) (string, error) {
 	dir, err := macroEditsPath()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, common.WithVersionSuffix(MacroJSONFileName)), nil
+	langSuffix, err := common.ArtifactLanguageSuffix()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, common.WithVersionSuffixFor(macroJSONFileName(langSuffix), version)), nil
 }
 
-// DefaultMacroJSONPath resolve o caminho do JSON padrão do dicionário.
 func DefaultMacroJSONPath(version common.GameVersion) (string, error) {
 	dir := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
 	if !common.IsPathExists(dir) {
 		return "", fmt.Errorf("macro edits directory not found: %s", dir)
 	}
-	jsonFilePath := filepath.Join(dir, common.WithVersionSuffix(MacroJSONFileName))
-	if !common.IsPathExists(jsonFilePath) {
-		return "", fmt.Errorf("macro dictionary JSON file not found: %s", jsonFilePath)
+	langSuffix, err := common.ArtifactLanguageSuffix()
+	if err != nil {
+		return "", err
 	}
-	return jsonFilePath, nil
+	newPath := filepath.Join(dir, common.WithVersionSuffixFor(macroJSONFileName(langSuffix), version))
+	if common.IsPathExists(newPath) {
+		return newPath, nil
+	}
+	legacyPath := filepath.Join(dir, common.WithVersionSuffixFor(legacyMacroJSONFileName, version))
+	if common.IsPathExists(legacyPath) {
+		return legacyPath, nil
+	}
+	return "", fmt.Errorf("macro dictionary JSON file not found: %s", newPath)
 }
