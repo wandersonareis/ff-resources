@@ -185,12 +185,6 @@ func (Service) ApplyTextCollection(part string, c dto.Collection) (retErr error)
 		if id == "" {
 			continue
 		}
-		// O layout system exige o bloco de chaves original para a ordenação
-		// de itens do menu. Até o codec ztrlayout existir, salvar em system
-		// com o writer padrão pode quebrar o jogo — bloqueia com erro claro.
-		if strings.Contains(strings.ToLower(id), "/system/") || strings.Contains(strings.ToLower(id), "_system") {
-			return fmt.Errorf("%s: layout system ainda não suportado para salvar (preserva o bloco de chaves)", id)
-		}
 		unit, err := ResolveUnit(dataDir, parts.Get(part), id)
 		if err != nil {
 			return err

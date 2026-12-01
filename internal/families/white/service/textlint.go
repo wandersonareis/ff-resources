@@ -20,6 +20,8 @@ func ff13LintOptions(part, kind string, unit *TextUnit) textlint.Options {
 		// O limite de legendas é o TODO do textlint; o kind fica provisório.
 		Dialogue: kind == parts.KindEvent || kind == parts.KindScenario,
 	}
+	// Descomente para desabilitar a validação de tags no FF13.
+	// opts.Disabled = true
 	if unit == nil {
 		return opts
 	}

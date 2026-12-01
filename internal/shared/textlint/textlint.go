@@ -21,6 +21,8 @@ const (
 // Options configura o lint de um texto.
 type Options struct {
 	Family Family
+	// Disabled desliga todas as regras do lint.
+	Disabled bool
 	// Dialogue habilita o TODO de limite de 3 linhas de legenda (FF13).
 	Dialogue bool
 	// FixedValue valida o valor de uma tag de catálogo fixo. nil = só
@@ -60,6 +62,9 @@ type Issue struct {
 // quebra; LF/CR/CRLF cru gera raw-newline e também encerra o estado da linha
 // para não gerar erros em cascata.
 func Lint(text string, opts Options) []Issue {
+	if opts.Disabled {
+		return nil
+	}
 	l := &linter{opts: opts, text: text, line: 1}
 	l.run()
 	return l.issues
@@ -90,14 +95,15 @@ type linter struct {
 	line   int
 	issues []Issue
 
-	// FFX: itálico com abre/fecha. FF13: contagem de toggles na linha.
+	// FFX: itálico com abre/fecha. FF13: contagem de toggles no texto.
 	italicOpen  bool
 	italicTag   string
 	italicStart int
 	italicEnd   int
 
-	italicCount int
-	lastItalic  effect
+	italicCount    int
+	lastItalic     effect
+	lastItalicLine int
 
 	colorTag   string
 	colorStart int
@@ -123,7 +129,7 @@ func (l *linter) run() {
 			if rel < 0 {
 				tag := l.text[i:]
 				l.add(IssueUnclosedTag, tag, "tag não fechada: "+clip(tag), i, len(l.text))
-				l.endLine()
+				l.finishText()
 				return
 			}
 			closeIdx := i + 1 + rel
@@ -153,16 +159,23 @@ func (l *linter) run() {
 			i++
 		}
 	}
-	l.endLine()
+	l.finishText()
 	if l.opts.Family == FamilyFF13 && l.opts.Dialogue {
 		l.issues = append(l.issues, checkDialogueLineLimit(l.text, l.opts)...)
 	}
 }
 
 func (l *linter) add(code IssueCode, tag, message string, start, end int) {
+	l.addAt(l.line, code, tag, message, start, end)
+}
+
+func (l *linter) addAt(line int, code IssueCode, tag, message string, start, end int) {
+	if line < 1 {
+		line = l.line
+	}
 	l.issues = append(l.issues, Issue{
 		Code: code, Tag: tag, Message: message,
-		Line: l.line, Start: start, End: end,
+		Line: line, Start: start, End: end,
 	})
 }
 
@@ -188,6 +201,7 @@ func (l *linter) apply(eff effect) {
 	case effectItalicToggle:
 		l.italicCount++
 		l.lastItalic = eff
+		l.lastItalicLine = l.line
 
 	case effectItalicOpen:
 		l.italicOpen = true
@@ -231,18 +245,20 @@ func (l *linter) endLine() {
 		}
 		l.italicOpen = false
 		l.italicTag = ""
+	}
+}
+
+func (l *linter) finishText() {
+	l.endLine()
+	if l.opts.Family != FamilyFF13 || l.italicCount%2 == 0 {
 		return
 	}
-	if l.italicCount%2 != 0 {
-		tag := l.lastItalic.tag
-		if tag == "" {
-			tag = "{TEXT_ITALIC}"
-		}
-		l.add(IssueUnpairedItalic, tag, "itálico sem par: "+clip(tag),
-			l.lastItalic.start, l.lastItalic.end)
+	tag := l.lastItalic.tag
+	if tag == "" {
+		tag = "{TEXT_ITALIC}"
 	}
-	l.italicCount = 0
-	l.lastItalic = effect{}
+	l.addAt(l.lastItalicLine, IssueUnpairedItalic, tag, "itálico sem par: "+clip(tag),
+		l.lastItalic.start, l.lastItalic.end)
 }
 
 func (l *linter) validate(inner, tag string, start, end int) (effect, []Issue) {

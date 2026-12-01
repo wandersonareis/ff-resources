@@ -55,9 +55,9 @@ Cobrem:
 - A **compressão ZTR** existe no codec, mas é **experimental** no app: a
   política default é `none`; `auto_yus_us` exige compressão e qualquer grupo
   acima de 256 KB no WPD deve ser comprimido ou recusado.
-- O **layout reindexado** `mission`/`system` ainda não está neste pacote; ele
-  será um codec separado (`ztrlayout`) para preservar o bloco de chaves do
-  `system`.
+- O `system` (`txtres/resident/system/txtres`) é um ZTR BE comprimido padrão,
+  apesar do nome "layout": o writer preserva IDs e ordem das linhas, coberto
+  por teste de round-trip com o fixture real. Não há codec `ztrlayout`.
 - O `RepackIMGB` é a parte mais frágil do `imgbgo`; validar com `veffs` e
   `c001` antes de liberar a edição de imagens.
 - O app escreve no filelist **somente** pelo fluxo explícito de inserção de

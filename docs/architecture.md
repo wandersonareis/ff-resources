@@ -80,9 +80,9 @@ go test ./internal/families/white/codecs/... -count=1   # verde
 
 O **texto** já está ligado a um serviço mínimo (`apps/ff13/textservice.go`):
 lista os `.ztr` de `apps/ff13/bin/data/partN`, decodifica com `ztr/encoding`, lê a tradução
-de `apps/ff13/bin/data/mods/partN` e grava edições em `bin/data/mods/` (exceto `system`, bloqueado até o
-`ztrlayout`). O `ztrlayout` mission/system, a compressão e o serviço de imagem
-ainda não estão integrados.
+de `apps/ff13/bin/data/mods/partN` e grava edições em `bin/data/mods/`; `system` usa o mesmo
+codec ZTR padrão (IDs e ordem das linhas preservados). A política de compressão e o serviço
+de imagem ainda não estão integrados.
 
 ## Dados FF13 (bin/data/partN + bin/data/mods/partN)
 
@@ -706,9 +706,9 @@ frontend/shared/
   editor (`src/editor`). Falta a árvore/tabela/imagem (`entry-view`, `dialogs`)
   e as libs por app (`display-names`, `event-group-names`, `shortcuts`), que
   devem passar a depender do `GameApi` em vez dos bindings.
-- **`ztrlayout` mission/system**: o serviço de texto já lê/escreve ZTR
-  padrão, mas o save em `system` está **bloqueado** para não quebrar a
-  ordenação de itens; o writer precisa preservar o bloco de chaves.
+- **`system`**: usa o mesmo codec ZTR padrão; IDs e ordem das linhas são
+  preservados e cobertos por um teste de round-trip com o fixture real de
+  `txtres/resident/system`.
 - **Compressão**: a política `none`/`required`/`auto` (`auto_yus_us` e 256 KB)
   ainda não foi ligada ao fluxo de exportação/instalador.
 - **Part1 `zone/FF13Z`**: 413 textos de zona + filelists aninhados não casaram

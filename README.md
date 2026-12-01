@@ -86,8 +86,9 @@ go run ./scripts/ff13import -part part1 ^
 - A UI do FF13 é a UI do FFX copiada (Next.js), com adaptador em
   `apps/ff13/frontend/bindings/ffxresources` e bindings gerados em
   `bindings-ff13`. O texto lê `data/partN` e `mods/partN`.
-- O save em arquivos `system` está bloqueado até o `ztrlayout` preservar o
-  bloco de chaves (ordenação de itens do menu).
+- Arquivos `system` usam o mesmo codec ZTR padrão; a preservação de IDs e da
+  ordem das linhas é coberta por teste de round-trip com o fixture real de
+  `txtres/resident/system`.
 - Testes Go dependem de `testdata/ffx` e do fixture de dados de jogo; até serem
   adicionados, `go test ./...` não roda limpo (compilação via `go build` já passa).
 

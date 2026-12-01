@@ -104,10 +104,62 @@ func TestFF13RawNewlines(t *testing.T) {
 	}
 }
 
-func TestFF13LineBreakResetsState(t *testing.T) {
-	issues := Lint("{TEXT_ITALIC}a{NL:40:72}b{TEXT_ITALIC}", Options{Family: FamilyFF13})
-	if countCode(issues, IssueUnpairedItalic) != 2 {
-		t.Fatalf("issues = %v, queria 2 itálicos sem par (um por linha)", codes(issues))
+func TestFF13ItalicSpansLineBreak(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+	}{
+		{"nl", "{TEXT_ITALIC}Os treze dias depois que despertamos{NL:40:72}foram o começo do fim.{TEXT_ITALIC}{END}{ESC}"},
+		{"line", "{TEXT_ITALIC}a{LINE}b{TEXT_ITALIC}"},
+		{"multiple", "{TEXT_ITALIC}a{TEXT_ITALIC}{NL:40:72}{TEXT_NORMAL}b{TEXT_NORMAL}"},
+		{"controls", "{END}{ESC}{TEXT_ITALIC}a{NL:40:72}b{TEXT_ITALIC}{END}{ESC}"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if issues := Lint(tc.text, Options{Family: FamilyFF13}); len(issues) != 0 {
+				t.Fatalf("issues = %v (%v)", codes(issues), issues)
+			}
+		})
+	}
+}
+
+func TestFF13ItalicParityAcrossLineBreak(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		line int
+	}{
+		{"unclosed before break", "{TEXT_ITALIC}a{NL:40:72}b", 1},
+		{"odd across breaks", "{TEXT_ITALIC}a{NL:40:72}{TEXT_ITALIC}b{NL:40:72}{TEXT_ITALIC}c", 3},
+		{"controls do not close", "{TEXT_ITALIC}a{END}{ESC}", 1},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			issues := Lint(tc.text, Options{Family: FamilyFF13})
+			if countCode(issues, IssueUnpairedItalic) != 1 {
+				t.Fatalf("issues = %v, queria 1 itálico sem par", codes(issues))
+			}
+			for _, issue := range issues {
+				if issue.Code == IssueUnpairedItalic && issue.Line != tc.line {
+					t.Fatalf("issue = %+v, queria linha %d", issue, tc.line)
+				}
+			}
+		})
+	}
+}
+
+func TestFF13ColorStillResetsAtLineBreak(t *testing.T) {
+	issues := Lint("{CLR:F9:41:IceBlue}a{NL:40:72}b{CLR:F9:40:White}", Options{Family: FamilyFF13})
+	if countCode(issues, IssueUnpairedColor) != 1 {
+		t.Fatalf("issues = %v, queria 1 cor sem reset", codes(issues))
+	}
+}
+
+func TestDisabled(t *testing.T) {
+	for _, family := range []Family{FamilyFF13, FamilyFFX} {
+		if issues := Lint("{FOO}", Options{Family: family, Disabled: true}); len(issues) != 0 {
+			t.Fatalf("family %v: issues = %v, queria nenhum com lint desabilitado", family, codes(issues))
+		}
 	}
 }
 

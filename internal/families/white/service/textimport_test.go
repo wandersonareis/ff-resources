@@ -105,6 +105,64 @@ func TestTextImportModsPartial(t *testing.T) {
 	}
 }
 
+func TestTextImportPOAcceptsItalicAcrossNL(t *testing.T) {
+	root := setupTextImportRoot(t)
+	unitID := "txtres/event/ev_comn_000/txtres"
+	source := "{TEXT_ITALIC}The thirteen days after we awoke{NL:40:72}were the beginning of the end.{TEXT_ITALIC}{END}{ESC}"
+	target := "{TEXT_ITALIC}Os treze dias depois que despertamos{NL:40:72}foram o começo do fim.{TEXT_ITALIC}{END}{ESC}"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"$ecomn000_010nl", "$ecomn000_020sz"}, []string{source, "Hello"}))
+
+	artifact := filepath.Join(root, "italic.po")
+	po := `msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: PT\n"
+
+#. import: {"file":"part1/txtres/event/ev_comn_000/txtres","name":"txtres/event/ev_comn_000/txtres","index":0,"field":"$ecomn000_010nl","lang":"us","hash":"$0000000000000000"}
+#: part1/txtres/event/ev_comn_000/txtres:0
+msgctxt "txtres/event/ev_comn_000/txtres|0|$ecomn000_010nl"
+msgid "{TEXT_ITALIC}The thirteen days after we awoke{NL:40:72}were the beginning of the end.{TEXT_ITALIC}{END}{ESC}"
+msgstr "{TEXT_ITALIC}Os treze dias depois que despertamos{NL:40:72}foram o começo do fim.{TEXT_ITALIC}{END}{ESC}"
+
+#. import: {"file":"part1/txtres/event/ev_comn_000/txtres","name":"txtres/event/ev_comn_000/txtres","index":1,"field":"$ecomn000_020sz","lang":"us","hash":"$0000000000000000"}
+#: part1/txtres/event/ev_comn_000/txtres:1
+msgctxt "txtres/event/ev_comn_000/txtres|1|$ecomn000_020sz"
+msgid "Hello"
+msgstr "{FOO}Ola"
+`
+	if err := os.WriteFile(artifact, []byte(po), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := &Service{}
+	preview, err := svc.PreviewImport("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("PreviewImport: %v", err)
+	}
+	if preview.ChangedTexts != 1 || len(preview.Skipped) != 1 {
+		t.Fatalf("preview = %+v, esperado 1 alteração e 1 row inválida", preview)
+	}
+	if len(preview.Skipped) != 1 || !strings.Contains(preview.Skipped[0].Reason, "tag inválida") {
+		t.Fatalf("skipped = %+v, esperado row inválida com motivo de tag", preview.Skipped)
+	}
+
+	changed, err := svc.ImportFile("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("ImportFile: %v", err)
+	}
+	if changed != 1 {
+		t.Fatalf("changed = %d, esperado 1", changed)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+	if err != nil {
+		t.Fatalf("mods não gravado: %v", err)
+	}
+	if got := decodeUnitText(t, raw); len(got) != 2 || got[0] != target || got[1] != "Hello" {
+		t.Fatalf("textos em mods = %v, esperado [%q Hello]", got, target)
+	}
+}
+
 // TestTextImportInsertOnlyValidatedSource fecha o caso do filelist: o
 // pristine vem do white bin (fonte validada), o /data tem OUTRO texto, e o
 // Inserir apenas não grava em mods/.

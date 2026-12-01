@@ -261,13 +261,6 @@ func textKindSet(kinds []string) map[string]bool {
 	return out
 }
 
-// isSystemTextUnit reproduz a trava do editor: o layout system preserva um
-// bloco de chaves que o writer padrão ainda não reproduz.
-func isSystemTextUnit(id string) bool {
-	l := strings.ToLower(id)
-	return strings.Contains(l, "/system/") || strings.Contains(l, "_system")
-}
-
 // addCollection acumula as entradas de UM artefato. Devolve true quando pelo
 // menos uma unidade/row entrou no escopo.
 func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, modTime time.Time, wants map[string]bool) bool {
@@ -856,14 +849,6 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 	for _, up := range plan.units {
 		if up.changed == 0 {
 			// Nada a aplicar: não grava um binário no-op nem reaponta o filelist.
-			continue
-		}
-		if isSystemTextUnit(up.unitID) {
-			reason := "layout system ainda não suportado para salvar (preserva o bloco de chaves)"
-			plan.batch.Warnings = append(plan.batch.Warnings, up.unitID+": "+reason)
-			plan.summary.Warnings = append(plan.summary.Warnings, up.unitID+": "+reason)
-			subtract(up)
-			step.Issue(up.unitID, reason)
 			continue
 		}
 		ks, kerr := TextCodecForLang(part, up.unit.PrimaryLang)
