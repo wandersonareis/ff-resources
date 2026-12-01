@@ -28,6 +28,7 @@ import { compareKindLabels, entryKindsAlpha } from '@/lib/ffx/kinds';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
+  ensureTranslatedDirs,
   exportArtifactBatch,
   importFile,
   previewImport,
@@ -162,10 +163,18 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   }, [version, importOptions]);
 
   // O import em lote abre o sumário próprio (BulkImportDialog): binários de
-  // mods/<part>, texto no formato global e imagens. O destino é escolhido lá.
-  const onBulkImportClick = useCallback(() => {
+  // mods/<part>, texto no formato escolhido e imagens. O destino é escolhido
+  // lá. translated/text/<part> e translated/images/<part> nascem AQUI (clique
+  // de import), se ainda não existirem.
+  const onBulkImportClick = useCallback(async () => {
+    try {
+      await ensureTranslatedDirs(version);
+    } catch (error) {
+      toast.error(parseError(error));
+      return;
+    }
     setBulkOpen(true);
-  }, []);
+  }, [version]);
 
   const onConfirmImport = useCallback(async () => {
     const current = importSummary;
@@ -264,7 +273,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
             Destino no sumário (Converter / Inserir)
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => onBulkImportClick()}>
+          <DropdownMenuItem onSelect={() => void onBulkImportClick()}>
             <FolderInput size={14} />
             Importar
             <span className="ml-auto pl-3 text-xs opacity-60">mods</span>
@@ -290,7 +299,6 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
       <BulkImportDialog
         open={bulkOpen}
         version={version}
-        format={activeFormat}
         onOpenChange={setBulkOpen}
         onDone={() => afterTextImport({ write_mods: true, insert_filelist: true })}
       />

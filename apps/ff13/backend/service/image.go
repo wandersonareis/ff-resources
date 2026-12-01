@@ -29,38 +29,45 @@ func (FF13Service) SelectImageExportDir(part string) string {
 	return dialog.PickDirectory("Extrair imagens para…", imageExportRoot(part))
 }
 
-// SelectImageFile abre o seletor de DDS para importar. A pasta inicial é a de
-// trabalho da IMAGEM ABERTA (container/arquivo direto) — o arquivo escolhido
-// pode vir de qualquer lugar; a origem serve só de conveniência.
+// SelectImageFile abre o seletor de DDS para importar. O diretório inicial é
+// translated/images/<part>; ao clicar em importar, as pastas translated/text
+// e translated/images da part são criadas se ainda não existirem.
 func (FF13Service) SelectImageFile(part, id, version string) string {
-	dir := imageExportRoot(part)
-	if strings.TrimSpace(id) != "" {
-		if path, err := (whiteservice.Service{}).ImageExportPath(part, id, "dds"); err == nil {
-			if candidate := filepath.Dir(path); dirExists(candidate) {
-				dir = candidate
-			}
-		}
+	part = config.NormalizePart(part)
+	_ = whiteservice.Service{}.EnsureTranslatedDirs(part)
+	dir := whiteservice.TranslatedImagesRoot(part)
+	if !dirExists(dir) {
+		dir = imageExportRoot(part)
 	}
-	return dialog.PickFile("Importar DDS", dir,
-		application.FileFilter{DisplayName: "Texturas DDS (*.dds)", Pattern: "*.dds"})
+	return dialog.PickFile("Importar DDS", dir, imageImportFilters()...)
+}
+
+func imageImportFilters() []application.FileFilter {
+	return []application.FileFilter{
+		{DisplayName: "Imagem DDS (*.dds)", Pattern: "*.dds"},
+	}
 }
 
 // SelectImageNodeFile abre o seletor do import pelo CONTEXTO DA ÁRVORE de um
-// nó de imagem: DDS ou binário pronto (.imgb/container).
+// nó de imagem: DDS ou binário pronto (.imgb/container). O primeiro filtro é
+// "todos os formatos de imagem"; não existe coringa *.*.
 func (FF13Service) SelectImageNodeFile(part, id string) string {
-	dir := imageExportRoot(part)
-	if strings.TrimSpace(id) != "" {
-		if path, err := (whiteservice.Service{}).ImageExportPath(part, id, "dds"); err == nil {
-			if candidate := filepath.Dir(path); dirExists(candidate) {
-				dir = candidate
-			}
-		}
+	part = config.NormalizePart(part)
+	_ = whiteservice.Service{}.EnsureTranslatedDirs(part)
+	dir := whiteservice.TranslatedImagesRoot(part)
+	if !dirExists(dir) {
+		dir = imageExportRoot(part)
 	}
-	return dialog.PickFile("Importar imagem ou binário pronto", dir,
-		application.FileFilter{DisplayName: "Imagem DDS (*.dds)", Pattern: "*.dds"},
-		application.FileFilter{DisplayName: "Binário .imgb (*.imgb)", Pattern: "*.imgb"},
-		application.FileFilter{DisplayName: "Container (*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs)", Pattern: "*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs"},
-	)
+	return dialog.PickFile("Importar imagem ou binário pronto", dir, imageNodeImportFilters()...)
+}
+
+func imageNodeImportFilters() []application.FileFilter {
+	return []application.FileFilter{
+		{DisplayName: "Todos os formatos de imagem (*.dds;*.imgb;*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs)", Pattern: "*.dds;*.imgb;*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs"},
+		{DisplayName: "DDS (*.dds)", Pattern: "*.dds"},
+		{DisplayName: "IMGB (*.imgb)", Pattern: "*.imgb"},
+		{DisplayName: "Container (*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs)", Pattern: "*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs"},
+	}
 }
 
 // dirExists diz se o caminho é um diretório existente.

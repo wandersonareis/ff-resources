@@ -1,6 +1,7 @@
 'use client';
 
 import type * as dto from '@ff-resources/ui/dto';
+import { ImportFormatSelector, importFormatLabel } from '@ff-resources/ui';
 import { cn } from 'cn';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -58,12 +59,12 @@ function BulkCounts({
   preview,
   busy,
   version,
-  format,
+  selectedFormat,
 }: {
   preview: dto.BulkImportPreview | null;
   busy: boolean;
   version: GameVersionId;
-  format: string;
+  selectedFormat: string;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -100,17 +101,22 @@ function BulkCounts({
           <p className="font-medium">Import em lote</p>
           <ul className="list-disc space-y-1 pl-4">
             <li>
-              Fontes: binários de <code>mods/{version}</code>, textos no formato{' '}
-              <b>{format.toUpperCase()}</b> (seletor global) e imagens exportadas (edits/images e
-              translated/images).
+              Fontes: binários de <code>mods/{version}</code>, textos de{' '}
+              <code>mods/translated/text</code> e imagens de <code>mods/translated/images</code>.
+            </li>
+            <li>
+              <code>mods/edits</code> e <code>mods/edits/images</code> só entram com{' '}
+              <b>Incluir exportados</b> marcado.
+            </li>
+            <li>
+              O formato do texto é uma escolha explícita: o lote lê só o formato selecionado
+              {selectedFormat ? ` (${importFormatLabel(selectedFormat)})` : ''} e não faz fallback.
             </li>
             <li>
               Compatibilidade validada em memória contra o destino: Comprimir lê o filelist/white
               bin primeiro e cai para <code>data/{version}</code>; só Inserir exige jogo válido e lê
               o filelist.
             </li>
-            <li>Binário de texto: nenhuma chave em comum = incompatível; parcial = aviso.</li>
-            <li>Binário de imagem: nome do registro + DX, dimensões e mipmaps.</li>
             <li>Binário válido vence texto e imagem no mesmo alvo.</li>
           </ul>
         </TooltipContent>
@@ -122,14 +128,11 @@ function BulkCounts({
 export function BulkImportDialog({
   open,
   version,
-  format,
   onOpenChange,
   onDone,
 }: {
   open: boolean;
   version: GameVersionId;
-  /** Formato do seletor global de export (json|strings|csv|xlsx|po). */
-  format: string;
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
 }) {
@@ -138,6 +141,12 @@ export function BulkImportDialog({
     write_mods: true,
     insert_filelist: false,
   });
+  // Fontes do lote. edits é opt-in: a pasta de exportação não deve entrar por
+  // engano no import de tradução.
+  const [includeEdits, setIncludeEdits] = useState(false);
+  // Formato do texto: SEM default. O lote só lê o formato escolhido; a lista
+  // vem de preview.available_formats.
+  const [selectedFormat, setSelectedFormat] = useState('');
   const [preview, setPreview] = useState<dto.BulkImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<dto.BulkImportResult | null>(null);
@@ -145,14 +154,24 @@ export function BulkImportDialog({
   // só mostra a contagem e o gatilho.
   const [issuesOpen, setIssuesOpen] = useState<'warnings' | 'errors' | null>(null);
 
+  // Cada abertura começa sem formato escolhido (nada de herdar o formato do
+  // export ou a última escolha: evita importar um formato desatualizado).
+  // O reset acontece no FECHAMENTO para a próxima abertura já nascer limpa.
+  useEffect(() => {
+    if (!open) {
+      setSelectedFormat('');
+      setIncludeEdits(false);
+    }
+  }, [open]);
+
   useEffect(() => {
     if (!open || report !== null) return;
     let cancelled = false;
     setBusy(true);
-    setPreview(null);
-    previewBulkImport(version, mode, format, {
+    previewBulkImport(version, mode, selectedFormat, {
       ...options,
       skip_identical: getSkipIdenticalText(),
+      include_edits: includeEdits,
     })
       .then((p) => {
         if (!cancelled) setPreview(p);
@@ -166,8 +185,18 @@ export function BulkImportDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, version, format, options, report]);
+  }, [open, mode, version, selectedFormat, options, report, includeEdits]);
 
+  // Se o formato escolhido sumir da detecção (ex.: checkbox edits mudou),
+  // limpa a seleção para o usuário escolher de novo.
+  useEffect(() => {
+    if (!selectedFormat || !preview) return;
+    if (!(preview.available_formats ?? []).some((f) => f.format === selectedFormat)) {
+      setSelectedFormat('');
+    }
+  }, [preview, selectedFormat]);
+
+  const availableFormats = preview?.available_formats ?? [];
   const hasDestination = options.write_mods || options.insert_filelist;
   const insert = useInsertAvailability(version, options.insert_filelist);
   const insertBlocked = options.insert_filelist && !insert.available;
@@ -180,12 +209,16 @@ export function BulkImportDialog({
   const expanded = warnings.length > 0 || errors.length > 0;
   const showBinaryHint = mode !== 'text_image' && bin > 0 && !options.insert_filelist;
   const binaryNeedsInsert = showBinaryHint && texts + images === 0;
+  // Com texto disponível e modo que inclui texto, o formato é obrigatório.
+  const needsTextFormat =
+    mode !== 'binary' && availableFormats.length > 0 && selectedFormat.trim() === '';
   const canApply =
     preview !== null &&
     total > 0 &&
     hasDestination &&
     !binaryNeedsInsert &&
     !insertBlocked &&
+    !needsTextFormat &&
     !busy;
 
   const apply = async (): Promise<void> => {
@@ -194,9 +227,10 @@ export function BulkImportDialog({
     const toastId = 'bulk-import';
     toast.loading('Importando em lote…', { id: toastId });
     try {
-      const result = await importBulk(version, mode, format, {
+      const result = await importBulk(version, mode, selectedFormat, {
         ...options,
         skip_identical: getSkipIdenticalText(),
+        include_edits: includeEdits,
       });
       const issues = result.issues ?? [];
       const warns = result.warnings ?? [];
@@ -237,12 +271,17 @@ export function BulkImportDialog({
           <DialogHeader>
             <DialogTitle>Importar em lote</DialogTitle>
             <DialogDescription>
-              Confira o que será aplicado e escolha o modo e o destino.
+              Escolha o formato do texto, o modo e o destino antes de importar.
             </DialogDescription>
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-            <BulkCounts preview={preview} busy={busy} version={version} format={format} />
+            <BulkCounts
+              preview={preview}
+              busy={busy}
+              version={version}
+              selectedFormat={selectedFormat}
+            />
 
             <div className="space-y-1 rounded-md border p-2">
               <p className="text-xs font-medium text-muted-foreground">O que será aplicado</p>
@@ -253,6 +292,12 @@ export function BulkImportDialog({
                 <p className="text-xs text-muted-foreground">
                   Ignorados pela precedência: {preview?.ignored_texts ?? 0} texto(s) e{' '}
                   {preview?.ignored_images ?? 0} imagem(ns).
+                </p>
+              ) : null}
+              {(preview?.ignored_texts ?? 0) > 0 && mode === 'default' ? (
+                <p className="text-xs text-warning">
+                  Já existe binário em mods/{version} para o mesmo alvo. Use o modo Texto/Imagem
+                  para reaplicar os textos.
                 </p>
               ) : null}
             </div>
@@ -279,6 +324,30 @@ export function BulkImportDialog({
               </div>
             </fieldset>
 
+            <label className="flex items-start gap-2 rounded-md border p-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={includeEdits}
+                disabled={busy}
+                onChange={(event) => setIncludeEdits(event.target.checked)}
+              />
+              <span>
+                <span className="font-medium">Incluir exportados (mods/edits)</span>
+                <span className="block text-xs text-muted-foreground">
+                  Textos de <code>mods/edits</code> e DDS de <code>mods/edits/images</code>.
+                  Desmarcado, o lote usa só <code>translated/</code>.
+                </span>
+              </span>
+            </label>
+
+            <ImportFormatSelector
+              formats={availableFormats}
+              selected={selectedFormat}
+              onSelect={setSelectedFormat}
+              disabled={busy || mode === 'binary'}
+            />
+
             <ImportDestinationOptions
               options={options}
               onChange={setOptions}
@@ -302,7 +371,11 @@ export function BulkImportDialog({
               </p>
             ) : null}
 
-            {preview && total === 0 && !busy ? (
+            {needsTextFormat ? (
+              <p className="text-sm text-warning">Selecione o formato do texto para continuar.</p>
+            ) : null}
+
+            {preview && total === 0 && !busy && !needsTextFormat ? (
               <p className="text-sm text-muted-foreground">
                 Nada a importar neste modo com as fontes atuais.
               </p>

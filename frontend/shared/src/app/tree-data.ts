@@ -537,7 +537,7 @@ export function previewBulkImport(
   version: GameVersionId,
   mode: string,
   format: string,
-  options?: dto.ImportDestination,
+  options?: dto.BulkImportOptions,
 ): Promise<dto.BulkImportPreview> {
   const call = api().previewBulkImport;
   if (!call) return Promise.reject(new Error('Import em lote indisponível.'));
@@ -548,11 +548,21 @@ export function importBulk(
   version: GameVersionId,
   mode: string,
   format: string,
-  options?: dto.TextImportOptions,
+  options?: dto.BulkImportOptions,
 ): Promise<dto.BulkImportResult> {
   const call = api().importBulk;
   if (!call) return Promise.reject(new Error('Import em lote indisponível.'));
   return call(version, mode, format, options);
+}
+
+/**
+ * Garante translated/text/<part> e translated/images/<part> no CLIQUE de
+ * import. Fora desse clique o app não cria as pastas de tradução.
+ */
+export function ensureTranslatedDirs(version?: GameVersionId): Promise<void> {
+  const call = api().ensureTranslatedDirs;
+  if (!call) return Promise.resolve();
+  return call(version);
 }
 
 /** Import por nó do filelist (texto/binário ou imagem). */
@@ -653,18 +663,20 @@ export async function importFile(
 export async function previewImportTranslated(
   version: GameVersionId,
   kinds: EntryKind[],
+  format?: string,
 ): Promise<dto.ImportBatch> {
-  return api().previewImportTranslated(version, kinds);
+  return api().previewImportTranslated(version, kinds, format);
 }
 
 /**
  * Aplica o lote de <TranslateLocation>/text, arquivo a arquivo; devolve o
  * resumo agregado (arquivos, entradas, textos alterados e falhas).
+ * optionsOrFormat: FFX passa o formato escolhido; FF13 usa TextImportOptions.
  */
 export async function importTranslated(
   version: GameVersionId,
   kinds: EntryKind[],
-  options?: dto.TextImportOptions,
+  optionsOrFormat?: string | dto.TextImportOptions,
 ): Promise<dto.ImportBatch> {
-  return api().importTranslated(version, kinds, options);
+  return api().importTranslated(version, kinds, optionsOrFormat);
 }

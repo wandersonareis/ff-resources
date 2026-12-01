@@ -93,11 +93,13 @@ export const ff13Api: GameApi = {
     text.ExportArtifactBatch(items as never, version, langs, format, options) as Promise<string[]>,
   importEntry: async () => [],
   importFile: (path, version, options) => text.ImportFile(path, version, options),
-  importTranslated: (version, kinds, options) =>
-    text.ImportTranslated(version, kinds, options) as Promise<any>,
+  importTranslated: (version, kinds, optionsOrFormat) => {
+    const options = typeof optionsOrFormat === 'string' ? undefined : optionsOrFormat;
+    return text.ImportTranslated(version, kinds, options) as Promise<any>;
+  },
   previewImport: (path, version, options) =>
     text.PreviewImport(path, version, options) as Promise<any>,
-  previewImportTranslated: (version, kinds) =>
+  previewImportTranslated: (version, kinds, _format) =>
     text.PreviewImportTranslated(version, kinds) as Promise<any>,
   previewSavePrune: async () => [],
   countChangedTexts: async () => 0,
@@ -124,6 +126,7 @@ export const ff13Api: GameApi = {
     return text.PreviewBulkImport(version, mode, format);
   },
   importBulk: (version, mode, format, options) => text.ImportBulk(version, mode, format, options),
+  ensureTranslatedDirs: (version) => text.EnsureTranslatedDirs(version) as Promise<void>,
   listLanguages: () => text.ListLanguages() as Promise<any>,
 
   /* ---- imagens ---- */

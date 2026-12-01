@@ -25,6 +25,7 @@ import (
 
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/profile/config"
+	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
 	logging "ffresources/internal/shared/logging"
 )
@@ -142,36 +143,86 @@ func scanBulkBinaries(part string) ([]bulkBinaryFile, error) {
 // bulkTextArtifact é um artefato de texto encontrado no bulk.
 type bulkTextArtifact struct {
 	Path string // caminho absoluto
-	Rel  string // caminho relativo à raiz (para mensagens)
+	Rel  string // caminho relativo a mods/ (para mensagens)
 	Root string // raiz da varredura
 }
 
-// bulkTextFiles devolve os artefatos do formato escolhido em translated/text e
-// edits (exportados/avulsos) e quantos ficaram de fora por serem de outro
-// formato.
-func bulkTextFiles(part, format string) (files []bulkTextArtifact, other int, err error) {
+// detectBulkTextFormats conta os formatos de texto presentes nas fontes do
+// lote, SEM parsear os artefatos. A varredura é RASA: só os arquivos
+// diretamente na raiz (translated/text/<part> e, com includeEdits, edits/).
+func detectBulkTextFormats(part string, includeEdits bool) ([]dto.BulkTextFormat, error) {
+	part = config.NormalizePart(part)
 	roots := []string{TranslatedTextRoot(part)}
-	if modsRoot, rerr := config.DataRoot("mods"); rerr == nil {
-		roots = append(roots, filepath.Join(modsRoot, "edits"))
+	if includeEdits {
+		if mods, err := config.DataRoot("mods"); err == nil {
+			roots = append(roots, filepath.Join(mods, "edits"))
+		}
 	}
-	seen := map[string]bool{}
+	type acc struct {
+		files  int
+		newest int64
+	}
+	by := map[string]*acc{}
 	for _, root := range roots {
-		all, werr := walkTextArtifacts(root)
+		formats, err := formatters.DetectTextFormats(root)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range formats {
+			a := by[f.Format]
+			if a == nil {
+				a = &acc{}
+				by[f.Format] = a
+			}
+			a.files += f.Files
+			if f.Newest > a.newest {
+				a.newest = f.Newest
+			}
+		}
+	}
+	out := make([]dto.BulkTextFormat, 0, len(by))
+	for _, format := range formatters.TextFormats {
+		if a := by[format]; a != nil && a.files > 0 {
+			out = append(out, dto.BulkTextFormat{Format: format, Files: a.files, Newest: a.newest})
+		}
+	}
+	return out, nil
+}
+
+// bulkTextFiles devolve os artefatos do formato ESCOLHIDO. format vazio =
+// nenhum formato selecionado: o lote não lê texto (a UI pede a escolha).
+// A varredura é RASA em cada raiz: translated/text/<part> e, só com
+// includeEdits, mods/edits.
+func bulkTextFiles(part, format string, includeEdits bool) (files []bulkTextArtifact, other int, err error) {
+	if format == "" {
+		return nil, 0, nil
+	}
+	part = config.NormalizePart(part)
+	roots := []string{TranslatedTextRoot(part)}
+	if includeEdits {
+		if mods, err := config.DataRoot("mods"); err == nil {
+			roots = append(roots, filepath.Join(mods, "edits"))
+		}
+	}
+	mods, _ := config.DataRoot("mods")
+	for _, root := range roots {
+		artifacts, werr := formatters.ListTextArtifacts(root)
 		if werr != nil {
 			return nil, 0, werr
 		}
-		for _, rel := range all {
-			path := filepath.Join(root, filepath.FromSlash(rel))
-			if seen[path] {
+		for _, a := range artifacts {
+			ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(a.Rel)), ".")
+			if ext != format {
+				other++
 				continue
 			}
-			seen[path] = true
-			ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(rel)), ".")
-			if format == "" || ext == format {
-				files = append(files, bulkTextArtifact{Path: path, Rel: rel, Root: root})
-				continue
+			display := a.Rel
+			if mods != "" {
+				if r, rerr := filepath.Rel(mods, a.Path); rerr == nil && !strings.HasPrefix(filepath.ToSlash(r), "..") {
+					display = filepath.ToSlash(r)
+				}
 			}
-			other++
+			files = append(files, bulkTextArtifact{Path: a.Path, Rel: display, Root: root})
 		}
 	}
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
@@ -180,8 +231,10 @@ func bulkTextFiles(part, format string) (files []bulkTextArtifact, other int, er
 
 // bulkTextItems enumera (unidade, artefato) a partir do metadata dos
 // artefatos. É a entrada do serviço de validação: um job por unidade.
-func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
-	files, other, err := bulkTextFiles(part, format)
+// O Metadata.Key é a autoridade; uma entrada que declara outra part fica de
+// fora mesmo estando na pasta ativa.
+func (s *Service) bulkTextItems(part, format string, includeEdits bool) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
+	files, other, err := bulkTextFiles(part, format, includeEdits)
 	if err != nil {
 		return nil, 0, 0, nil, nil, err
 	}
@@ -197,8 +250,12 @@ func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateIt
 			ignoredPairs[textArtifactPair(info)]++
 			continue
 		}
+		added := 0
 		for _, key := range c.SortedKeys() {
 			entry := c[key]
+			if !textEntryMatchesPart(entry, part) {
+				continue
+			}
 			id := strings.TrimSpace(entry.Metadata.ID)
 			if id == "" {
 				mk := strings.TrimSpace(entry.Metadata.Key)
@@ -213,6 +270,11 @@ func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateIt
 				continue
 			}
 			items = append(items, dto.TextValidateItem{UnitID: id, Path: path})
+			added++
+		}
+		if added == 0 && len(c) > 0 {
+			warnings = append(warnings, fmt.Sprintf(
+				"%s: nenhuma unidade da %s (metadata de outra part?)", artifact.Rel, part))
 		}
 	}
 	for _, pair := range sortedTextImportPairs(ignoredPairs) {
@@ -224,17 +286,15 @@ func (s *Service) bulkTextItems(part, format string) (items []dto.TextValidateIt
 	return items, other, ignoredLanguage, warnings, errs, nil
 }
 
-// bulkImageItems varre as DUAS pastas de imagem: os DDS exportados pelo app
-// (mods/edits/images/<part> — o caminho do export é o rastro) e a pasta de
-// tradução (mods/translated/images/<part>).
-func (s *Service) bulkImageItems(part string) ([]dto.ImageValidateItem, error) {
-	mods, err := config.DataRoot("mods")
-	if err != nil {
-		return nil, err
-	}
-	roots := []string{
-		filepath.Join(mods, "edits", "images", config.NormalizePart(part)),
-		TranslatedImagesRoot(part),
+// bulkImageItems varre a pasta de tradução (mods/translated/images/<part>).
+// mods/edits/images/<part> (exports do app) só entra com includeEdits; nesse
+// caso translated tem precedência no dedupe.
+func (s *Service) bulkImageItems(part string, includeEdits bool) ([]dto.ImageValidateItem, error) {
+	roots := []string{TranslatedImagesRoot(part)}
+	if includeEdits {
+		if mods, err := config.DataRoot("mods"); err == nil {
+			roots = append(roots, filepath.Join(mods, "edits", "images", config.NormalizePart(part)))
+		}
 	}
 	seen := map[string]bool{}
 	items := make([]dto.ImageValidateItem, 0)
@@ -253,6 +313,15 @@ func (s *Service) bulkImageItems(part string) ([]dto.ImageValidateItem, error) {
 		}
 	}
 	return items, nil
+}
+
+// bulkFormatList monta a lista legível dos formatos detectados.
+func bulkFormatList(formats []dto.BulkTextFormat) string {
+	names := make([]string, 0, len(formats))
+	for _, f := range formats {
+		names = append(names, strings.ToUpper(f.Format))
+	}
+	return strings.Join(names, ", ")
 }
 
 // PreviewBulkImport monta o sumário SEM aplicar com o destino padrão
@@ -274,16 +343,21 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	}
 	mode = normalizeBulkMode(mode)
 	format := normalizeBulkTextFormat(textFormat)
+	formats, ferr := detectBulkTextFormats(part, opts.IncludeEdits)
+	if ferr != nil {
+		return dto.BulkImportPreview{}, ferr
+	}
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	baseMode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
 	root, _ := config.PartRoot("mods", part)
 	out := dto.BulkImportPreview{
 		Mode: mode, Format: format, Root: root,
-		SourceLang: config.DefaultLanguage(),
-		TargetLang: config.TargetLanguage(),
-		Issues:     []dto.BulkImportIssue{},
-		Warnings:   []string{},
-		Errors:     []string{},
+		AvailableFormats: formats,
+		SourceLang:       config.DefaultLanguage(),
+		TargetLang:       config.TargetLanguage(),
+		Issues:           []dto.BulkImportIssue{},
+		Warnings:         []string{},
+		Errors:           []string{},
 	}
 
 	binaries, err := scanBulkBinaries(part)
@@ -313,49 +387,51 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	}
 	out.Warnings = append(out.Warnings, bulkBinarySizeWarnings(part, validBinaries, baseMode)...)
 
-	// ---- TEXTO: translated/text + edits, baseline pelo destino ----
-	textItems, other, ignoredLanguage, textWarn, textErrs, err := s.bulkTextItems(part, format)
-	if err != nil {
-		return out, err
-	}
-	out.IgnoredLanguageArtifacts = ignoredLanguage
-	if format != "" && other > 0 && len(textItems) == 0 {
-		out.Warnings = append(out.Warnings, fmt.Sprintf(
-			"nenhum artefato .%s em translated/text nem edits; %d artefato(s) de outro formato ignorado(s)",
-			format, other))
-	}
-	out.Warnings = append(out.Warnings, textWarn...)
-	for _, e := range textErrs {
-		out.Errors = append(out.Errors, e)
-		out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
-	}
-	textVals, err := s.ValidateTexts(part, source, textItems)
-	if err != nil {
-		return out, err
-	}
+	// ---- TEXTO: só o formato escolhido; sem escolha, apenas detecta ----
 	textUnits := map[string]dto.TextValidation{}
 	allTextUnits := map[string]bool{}
-	seenText := map[string]bool{}
-	for _, it := range textItems {
-		allTextUnits[it.UnitID] = true
-	}
-	for _, v := range textVals {
-		out.Warnings = append(out.Warnings, v.Warnings...)
-		for _, e := range v.Errors {
-			out.Errors = append(out.Errors, e)
-			out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
+	if format != "" {
+		textItems, other, ignoredLanguage, textWarn, textErrs, err := s.bulkTextItems(part, format, opts.IncludeEdits)
+		if err != nil {
+			return out, err
 		}
-		if v.Found && v.Compatible {
-			if !seenText[v.UnitID] {
-				seenText[v.UnitID] = true
-				textUnits[v.UnitID] = v
+		out.IgnoredLanguageArtifacts = ignoredLanguage
+		if other > 0 && len(textItems) == 0 {
+			out.Warnings = append(out.Warnings, fmt.Sprintf(
+				"nenhum artefato .%s nas fontes do lote; %d artefato(s) de outro formato ignorado(s)",
+				format, other))
+		}
+		out.Warnings = append(out.Warnings, textWarn...)
+		for _, e := range textErrs {
+			out.Errors = append(out.Errors, e)
+			out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
+		}
+		textVals, err := s.ValidateTexts(part, source, textItems)
+		if err != nil {
+			return out, err
+		}
+		seenText := map[string]bool{}
+		for _, it := range textItems {
+			allTextUnits[it.UnitID] = true
+		}
+		for _, v := range textVals {
+			out.Warnings = append(out.Warnings, v.Warnings...)
+			for _, e := range v.Errors {
+				out.Errors = append(out.Errors, e)
+				out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
+			}
+			if v.Found && v.Compatible {
+				if !seenText[v.UnitID] {
+					seenText[v.UnitID] = true
+					textUnits[v.UnitID] = v
+				}
 			}
 		}
 	}
 	out.Texts = len(allTextUnits)
 
-	// ---- IMAGEM: edits/images + translated/images, baseline pelo destino ----
-	imageItems, err := s.bulkImageItems(part)
+	// ---- IMAGEM: translated/images; edits/images só com IncludeEdits ----
+	imageItems, err := s.bulkImageItems(part, opts.IncludeEdits)
 	if err != nil {
 		return out, err
 	}
@@ -493,6 +569,16 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 		Warnings: []string{},
 	}
 
+	// O formato é uma ESCOLHA explícita: sem seleção não há fallback. Se há
+	// texto disponível, o lote não adivinha qual formato o usuário quer.
+	formats, ferr := detectBulkTextFormats(part, opts.IncludeEdits)
+	if ferr != nil {
+		return res, ferr
+	}
+	if mode != BulkModeBinary && format == "" && len(formats) > 0 {
+		return res, fmt.Errorf("selecione o formato do texto (detectado: %s)", bulkFormatList(formats))
+	}
+
 	binaries, err := scanBulkBinaries(part)
 	if err != nil {
 		return res, err
@@ -525,86 +611,88 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 		return res, nil
 	}
 
-	// ---- TEXTO ----
-	textItems, _, _, textWarn, textErrs, err := s.bulkTextItems(part, format)
-	if err != nil {
-		return res, err
-	}
-	for _, w := range textWarn {
-		res.Warnings = append(res.Warnings, "texto: "+w)
-	}
-	for _, e := range textErrs {
-		res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
-		res.TextErrors++
-	}
-	textVals, err := s.ValidateTexts(part, source, textItems)
-	if err != nil {
-		return res, err
-	}
-	compatible := map[string]bool{}
-	for _, v := range textVals {
-		for _, w := range v.Warnings {
+	textKeys := map[string]bool{}
+	if format != "" {
+		// ---- TEXTO: só o formato escolhido ----
+		textItems, _, _, textWarn, textErrs, err := s.bulkTextItems(part, format, opts.IncludeEdits)
+		if err != nil {
+			return res, err
+		}
+		for _, w := range textWarn {
 			res.Warnings = append(res.Warnings, "texto: "+w)
 		}
-		for _, e := range v.Errors {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
+		for _, e := range textErrs {
+			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
 			res.TextErrors++
 		}
-		if v.Found && v.Compatible {
-			compatible[v.UnitID] = true
+		textVals, err := s.ValidateTexts(part, source, textItems)
+		if err != nil {
+			return res, err
 		}
-	}
-	planArtifacts, _, ferr := bulkTextFiles(part, format)
-	if ferr != nil {
-		return res, ferr
-	}
-	planFiles := make([]string, 0, len(planArtifacts))
-	for _, a := range planArtifacts {
-		planFiles = append(planFiles, a.Path)
-	}
-	plan, err := buildTextImportPlan(part, "",
-		planFiles, nil, false, nil, source, opts)
-	if err != nil {
-		return res, err
-	}
-	// Só entram unidades compatíveis e, no modo Padrão, sem binário no mesmo
-	// alvo (precedência binário > texto).
-	kept := plan.units[:0]
-	changed := 0
-	for _, up := range plan.units {
-		if !compatible[up.unitID] {
-			continue
+		compatible := map[string]bool{}
+		for _, v := range textVals {
+			for _, w := range v.Warnings {
+				res.Warnings = append(res.Warnings, "texto: "+w)
+			}
+			for _, e := range v.Errors {
+				res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
+				res.TextErrors++
+			}
+			if v.Found && v.Compatible {
+				compatible[v.UnitID] = true
+			}
 		}
-		if mode == BulkModeDefault && binaryKeys[bulkKey(up.unit.Primary)] {
-			continue
+		planArtifacts, _, ferr := bulkTextFiles(part, format, opts.IncludeEdits)
+		if ferr != nil {
+			return res, ferr
 		}
-		kept = append(kept, up)
-		changed += up.changed
-	}
-	plan.units = kept
-	plan.summary.ChangedTexts = changed
-	for _, e := range plan.batch.Errors {
-		res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
-		res.TextErrors++
-	}
-	for _, w := range plan.batch.Warnings {
-		res.Warnings = append(res.Warnings, "texto: "+w)
-	}
-	if len(plan.units) > 0 {
-		if aerr := s.applyTextImportPlan(part, plan, opts); aerr != nil {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: aerr.Error()})
+		planFiles := make([]string, 0, len(planArtifacts))
+		for _, a := range planArtifacts {
+			planFiles = append(planFiles, a.Path)
+		}
+		plan, err := buildTextImportPlan(part, "",
+			planFiles, nil, false, nil, source, opts)
+		if err != nil {
+			return res, err
+		}
+		// Só entram unidades compatíveis e, no modo Padrão, sem binário no
+		// mesmo alvo (precedência binário > texto).
+		kept := plan.units[:0]
+		changed := 0
+		for _, up := range plan.units {
+			if !compatible[up.unitID] {
+				continue
+			}
+			if mode == BulkModeDefault && binaryKeys[bulkKey(up.unit.Primary)] {
+				continue
+			}
+			kept = append(kept, up)
+			changed += up.changed
+		}
+		plan.units = kept
+		plan.summary.ChangedTexts = changed
+		for _, e := range plan.batch.Errors {
+			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
 			res.TextErrors++
-		} else {
-			res.TextsApplied = plan.summary.ChangedTexts
 		}
-	}
-	textKeys := make(map[string]bool, len(plan.units))
-	for _, up := range plan.units {
-		textKeys[bulkKey(up.unit.Primary)] = true
+		for _, w := range plan.batch.Warnings {
+			res.Warnings = append(res.Warnings, "texto: "+w)
+		}
+		if len(plan.units) > 0 {
+			if aerr := s.applyTextImportPlan(part, plan, opts); aerr != nil {
+				res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: aerr.Error()})
+				res.TextErrors++
+			} else {
+				res.TextsApplied = plan.summary.ChangedTexts
+			}
+		}
+		for _, up := range plan.units {
+			textKeys[bulkKey(up.unit.Primary)] = true
+		}
 	}
 
 	// ---- IMAGEM ----
-	imageItems, err := s.bulkImageItems(part)
+	imageItems, err := s.bulkImageItems(part, opts.IncludeEdits)
 	if err != nil {
 		return res, err
 	}

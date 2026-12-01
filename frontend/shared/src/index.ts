@@ -9,6 +9,14 @@ export { ThemeProvider, useTheme } from './theme';
 export type { Theme, ThemeProviderProps } from './theme';
 export { cn } from './lib/utils';
 
+/* Import de texto compartilhado (FFX e FF13). */
+export { ImportFormatSelector } from './components/import/format-selector';
+export {
+  IMPORT_FORMAT_LABELS,
+  importFormatLabel,
+  importFormatUpdated,
+} from './lib/import-formats';
+
 /* Primitivas de UI (shadcn) compartilhadas por FFX e FF13. */
 export * from './components/ui/alert';
 export * from './components/ui/badge';

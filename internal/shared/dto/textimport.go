@@ -18,4 +18,9 @@ type TextImportOptions struct {
 	// atual permanece). Import de binário pronto ignora esta opção; as chaves
 	// continuam sendo validadas.
 	SkipIdentical bool `json:"skip_identical,omitempty"`
+	// IncludeEdits inclui mods/edits (exportações/edições avulsas) nas fontes
+	// do IMPORT EM LOTE. Desligado por padrão: o lote lê apenas translated/.
+	// Só o bulk usa este campo; arquivo avulso e import por nó têm caminho
+	// explícito.
+	IncludeEdits bool `json:"include_edits,omitempty"`
 }

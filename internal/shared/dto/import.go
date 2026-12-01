@@ -118,14 +118,30 @@ type BulkImportIssue struct {
 	Reason string `json:"reason"`
 }
 
+// BulkTextFormat é um formato de texto detectado nas fontes do bulk. A
+// detecção NÃO parseia os artefatos: conta os arquivos suportados, filtra pela
+// part ativa (sufixo _partN / pasta partN) e guarda o mtime mais recente para
+// o usuário distinguir um formato atualizado de um antigo.
+type BulkTextFormat struct {
+	Format string `json:"format"` // json | strings | csv | xlsx | po
+	Files  int    `json:"files"`
+	// Newest é o mtime mais recente (Unix) entre os arquivos do formato.
+	Newest int64 `json:"newest_unix,omitempty"`
+}
+
 // BulkImportPreview é o sumário do bulk: mods/partN (binários já comprimidos),
 // mods/translated/text (texto) e mods/translated/images (imagens).
 // Conta TUDO o que foi encontrado; Selected* já aplica o modo e a precedência
 // binário > texto > imagem.
 type BulkImportPreview struct {
 	Mode string `json:"mode"` // default | binary | text_image
-	// Format é o formato de texto do seletor global de export (json|strings|...).
+	// Format é o formato de texto ESCOLHIDO pelo usuário (json|strings|...).
+	// Vazio = nenhum selecionado: o preview detecta os formatos e não valida
+	// texto. Não existe seleção automática/fallback.
 	Format string `json:"format"`
+	// AvailableFormats são os formatos suportados encontrados nas fontes
+	// ativas. O seletor do bulk usa esta lista e começa sem seleção.
+	AvailableFormats []BulkTextFormat `json:"available_formats"`
 	// Root é a pasta mods/<part> varrida para os binários.
 	Root             string `json:"root"`
 	SourceLang       string `json:"source_lang,omitempty"`
@@ -169,6 +185,11 @@ type BulkImportResult struct {
 type ImportBatch struct {
 	// Root é a varredura (a raiz de textos traduzidos).
 	Root string `json:"root"`
+	// Format é o formato ESCOLHIDO pelo usuário; vazio = nenhum selecionado.
+	// A detecção de formatos não parseia nem valida texto.
+	Format string `json:"format"`
+	// AvailableFormats são os formatos de texto encontrados na raiz.
+	AvailableFormats []BulkTextFormat `json:"available_formats"`
 	// Kinds são os kinds pedidos que de fato tiveram arquivo encontrado.
 	Kinds []string `json:"kinds"`
 	// Files são os arquivos varridos, relativos a Root (mantém o resumo legível).

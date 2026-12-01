@@ -40,6 +40,7 @@ import (
 	_ "ffresources/internal/shared/artifact/strings"
 	_ "ffresources/internal/shared/artifact/xlsx"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/fsutil"
 	logging "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/progress"
 
@@ -50,24 +51,55 @@ import (
 // translatedTextSubdir é a pasta, dentro de mods/, dos artefatos de texto.
 const translatedTextSubdir = "translated/text"
 
-// TranslatedTextRoot devolve a raiz de TEXTOS traduzidos da part:
-// <mods>/translated/text/<part> (o mesmo padrão de translated/images/<part>).
-func TranslatedTextRoot(part string) string {
-	part = config.NormalizePart(part)
+// TranslatedTextBaseRoot devolve a raiz de TEXTOS traduzidos:
+// <mods>/translated/text. Cada part tem a sua subpasta (translated/text/<part>);
+// a varredura do lote é SOMENTE dentro dela e NÃO é recursiva.
+func TranslatedTextBaseRoot() string {
 	mods, err := config.DataRoot("mods")
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(mods, filepath.FromSlash(translatedTextSubdir), part)
+	return filepath.Join(mods, filepath.FromSlash(translatedTextSubdir))
 }
 
-// textArtifactExts são os formatos aceitos no lote e no seletor.
-var textArtifactExts = map[string]bool{
-	".json":    true,
-	".strings": true,
-	".csv":     true,
-	".xlsx":    true,
-	".po":      true,
+// TranslatedTextRoot devolve a raiz de TEXTOS traduzidos da part:
+// <mods>/translated/text/<part> (o mesmo padrão de translated/images/<part>).
+func TranslatedTextRoot(part string) string {
+	base := TranslatedTextBaseRoot()
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(base, config.NormalizePart(part))
+}
+
+// EnsureTranslatedDirs garante <mods>/translated/text/<part> e
+// <mods>/translated/images/<part>. É chamado SOMENTE pelos cliques de import
+// (bulk e seletores de arquivo): o app não cria pastas de tradução no startup
+// nem em outras operações. Se a pasta já existe, é reaproveitada.
+func (Service) EnsureTranslatedDirs(part string) error {
+	part = config.NormalizePart(part)
+	return fsutil.EnsureDirs(TranslatedTextRoot(part), TranslatedImagesRoot(part))
+}
+
+// textEntryPart devolve a part declarada no Metadata.Key ("part1/<unidade>")
+// ou "".
+func textEntryPart(entry dto.FileEntry) string {
+	mk := strings.ToLower(strings.TrimSpace(filepath.ToSlash(entry.Metadata.Key)))
+	if i := strings.IndexByte(mk, '/'); i > 0 {
+		prefix := mk[:i]
+		if strings.HasPrefix(prefix, "part") {
+			return prefix
+		}
+	}
+	return ""
+}
+
+// textEntryMatchesPart é a proteção contra um arquivo misturado: mesmo
+// estando na pasta da part, uma entrada que declara OUTRA part no Metadata.Key
+// fica de fora. Sem Metadata.Key, a pasta é a autoridade e a entrada é aceita.
+func textEntryMatchesPart(entry dto.FileEntry, part string) bool {
+	p := textEntryPart(entry)
+	return p == "" || p == part
 }
 
 // textImportAccumulator agrupa as rows por UNIDADE antes de montar o plano:
@@ -145,38 +177,22 @@ func TargetLanguageName() string {
 	return target
 }
 
-// walkTextArtifacts devolve os candidatos relativos à raiz, em ordem estável.
-// Raiz inexistente = lote vazio (a pasta pode ainda não ter sido criada).
-func walkTextArtifacts(root string) ([]string, error) {
-	if strings.TrimSpace(root) == "" {
-		return nil, nil
+// translatedTextBatchFiles devolve a raiz da part e os artefatos de texto
+// DIRETAMENTE nela. A varredura é rasa: subpastas são ignoradas.
+func translatedTextBatchFiles(part string) (root string, files []string, err error) {
+	root = TranslatedTextRoot(part)
+	if root == "" {
+		return "", nil, nil
 	}
-	if _, err := os.Stat(root); err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var out []string
-	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d == nil || d.IsDir() {
-			return nil
-		}
-		if !textArtifactExts[strings.ToLower(filepath.Ext(d.Name()))] {
-			return nil
-		}
-		rel, rerr := filepath.Rel(root, path)
-		if rerr != nil {
-			return nil
-		}
-		out = append(out, filepath.ToSlash(rel))
-		return nil
-	})
+	artifacts, err := formatters.ListTextArtifacts(root)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	sort.Strings(out)
-	return out, nil
+	files = make([]string, 0, len(artifacts))
+	for _, a := range artifacts {
+		files = append(files, a.Rel)
+	}
+	return root, files, nil
 }
 
 // parseTextArtifact lê UM artefato pelo registry de formatters.
@@ -718,8 +734,7 @@ func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string
 	if len(wants) == 0 {
 		return dto.ImportBatch{}, fmt.Errorf("nenhum tipo de texto selecionado")
 	}
-	root := TranslatedTextRoot(part)
-	files, err := walkTextArtifacts(root)
+	root, files, err := translatedTextBatchFiles(part)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
@@ -741,8 +756,7 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 	if len(wants) == 0 {
 		return dto.ImportBatch{}, fmt.Errorf("nenhum tipo de texto selecionado")
 	}
-	root := TranslatedTextRoot(part)
-	files, err := walkTextArtifacts(root)
+	root, files, err := translatedTextBatchFiles(part)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}

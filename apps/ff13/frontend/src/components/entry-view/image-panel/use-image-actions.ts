@@ -9,6 +9,7 @@ import { invalidateFilelistCache } from '@/lib/ffx/filelist';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import {
+  ensureTranslatedDirs,
   extractImageFiles,
   imageExportPath,
   importImage,
@@ -305,6 +306,9 @@ export function useImageActions({
   const onImport = async () => {
     if (!entry) return;
     try {
+      // Clique de import: garante translated/text/<part> e
+      // translated/images/<part> antes de abrir o seletor.
+      await ensureTranslatedDirs(version);
       const path = await selectImageFile(entry.id, version);
       if (!path) return;
       if (entry.vbf || readOnly) {
@@ -342,6 +346,9 @@ export function useImageActions({
    */
   const openImportImages = async () => {
     try {
+      // Clique de import: cria as pastas translated/text e translated/images
+      // da part se ainda não existirem; se existirem, são reaproveitadas.
+      await ensureTranslatedDirs(version);
       setPendingPreview(await previewImportImages(version));
     } catch (error) {
       toast.error(parseError(error));

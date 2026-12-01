@@ -146,6 +146,15 @@ export type ImageImportOptions = ImportDestination;
 export type TextImportOptions = ImportDestination;
 
 /**
+ * Opções do import em lote. `include_edits` inclui mods/edits
+ * (exportações/edições avulsas) nas fontes; desligado por padrão, o lote lê
+ * apenas translated/.
+ */
+export interface BulkImportOptions extends ImportDestination {
+  include_edits?: boolean;
+}
+
+/**
  * Saídas do Exportar:
  * `decode` = Converter (artefato de texto / DDS+PNG);
  * `extract` = Extrair (binário real do filelist para data/).
@@ -291,10 +300,21 @@ export interface BulkImportIssue {
   reason: string;
 }
 
+/** Formato de texto detectado nas fontes do bulk. */
+export interface BulkTextFormat {
+  format: 'json' | 'strings' | 'csv' | 'xlsx' | 'po' | string;
+  files: number;
+  /** mtime mais recente (Unix) entre os arquivos do formato. */
+  newest_unix?: number;
+}
+
 /** Sumário do bulk (mods/<part> + translated/text + translated/images). */
 export interface BulkImportPreview {
   mode: 'default' | 'binary' | 'text_image' | string;
+  /** Formato escolhido pelo usuário; vazio = nenhum selecionado. */
   format: string;
+  /** Formatos detectados nas fontes ativas (sem seleção padrão). */
+  available_formats: BulkTextFormat[];
   root: string;
   source_lang?: string;
   target_lang?: string;
@@ -329,6 +349,10 @@ export interface BulkImportResult {
 /** Resumo do lote de mods/translated/text/<part>. */
 export interface ImportBatch {
   root: string;
+  /** Formato escolhido; vazio = nenhum selecionado. */
+  format?: string;
+  /** Formatos de texto detectados na raiz (sem seleção padrão). */
+  available_formats?: BulkTextFormat[];
   kinds: string[];
   files: string[];
   source_lang?: string;

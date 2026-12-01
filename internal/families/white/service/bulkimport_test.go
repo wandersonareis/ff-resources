@@ -9,6 +9,8 @@ import (
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/profile/config"
+	formatters "ffresources/internal/shared/artifact"
+	_ "ffresources/internal/shared/artifact/po"
 	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx/tempdir"
 )
@@ -120,8 +122,8 @@ func TestBulkBinaryKnownFormats(t *testing.T) {
 	}
 }
 
-// TestBulkTextFromEdits: o bulk também valida o texto exportado/avulso em
-// mods/edits, não só translated/text.
+// TestBulkTextFromEdits: com IncludeEdits, o bulk também valida o texto
+// exportado/avulso em mods/edits. Sem o opt-in, edits fica de fora.
 func TestBulkTextFromEdits(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/zone/ac/txtres"
@@ -135,7 +137,18 @@ func TestBulkTextFromEdits(t *testing.T) {
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "B"}))
 
-	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeTextImage, "json")
+	// Sem opt-in: edits não entra (a fonte padrão é só translated/).
+	off, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
+		dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("PreviewBulkImport (sem edits): %v", err)
+	}
+	if off.Texts != 0 || off.SelectedTexts != 0 {
+		t.Fatalf("edits entrou sem opt-in: %+v", off)
+	}
+
+	got, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
+		dto.TextImportOptions{WriteMods: true, IncludeEdits: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
@@ -410,5 +423,258 @@ func TestBulkImportTextApplies(t *testing.T) {
 	texts := decodeUnitText(t, blob)
 	if len(texts) != 1 || texts[0] != "Ola" {
 		t.Fatalf("textos em mods = %v, esperado [Ola]", texts)
+	}
+}
+
+// writePOArtifact grava uma coleção no formato PO real (o writer usa o mesmo
+// perfil do export do FF13).
+func writePOArtifact(t *testing.T, path string, c dto.Collection) {
+	t.Helper()
+	f, ok := formatters.Get("po")
+	if !ok {
+		t.Fatal("formatter po não registrado")
+	}
+	if _, err := formatters.NewWriter(f, c, path, textArtifactOptions()).Write(); err != nil {
+		t.Fatalf("gravando PO %s: %v", path, err)
+	}
+}
+
+// TestBulkDetectsFormatsAndRequiresSelection: o lote detecta os formatos
+// presentes na pasta da part mas NÃO escolhe nenhum. Sem seleção, texto não é
+// validado e o ImportBulk exige uma escolha explícita.
+func TestBulkDetectsFormatsAndRequiresSelection(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+	partDir := TranslatedTextRoot("part1")
+	rowJSON := dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola JSON"}
+	rowPO := dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola PO"}
+	writeTextArtifact(t, filepath.Join(partDir, "book.json"),
+		textUnitCollection(unitID, "part1", rowJSON))
+	writePOArtifact(t, filepath.Join(partDir, "book.po"),
+		textUnitCollection(unitID, "part1", rowPO))
+	// De outra part: não pode contar nem validar no part1.
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part2"), "book.json"),
+		textUnitCollection(unitID, "part2", dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola 2"}))
+
+	formats, err := detectBulkTextFormats("part1", false)
+	if err != nil {
+		t.Fatalf("detectBulkTextFormats: %v", err)
+	}
+	if len(formats) != 2 || formats[0].Format != "json" || formats[1].Format != "po" {
+		t.Fatalf("formatos = %+v, esperado json+po", formats)
+	}
+	if formats[0].Files != 1 || formats[1].Files != 1 {
+		t.Fatalf("contagem de arquivos = %+v, esperado 1 json + 1 po", formats)
+	}
+
+	svc := &Service{}
+	opts := dto.TextImportOptions{WriteMods: true}
+	preview, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "", opts)
+	if err != nil {
+		t.Fatalf("PreviewBulkImport sem formato: %v", err)
+	}
+	if preview.Texts != 0 || preview.SelectedTexts != 0 {
+		t.Fatalf("texto foi validado sem formato escolhido: %+v", preview)
+	}
+	if len(preview.AvailableFormats) != 2 {
+		t.Fatalf("available_formats = %+v, esperado 2", preview.AvailableFormats)
+	}
+	if _, err := svc.ImportBulk("part1", BulkModeTextImage, "", opts); err == nil ||
+		!strings.Contains(err.Error(), "selecione o formato") {
+		t.Fatalf("ImportBulk sem formato = %v, esperado erro de seleção", err)
+	}
+
+	preview, err = svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json", opts)
+	if err != nil {
+		t.Fatalf("PreviewBulkImport json: %v", err)
+	}
+	if preview.Texts != 1 || preview.SelectedTexts != 1 {
+		t.Fatalf("preview json = %+v, esperado só a unidade do part1", preview)
+	}
+}
+
+// TestBulkSelectedFormatIgnoresOthers: o mesmo conteúdo em JSON e PO não é
+// misturado. O formato escolhido é o único lido; não há conflito entre
+// formatos nem duplicação.
+func TestBulkSelectedFormatIgnoresOthers(t *testing.T) {
+	for _, tc := range []struct {
+		name, format, target string
+	}{
+		{"json", "json", "Ola JSON"},
+		{"po", "po", "Ola PO"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := setupBulkRoot(t)
+			unitID := "txtres/resident/book/txtres"
+			writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+				testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+			partDir := TranslatedTextRoot("part1")
+			writeTextArtifact(t, filepath.Join(partDir, "book.json"),
+				textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola JSON"}))
+			writePOArtifact(t, filepath.Join(partDir, "book.po"),
+				textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola PO"}))
+
+			res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, tc.format,
+				dto.TextImportOptions{WriteMods: true})
+			if err != nil {
+				t.Fatalf("ImportBulk(%s): %v", tc.format, err)
+			}
+			if res.TextsApplied != 1 {
+				t.Fatalf("ImportBulk(%s) = %+v, esperado 1 texto", tc.format, res)
+			}
+			for _, w := range res.Warnings {
+				if strings.Contains(w, "divergentes entre artefatos") {
+					t.Fatalf("conflito entre formatos não escolhidos: %v", w)
+				}
+			}
+			blob, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+			if err != nil {
+				t.Fatalf("lendo mods: %v", err)
+			}
+			texts := decodeUnitText(t, blob)
+			if len(texts) != 1 || texts[0] != tc.target {
+				t.Fatalf("textos em mods = %v, esperado [%s]", texts, tc.target)
+			}
+		})
+	}
+}
+
+// TestBulkUsesOnlyPartRoot: a detecção/import é RASA e só na pasta da part.
+// Arquivo flat em translated/text, arquivo em subpasta e arquivo de outra
+// part ficam de fora.
+func TestBulkUsesOnlyPartRoot(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/zone/ac/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"A"}))
+	partDir := TranslatedTextRoot("part1")
+	writeTextArtifact(t, filepath.Join(partDir, "ac.json"),
+		textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "B"}))
+	// Subpasta: ignorada.
+	writeTextArtifact(t, filepath.Join(partDir, "sub", "ac.json"),
+		textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "C"}))
+	// Flat na raiz base: ignorado.
+	writeTextArtifact(t, filepath.Join(TranslatedTextBaseRoot(), "ac_flat.json"),
+		textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "D"}))
+	// Outra part: ignorada.
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part2"), "ac.json"),
+		textUnitCollection(unitID, "part2", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "E"}))
+
+	preview, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
+		dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if preview.Texts != 1 || preview.SelectedTexts != 1 {
+		t.Fatalf("preview = %+v, esperado só a unidade do part1", preview)
+	}
+	if _, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "json",
+		dto.TextImportOptions{WriteMods: true}); err != nil {
+		t.Fatalf("ImportBulk: %v", err)
+	}
+	blob, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+	if err != nil {
+		t.Fatalf("lendo mods: %v", err)
+	}
+	texts := decodeUnitText(t, blob)
+	if len(texts) != 1 || texts[0] != "B" {
+		t.Fatalf("textos em mods = %v, esperado [B]", texts)
+	}
+
+	batch, err := (&Service{}).PreviewImportTranslatedWithOptions("part1", []string{"zone"},
+		dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("PreviewImportTranslated: %v", err)
+	}
+	if batch.EntryCount != 1 || len(batch.Files) != 1 || batch.Files[0] != "ac.json" {
+		t.Fatalf("batch = %+v, esperado só ac.json do part1", batch)
+	}
+}
+
+// TestBulkPreviewImageFromEditsOptIn: edits/images não entra sem opt-in.
+func TestBulkPreviewImageFromEditsOptIn(t *testing.T) {
+	root := setupBulkRoot(t)
+	writeFile(t, filepath.Join(root, "mods", "edits", "images", "part1", "gui", "x.win32.xgr", "tex.dds"),
+		[]byte("DDS falso"))
+
+	svc := &Service{}
+	off, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "", dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("PreviewBulkImport sem edits: %v", err)
+	}
+	if off.Images != 0 {
+		t.Fatalf("edits/images entrou sem opt-in: %+v", off)
+	}
+	on, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "",
+		dto.TextImportOptions{WriteMods: true, IncludeEdits: true})
+	if err != nil {
+		t.Fatalf("PreviewBulkImport com edits: %v", err)
+	}
+	if on.Images != 1 {
+		t.Fatalf("edits/images não detectada com opt-in: %+v", on)
+	}
+}
+
+// TestBulkNoTextFormatsDoesNotRequireSelection: sem nenhum artefato de texto,
+// o formato vazio não bloqueia (não há ambiguidade a resolver).
+func TestBulkNoTextFormatsDoesNotRequireSelection(t *testing.T) {
+	setupBulkRoot(t)
+	res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "",
+		dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("ImportBulk sem texto: %v", err)
+	}
+	if res.Applied != 0 {
+		t.Fatalf("resultado = %+v, esperado nada aplicado", res)
+	}
+}
+
+// TestEnsureTranslatedDirsCreatesOnlyOnClick: a criação de
+// translated/text/<part> e translated/images/<part> só acontece no clique de
+// import (EnsureTranslatedDirs), e só para a part ativa.
+func TestEnsureTranslatedDirsCreatesOnlyOnClick(t *testing.T) {
+	setupBulkRoot(t)
+	textDir := TranslatedTextRoot("part1")
+	imageDir := TranslatedImagesRoot("part1")
+	if _, err := os.Stat(textDir); !os.IsNotExist(err) {
+		t.Fatalf("translated/text/part1 já existia: %v", err)
+	}
+	if _, err := os.Stat(imageDir); !os.IsNotExist(err) {
+		t.Fatalf("translated/images/part1 já existia: %v", err)
+	}
+
+	if err := (&Service{}).EnsureTranslatedDirs("part1"); err != nil {
+		t.Fatalf("EnsureTranslatedDirs: %v", err)
+	}
+	// Segunda chamada reaproveita as pastas existentes.
+	if err := (&Service{}).EnsureTranslatedDirs("part1"); err != nil {
+		t.Fatalf("EnsureTranslatedDirs (idempotente): %v", err)
+	}
+	if st, err := os.Stat(textDir); err != nil || !st.IsDir() {
+		t.Fatalf("translated/text/part1 não criado: %v", err)
+	}
+	if st, err := os.Stat(imageDir); err != nil || !st.IsDir() {
+		t.Fatalf("translated/images/part1 não criado: %v", err)
+	}
+	if _, err := os.Stat(TranslatedTextRoot("part2")); !os.IsNotExist(err) {
+		t.Fatalf("EnsureTranslatedDirs criou a part2: %v", err)
+	}
+}
+
+// TestBulkPreviewDoesNotCreateTranslatedDirs: o preview (chamado fora do
+// clique de import) NÃO pode criar as pastas de tradução.
+func TestBulkPreviewDoesNotCreateTranslatedDirs(t *testing.T) {
+	setupBulkRoot(t)
+	if _, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "",
+		dto.TextImportOptions{WriteMods: true}); err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if _, err := os.Stat(TranslatedTextRoot("part1")); !os.IsNotExist(err) {
+		t.Fatalf("preview criou translated/text/part1: %v", err)
+	}
+	if _, err := os.Stat(TranslatedImagesRoot("part1")); !os.IsNotExist(err) {
+		t.Fatalf("preview criou translated/images/part1: %v", err)
 	}
 }

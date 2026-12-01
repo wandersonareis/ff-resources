@@ -178,6 +178,38 @@ núcleo. O `profile/metadata` monta as chaves canônicas dos artefatos (event/
 objects/help/macro/image) e o `artifactpaths` resolve os caminhos `edits/` —
 ambos exclusivos do FFX.
 
+### Import de texto do FFX
+
+- Fonte única: `<TranslateLocation>/text` (padrão `<game>/mods/translated/text`).
+  A varredura é **rasa**: subpastas são ignoradas; não há `partN` nem subpasta
+  por versão.
+- O lote aceita os 5 formatos (`json`, `strings`, `csv`, `xlsx`, `po`) e usa o
+  mesmo seletor de formatos do FF13, **sem seleção padrão**. Detectar não
+  parseia texto; só o formato escolhido é lido.
+- As 4 versões (FFX, FFX-2, Eternal Calm, Last Mission) compartilham a pasta.
+  Artefatos de outra versão são ignorados com aviso, não erro.
+- Destino: **texto → binário** em `mods/`; não há inserção no VBF.
+- `translated/text` e `translated/images` são criados somente no clique de
+  import; "Importar de…" de texto abre em `translated/text`.
+- A detecção compartilhada recebe o `root` como parâmetro
+  (`DetectTextFormats(root)`); nada de caminho fixo no pacote comum.
+
+### Import de imagens do FFX
+
+- Fonte única: `<TranslateLocation>/images`, com arquivos **`.dds`** (o formato
+  de origem aceito). O `.dds.phyre` é o binário gerado e fica em `mods/` —
+  nunca é lido da pasta traduzida.
+- O lote reempacota cada `.dds` sobre o pristine de `data/` (mesmo formato,
+  dimensões e mips) e grava o `.dds.phyre` em `mods/`, com as mesmas regras de
+  cópias idênticas do fluxo de imagem única.
+- O caminho relativo precisa conter `gamedata/ps3data/...`; um prefixo
+  `ffx_data/` ou `ffx-2_data/` filtra a versão ativa. Caminho fora do padrão
+  aparece como erro no preview.
+- Sem o pristine correspondente em `data/`, o `.dds` não é reempacotado (não
+  há criação de container do zero); o preview mostra o erro.
+- `translated/images` é criado somente no clique de import; "Importar de…" de
+  imagem abre nele.
+
 ## Observabilidade e logs de sessão
 
 - **`internal/shared/logging`** grava JSON Lines por sessão, com `session_id`,
@@ -290,14 +322,24 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   A escolha fica SEMPRE no sumário (bulk, arquivo único ou imagem aberta),
   nunca no popover do botão; sem nenhum dos dois o botão Importar fica
   desabilitado.
-- **Import de texto**: lote de `mods/translated/text/<part>` (recursivo) ou um
-  arquivo avulso (`mods/edits`, JSON/Strings/CSV/XLSX/PO). O import é por
+- **Import de texto**: lote de `mods/translated/text/<part>` — a varredura é
+  RASA (só a raiz da part; subpastas são ignoradas) — além de
+  um arquivo avulso (`mods/edits`, JSON/Strings/CSV/XLSX/PO). O import é por
   **chave do ZTR** (`Name`), então é parcial: linhas ausentes preservam a
   tradução atual e linhas com `Source` divergente ainda são aplicadas (com um
   aviso agregado por unidade) — diferente do FFX, que casa por índice. O
   pristino vem da fonte **validada** (filelist/white bin), com `data/` só como
   fallback quando a unidade não está indexada. Os destinos são os mesmos do
   import de imagens: **Comprimir** e/ou **Inserir**.
+- **Pastas de import**: `translated/text/<part>` e `translated/images/<part>`
+  são criadas **somente no clique de import** (bulk, `Importar de…` e import por
+  nó), se ainda não existirem; o startup e as demais operações não as criam. O
+  `Importar de…` de texto abre em `translated/text/<part>` e o de imagem em
+  `translated/images/<part>`.
+- **Filtros nativos**: sem coringa `*.*`. O primeiro filtro é "todos os
+  formatos compatíveis" (o padrão do diálogo) e cada formato aparece separado
+  com a extensão (`*.po`, `*.strings`, `*.json`, `*.csv`, `*.xlsx`, `*.ztr`,
+  `*.bin;*.wpd`, `*.dds`, `*.imgb`, containers de imagem).
 - **Par source/target no import**: o lote aceita apenas artefatos cujo par
   declarado case com a configuração atual (`us→br` por padrão); outros pares
   ficam de fora com contagem e aviso agregado. O arquivo avulso é explícito:
@@ -347,9 +389,14 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   e avisos, o toast é **Importado com avisos**.
 - **Import em lote (bulk)**: uma tela única (sempre exibida) soma três fontes:
   **binários** de `mods/partN` (o que o import com "Comprimir" gravou),
-  **textos** de `mods/translated/text/<part>` e `mods/edits` (exportados/avulsos)
-  no formato escolhido no seletor global de export, e **imagens** de
-  `mods/edits/images/<part>` e `mods/translated/images/<part>`. Os textos de
+  **textos** de `mods/translated/text/<part>` (só a raiz; subpastas
+  ignoradas), e **imagens** de `mods/translated/images/<part>`.
+  `mods/edits` (textos exportados/avulsos) e
+  `mods/edits/images/<part>` só entram com o checkbox **Incluir exportados**
+  (desmarcado por padrão). Os formatos de texto são **detectados** e mostrados
+  num seletor **sem seleção padrão**: o lote lê só o formato escolhido (sem
+  fallback), evitando misturar um JSON antigo com um PO atualizado ou duplicar
+  o mesmo conteúdo em dois formatos. Os textos de
   outro par source/target não entram na validação nem na contagem de
   selecionados; o sumário mostra o par ativo e quantos artefatos ficaram fora.
   Modo **Padrão**

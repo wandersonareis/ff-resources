@@ -62,6 +62,15 @@ func main() {
 		Logger:       logging.NewSlogLogger(),
 		LogLevel:     logging.SlogLevel(),
 		PanicHandler: logging.HandleWailsPanic,
+		// Server mode (task run:server): o import em lote valida centenas de
+		// unidades contra o filelist e pode passar dos 30s padrão do Wails.
+		// Sem estes timeouts o Wails fecha a conexão e o frontend recebe
+		// "Empty reply from server" no preview. Desktop ignora estas opções.
+		Server: application.ServerOptions{
+			ReadTimeout:  5 * time.Minute,
+			WriteTimeout: 10 * time.Minute,
+			IdleTimeout:  2 * time.Minute,
+		},
 		Services: []application.Service{
 			application.NewService(ff13service.New()),
 			application.NewService(&ff13service.LogService{}),

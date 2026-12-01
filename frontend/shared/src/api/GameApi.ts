@@ -145,9 +145,9 @@ export interface GameApi {
   ): Promise<string[]>;
   importEntry(kind: string, id: string, version: string): Promise<string[]>;
   importFile(path: string, version: string, options?: any): Promise<number>;
-  importTranslated(version: string, kinds: string[], options?: any): Promise<any>;
+  importTranslated(version: string, kinds: string[], optionsOrFormat?: any): Promise<any>;
   previewImport(path: string, version: string, options?: any): Promise<any>;
-  previewImportTranslated(version: string, kinds: string[]): Promise<any>;
+  previewImportTranslated(version: string, kinds: string[], format?: string): Promise<any>;
   previewSavePrune(kind: string, version: string): Promise<any[]>;
   countChangedTexts(imported: Collection, store: Collection): Promise<number>;
   searchTextEntries(version: string, query: string): Promise<any>;
@@ -155,6 +155,8 @@ export interface GameApi {
   revealEntryFile(kind: string, id: string, version: string): Promise<void>;
   getMetadata(query: string): Promise<any>;
   selectImportFile(version?: string): Promise<string>;
+  /** FF13/FFX: cria as pastas de tradução no clique de import. */
+  ensureTranslatedDirs?(version?: string): Promise<void>;
   /** FF13: import por nó do filelist. */
   selectImportNodeFile?(version: string): Promise<string>;
   previewImportNode?(version: string, unitId: string, path: string, options?: any): Promise<any>;
@@ -167,6 +169,8 @@ export interface GameApi {
   /** FF13: import em lote (binário > texto > imagem). */
   previewBulkImport?(version: string, mode: string, format: string, options?: any): Promise<any>;
   importBulk?(version: string, mode: string, format: string, options?: any): Promise<any>;
+  /** FF13: cria translated/text/<part> e translated/images/<part> no clique de import. */
+  ensureTranslatedDirs?(version: string): Promise<void>;
   listLanguages(): Promise<Language[]>;
 
   /* ---- imagens (DTO tipado numa fase posterior) ---- */
