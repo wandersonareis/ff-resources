@@ -1,6 +1,51 @@
 # Não lançado
 
-## FINAL FANTASY XIII / FINAL FANTASY X — formatos de texto v2
+## FINAL FANTASY XIII - import em lote de traduções
+
+- O lote de texto lê somente a raiz `translated/text/<part>` (sem varredura
+  recursiva): subpastas são ignoradas. A raiz flat `translated/text` não é
+  usada pelo lote.
+- `mods/edits` e `mods/edits/images` deixam de ser fontes padrão; entram só com
+  **Incluir exportados** marcado. Isso evita gerar binários de imagem a partir
+  de DDS exportados quando a intenção era importar só texto.
+- O bulk detecta os formatos de texto presentes e mostra um seletor **sem
+  seleção padrão**. Sem formato escolhido, o texto não é validado e o import é
+  bloqueado; com um formato escolhido, só ele é lido (sem fallback/merge).
+- Arquivos de outra part (pasta `part2/`, `part3/`) não são varridos na aba
+  ativa; um arquivo misturado com `Metadata.Key` de outra part tem as entradas
+  filtradas.
+- O server mode do FF13 sobe com timeouts maiores: o preview do lote pode
+  passar de 30 s sem o Wails fechar a conexão (`Empty reply from server`).
+- `translated/text/<part>` e `translated/images/<part>` são criados **somente
+  no clique de import** (bulk, "Importar de…" e import por nó), se ainda não
+  existirem. O startup e as demais operações não criam essas pastas.
+- "Importar de…" de texto abre em `translated/text/<part>`; o de imagem abre em
+  `translated/images/<part>`.
+- Os seletores nativos não têm mais `*.*`: o filtro padrão é "todos os formatos
+  compatíveis" e cada formato aparece separado com a extensão (`.po`,
+  `.strings`, `.json`, `.csv`, `.xlsx`, `.ztr`, `.bin/.wpd`, `.dds`, `.imgb`,
+  containers).
+
+## FINAL FANTASY X / X-2 - import em lote de traduções
+
+- O lote de `<TranslateLocation>/text` passa a aceitar os 5 formatos
+  (`.json`, `.strings`, `.csv`, `.xlsx`, `.po`). A varredura é **rasa**:
+  subpastas são ignoradas.
+- O seletor de formato é compartilhado com o FF13, **sem seleção padrão**;
+  detectar não parseia nem valida texto. Só o formato escolhido é lido.
+- A pasta é única para as 4 versões (FFX, FFX-2, Eternal Calm, Last Mission).
+  Artefatos de outra versão são ignorados com aviso, não erro.
+- `translated/text` e `translated/images` são criados **somente no clique de
+  import**. "Importar de…" de texto abre em `translated/text`; o de imagem
+  abre em `translated/images`.
+- Textos: **texto → binário** em `mods/`; não há inserção no VBF.
+- `translated/images` contém apenas **`.dds`** (fonte). O binário `.dds.phyre`
+  é gerado em `mods/`; o lote não lê `.dds.phyre` da pasta traduzida.
+- Filtros nativos sem `*.*`: "todos os formatos" primeiro e cada extensão
+  separada.
+- Server mode com timeouts maiores para o preview do lote.
+
+## FINAL FANTASY XIII / FINAL FANTASY X - formatos de texto v2
 
 - JSON, CSV e XLSX passam a gravar **v2** e continuam lendo **v1**.
 - JSON declara `format_version`/`source_lang`/`target_lang` no `metadata` e leva
