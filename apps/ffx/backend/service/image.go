@@ -3,6 +3,7 @@ package service
 import (
 	"ffresources/apps/ffx/backend/dialog"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"ffresources/internal/families/ffx/profile/common"
@@ -190,15 +191,21 @@ func pickImageExportDir() string {
 }
 
 // SelectImageFile abre o seletor nativo para escolher um .dds a importar,
-// começando no diretório de trabalho da textura (mods/images/<raiz>/<dir do
-// id>) — o lugar onde o .dds extraído dela já mora. Só .dds: é o único
-// formato aceito no importe (o repack usa os bytes crus — um PNG/PDV teria
-// de ser re-encodado para DXT, com perda e sem mips).
+// começando em translated/images (a pasta das FONTES .dds). Se ela não
+// existir, cai no diretório de trabalho da textura (mods/images/...), onde o
+// .dds extraído dela mora. Só .dds: é o único formato aceito no import (o
+// repack usa os bytes crus — um PNG/PDV teria de ser re-encodado para DXT,
+// com perda e sem mips).
 // Devolve "" quando o usuário cancela.
 func (s *ImageService) SelectImageFile(id string, version common.GameVersion) string {
+	_ = services.EnsureTranslatedDirs()
+	dir := services.TranslatedImagesRoot()
+	if _, err := os.Stat(dir); err != nil {
+		dir = services.ImageWorkDir(version, id)
+	}
 	return dialog.PickFile(
 		"Selecionar textura para importar",
-		services.ImageWorkDir(version, id),
+		dir,
 		application.FileFilter{DisplayName: "DDS (*.dds)", Pattern: "*.dds"},
 	)
 }
@@ -214,7 +221,6 @@ func (s *ImageService) SelectImageSavePath(format, suggestedName, id string, ver
 	}
 	return dialog.PickSave("Salvar imagem", services.ImageWorkDir(version, id), suggestedName,
 		application.FileFilter{DisplayName: display, Pattern: pattern},
-		application.FileFilter{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
 	)
 }
 

@@ -6,18 +6,18 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/families/ffx/service"
+	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx"
 )
 
 // Testes do sumário (preview) e da aplicação por seleção do import de
 // imagens traduzidas — o fluxo que o modal tela:
 //
-//   - uma entrada por .dds.phyre encontrado, com caminho relativo à raiz
+//   - uma entrada por .dds encontrado, com caminho relativo à raiz
 //     traduzida (com extensão);
 //   - novas nascem marcadas, iguais ao binário desmarcadas, inválidas com erro;
 //   - cópias AUSENTES só no collapse da primeira entrada do grupo;
@@ -25,16 +25,18 @@ import (
 //     regravação de uma idêntica ao binário.
 //
 // A amostra de container é um .dds.phyre REAL (build/bin/data); sem ela os
-// testes pulam (regra do projeto: teste por existência).
-func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string, sample []byte) {
+// testes pulam (regra do projeto: teste por existência). O teste grava em
+// translated/images o .dds extraído desse container — a FONTE aceita; o
+// .dds.phyre é o binário gerado em mods/.
+func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string, sampleDDS []byte) {
 	t.Helper()
 	testcommon.SetBuildBinPath()
 
 	// Amostra real: primeiro .dds.phyre da árvore do jogo.
 	var found string
 	for _, root := range []string{
-		filepath.Join("..", "..", "build", "bin", "data", "ffx-2_data"),
-		filepath.Join("..", "..", "build", "bin", "data", "ffx_data"),
+		filepath.Join("..", "..", "..", "..", "apps", "ffx", "build", "bin", "data", "ffx-2_data"),
+		filepath.Join("..", "..", "..", "..", "apps", "ffx", "build", "bin", "data", "ffx_data"),
 	} {
 		if _, err := os.Stat(root); err != nil {
 			continue
@@ -59,16 +61,20 @@ func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string,
 	if err != nil {
 		t.Fatalf("lendo amostra: %v", err)
 	}
+	tex, perr := ddsphyre.Parse(raw)
+	if perr != nil {
+		t.Fatalf("Parse da amostra: %v", perr)
+	}
+	sampleDDS, derr := tex.ExtractToDDS()
+	if derr != nil {
+		t.Fatalf("ExtractToDDS da amostra: %v", derr)
+	}
 
 	version = common.GameVersionFFX2
 	tmpRoot = t.TempDir()
 
 	// Árvore de texturas da versão: grupo de 3 cópias idênticas (a, b, c) +
 	// uma imagem diferente (d).
-	tex, perr := ddsphyre.Parse(raw)
-	if perr != nil {
-		t.Fatalf("Parse da amostra: %v", perr)
-	}
 	game := filepath.Join(tmpRoot, "game")
 	writePhyreAt(t, game, "gamedata/ps3data/img/a", raw)
 	writePhyreAt(t, game, "gamedata/ps3data/img/b", raw)
@@ -77,6 +83,11 @@ func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string,
 	off := int(tex.DataOffset)
 	other[off] ^= 0xFF // payload diferente = imagem outra
 	writePhyreAt(t, game, "gamedata/ps3data/img/d", other)
+	// h1..h6 também precisam de pristine em data/ (o import de .dds
+	// reempacota sobre o original; não cria container do zero).
+	for _, id := range []string{"h1", "h2", "h3", "h4", "h5", "h6"} {
+		writePhyreAt(t, game, "gamedata/ps3data/img/"+id, other)
+	}
 
 	// interactions: aponta GameFiles/TranslateLocation para o tmp.
 	config := interactions.NewAppConfig()
@@ -89,7 +100,7 @@ func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string,
 	t.Cleanup(func() {
 		ddsphyre.InvalidateIndexes()
 	})
-	return version, filepath.Join(tmpRoot, "translated"), raw
+	return version, filepath.Join(tmpRoot, "translated"), sampleDDS
 }
 
 // writePhyreAt grava um container em <root>/<versão>/<id>.dds.phyre.
@@ -104,33 +115,27 @@ func writePhyreAt(t *testing.T, root, id string, raw []byte) {
 	}
 }
 
-// writeTranslated grava um .dds.phyre na raiz traduzida (relativo a ela,
-// COM "gamedata/ps3data/...").
-func writeTranslated(t *testing.T, translateRoot, id string, raw []byte) {
+// writeTranslated grava um .dds na raiz traduzida (relativo a ela, COM
+// "gamedata/ps3data/...").
+func writeTranslated(t *testing.T, translateRoot, id string, dds []byte) {
 	t.Helper()
-	dest := filepath.Join(translateRoot, "images", filepath.FromSlash(id)+ddsphyre.Suffix)
+	dest := filepath.Join(translateRoot, "images", filepath.FromSlash(id)+".dds")
 	if err := common.EnsurePathExists(dest); err != nil {
 		t.Fatalf("criando pasta traduzida: %v", err)
 	}
-	if err := os.WriteFile(dest, raw, 0o644); err != nil {
+	if err := os.WriteFile(dest, dds, 0o644); err != nil {
 		t.Fatalf("gravando %s: %v", dest, err)
 	}
-}
-
-// newTestDataOffset devolve o DataOffset do container (limite header/payload)
-// via o Parse exportado — o helper interno dataOffsetOf não sai do pacote.
-func newTestDataOffset(t *testing.T, raw []byte) uint64 {
-	t.Helper()
-	tex, err := ddsphyre.Parse(raw)
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	return tex.DataOffset
 }
 
 func modsContainerPath(t *testing.T, version common.GameVersion, id string) string {
 	t.Helper()
 	return filepath.Join(common.GameFilesRoot, common.ModsFolder, ddsphyre.RelPath(version, id))
+}
+
+func dataContainerPath(t *testing.T, version common.GameVersion, id string) string {
+	t.Helper()
+	return filepath.Join(common.GameFilesRoot, ddsphyre.RelPath(version, id))
 }
 
 func findEntry(preview dto.ImageImportPreview, id string) *dto.ImageImportPreviewEntry {
@@ -171,7 +176,7 @@ func TestPreviewImportImagesDefaults(t *testing.T) {
 	}
 
 	// Ordem canônica (id) e caminho relativo COM extensão.
-	wantDisplay := "gamedata/ps3data/img/a.dds.phyre"
+	wantDisplay := "gamedata/ps3data/img/a.dds"
 	a := findEntry(preview, "gamedata/ps3data/img/a")
 	if a == nil {
 		t.Fatal("entrada a ausente")
@@ -194,7 +199,7 @@ func TestPreviewImportImagesDefaults(t *testing.T) {
 	if a.Copies[0].ID != "gamedata/ps3data/img/c" {
 		t.Errorf("cópia ausente = %q, queria gamedata/ps3data/img/c", a.Copies[0].ID)
 	}
-	if a.Copies[0].DisplayPath != "gamedata/ps3data/img/c.dds.phyre" {
+	if a.Copies[0].DisplayPath != "gamedata/ps3data/img/c.dds" {
 		t.Errorf("display da cópia = %q", a.Copies[0].DisplayPath)
 	}
 	if !a.Copies[0].Selected {
@@ -216,7 +221,7 @@ func TestPreviewImportImagesComparaBinario(t *testing.T) {
 	svc := services.NewMetadataService(nil)
 
 	// a já importada: container em mods/ idêntico ao traduzido.
-	if err := ddsphyre.ImportContainer(version, "gamedata/ps3data/img/a", sample); err != nil {
+	if err := ddsphyre.ImportPayload(version, "gamedata/ps3data/img/a", sample); err != nil {
 		t.Fatalf("semeando mods/: %v", err)
 	}
 	// h1 com lixo (validação falha).
@@ -251,12 +256,20 @@ func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
 	version, translateRoot, sample := setupImageImport(t)
 	svc := services.NewMetadataService(nil)
 
-	// Traduzido: imagem NOVA para a (diferente do pristine) + h1 nova.
+	// Traduzido: imagem NOVA para a (payload diferente do pristine) + h1 nova.
 	novo := append([]byte(nil), sample...)
-	off := int(newTestDataOffset(t, sample))
-	novo[off+1] ^= 0xFF
+	novo[len(novo)-1] ^= 0xFF
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/a", novo)
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/h1", sample)
+
+	pristine, err := os.ReadFile(dataContainerPath(t, version, "gamedata/ps3data/img/a"))
+	if err != nil {
+		t.Fatalf("lendo pristine de a: %v", err)
+	}
+	expected, err := ddsphyre.PackDDS(pristine, novo)
+	if err != nil {
+		t.Fatalf("PackDDS esperado: %v", err)
+	}
 
 	preview, err := svc.PreviewImportImages(version)
 	if err != nil {
@@ -288,16 +301,16 @@ func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
 	if err != nil {
 		t.Fatalf("container de a não foi gravado: %v", err)
 	}
-	if string(gravado) != string(novo) {
-		t.Error("container de a não tem os bytes do traduzido")
+	if string(gravado) != string(expected) {
+		t.Error("container de a não tem o DDS reempacotado")
 	}
-	// A cópia marcada (b) recebe os MESMOS bytes da imagem de origem.
+	// A cópia marcada (b) recebe o MESMO DDS reempacotado sobre o pristine dela.
 	copia, err := os.ReadFile(modsContainerPath(t, version, "gamedata/ps3data/img/b"))
 	if err != nil {
 		t.Fatalf("container da cópia b não foi gravado: %v", err)
 	}
-	if string(copia) != string(novo) {
-		t.Error("container da cópia b deveria ter os bytes da imagem a")
+	if string(copia) != string(expected) {
+		t.Error("container da cópia b deveria ter o DDS reempacotado da imagem a")
 	}
 	// h1 (não selecionado) e a cópia c (não marcada) seguem intocados.
 	for _, id := range []string{"gamedata/ps3data/img/h1", "gamedata/ps3data/img/c"} {
@@ -313,7 +326,7 @@ func TestImportImagesRegravaBinarioIdentico(t *testing.T) {
 	version, translateRoot, sample := setupImageImport(t)
 	svc := services.NewMetadataService(nil)
 
-	if err := ddsphyre.ImportContainer(version, "gamedata/ps3data/img/a", sample); err != nil {
+	if err := ddsphyre.ImportPayload(version, "gamedata/ps3data/img/a", sample); err != nil {
 		t.Fatalf("semeando mods/: %v", err)
 	}
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/a", sample)

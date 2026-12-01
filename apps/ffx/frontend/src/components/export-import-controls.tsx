@@ -25,6 +25,7 @@ import { entryKindsFor } from '@/lib/ffx/kinds';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
+  ensureTranslatedDirs,
   exportArtifactBatch,
   importFile,
   importTranslated,
@@ -55,6 +56,9 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     Object.fromEntries(GAME_VERSIONS.map((tab) => [tab.id, entryKindsFor(tab.id)])),
   );
   const [importBatch, setImportBatch] = useState<dto.ImportBatch | null>(null);
+  // Formato do texto: SEM default. O lote só lê o formato escolhido; a lista
+  // vem de batch.available_formats.
+  const [selectedFormat, setSelectedFormat] = useState('');
   const activeImportScope = importScopes[version] ?? servedKinds;
 
   // Formato de exportação vem do BOTÃO DE FORMATO do header (direita do
@@ -121,28 +125,48 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     }
   }, [version]);
 
-  // Import em lote de mods/translated/text: primeiro o resumo (sem aplicar)
-  // para o diálogo de confirmação, depois a aplicação arquivo a arquivo.
+  // Import em lote de translated/text: primeiro a detecção de formatos (sem
+  // escolha padrão), depois o resumo do formato escolhido e a aplicação.
   const onImportTranslatedClick = useCallback(async () => {
     if (activeImportScope.length === 0) {
       toast.info('Marque pelo menos um tipo para importar.');
       return;
     }
     try {
-      setImportBatch(await previewImportTranslated(version, activeImportScope));
+      // Clique de import: cria translated/text e translated/images se faltarem.
+      await ensureTranslatedDirs();
+      setSelectedFormat('');
+      setImportBatch(await previewImportTranslated(version, activeImportScope, ''));
     } catch (error) {
       toast.error(parseError(error));
     }
   }, [version, activeImportScope]);
 
+  const onSelectImportFormat = useCallback(
+    async (format: string) => {
+      setSelectedFormat(format);
+      try {
+        setImportBatch(await previewImportTranslated(version, activeImportScope, format));
+      } catch (error) {
+        toast.error(parseError(error));
+      }
+    },
+    [version, activeImportScope],
+  );
+
   const onConfirmImportTranslated = useCallback(async () => {
     if (!importBatch) return;
+    if ((importBatch.available_formats?.length ?? 0) > 0 && !selectedFormat) {
+      toast.info('Selecione o formato do texto.');
+      return;
+    }
     setImporting(true);
     const toastId = 'import';
     toast.loading('Importando...', { id: toastId });
     try {
-      const result = await importTranslated(version, activeImportScope);
+      const result = await importTranslated(version, activeImportScope, selectedFormat);
       setImportBatch(null);
+      setSelectedFormat('');
       if (result.changed_texts === 0) {
         toast.info('Nada a importar.', { id: toastId });
       } else {
@@ -167,7 +191,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     } finally {
       setImporting(false);
     }
-  }, [importBatch, version, activeImportScope]);
+  }, [importBatch, version, activeImportScope, selectedFormat]);
 
   const onConfirmImport = useCallback(async () => {
     const current = importSummary;
@@ -294,8 +318,13 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
         batch={importBatch}
         open={importBatch !== null}
         importing={importing}
+        selectedFormat={selectedFormat}
+        onSelectFormat={(format) => void onSelectImportFormat(format)}
         onOpenChange={(open) => {
-          if (!open && !importing) setImportBatch(null);
+          if (!open && !importing) {
+            setImportBatch(null);
+            setSelectedFormat('');
+          }
         }}
         onConfirm={() => void onConfirmImportTranslated()}
       />

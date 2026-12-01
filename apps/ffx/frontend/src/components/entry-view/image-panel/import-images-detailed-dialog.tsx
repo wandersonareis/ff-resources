@@ -163,7 +163,7 @@ function EntryRow({
 
 /**
  * Sumário do import de imagens: varredura de mods/translated/images com uma
- * linha por .dds.phyre encontrado (caminho relativo à raiz, com extensão).
+ * linha por .dds encontrado (caminho relativo à raiz, com extensão).
  * Só a SELEÇÃO é importada; as iguais ao binário nascem desmarcadas e em cor
  * distinta — marcá-las regrava o binário.
  */
@@ -260,7 +260,7 @@ export function ImportImagesDetailedDialog({
                 Nada novo para importar.
               </p>
               <p className="mt-0.5 text-xs">
-                Todos os .dds.phyre da pasta são iguais ao que já está em mods/. As linhas em cinza
+                Todos os .dds da pasta são iguais ao que já está em mods/. As linhas em cinza
                 podem ser marcadas para forçar a regravação do binário.
               </p>
             </div>
@@ -269,7 +269,7 @@ export function ImportImagesDetailedDialog({
           {/* Lista PLANA: uma linha por imagem encontrada, sem agrupamento. */}
           {entries.length === 0 ? (
             <div className="rounded-md border border-muted bg-muted/40 p-2 text-sm">
-              Nenhum .dds.phyre encontrado nessa raiz.
+              Nenhum .dds encontrado nessa raiz.
             </div>
           ) : (
             <ScrollArea className="max-h-[46vh] rounded-md border p-2">

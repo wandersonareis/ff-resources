@@ -7,6 +7,7 @@ import { parseError } from '@/lib/ffx/error-handler';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import {
+  ensureTranslatedDirs,
   imageExportPath,
   importImage,
   importImageGroup,
@@ -246,6 +247,8 @@ export function useImageActions({
   const onImport = async () => {
     if (!entry) return;
     try {
+      // Clique de import: garante translated/text e translated/images.
+      await ensureTranslatedDirs();
       const path = await selectImageFile(entry.id, version);
       if (!path) return;
       if (readOnly) {
@@ -286,6 +289,8 @@ export function useImageActions({
    */
   const openImportImages = async () => {
     try {
+      // Clique de import: cria translated/text e translated/images se faltarem.
+      await ensureTranslatedDirs();
       setPendingPreview(await previewImportImages(version));
     } catch (error) {
       toast.error(parseError(error));

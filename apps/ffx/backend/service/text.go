@@ -6,10 +6,9 @@ import (
 
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
+	"ffresources/internal/platform/dialogfilters"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/progress"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // TextService reúne tudo que mexe em texto: índice de entradas, coleções,
@@ -170,17 +169,19 @@ func (s *TextService) ExportArtifactBatch(items []services.ExportPlanItem, versi
 }
 
 // SelectImportFile abre o seletor nativo de arquivo para importar
-// (.json / .strings / .csv / .xlsx / .po). Devolve "" quando o usuário cancela.
+// (.json / .strings / .csv / .xlsx / .po). O diretório inicial é
+// <TranslateLocation>/text; no clique de import as pastas text/ e images/ são
+// criadas se não existirem. Devolve "" quando o usuário cancela.
 func (s *TextService) SelectImportFile() string {
-	return dialog.PickFile("Selecionar arquivo para importar", "",
-		application.FileFilter{DisplayName: "Arquivos de importação (*.json; *.strings; *.csv; *.xlsx; *.po)", Pattern: "*.json;*.strings;*.csv;*.xlsx;*.po"},
-		application.FileFilter{DisplayName: "JSON (*.json)", Pattern: "*.json"},
-		application.FileFilter{DisplayName: "Strings (*.strings)", Pattern: "*.strings"},
-		application.FileFilter{DisplayName: "CSV (*.csv)", Pattern: "*.csv"},
-		application.FileFilter{DisplayName: "XLSX (*.xlsx)", Pattern: "*.xlsx"},
-		application.FileFilter{DisplayName: "PO (*.po)", Pattern: "*.po"},
-		application.FileFilter{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
-	)
+	_ = services.EnsureTranslatedDirs()
+	return dialog.PickFile("Selecionar arquivo para importar", services.TranslatedTextRoot(),
+		dialogfilters.TextImportFilters()...)
+}
+
+// EnsureTranslatedDirs garante <TranslateLocation>/text e
+// <TranslateLocation>/images. Chamado pelo frontend nos cliques de import.
+func (s *TextService) EnsureTranslatedDirs() error {
+	return services.EnsureTranslatedDirs()
 }
 
 // PreviewImport parseia/valida o arquivo e devolve o resumo para o modal
@@ -213,19 +214,20 @@ func (s *TextService) CountChangedTexts(imported, store dto.Collection) int {
 // PreviewImportTranslated varre a raiz de textos traduzidos
 // (<TranslateLocation>/text) e devolve o resumo do lote SEM aplicar — é o
 // que alimenta o diálogo de confirmação do Importar em lote.
-func (s *TextService) PreviewImportTranslated(version common.GameVersion, kinds []string) (dto.ImportBatch, error) {
+// format vazio = nenhum formato escolhido: só detecta os formatos presentes.
+func (s *TextService) PreviewImportTranslated(version common.GameVersion, kinds []string, format string) (dto.ImportBatch, error) {
 	if s.meta == nil {
 		return dto.ImportBatch{}, fmt.Errorf("metadata service not initialized")
 	}
-	return s.meta.PreviewImportTranslated(version, kinds)
+	return s.meta.PreviewImportTranslated(version, kinds, format)
 }
 
 // ImportTranslated reexecuta o lote e aplica arquivo a arquivo, gravando os
 // binários em mods/. Arquivos com erro são pulados um a um; as falhas voltam
-// agregadas no resumo.
-func (s *TextService) ImportTranslated(version common.GameVersion, kinds []string) (dto.ImportBatch, error) {
+// agregadas no resumo. format vazio + formatos detectados = erro.
+func (s *TextService) ImportTranslated(version common.GameVersion, kinds []string, format string) (dto.ImportBatch, error) {
 	if s.meta == nil {
 		return dto.ImportBatch{}, fmt.Errorf("metadata service not initialized")
 	}
-	return s.meta.ImportTranslated(version, kinds)
+	return s.meta.ImportTranslated(version, kinds, format)
 }

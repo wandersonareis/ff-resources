@@ -33,16 +33,16 @@ export const ffxApi: GameApi = {
     text.ApplyTextCollection(kind, v(version), c as never) as never,
   applyVbfCollection: (vbfPath, kind, version, c) =>
     text.ApplyVbfTextCollection(vbfPath, kind, v(version), c as never) as never,
-  exportEntry: (kind, id, version, langs) =>
-    text.ExportEntry(kind, id, v(version), langs) as never,
+  exportEntry: (kind, id, version, langs) => text.ExportEntry(kind, id, v(version), langs) as never,
   exportArtifact: (items, version, langs, format) =>
     text.ExportArtifactBatch(items as never, v(version), langs, format) as never,
   importEntry: (kind, id, version) => text.ImportEntry(kind, id, v(version)) as never,
   importFile: (path, version) => text.ImportFile(path, v(version)) as never,
-  importTranslated: (version, kinds) => text.ImportTranslated(v(version), kinds) as never,
+  importTranslated: (version, kinds, format) =>
+    text.ImportTranslated(v(version), kinds, String(format ?? '')) as never,
   previewImport: (path, version) => text.PreviewImport(path, v(version)) as never,
-  previewImportTranslated: (version, kinds) =>
-    text.PreviewImportTranslated(v(version), kinds) as never,
+  previewImportTranslated: (version, kinds, format) =>
+    text.PreviewImportTranslated(v(version), kinds, String(format ?? '')) as never,
   previewSavePrune: (kind, version) => text.PreviewSavePrune(kind, v(version)) as never,
   countChangedTexts: (imported, store) =>
     text.CountChangedTexts(imported as never, store as never) as never,
@@ -51,6 +51,7 @@ export const ffxApi: GameApi = {
   revealEntryFile: (kind, id, version) => text.RevealEntryFile(kind, id, v(version)) as never,
   getMetadata: (query) => text.GetMetadata(query) as never,
   selectImportFile: () => text.SelectImportFile() as never,
+  ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 
   /* ---- imagens ---- */

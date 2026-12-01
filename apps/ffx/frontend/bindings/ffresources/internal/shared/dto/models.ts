@@ -114,6 +114,45 @@ export class BatchResult {
 }
 
 /**
+ * BulkTextFormat é um formato de texto detectado nas fontes do bulk. A
+ * detecção NÃO parseia os artefatos: conta os arquivos suportados, filtra pela
+ * part ativa (sufixo _partN / pasta partN) e guarda o mtime mais recente para
+ * o usuário distinguir um formato atualizado de um antigo.
+ */
+export class BulkTextFormat {
+    /**
+     * json | strings | csv | xlsx | po
+     */
+    "format": string;
+    "files": number;
+
+    /**
+     * Newest é o mtime mais recente (Unix) entre os arquivos do formato.
+     */
+    "newest_unix"?: number;
+
+    /** Creates a new BulkTextFormat instance. */
+    constructor($$source: Partial<BulkTextFormat> = {}) {
+        if (!("format" in $$source)) {
+            this["format"] = "";
+        }
+        if (!("files" in $$source)) {
+            this["files"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BulkTextFormat instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BulkTextFormat {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BulkTextFormat($$parsedSource as Partial<BulkTextFormat>);
+    }
+}
+
+/**
  * Collection é o documento textual completo: chave = nome do arquivo
  * sem extensão (events: eventID; objects: basename; macro: chunk_N).
  */
@@ -793,6 +832,17 @@ export class ImportBatch {
     "root": string;
 
     /**
+     * Format é o formato ESCOLHIDO pelo usuário; vazio = nenhum selecionado.
+     * A detecção de formatos não parseia nem valida texto.
+     */
+    "format": string;
+
+    /**
+     * AvailableFormats são os formatos de texto encontrados na raiz.
+     */
+    "available_formats": BulkTextFormat[];
+
+    /**
      * Kinds são os kinds pedidos que de fato tiveram arquivo encontrado.
      */
     "kinds": string[];
@@ -825,6 +875,12 @@ export class ImportBatch {
         if (!("root" in $$source)) {
             this["root"] = "";
         }
+        if (!("format" in $$source)) {
+            this["format"] = "";
+        }
+        if (!("available_formats" in $$source)) {
+            this["available_formats"] = [];
+        }
         if (!("kinds" in $$source)) {
             this["kinds"] = [];
         }
@@ -854,22 +910,26 @@ export class ImportBatch {
      * Creates a new ImportBatch instance from a string or object.
      */
     static createFrom($$source: any = {}): ImportBatch {
-        const $$createField1_0 = $$createType0;
-        const $$createField2_0 = $$createType0;
-        const $$createField8_0 = $$createType0;
-        const $$createField9_0 = $$createType0;
+        const $$createField2_0 = $$createType15;
+        const $$createField3_0 = $$createType0;
+        const $$createField4_0 = $$createType0;
+        const $$createField10_0 = $$createType0;
+        const $$createField11_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("available_formats" in $$parsedSource) {
+            $$parsedSource["available_formats"] = $$createField2_0($$parsedSource["available_formats"]);
+        }
         if ("kinds" in $$parsedSource) {
-            $$parsedSource["kinds"] = $$createField1_0($$parsedSource["kinds"]);
+            $$parsedSource["kinds"] = $$createField3_0($$parsedSource["kinds"]);
         }
         if ("files" in $$parsedSource) {
-            $$parsedSource["files"] = $$createField2_0($$parsedSource["files"]);
+            $$parsedSource["files"] = $$createField4_0($$parsedSource["files"]);
         }
         if ("errors" in $$parsedSource) {
-            $$parsedSource["errors"] = $$createField8_0($$parsedSource["errors"]);
+            $$parsedSource["errors"] = $$createField10_0($$parsedSource["errors"]);
         }
         if ("warnings" in $$parsedSource) {
-            $$parsedSource["warnings"] = $$createField9_0($$parsedSource["warnings"]);
+            $$parsedSource["warnings"] = $$createField11_0($$parsedSource["warnings"]);
         }
         return new ImportBatch($$parsedSource as Partial<ImportBatch>);
     }
@@ -1147,10 +1207,10 @@ export class ImportSummary {
     static createFrom($$source: any = {}): ImportSummary {
         const $$createField6_0 = $$createType0;
         const $$createField17_0 = $$createType0;
-        const $$createField25_0 = $$createType15;
-        const $$createField26_0 = $$createType17;
+        const $$createField25_0 = $$createType17;
+        const $$createField26_0 = $$createType19;
         const $$createField27_0 = $$createType0;
-        const $$createField28_0 = $$createType19;
+        const $$createField28_0 = $$createType21;
         const $$createField29_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("languages" in $$parsedSource) {
@@ -1257,7 +1317,7 @@ export class Metadata {
      * Creates a new Metadata instance from a string or object.
      */
     static createFrom($$source: any = {}): Metadata {
-        const $$createField4_0 = $$createType20;
+        const $$createField4_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("files" in $$parsedSource) {
             $$parsedSource["files"] = $$createField4_0($$parsedSource["files"]);
@@ -1305,7 +1365,7 @@ export class RefLink {
      * Creates a new RefLink instance from a string or object.
      */
     static createFrom($$source: any = {}): RefLink {
-        const $$createField2_0 = $$createType20;
+        const $$createField2_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("originals" in $$parsedSource) {
             $$parsedSource["originals"] = $$createField2_0($$parsedSource["originals"]);
@@ -1433,9 +1493,9 @@ export class TextRow {
      * Creates a new TextRow instance from a string or object.
      */
     static createFrom($$source: any = {}): TextRow {
-        const $$createField5_0 = $$createType20;
-        const $$createField6_0 = $$createType20;
-        const $$createField7_0 = $$createType20;
+        const $$createField5_0 = $$createType22;
+        const $$createField6_0 = $$createType22;
+        const $$createField7_0 = $$createType22;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("hash" in $$parsedSource) {
             $$parsedSource["hash"] = $$createField5_0($$parsedSource["hash"]);
@@ -1618,10 +1678,12 @@ const $$createType10 = ImageImportPreviewCopy.createFrom;
 const $$createType11 = $Create.Array($$createType10);
 const $$createType12 = ImageImportSelectionEntry.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = ImportEntryInfo.createFrom;
+const $$createType14 = BulkTextFormat.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = ImportUsage.createFrom;
+const $$createType16 = ImportEntryInfo.createFrom;
 const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = ImportRowIssue.createFrom;
+const $$createType18 = ImportUsage.createFrom;
 const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = $Create.Map($Create.Any, $Create.Any);
+const $$createType20 = ImportRowIssue.createFrom;
+const $$createType21 = $Create.Array($$createType20);
+const $$createType22 = $Create.Map($Create.Any, $Create.Any);

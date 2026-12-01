@@ -141,8 +141,8 @@ func TestImportImagesBatchLog(t *testing.T) {
 	translateRoot := filepath.Join(root, "translate")
 	_ = os.MkdirAll(filepath.Join(translateRoot, "images", "gamedata", "ps3data", "menu"), 0o755)
 
-	src1 := filepath.Join(translateRoot, "images", "gamedata", "ps3data", "menu", "macrodic.dds.phyre")
-	src2 := filepath.Join(translateRoot, "images", "gamedata", "ps3data", "menu", "main.dds.phyre")
+	src1 := filepath.Join(translateRoot, "images", "gamedata", "ps3data", "menu", "macrodic.dds")
+	src2 := filepath.Join(translateRoot, "images", "gamedata", "ps3data", "menu", "main.dds")
 	_ = os.WriteFile(src1, []byte("fake phyre 1"), 0o644)
 	_ = os.WriteFile(src2, []byte("fake phyre 2"), 0o644)
 

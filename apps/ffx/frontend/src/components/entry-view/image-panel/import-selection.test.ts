@@ -21,13 +21,13 @@ function entry(
 ): dto.ImageImportPreviewEntry {
   return {
     id,
-    display_path: `${id}.dds.phyre`,
+    display_path: `${id}.dds`,
     differs: opts.differs ?? true,
     copy_count: opts.copies?.length ?? 0,
     copy_missing_count: opts.copies?.length ?? 0,
     copies: (opts.copies ?? []).map((c) => ({
       id: c.id,
-      display_path: `${c.id}.dds.phyre`,
+      display_path: `${c.id}.dds`,
       in_mods: false,
       identical: false,
       selected: c.selected,

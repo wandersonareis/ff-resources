@@ -43,7 +43,7 @@ export function ImageImportMenu({
         {/* 1. Padrão = mods/translated/images (primeiro item, como no texto) */}
         <DropdownMenuItem
           onSelect={() => onImportTranslated()}
-          title="Importa em lote os .dds.phyre de mods/translated/images — só os diferentes dos já em mods/"
+          title="Importa em lote os .dds de mods/translated/images — só os diferentes dos já em mods/"
           disabled={isBusy}
         >
           <Images size={14} />

@@ -22,8 +22,12 @@ import (
 // textura é válido — ddsphyre.ValidID exige exatamente esse prefixo.
 const ps3DataPrefix = "gamedata/ps3data/"
 
-// imageCandidate é um .dds.phyre da raiz traduzida, já resolvido para o id
-// do jogo e conferido contra o container que está em mods/.
+// ddsSourceSuffix é a extensão da FONTE em translated/images. O binário
+// .dds.phyre fica em mods/ e nunca é lido da pasta traduzida.
+const ddsSourceSuffix = ".dds"
+
+// imageCandidate é um .dds da raiz traduzida, já resolvido para o id do jogo
+// e conferido contra o container que está em mods/.
 type imageCandidate struct {
 	id          string
 	srcPath     string
@@ -43,111 +47,129 @@ type imageCandidate struct {
 }
 
 // translateImageID converte o caminho RELATIVO à raiz traduzida no id da
-// textura (tudo a partir de gamedata/ps3data/, sem o sufixo). Caminho fora
-// do padrão é ignorado.
+// textura (tudo a partir de gamedata/ps3data/, sem o sufixo .dds). Caminho
+// fora do padrão é inválido.
 func translateImageID(relSlash string) (id string, ok bool) {
+	relSlash = strings.ReplaceAll(relSlash, "\\", "/")
 	idx := strings.Index(relSlash, ps3DataPrefix)
 	if idx < 0 {
 		return "", false
 	}
-	withoutSuffix := strings.TrimSuffix(relSlash[idx:], ddsphyre.Suffix)
-	if withoutSuffix == relSlash[idx:] {
+	stem := relSlash[idx:]
+	if !strings.HasSuffix(strings.ToLower(stem), ddsSourceSuffix) {
 		return "", false
 	}
-	return withoutSuffix, true
+	id = stem[:len(stem)-len(ddsSourceSuffix)]
+	if id == "" {
+		return "", false
+	}
+	return id, true
 }
 
-// copyDisplayPath é o caminho de exibição de uma cópia: o id (relativo,
-// sem sufixo) com a extensão — o mesmo formato do caminho interno do .vbf
-// e do DisplayPath das entradas.
+// translatedImageVersionMatches filtra um caminho que já traga a raiz da
+// versão (ffx_data/ ou ffx-2_data/). Sem raiz explícita, o arquivo vale para
+// a versão ativa.
+func translatedImageVersionMatches(rel string, version common.GameVersion) bool {
+	lower := strings.ToLower(filepath.ToSlash(rel))
+	idx := strings.Index(lower, ps3DataPrefix)
+	if idx < 0 {
+		return true
+	}
+	prefix := lower[:idx]
+	hasFFX := strings.Contains(prefix, "ffx_data/")
+	hasFFX2 := strings.Contains(prefix, "ffx-2_data/")
+	if !hasFFX && !hasFFX2 {
+		return true
+	}
+	active := strings.ToLower(ddsphyre.RootForVersion(version)) + "/"
+	return strings.Contains(prefix, active)
+}
+
+// copyDisplayPath é o caminho de exibição de uma cópia: o id (relativo, sem
+// sufixo) com a extensão da FONTE (.dds).
 func copyDisplayPath(id string) string {
-	return id + ddsphyre.Suffix
+	return id + ddsSourceSuffix
 }
 
-// imageDiffers confere se os bytes do .dds.phyre traduzido diferem do
-// container que já está em mods/. Sem container em mods/ a textura é nova
-// por definição.
-func imageDiffers(version common.GameVersion, id string, raw []byte) bool {
+// ddsDiffers empacota o .dds sobre o pristine de data/ e compara com o
+// container efetivo em mods/. Sem container em mods/ a textura é nova por
+// definição. Erros de leitura/parse/reempacotamento voltam como validação.
+func ddsDiffers(version common.GameVersion, id string, dds []byte) (bool, error) {
 	rel := ddsphyre.RelPath(version, id)
-	acc, err := common.NewFileAccessorFrom(rel, common.SourceMods)
-	if err != nil || !acc.Exists {
-		return true
-	}
-	current, err := acc.ReadBytes()
+	orig, err := common.NewFileAccessorFrom(rel, common.SourceData)
 	if err != nil {
-		return true
+		return false, err
 	}
-	return !bytes.Equal(raw, current)
-}
-
-// validateImageBytes valida os bytes de um .dds.phyre e retorna erro se
-// inválido (formato DX, dimensões, mipmaps, IO, formato inválido).
-func validateImageBytes(raw []byte) string {
-	if len(raw) == 0 {
-		return "arquivo vazio"
+	if !orig.Exists {
+		return false, fmt.Errorf("textura %s sem original em data/ (só é possível importar sobre o pristine)", id)
 	}
-	// Tenta parsear o container
-	_, err := ddsphyre.Parse(raw)
+	original, err := orig.ReadBytes()
 	if err != nil {
-		errStr := err.Error()
-		// Classifica o erro para mensagem mais amigável
-		switch {
-		case strings.Contains(errStr, "magic"):
-			return "formato inválido: magic PHYRE não reconhecido"
-		case strings.Contains(errStr, "platformId"):
-			return "formato DX não suportado (apenas DX11)"
-		case strings.Contains(errStr, "size="):
-			return "formato inválido: header DX11 com tamanho incorreto"
-		case strings.Contains(errStr, "namespace"):
-			return "formato inválido: namespace corrompido"
-		case strings.Contains(errStr, "PTexture2D"):
-			return "formato inválido: textura 2D não encontrada"
-		case strings.Contains(errStr, "PTexture2DBase"):
-			return "dimensões inválidas: width/height não encontrados"
-		case strings.Contains(errStr, "PTextureCommonBase"):
-			return "mipmaps inválidos: contagem de mipmap não encontrada"
-		case strings.Contains(errStr, "formato de textura"):
-			return "formato DX inválido: " + errStr
-		case strings.Contains(errStr, "mudança de formato"):
-			return "mudança de formato não suportada"
-		default:
-			return fmt.Sprintf("formato inválido: %v", err)
-		}
+		return false, fmt.Errorf("lendo original de %s: %w", id, err)
 	}
-	return ""
+	packed, err := ddsphyre.PackDDS(original, dds)
+	if err != nil {
+		return false, err
+	}
+	current, err := common.NewFileAccessorFrom(rel, common.SourceMods)
+	if err != nil || !current.Exists {
+		return true, nil
+	}
+	raw, err := current.ReadBytes()
+	if err != nil {
+		return true, nil
+	}
+	return !bytes.Equal(packed, raw), nil
 }
 
 // walkTranslatedImages varre a raiz traduzida e devolve:
-//   - translated: os ids que TÊM arquivo .dds.phyre na pasta (base para
-//     saber quais cópias do grupo estão ausentes);
-//   - sources: id → caminho absoluto do arquivo.
-//
-// Só lê diretórios (sem conteúdo): é a metade rápida da varredura, feita
-// uma vez antes do fan-out.
-func walkTranslatedImages(root string) (map[string]bool, map[string]string) {
+//   - translated: os ids que TÊM arquivo .dds na pasta (base para saber
+//     quais cópias do grupo estão ausentes);
+//   - sources: id → caminho absoluto do arquivo .dds;
+//   - invalid: caminhos .dds fora do padrão gamedata/ps3data/ (para o
+//     preview avisar em vez de sumir em silêncio).
+func walkTranslatedImages(root string, version common.GameVersion) (map[string]bool, map[string]string, []string, []string) {
 	translated := map[string]bool{}
 	sources := map[string]string{}
+	invalid := []string{}
+	binaries := []string{}
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d == nil || d.IsDir() || !strings.HasSuffix(d.Name(), ddsphyre.Suffix) {
+		if err != nil || d == nil || d.IsDir() {
 			return nil
 		}
 		rel, rerr := filepath.Rel(root, path)
 		if rerr != nil {
 			return nil
 		}
-		if id, ok := translateImageID(filepath.ToSlash(rel)); ok {
+		relSlash := filepath.ToSlash(rel)
+		if !translatedImageVersionMatches(relSlash, version) {
+			return nil
+		}
+		lowerName := strings.ToLower(d.Name())
+		if strings.HasSuffix(lowerName, ddsphyre.Suffix) {
+			binaries = append(binaries, relSlash)
+			return nil
+		}
+		if !strings.HasSuffix(lowerName, ddsSourceSuffix) {
+			return nil
+		}
+		if id, ok := translateImageID(relSlash); ok {
 			translated[id] = true
 			sources[id] = path
+		} else {
+			invalid = append(invalid, relSlash)
 		}
 		return nil
 	})
-	return translated, sources
+	sort.Strings(invalid)
+	sort.Strings(binaries)
+	return translated, sources, invalid, binaries
 }
 
-// buildImageCandidate processa UM candidato: lê o arquivo, confere contra
-// mods/, valida o container e resolve as cópias ausentes do grupo. Cada
-// imagem é independente (não há ordem nem estado compartilhado), então a
-// função roda em paralelo — o que a torna segura para o fan-out.
+// buildImageCandidate processa UM candidato: lê o .dds, reempacota sobre o
+// pristine e compara com o container efetivo em mods/. Cada imagem é
+// independente (não há ordem nem estado compartilhado), então a função roda
+// em paralelo — o que a torna segura para o fan-out.
 func buildImageCandidate(root, srcPath string, version common.GameVersion, translated map[string]bool, ix *ddsphyre.Index) imageCandidate {
 	rel, err := filepath.Rel(root, srcPath)
 	if err != nil {
@@ -158,19 +180,23 @@ func buildImageCandidate(root, srcPath string, version common.GameVersion, trans
 	c := imageCandidate{
 		id:      id,
 		srcPath: srcPath,
-		// Exibição: caminho relativo à raiz traduzida, COM extensão —
-		// semelhante ao interno do .vbf e sem o prefixo absoluto.
+		// Exibição: caminho relativo à raiz traduzida, COM a extensão .dds.
 		displayPath: relSlash,
 	}
 
-	raw, rerr := os.ReadFile(srcPath)
+	dds, rerr := os.ReadFile(srcPath)
 	if rerr != nil {
 		c.validationError = fmt.Sprintf("erro de leitura (IO): %v", rerr)
 		c.differs = true
 		return c
 	}
-	c.differs = imageDiffers(version, id, raw)
-	c.validationError = validateImageBytes(raw)
+	differs, derr := ddsDiffers(version, id, dds)
+	if derr != nil {
+		c.validationError = derr.Error()
+		c.differs = true
+	} else {
+		c.differs = differs
+	}
 
 	if ix != nil {
 		group := ix.OriginalGroup(id)
@@ -191,13 +217,9 @@ func buildImageCandidate(root, srcPath string, version common.GameVersion, trans
 
 // scanTranslatedImages varre a raiz traduzida e devolve os candidatos já
 // conferidos contra mods/, VALIDADOS e com as cópias ausentes do grupo.
-//
-// A validação de cada arquivo é independente (leitura, parse e comparação
-// com mods/): o trabalho é distribuído em goroutines — um candidato por
-// worker, resultado indexado, sem lock — e agregado na ordem canônica (id),
-// que é a ordem que o modal exibe.
-func scanTranslatedImages(root string, version common.GameVersion) ([]imageCandidate, error) {
-	translated, sources := walkTranslatedImages(root)
+// Os caminhos .dds fora do padrão voltam em invalid.
+func scanTranslatedImages(root string, version common.GameVersion) ([]imageCandidate, []string, []string, error) {
+	translated, sources, invalid, binaries := walkTranslatedImages(root, version)
 
 	// Índice de duplicatas UMA vez: a construção varre a árvore inteira
 	// (~1-2 s) e depois disso só consultas de leitura, seguras em paralelo.
@@ -230,21 +252,29 @@ func scanTranslatedImages(root string, version common.GameVersion) ([]imageCandi
 	wg.Wait()
 
 	sort.Slice(results, func(a, b int) bool { return results[a].id < results[b].id })
-	return results, nil
+	return results, invalid, binaries, nil
 }
 
 // PreviewImportImages varre <TranslateLocation>/images e devolve o resumo
-// do import: uma entrada por .dds.phyre encontrado, com o estado de cada
-// uma (nova / igual ao binário / inválida) e as cópias AUSENTES do grupo —
+// do import: uma entrada por .dds encontrado, com o estado de cada uma
+// (nova / igual ao binário / inválida) e as cópias AUSENTES do grupo —
 // anexadas só à PRIMEIRA entrada exibida de cada grupo. Nascem marcadas
 // apenas as novas e válidas; as iguais ao binário nascem desmarcadas.
 func (s *MetadataService) PreviewImportImages(version common.GameVersion) (dto.ImageImportPreview, error) {
 	root := TranslatedImagesRoot()
 	preview := dto.ImageImportPreview{Root: root, Errors: []string{}}
 
-	cands, err := scanTranslatedImages(root, version)
+	cands, invalid, binaries, err := scanTranslatedImages(root, version)
 	if err != nil {
 		return preview, err
+	}
+	for _, rel := range invalid {
+		preview.Errors = append(preview.Errors,
+			fmt.Sprintf("%s: caminho fora do padrão gamedata/ps3data/*.dds", rel))
+	}
+	for _, rel := range binaries {
+		preview.Errors = append(preview.Errors,
+			fmt.Sprintf("%s: binário .dds.phyre não é fonte; ele fica em mods/", rel))
 	}
 	preview.Max = len(cands)
 
@@ -297,11 +327,12 @@ func (s *MetadataService) PreviewImportImages(version common.GameVersion) (dto.I
 
 // ImportImages aplica a SELEÇÃO do modal: grava em mods/ apenas as imagens
 // marcadas e as cópias marcadas de cada uma — nunca a pasta traduzida
-// inteira. A imagem entra quando o modal pede (Image), inclusive a
-// regravação de uma idêntica ao binário (o modal a marca para manter o
-// grupo coerente quando só as cópias são marcadas).
+// inteira. Cada .dds é reempacotado sobre o pristine e gera o .dds.phyre em
+// mods/. A imagem entra quando o modal pede (Image), inclusive a regravação
+// de uma idêntica ao binário (o modal a marca para manter o grupo coerente
+// quando só as cópias são marcadas).
 func (s *MetadataService) ImportImages(version common.GameVersion, selection dto.ImageImportSelection) (result dto.ImageImportResult, retErr error) {
-	op := logging.StartLongOperation("image.import", imageOperationFields(version, "images", "dds.phyre", "translated"))
+	op := logging.StartLongOperation("image.import", imageOperationFields(version, "images", "dds", "translated"))
 	defer func() { op.Finish(retErr, countsFromImageImportResult(result)) }()
 	root := TranslatedImagesRoot()
 	result = dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Total: 0}
@@ -319,8 +350,8 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 		return result, nil
 	}
 
-	// id → caminho do .dds.phyre na pasta traduzida (varredura de paths).
-	_, sources := walkTranslatedImages(root)
+	// id → caminho do .dds na pasta traduzida (varredura de paths).
+	_, sources, _, _ := walkTranslatedImages(root, version)
 	// Índice só para validar que a cópia é do grupo da imagem.
 	ix, _ := ddsphyre.IndexFor(version)
 
@@ -341,21 +372,11 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 				fmt.Sprintf("%s: não encontrada na pasta traduzida", e.ID))
 			continue
 		}
-		raw, rerr := os.ReadFile(src)
-		if rerr != nil {
-			result.Failed = append(result.Failed, fmt.Sprintf("%s: %v", e.ID, rerr))
-			continue
-		}
-		if verr := validateImageBytes(raw); verr != "" {
-			result.Failed = append(result.Failed, fmt.Sprintf("%s: %s", e.ID, verr))
-			uilog.File(importAction, imageModsPath(version, e.ID), uilog.StatusFailed, verr)
-			continue
-		}
 
 		if e.Image {
 			step.Step(e.ID)
 			modsPath := imageModsPath(version, e.ID)
-			if ierr := ddsphyre.ImportContainer(version, e.ID, raw); ierr != nil {
+			if ierr := ddsphyre.Import(version, e.ID, src); ierr != nil {
 				uilog.File(importAction, modsPath, uilog.StatusFailed, ierr.Error())
 				result.Failed = append(result.Failed, fmt.Sprintf("%s: %s", e.ID, ierr.Error()))
 				continue
@@ -382,7 +403,7 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 			}
 			step.Step(copyID)
 			modsPath := imageModsPath(version, copyID)
-			if ierr := ddsphyre.ImportContainer(version, copyID, raw); ierr != nil {
+			if ierr := ddsphyre.Import(version, copyID, src); ierr != nil {
 				uilog.File(importAction, modsPath, uilog.StatusFailed, ierr.Error())
 				result.Failed = append(result.Failed, fmt.Sprintf("%s: %s", copyID, ierr.Error()))
 				continue

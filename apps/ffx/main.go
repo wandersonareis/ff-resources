@@ -3,6 +3,7 @@ package main
 import (
 	"embed"
 	"os"
+	"time"
 
 	"ffresources/internal/platform/appmenu"
 	"ffresources/internal/platform/appupdater"
@@ -73,6 +74,11 @@ func main() {
 		Server: application.ServerOptions{
 			Host: "localhost",
 			Port: 9246,
+			// O import em lote valida muitos artefatos e pode passar dos 30s
+			// padrão do Wails; sem estes timeouts o server fecha a conexão.
+			ReadTimeout:  5 * time.Minute,
+			WriteTimeout: 10 * time.Minute,
+			IdleTimeout:  2 * time.Minute,
 		},
 		// App (sessão/ciclo de vida) + serviços por domínio.
 		Services: ffxservice.Services(appInstance),

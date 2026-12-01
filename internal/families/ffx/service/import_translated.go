@@ -2,7 +2,6 @@ package services
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -14,6 +13,7 @@ import (
 	"ffresources/internal/platform/uilog"
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/fsutil"
 	logging "ffresources/internal/shared/logging"
 )
 
@@ -46,40 +46,38 @@ func TranslatedImagesRoot() string {
 	return filepath.Join(TranslatedRoot(), TranslatedImagesSubdir)
 }
 
-// walkTranslatedCandidates varre root (recursivo) devolvendo os .json e
-// .strings em ordem canônica, relativos a root. Raiz inexistente é lote
-// vazio e não erro: o diretório pode ainda não ter sido criado.
-func walkTranslatedCandidates(root string) ([]string, error) {
-	var out []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			if os.IsNotExist(err) {
-				return nil
-			}
-			return err
-		}
-		if d == nil || d.IsDir() {
-			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(d.Name()))
-		if ext != ".json" && ext != ".strings" {
-			return nil
-		}
-		rel, rerr := filepath.Rel(root, path)
-		if rerr != nil {
-			return nil
-		}
-		out = append(out, filepath.ToSlash(rel))
-		return nil
-	})
+// walkTranslatedCandidates devolve os nomes dos artefatos do formato escolhido
+// DIRETAMENTE em root. A varredura é RASA: subpastas são ignoradas. format
+// vazio = nenhum formato escolhido (o lote não lê texto).
+func walkTranslatedCandidates(root, format string) ([]string, error) {
+	if format == "" {
+		return nil, nil
+	}
+	artifacts, err := formatters.ListTextArtifacts(root)
 	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
 		return nil, err
 	}
-	sort.Strings(out)
+	out := make([]string, 0, len(artifacts))
+	for _, a := range artifacts {
+		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(a.Rel)), ".")
+		if ext == format {
+			out = append(out, a.Rel)
+		}
+	}
 	return out, nil
+}
+
+// detectTranslatedFormats conta os formatos presentes no TOPO de
+// <TranslateLocation>/text. Subpastas são ignoradas.
+func detectTranslatedFormats() ([]dto.BulkTextFormat, error) {
+	return formatters.DetectTextFormats(TranslatedTextRoot())
+}
+
+// EnsureTranslatedDirs garante <TranslateLocation>/text e
+// <TranslateLocation>/images. É chamado SOMENTE nos cliques de import; o
+// startup e as demais operações não criam essas pastas.
+func EnsureTranslatedDirs() error {
+	return fsutil.EnsureDirs(TranslatedTextRoot(), TranslatedImagesRoot())
 }
 
 type translatedArtifactCandidate struct {
@@ -120,6 +118,55 @@ func translatedPairMatches(info formatters.DocumentInfo) bool {
 
 func translatedPair(info formatters.DocumentInfo) string {
 	return strings.ToUpper(info.SourceLang) + "→" + strings.ToUpper(info.TargetLang)
+}
+
+// bulkFormatList monta a lista legível dos formatos detectados.
+func bulkFormatList(formats []dto.BulkTextFormat) string {
+	names := make([]string, 0, len(formats))
+	for _, f := range formats {
+		names = append(names, strings.ToUpper(f.Format))
+	}
+	return strings.Join(names, ", ")
+}
+
+// candidateMatchesVersion diz se TODAS as entradas identificáveis do artefato
+// pertencem à versão ativa (o mesmo VersionPathName usado no detectImportKind,
+// que agrupa FFX+Eternal Calm e FFX-2+Last Mission). Artefato sem metadata
+// válida não é filtrado aqui: o prepareImport devolve o erro específico.
+func candidateMatchesVersion(c dto.Collection, active common.GameVersion) bool {
+	for _, id := range c.SortedKeys() {
+		key := strings.TrimSpace(c[id].Metadata.Key)
+		if key == "" {
+			continue
+		}
+		p, ok := dto.ParseKey(key)
+		if !ok {
+			continue
+		}
+		fv, err := common.ParseGameVersionStrict(p.Version)
+		if err != nil {
+			continue
+		}
+		if common.VersionPathName(fv) != common.VersionPathName(active) {
+			return false
+		}
+	}
+	return true
+}
+
+// filterCandidatesByVersion mantém só os artefatos da versão ativa e devolve
+// quantos foram ignorados (as 4 versões compartilham a mesma pasta).
+func filterCandidatesByVersion(candidates []translatedArtifactCandidate, active common.GameVersion) ([]translatedArtifactCandidate, int) {
+	kept := candidates[:0]
+	skipped := 0
+	for _, candidate := range candidates {
+		if !candidateMatchesVersion(candidate.Collection, active) {
+			skipped++
+			continue
+		}
+		kept = append(kept, candidate)
+	}
+	return kept, skipped
 }
 
 func translatedImportCandidates(root string, files []string) ([]translatedArtifactCandidate, int, []string, []string, error) {
@@ -260,33 +307,51 @@ func sortTranslatedCandidatesForApply(candidates []translatedArtifactCandidate) 
 
 // PreviewImportTranslated varre <TranslateLocation>/text e monta o resumo do
 // lote SEM aplicar nada — é o que alimenta o diálogo de confirmação.
-func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, kinds []string) (batch dto.ImportBatch, retErr error) {
+// format vazio = nenhum formato escolhido: só detecta os formatos presentes.
+func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, kinds []string, format string) (batch dto.ImportBatch, retErr error) {
 	op := logging.StartLongOperation("text.import.batch.preview", textOperationFields(version, "batch", "translated", nil))
 	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
-	return s.importTranslatedBatch(version, kinds, false)
+	return s.importTranslatedBatch(version, kinds, format, false)
 }
 
 // ImportTranslated reexecuta o lote aplicando arquivo a arquivo. Um arquivo
 // com erro global é pulado individualmente (o dos demais segue); um arquivo
 // com problema em uma ENTRADA aplica as demais entradas e a problemática é
 // ignorada. Falhas e avisos voltam agregados em batch.Errors.
-func (s *MetadataService) ImportTranslated(version common.GameVersion, kinds []string) (batch dto.ImportBatch, retErr error) {
+// format vazio + formatos detectados = erro: a escolha é explícita.
+func (s *MetadataService) ImportTranslated(version common.GameVersion, kinds []string, format string) (batch dto.ImportBatch, retErr error) {
 	op := logging.StartLongOperation("text.import.batch.apply", textOperationFields(version, "batch", "translated", nil))
 	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
-	return s.importTranslatedBatch(version, kinds, true)
+	return s.importTranslatedBatch(version, kinds, format, true)
 }
 
-func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kinds []string, apply bool) (dto.ImportBatch, error) {
+func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kinds []string, format string, apply bool) (dto.ImportBatch, error) {
 	root := TranslatedTextRoot()
 	batch := dto.ImportBatch{
 		Root:       root,
+		Format:     format,
 		SourceLang: common.DefaultLocalization,
 		TargetLang: common.DefaultTargetLocalization,
 		Errors:     []string{},
 		Warnings:   []string{},
 	}
 
-	files, err := walkTranslatedCandidates(root)
+	formats, ferr := detectTranslatedFormats()
+	if ferr != nil {
+		if apply {
+			uilog.Error("Import", "lote translated/ falhou ao detectar formatos em %s: %v", root, ferr)
+		}
+		return batch, ferr
+	}
+	batch.AvailableFormats = formats
+	if format == "" {
+		if apply && len(formats) > 0 {
+			return batch, fmt.Errorf("selecione o formato do texto (detectado: %s)", bulkFormatList(formats))
+		}
+		return batch, nil
+	}
+
+	files, err := walkTranslatedCandidates(root, format)
 	if err != nil {
 		if apply {
 			uilog.Error("Import", "lote translated/ falhou ao varrer %s: %v", root, err)
@@ -308,6 +373,13 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 	if err != nil {
 		return batch, err
 	}
+	// A pasta é única para as 4 versões. Artefato de outra versão é pulado,
+	// não é erro: ele simplesmente não pertence à aba ativa.
+	candidates, skippedVersion := filterCandidatesByVersion(candidates, version)
+	if skippedVersion > 0 {
+		batch.Warnings = append(batch.Warnings, fmt.Sprintf(
+			"%d artefato(s) de outra versão ignorado(s) na aba %s", skippedVersion, version.String()))
+	}
 	sortTranslatedCandidatesForApply(candidates)
 	batch.IgnoredLanguageFiles = ignored
 	batch.Warnings = append(batch.Warnings, languageWarnings...)
@@ -315,10 +387,6 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 	batch.Errors = append(batch.Errors, candidateErrors...)
 
 	if apply {
-		format := "json"
-		if len(candidates) > 0 && strings.HasSuffix(strings.ToLower(candidates[0].Name), ".strings") {
-			format = "strings"
-		}
 		uilog.Info("Import", "Iniciando import de %d arquivo(s) de um %s", len(candidates), format)
 	}
 
@@ -368,9 +436,6 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		if !apply || len(plan.merged) == 0 {
 			continue
 		}
-
-		// Detectar formato do primeiro arquivo (todos têm mesmo formato no lote)
-		format := detectImportFormat(name)
 
 		// Linha por arquivo (padrão export)
 		uilog.Info("Import", "%s: importando", name)

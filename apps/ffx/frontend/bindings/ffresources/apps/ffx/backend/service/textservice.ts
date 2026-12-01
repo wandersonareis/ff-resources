@@ -49,6 +49,14 @@ export function CountChangedTexts(imported: dto$0.Collection, store: dto$0.Colle
 }
 
 /**
+ * EnsureTranslatedDirs garante <TranslateLocation>/text e
+ * <TranslateLocation>/images. Chamado pelo frontend nos cliques de import.
+ */
+export function EnsureTranslatedDirs(): $CancellablePromise<void> {
+    return $Call.ByID(1528131299);
+}
+
+/**
  * ExportArtifactBatch exporta o lote como UMA operação agrupada: um step
  * por kind no modal de progresso (eventos, sistema, dicionário...), cada
  * um com a própria barra. items: [{kind, ids}] — ids vazio = tudo do kind;
@@ -135,10 +143,10 @@ export function ImportFile(path: string, version: common$0.GameVersion): $Cancel
 /**
  * ImportTranslated reexecuta o lote e aplica arquivo a arquivo, gravando os
  * binários em mods/. Arquivos com erro são pulados um a um; as falhas voltam
- * agregadas no resumo.
+ * agregadas no resumo. format vazio + formatos detectados = erro.
  */
-export function ImportTranslated(version: common$0.GameVersion, kinds: string[]): $CancellablePromise<dto$0.ImportBatch> {
-    return $Call.ByID(1675116344, version, kinds).then(($result: any) => {
+export function ImportTranslated(version: common$0.GameVersion, kinds: string[], format: string): $CancellablePromise<dto$0.ImportBatch> {
+    return $Call.ByID(1675116344, version, kinds, format).then(($result: any) => {
         return $$createType6($result);
     });
 }
@@ -177,9 +185,10 @@ export function PreviewImport(path: string, version: common$0.GameVersion): $Can
  * PreviewImportTranslated varre a raiz de textos traduzidos
  * (<TranslateLocation>/text) e devolve o resumo do lote SEM aplicar — é o
  * que alimenta o diálogo de confirmação do Importar em lote.
+ * format vazio = nenhum formato escolhido: só detecta os formatos presentes.
  */
-export function PreviewImportTranslated(version: common$0.GameVersion, kinds: string[]): $CancellablePromise<dto$0.ImportBatch> {
-    return $Call.ByID(3989121014, version, kinds).then(($result: any) => {
+export function PreviewImportTranslated(version: common$0.GameVersion, kinds: string[], format: string): $CancellablePromise<dto$0.ImportBatch> {
+    return $Call.ByID(3989121014, version, kinds, format).then(($result: any) => {
         return $$createType6($result);
     });
 }
@@ -215,7 +224,9 @@ export function SearchTextEntries(version: common$0.GameVersion, query: string):
 
 /**
  * SelectImportFile abre o seletor nativo de arquivo para importar
- * (.json / .strings / .csv / .xlsx / .po). Devolve "" quando o usuário cancela.
+ * (.json / .strings / .csv / .xlsx / .po). O diretório inicial é
+ * <TranslateLocation>/text; no clique de import as pastas text/ e images/ são
+ * criadas se não existirem. Devolve "" quando o usuário cancela.
  */
 export function SelectImportFile(): $CancellablePromise<string> {
     return $Call.ByID(1046493928);

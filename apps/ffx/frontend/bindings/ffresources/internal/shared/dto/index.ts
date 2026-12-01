@@ -4,6 +4,7 @@
 export {
     AppConfigSnapshot,
     BatchResult,
+    BulkTextFormat,
     FileEntry,
     ImageDuplicate,
     ImageDuplicates,
