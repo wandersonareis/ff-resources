@@ -52,6 +52,7 @@ function isTextTag(cmd: string): boolean {
   return (
     cmd === 'TEXT_ITALIC' ||
     cmd === 'TEXT_NORMAL' ||
+    cmd === 'TEXT_U3000' ||
     cmd === '\\n' ||
     cmd === 'TEXT_NEWLINE' ||
     cmd.startsWith('NL:') ||

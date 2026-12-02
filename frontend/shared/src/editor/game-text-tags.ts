@@ -458,8 +458,8 @@ export function extractChipLabel(inner: string): string {
   // seria o 2º byte do par, que não diz nada — mostra a tag inteira. Vem
   // ANTES do atalho do FFX, cujo `{VAR:01}` tem um byte só.
   const head = segments[0].toUpperCase();
-  // Espaço sem quebra: um símbolo visível, nunca um tab.
-  if (head === 'SPACE') return '⍽';
+  // Espaços: um símbolo visível, nunca um tab.
+  if (head === 'SPACE' || head === 'TEXT_U3000') return '⍽';
   const pairClass = ['VAR', 'CTR', 'KEY', 'PAGE', 'NL', 'SPACE', 'RAW', 'ICON', 'BTN'].includes(head);
   const namelessFf13 =
     (pairClass && segments.length === 3) || (head === 'B' && segments.length === 2);

@@ -133,6 +133,7 @@ const EXACT_TAGS = new Set([
   'TEXT_NEWLINE',
   'TEXT_ITALIC',
   'TEXT_NORMAL',
+  'TEXT_U3000',
   'BLANK05',
   'BLANK0C',
   'BLANK0F',

@@ -39,6 +39,10 @@ describe('gameTextToPlainText', () => {
     expect(gameTextToPlainText('A{SPACE:85:60}B')).toBe('A\u00A0B');
   });
 
+  it('TEXT_U3000 vira espaço ideográfico na cópia, não some', () => {
+    expect(gameTextToPlainText('A{TEXT_U3000}B')).toBe('A\u3000B');
+  });
+
   it('texto vazio ou ausente devolve vazio', () => {
     expect(gameTextToPlainText(undefined)).toBe('');
     expect(gameTextToPlainText('')).toBe('');

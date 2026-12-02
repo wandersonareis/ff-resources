@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { extractChipLabel } from '@/lib/ffx/game-text-tags';
 import type { TagCatalog } from '@/lib/ffx/tag-catalog';
 import { computeSuggestions, getChipValidator, paletteFromCatalog } from '@/lib/ffx/tag-catalog';
 
@@ -183,6 +184,12 @@ describe('chips do FF13 — label, lock e validade', () => {
     const [item] = computeSuggestions('SPACE:', FF13_CATALOG);
     expect(item.chip?.label).toBe('⍽');
     expect(item.chip?.locked).toBe(false);
+  });
+
+  it('TEXT_U3000 é aceito, mostra o símbolo visível e não está travado', () => {
+    expect(getChipValidator(FF13_CATALOG)('TEXT_U3000')).toBe(true);
+    expect(extractChipLabel('TEXT_U3000')).toBe('⍽');
+    expect(isLocked('TEXT_U3000')).toBe(false);
   });
 
   it('classes de valor do jogo ficam travadas (byte calculado pelo jogo)', () => {

@@ -379,6 +379,13 @@ describe('parseGameTextToHTML: cor FF13 com bytes', () => {
     expect(html).not.toContain('data-game-color');
   });
 
+  it('TEXT_U3000 vira chip visível do espaço ideográfico', () => {
+    const html = gameTextParser.parseGameTextToHTML('A{TEXT_U3000}B');
+    expect(html).toContain('data-game-tag="{TEXT_U3000}"');
+    expect(html).toContain('>⍽</span>');
+    expect(html).not.toContain('data-game-color');
+  });
+
   it('Ex00 usa o hex representativo do grupo Ex', () => {
     const html = gameTextParser.parseGameTextToHTML('{CLR:F9:32:Ex00}Oi');
     expect(html).toContain('style="color: #111111"');
