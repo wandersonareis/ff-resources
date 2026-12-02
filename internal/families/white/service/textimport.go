@@ -574,7 +574,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				continue
 			}
 			if row.source != "" {
-				if orig := content.Orig[name]; orig != "" && row.source != orig {
+				if orig := content.Orig[name]; orig != "" && canonicalTextSpace(row.source) != orig {
 					stale++
 				}
 			}

@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 
@@ -184,17 +185,28 @@ type textMatch struct {
 	missingKeys   []string
 }
 
+// legacyTextSpace reconhece a grafia antiga do espaço U+3000 (par 81:40).
+// O decode novo emite {TEXT_U3000}; artefatos antigos podem trazer
+// {RAW:81:40} (com ou sem nome). A comparação de identidade normaliza as duas
+// formas para não gerar mod no-op nem "origem divergente".
+var legacyTextSpace = regexp.MustCompile(`(?i)\{RAW:81:40(?::[^}]*)?\}`)
+
+func canonicalTextSpace(s string) string {
+	return legacyTextSpace.ReplaceAllString(s, "{TEXT_U3000}")
+}
+
 // textValueIdentical compara um value importado com os dois baselines do
 // import de texto: o texto ATUAL do ZTR (mods-first) e o ORIGINAL/pristine.
 func textValueIdentical(content *UnitContent, name, target, source string) (identicalCur, identicalOrig bool) {
 	if target == "" {
 		return false, false
 	}
+	target = canonicalTextSpace(target)
 	if cur, ok := content.Cur[name]; ok && target == cur {
 		identicalCur = true
 	}
 	if source != "" {
-		identicalOrig = target == source
+		identicalOrig = target == canonicalTextSpace(source)
 	} else if orig, ok := content.Orig[name]; ok && orig != "" {
 		identicalOrig = target == orig
 	}
