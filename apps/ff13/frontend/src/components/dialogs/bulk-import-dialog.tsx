@@ -1,7 +1,7 @@
 'use client';
 
+import { ImportFormatSelector, importFormatLabel, soleFormatToSelect } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
-import { ImportFormatSelector, importFormatLabel } from '@ff-resources/ui';
 import { cn } from 'cn';
 import { CircleHelp } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -111,6 +111,7 @@ function BulkCounts({
             <li>
               O formato do texto é uma escolha explícita: o lote lê só o formato selecionado
               {selectedFormat ? ` (${importFormatLabel(selectedFormat)})` : ''} e não faz fallback.
+              Quando existe só um formato na pasta, ele é marcado automaticamente.
             </li>
             <li>
               Compatibilidade validada em memória contra o destino: Comprimir lê o filelist/white
@@ -144,8 +145,9 @@ export function BulkImportDialog({
   // Fontes do lote. edits é opt-in: a pasta de exportação não deve entrar por
   // engano no import de tradução.
   const [includeEdits, setIncludeEdits] = useState(false);
-  // Formato do texto: SEM default. O lote só lê o formato escolhido; a lista
-  // vem de preview.available_formats.
+  // Formato do texto: a lista vem de preview.available_formats. Sem escolha
+  // manual só quando há mais de um formato — com um único detectado o lote
+  // marca sozinho (não existe ambiguidade a resolver).
   const [selectedFormat, setSelectedFormat] = useState('');
   const [preview, setPreview] = useState<dto.BulkImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
@@ -156,6 +158,7 @@ export function BulkImportDialog({
 
   // Cada abertura começa sem formato escolhido (nada de herdar o formato do
   // export ou a última escolha: evita importar um formato desatualizado).
+  // Com um único formato detectado, o efeito abaixo marca sozinho.
   // O reset acontece no FECHAMENTO para a próxima abertura já nascer limpa.
   useEffect(() => {
     if (!open) {
@@ -195,6 +198,15 @@ export function BulkImportDialog({
       setSelectedFormat('');
     }
   }, [preview, selectedFormat]);
+
+  // Um único formato detectado em translated/text/<part>: não há ambiguidade,
+  // então marca sozinho. Com 2+ a escolha continua explícita — o lote lê um
+  // formato só e não pode adivinhar qual está atualizado.
+  useEffect(() => {
+    if (!open || !preview || mode === 'binary') return;
+    const only = soleFormatToSelect(preview.available_formats ?? [], selectedFormat);
+    if (only) setSelectedFormat(only);
+  }, [open, preview, mode, selectedFormat]);
 
   const availableFormats = preview?.available_formats ?? [];
   const hasDestination = options.write_mods || options.insert_filelist;

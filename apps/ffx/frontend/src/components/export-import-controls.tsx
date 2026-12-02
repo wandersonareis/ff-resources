@@ -1,9 +1,10 @@
 'use client';
 
+import { soleFormatToSelect } from '@ff-resources/ui';
+import type * as dto from '@ff-resources/ui/dto';
 import { Events } from '@wailsio/runtime';
 import { ChevronDown, Download, FileUp, FolderInput, ListChecks, Upload } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
+import { useCallback, useEffect, useState } from 'react';
 import { ImportSummaryDialog } from '@/components/dialogs/import-summary-dialog';
 import { ImportTranslatedDialog } from '@/components/dialogs/import-translated-dialog';
 import { Button } from '@/components/ui/button';
@@ -56,8 +57,9 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     Object.fromEntries(GAME_VERSIONS.map((tab) => [tab.id, entryKindsFor(tab.id)])),
   );
   const [importBatch, setImportBatch] = useState<dto.ImportBatch | null>(null);
-  // Formato do texto: SEM default. O lote só lê o formato escolhido; a lista
-  // vem de batch.available_formats.
+  // Formato do texto: a lista vem de batch.available_formats. Sem escolha
+  // manual só quando há mais de um formato — com um único detectado em
+  // translated/text o lote marca sozinho (não há ambiguidade).
   const [selectedFormat, setSelectedFormat] = useState('');
   const activeImportScope = importScopes[version] ?? servedKinds;
 
@@ -125,8 +127,9 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     }
   }, [version]);
 
-  // Import em lote de translated/text: primeiro a detecção de formatos (sem
-  // escolha padrão), depois o resumo do formato escolhido e a aplicação.
+  // Import em lote de translated/text: primeiro a detecção de formatos, depois
+  // o resumo do formato escolhido e a aplicação. Um único formato detectado é
+  // marcado sozinho (efeito abaixo); com 2+ a escolha é do usuário.
   const onImportTranslatedClick = useCallback(async () => {
     if (activeImportScope.length === 0) {
       toast.info('Marque pelo menos um tipo para importar.');
@@ -153,6 +156,13 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     },
     [version, activeImportScope],
   );
+
+  // Um único formato detectado: marca sozinho. Com 2+ a escolha continua
+  // explícita — o import lê um formato só e não adivinha qual está atualizado.
+  useEffect(() => {
+    const only = soleFormatToSelect(importBatch?.available_formats ?? [], selectedFormat);
+    if (only) void onSelectImportFormat(only);
+  }, [importBatch, selectedFormat, onSelectImportFormat]);
 
   const onConfirmImportTranslated = useCallback(async () => {
     if (!importBatch) return;
