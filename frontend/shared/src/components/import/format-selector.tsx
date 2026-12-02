@@ -1,12 +1,20 @@
 'use client';
 
 import type { BulkTextFormat } from '../../dto';
-import { importFormatLabel, importFormatUpdated } from '../../lib/import-formats';
+import {
+  importFormatLabel,
+  importFormatUpdated,
+  importFormatUpdatedISO,
+} from '../../lib/import-formats';
 
 /**
  * Seletor de formatos do import de texto. É um componente PURO: não conhece
  * caminho, jogo, part ou versão; recebe a lista detectada pelo backend e
- * devolve a escolha. Sem seleção padrão — o usuário precisa escolher.
+ * devolve a escolha. Quem marca sozinho o formato único é o chamador
+ * (`soleFormatToSelect`): com 2+ formatos a escolha continua explícita.
+ *
+ * Cada linha mostra os arquivos do formato e a última modificação (data e
+ * hora do sistema, no fuso da máquina que leu o arquivo).
  */
 export function ImportFormatSelector({
   formats,
@@ -30,21 +38,30 @@ export function ImportFormatSelector({
         <div className="space-y-1">
           {formats.map((format) => {
             const updated = importFormatUpdated(format);
+            const updatedIso = importFormatUpdatedISO(format);
             return (
               <label
                 key={format.format}
-                className="flex cursor-pointer items-center gap-2 rounded-md border p-2 text-sm has-checked:border-primary"
+                className="flex cursor-pointer items-start gap-2 rounded-md border p-2 text-sm has-checked:border-primary"
               >
                 <input
                   type="radio"
                   name="import-text-format"
+                  className="mt-0.5"
                   checked={selected === format.format}
                   disabled={disabled}
                   onChange={() => onSelect(format.format)}
                 />
-                <span className="font-medium">{importFormatLabel(format.format)}</span>
-                <span className="ml-auto text-xs text-muted-foreground">
-                  {format.files} arquivo(s){updated ? ` · ${updated}` : ''}
+                <span className="min-w-0 flex-1 font-medium">
+                  {importFormatLabel(format.format)}
+                </span>
+                <span className="shrink-0 text-right text-xs leading-tight text-muted-foreground">
+                  <span className="block">{format.files} arquivo(s)</span>
+                  {updated ? (
+                    <time dateTime={updatedIso} className="block whitespace-nowrap">
+                      {updated}
+                    </time>
+                  ) : null}
                 </span>
               </label>
             );
@@ -53,8 +70,8 @@ export function ImportFormatSelector({
       )}
       {formats.length > 0 && selected.trim() === '' ? (
         <p className="text-xs text-warning">
-          Nenhum formato selecionado. Escolha o formato que está atualizado — o import não faz
-          escolha automática.
+          Nenhum formato selecionado. Escolha o formato que está atualizado — com mais de um
+          formato o import não escolhe por você.
         </p>
       ) : null}
     </fieldset>

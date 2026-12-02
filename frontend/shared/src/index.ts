@@ -15,6 +15,8 @@ export {
   IMPORT_FORMAT_LABELS,
   importFormatLabel,
   importFormatUpdated,
+  importFormatUpdatedISO,
+  soleFormatToSelect,
 } from './lib/import-formats';
 
 /* Primitivas de UI (shadcn) compartilhadas por FFX e FF13. */
