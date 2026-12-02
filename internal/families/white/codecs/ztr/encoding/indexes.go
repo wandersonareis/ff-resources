@@ -1,5 +1,7 @@
 package encoding
 
+import "strings"
+
 // ÍNDICES: o que a máquina de estados consulta. Montados uma vez por
 // TextCodec (buildIndexes) e imutáveis depois.
 //
@@ -16,6 +18,8 @@ func buildIndexes(tc *TextCodec) {
 	tc.controlRev = map[string]byte{}
 	tc.pairFwd = map[TagClass]map[uint16]Tag{}
 	tc.nameFwd = map[TagClass]map[string]Tag{}
+	tc.pairControlFwd = map[uint16]string{}
+	tc.pairControlRev = map[string]uint16{}
 	tc.glyphFwd = map[uint16]rune{}
 	tc.glyphRev = map[rune]uint16{}
 
@@ -29,6 +33,16 @@ func buildIndexes(tc *TextCodec) {
 	for _, e := range tc.ControlAliases {
 		if _, dup := tc.controlRev[e.Value]; !dup {
 			tc.controlRev[e.Value] = e.Key
+		}
+	}
+
+	// Controles de par: nome canônico no decode e no encode.
+	for _, pc := range tc.PairControls {
+		k := pairKey(pc.B1, pc.B2)
+		tc.pairControlFwd[k] = pc.Value
+		key := strings.ToUpper(pc.Value)
+		if _, dup := tc.pairControlRev[key]; !dup {
+			tc.pairControlRev[key] = k
 		}
 	}
 
@@ -139,4 +153,31 @@ func (tc *TextCodec) DecodeControl(b byte) (string, bool) {
 func (tc *TextCodec) EncodeControl(tag string) (byte, bool) {
 	v, ok := tc.controlRev[tag]
 	return v, ok
+}
+
+// DecodePairControl resolve par -> controle nomeado (ex.: 81 40 -> {TEXT_U3000}).
+func (tc *TextCodec) DecodePairControl(b1, b2 byte) (string, bool) {
+	v, ok := tc.pairControlFwd[pairKey(b1, b2)]
+	return v, ok
+}
+
+// EncodePairControl resolve controle nomeado -> par de 2 bytes.
+func (tc *TextCodec) EncodePairControl(tag string) ([]byte, bool) {
+	v, ok := tc.pairControlRev[strings.ToUpper(tag)]
+	if !ok {
+		return nil, false
+	}
+	return []byte{byte(v >> 8), byte(v)}, true
+}
+
+// HasPairControl informa se o controle nomeado existe neste codec.
+func (tc *TextCodec) HasPairControl(tag string) bool {
+	_, ok := tc.pairControlRev[strings.ToUpper(tag)]
+	return ok
+}
+
+// isPairControl informa se o par é um controle nomeado (canônico).
+func (tc *TextCodec) isPairControl(b1, b2 byte) bool {
+	_, ok := tc.pairControlFwd[pairKey(b1, b2)]
+	return ok
 }

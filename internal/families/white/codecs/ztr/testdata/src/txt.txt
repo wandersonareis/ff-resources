@@ -9321,7 +9321,7 @@ $pause_02 |:| {BTN:F1:45:Back} Skip   {BTN:F1:44:Start} Resume
 $pause_03 |:| {BTN:F1:45:Back} Quit   {BTN:F1:44:Start} Resume
 $pause_04 |:| {BTN:F1:40:A} OK
 $pause_05 |:| {BTN:F1:45:Back} Retry   {BTN:F1:44:Start} Resume
-$pause_05a |:| {BTN:F1:45:Back} Quit{RAW:81:40}{RAW:81:40}{BTN:F1:44:Start} Resume
+$pause_05a |:| {BTN:F1:45:Back} Quit{TEXT_U3000}{TEXT_U3000}{BTN:F1:44:Start} Resume
 $pause_06 |:| {BTN:F1:42:X} Submit snapshot  {BTN:F1:45:Back} Skip  {BTN:F1:44:Start} Back
 $pause_07 |:| {BTN:F1:43:Y} Submit Lightning message  {BTN:F1:42:X} Submit snapshot
 $pause_08 |:| {BTN:F1:42:X} Submit snapshot

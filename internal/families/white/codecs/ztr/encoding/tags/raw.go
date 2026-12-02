@@ -9,7 +9,6 @@ var rawTags = []Tag{
 	// não raw — ver glyph.go. Aqui fica só o 0x97, ainda sem mapeamento
 	// confirmado nos binários de data/.
 	{Class: ClassRaw, B1: 0x85, B2: 0x97},
-	{Class: ClassRaw, B1: 0x81, B2: 0x40},
 	{Class: ClassRaw, B1: 0xFA, B2: 0x20},
 	{Class: ClassRaw, B1: 0xFF, B2: 0x82},
 	{Class: ClassRaw, B1: 0xFF, B2: 0x83},

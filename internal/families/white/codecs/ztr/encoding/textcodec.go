@@ -14,25 +14,28 @@ type TextCodec struct {
 	Codepage Codepage
 	Charset  Charset // codepage física (texto comum)
 
-	Controls       []tags.ByteTag // 0x00..0x05
-	ControlAliases []tags.ByteTag // encode-only (ex.: {TEXT_NORMAL} → 0x02)
+	Controls       []tags.ByteTag     // 0x00..0x05
+	ControlAliases []tags.ByteTag     // encode-only (ex.: {TEXT_NORMAL} → 0x02)
+	PairControls   []tags.PairControl // pares nomeados (ex.: {TEXT_U3000} → 81 40)
 	Colors         []Tag
-	Icons    []Tag
-	Buttons  []Tag
-	Specials []Tag // PAGE/NL/SPACE + VAR/CTR/KEY
-	Raw      []Tag
-	RawExtra []Tag // nil no chinês, como no decoder legado
-	Glyphs   []tags.GlyphPair
+	Icons          []Tag
+	Buttons        []Tag
+	Specials       []Tag // PAGE/NL/SPACE + VAR/CTR/KEY
+	Raw            []Tag
+	RawExtra       []Tag // nil no chinês, como no decoder legado
+	Glyphs         []tags.GlyphPair
 
 	glyphLead byte
 
 	// Índices por categoria (montados por buildIndexes; imutáveis depois).
-	controlFwd map[byte]string
-	controlRev map[string]byte
-	pairFwd    map[TagClass]map[uint16]Tag
-	nameFwd    map[TagClass]map[string]Tag
-	glyphFwd   map[uint16]rune
-	glyphRev   map[rune]uint16
+	controlFwd     map[byte]string
+	controlRev     map[string]byte
+	pairFwd        map[TagClass]map[uint16]Tag
+	nameFwd        map[TagClass]map[string]Tag
+	pairControlFwd map[uint16]string
+	pairControlRev map[string]uint16
+	glyphFwd       map[uint16]rune
+	glyphRev       map[rune]uint16
 }
 
 // GlyphLead devolve o byte lead dos pares de glifos desta codepage (0x85 no

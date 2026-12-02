@@ -13,6 +13,9 @@
 //
 //	{CLASSE:B1:B2[:NOME]}
 //
-// com o hex sempre autoritativo. Cada arquivo carrega a tabela do SEU idioma
-// (codepage), inclusive a paleta de cores, cujos bytes mudam entre LJ/Ch/Kr.
+// com o hex sempre autoritativo. Pares com nome de controle saem no formato
+// curto (ex.: {TEXT_U3000} = 0x81 0x40, o espaço ideográfico U+3000 no
+// Shift-JIS); {RAW:81:40} continua aceito no encode como alias legado. Cada
+// arquivo carrega a tabela do SEU idioma (codepage), inclusive a paleta de
+// cores, cujos bytes mudam entre LJ/Ch/Kr.
 package encoding

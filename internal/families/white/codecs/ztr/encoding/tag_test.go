@@ -85,6 +85,8 @@ func TestEncodeTagByClass(t *testing.T) {
 		{"ESC", []byte{0x01}},
 		{"TEXT_ITALIC", []byte{0x02}},
 		{"TEXT_NORMAL", []byte{0x02}}, // alias de encode do itálico
+		{"TEXT_U3000", []byte{0x81, 0x40}},
+		{"text_u3000", []byte{0x81, 0x40}}, // case-insensitive
 		{"LINE", []byte{0x03}},
 		{"ART", []byte{0x04}},
 		{"ART2", []byte{0x05}},
@@ -134,6 +136,48 @@ func TestTextNormalAlias(t *testing.T) {
 	}
 }
 
+// TestTextU3000Control cobre o controle nomeado do espaço ideográfico:
+// 0x81 0x40 decodifica como {TEXT_U3000}, {RAW:81:40} continua codificando e
+// o caractere U+3000 literal também grava o mesmo par.
+func TestTextU3000Control(t *testing.T) {
+	prepareAll(t)
+	tc, err := TextCodecFor(FF132, LatinJapanese)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := tc.DecodeLine([]byte{0x81, 0x40, 0x00, 0x00})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "{TEXT_U3000}" {
+		t.Errorf("DecodeLine(81 40) = %q; queria {TEXT_U3000}", got)
+	}
+
+	for _, inner := range []string{"TEXT_U3000", "text_u3000", "RAW:81:40"} {
+		b, ok := tc.encodeTag(inner)
+		if !ok || len(b) != 2 || b[0] != 0x81 || b[1] != 0x40 {
+			t.Errorf("encodeTag(%q) = % X, %v; queria 81 40", inner, b, ok)
+		}
+	}
+
+	raw, err := tc.EncodeLine("A\u3000B")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []byte{'A', 0x81, 0x40, 'B', 0x00, 0x00}
+	if string(raw) != string(want) {
+		t.Errorf("EncodeLine(A U+3000 B) = % X; queria % X", raw, want)
+	}
+	dec, err := tc.DecodeLine(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dec != "A{TEXT_U3000}B" {
+		t.Errorf("DecodeLine(EncodeLine(A U+3000 B)) = %q; queria A{TEXT_U3000}B", dec)
+	}
+}
+
 // TestHasTag valida o catálogo por par (não pelo nome display).
 func TestHasTag(t *testing.T) {
 	prepareAll(t)
@@ -145,6 +189,7 @@ func TestHasTag(t *testing.T) {
 		"CLR:F9:40:White", "CLR:F9:40:QualquerNome", "ICON:F2:40:Sword",
 		"BTN:F1:40:A", "VAR:F4:40", "CTR:F7:40", "KEY:F6:40", "PAGE:40:70",
 		"NL:40:72", "SPACE:85:60", "TEXT_ITALIC", "TEXT_NORMAL",
+		"TEXT_U3000", "RAW:81:40",
 	} {
 		if !tc.HasTag(inner) {
 			t.Errorf("HasTag(%q) = false; queria true", inner)

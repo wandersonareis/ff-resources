@@ -17,8 +17,14 @@ import (
 //	{CTR:F7:40}           contador
 //	{KEY:F6:40}           item-chave
 //	{PAGE:40:70} {NL:40:72} {RAW:81:40} {B:FF}
-//	{END} {ESC} {TEXT_ITALIC} {LINE} {ART} {ART2}
+//	{END} {ESC} {TEXT_ITALIC} {TEXT_U3000} {LINE} {ART} {ART2}
+//
+// {TEXT_U3000} é um controle nomeado de 2 bytes (0x81 0x40 = U+3000 no
+// Shift-JIS); {RAW:81:40} continua aceito no encode como forma legada.
 type Tag = tags.Tag
+
+// PairControl é um par de 2 bytes com nome canônico de controle.
+type PairControl = tags.PairControl
 
 // TagClass é a família semântica da tag. É o primeiro segmento do texto.
 type TagClass = tags.Class

@@ -18,9 +18,9 @@ import (
 //	{SPACE:85:60}          espaço sem quebra (U+00A0; U+202F no francês)
 //	{VAR:F4:40} {CTR:F7:40} {KEY:F6:40}
 //	{PAGE:40:70} {NL:40:72}
-//	{RAW:81:40}
+//	{RAW:81:40}            alias legado de 0x81 0x40 (decode emite {TEXT_U3000})
 //	{B:FF}                 0xFF isolado
-//	{END} {ESC} {TEXT_ITALIC} {LINE} {ART} {ART2}
+//	{END} {ESC} {TEXT_ITALIC} {TEXT_U3000} {LINE} {ART} {ART2}
 //
 // Tag desconhecida devolve false e o chamador faz o rewind do '{'. Em
 // particular, {COLOR:Nome} e {TAB:...} NÃO são aceitos: o formato é sempre
@@ -44,19 +44,24 @@ func (tc *TextCodec) encodeTag(inner string) ([]byte, bool) {
 		if !ok {
 			return nil, false
 		}
-		if _, _, _, known := tc.resolveDecodePair(b1, b2); !known {
+		if _, _, _, known := tc.resolveDecodePair(b1, b2); !known && !tc.isPairControl(b1, b2) {
 			// Par fora das tabelas: aceita (hex é autoritativo) mas avisa —
 			// o decode seguinte emite {RAW:..} e a degradação fica visível.
 			// resolveDecodePair também cobre os glifos: {RAW:85:A8} antigo
-			// aponta para um par conhecido (É) e não gera warning.
+			// aponta para um par conhecido (É) e não gera warning. Os
+			// controles nomeados (ex.: {TEXT_U3000}) também são conhecidos.
 			loggingService.Warn("tag %s: par %02X %02X não está nas tabelas do jogo",
 				inner, b1, b2)
 		}
 		return []byte{b1, b2}, true
 	}
 
-	// Sem classe: single nomeado ({END}, {TEXT_ITALIC}...).
+	// Sem classe: controle nomeado de 1 byte ({END}, {TEXT_ITALIC}...) ou de
+	// 2 bytes ({TEXT_U3000}).
 	if !hasColon {
+		if b, ok := tc.EncodePairControl("{" + upper + "}"); ok {
+			return b, true
+		}
 		if b, ok := tc.EncodeControl("{" + upper + "}"); ok {
 			return []byte{b}, true
 		}
@@ -76,6 +81,9 @@ func (tc *TextCodec) HasTag(inner string) bool {
 	head, rest, hasColon := strings.Cut(inner, ":")
 	upper := strings.ToUpper(strings.TrimSpace(head))
 	if !hasColon {
+		if tc.HasPairControl("{" + upper + "}") {
+			return true
+		}
 		_, ok := tc.EncodeControl("{" + upper + "}")
 		return ok
 	}
@@ -88,7 +96,12 @@ func (tc *TextCodec) HasTag(inner string) bool {
 		return false
 	}
 	tag, ok := tc.tagByPair(b1, b2)
-	return ok && tag.Class == class
+	if ok && tag.Class == class {
+		return true
+	}
+	// {RAW:81:40} legado: o par virou controle nomeado, mas a forma antiga
+	// continua válida no catálogo/import.
+	return class == ClassRaw && tc.isPairControl(b1, b2)
 }
 
 // closeBrace encontra o '}' de uma tag aberta em `open`, limitando o

@@ -20,14 +20,15 @@ func buildTextCodec(game GameCode, cp Codepage) (*TextCodec, error) {
 		Charset:        charset,
 		Controls:       table.Controls,
 		ControlAliases: table.ControlAliases,
+		PairControls:   table.PairControls,
 		Colors:         table.Colors,
-		Icons:     table.Icons,
-		Buttons:   table.Buttons,
-		Specials:  table.Specials,
-		Raw:       table.Raw,
-		RawExtra:  table.RawExtra,
-		Glyphs:    table.Glyphs,
-		glyphLead: table.GlyphLead,
+		Icons:          table.Icons,
+		Buttons:        table.Buttons,
+		Specials:       table.Specials,
+		Raw:            table.Raw,
+		RawExtra:       table.RawExtra,
+		Glyphs:         table.Glyphs,
+		glyphLead:      table.GlyphLead,
 	}
 	buildIndexes(tc)
 	return tc, nil

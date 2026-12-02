@@ -17,14 +17,15 @@ var (
 type Tables struct {
 	Controls       []ByteTag
 	ControlAliases []ByteTag
+	PairControls   []PairControl
 	Colors         []Tag
-	Icons     []Tag
-	Buttons   []Tag
-	Specials  []Tag
-	Raw       []Tag
-	RawExtra  []Tag
-	Glyphs    []GlyphPair
-	GlyphLead byte
+	Icons          []Tag
+	Buttons        []Tag
+	Specials       []Tag
+	Raw            []Tag
+	RawExtra       []Tag
+	Glyphs         []GlyphPair
+	GlyphLead      byte
 }
 
 // For compõe a tabela do par (jogo, codepage). O charset é responsabilidade
@@ -64,14 +65,15 @@ func For(game GameCode, cp Codepage) (*Tables, error) {
 	return &Tables{
 		Controls:       controlTags,
 		ControlAliases: controlAliases,
+		PairControls:   pairControls,
 		Colors:         colorList,
-		Icons:     icons.expand(ClassIcon, cp),
-		Buttons:   buttons.expand(ClassBtn, cp),
-		Specials:  specials,
-		Raw:       rawTags,
-		RawExtra:  rawExtra,
-		Glyphs:    glyphPairs,
-		GlyphLead: glyphLead,
+		Icons:          icons.expand(ClassIcon, cp),
+		Buttons:        buttons.expand(ClassBtn, cp),
+		Specials:       specials,
+		Raw:            rawTags,
+		RawExtra:       rawExtra,
+		Glyphs:         glyphPairs,
+		GlyphLead:      glyphLead,
 	}, nil
 }
 

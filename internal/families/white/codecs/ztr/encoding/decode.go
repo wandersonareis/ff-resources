@@ -12,8 +12,9 @@ import (
 //  1. trail de multibyte do charset (isTrail)      -> acumula no segmento
 //  2. controle único 0x00..0x05 (controlFwd)       -> tag de byte único
 //     (00 00 = terminador da linha)
-//  3. par por categoria (resolveDecodePair, com os
-//     glifos no meio) ou PUA do Shift-JIS           -> tag / rune
+//  3. controle de par nomeado (ex.: {TEXT_U3000}), par por categoria
+//     (resolveDecodePair, com os glifos no meio) ou PUA do Shift-JIS
+//     -> tag / rune
 //  4. 0xFF isolado                                  -> {B:FF}
 //  5. demais bytes                                  -> acumula p/ charset
 //
@@ -72,9 +73,18 @@ func (tc *TextCodec) DecodeLine(raw []byte) (string, error) {
 			}
 		}
 
-		// (3) pares (cur,next) consultados por categoria na ordem do
-		// decoder; pares de glifo produzem a RUNA direto (sem chaves).
+		// (3) pares (cur,next): primeiro os controles nomeados (ex.:
+		// {TEXT_U3000}), depois as categorias na ordem do decoder; pares
+		// de glifo produzem a RUNA direto (sem chaves).
 		if !written && i+1 < n {
+			if name, ok := tc.DecodePairControl(cur, raw[i+1]); ok {
+				if err := flush(); err != nil {
+					return "", err
+				}
+				out = append(out, name...)
+				i++ // consome o 2º byte do par
+				continue
+			}
 			if tag, r, isRune, ok := tc.resolveDecodePair(cur, raw[i+1]); ok {
 				if err := flush(); err != nil {
 					return "", err

@@ -10,7 +10,8 @@
 //  2. dentro de uma classe, o nome de display é único;
 //  3. a paleta existe e é própria de cada idioma (os bytes mudam entre
 //     LJ/Ch/Kr);
-//  4. SPACE existe no lugar do antigo TAB e mantém o par 85:60.
+//  4. SPACE existe no lugar do antigo TAB e mantém o par 85:60;
+//  5. o controle nomeado {TEXT_U3000} existe uma vez e aponta para 81:40.
 package main
 
 import (
@@ -82,6 +83,32 @@ func main() {
 				}
 			}
 
+			// Controles nomeados: {TEXT_U3000} existe uma vez e aponta 81:40.
+			textU3000 := 0
+			for _, pc := range tc.PairControls {
+				key := int(pc.B1)<<8 | int(pc.B2)
+				if prev, dup := pairs[key]; dup {
+					fmt.Fprintf(os.Stderr, "%s/%s: par %s em %s e pair_controls\n",
+						g, cpName(cp), pc.Value, prev)
+					problems++
+					continue
+				}
+				pairs[key] = "pair_controls"
+				if pc.Value == "{TEXT_U3000}" {
+					textU3000++
+					if pc.B1 != 0x81 || pc.B2 != 0x40 {
+						fmt.Fprintf(os.Stderr, "%s/%s: TEXT_U3000 = %02X:%02X; queria 81:40\n",
+							g, cpName(cp), pc.B1, pc.B2)
+						problems++
+					}
+				}
+			}
+			if textU3000 != 1 {
+				fmt.Fprintf(os.Stderr, "%s/%s: %d controles TEXT_U3000; queria 1\n",
+					g, cpName(cp), textU3000)
+				problems++
+			}
+
 			// A paleta é fechada e própria do idioma.
 			if len(tc.Colors) == 0 {
 				fmt.Fprintf(os.Stderr, "%s/%s: paleta de cores vazia\n", g, cpName(cp))
@@ -135,7 +162,8 @@ func main() {
 			for _, cat := range categories() {
 				line += fmt.Sprintf(" %s=%-3d", cat.name, len(cat.field(tc)))
 			}
-			line += fmt.Sprintf(" glyphs=%d controls=%d", len(tc.Glyphs), len(tc.Controls))
+			line += fmt.Sprintf(" pair_controls=%d glyphs=%d controls=%d",
+				len(tc.PairControls), len(tc.Glyphs), len(tc.Controls))
 			fmt.Println(line)
 		}
 	}

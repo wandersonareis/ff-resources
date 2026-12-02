@@ -34,6 +34,14 @@ func TestPrepareTextCodec(t *testing.T) {
 		t.Errorf("EncodeControl({END}) = %v, %v; queria 0", b, ok)
 	}
 
+	// Controle nomeado do espaço ideográfico (par 81:40).
+	if name, ok := tc.DecodePairControl(0x81, 0x40); !ok || name != "{TEXT_U3000}" {
+		t.Errorf("DecodePairControl(81,40) = %q, %v; queria {TEXT_U3000}", name, ok)
+	}
+	if b, ok := tc.EncodePairControl("{TEXT_U3000}"); !ok || len(b) != 2 || b[0] != 0x81 || b[1] != 0x40 {
+		t.Errorf("EncodePairControl({TEXT_U3000}) = % X, %v; queria 81 40", b, ok)
+	}
+
 	// Cor ff131 lj: (0xF9,0x32) -> {CLR:F9:32:Ex00}.
 	tag, r, isRune, ok := tc.resolveDecodePair(0xF9, 0x32)
 	if !ok || isRune || tag.Class != ClassColor || tag.Name != "Ex00" ||
@@ -124,8 +132,11 @@ func TestPrepareTextCodec(t *testing.T) {
 	if len(tc.Specials) != 11 {
 		t.Errorf("len(Specials lj) = %d; queria 11", len(tc.Specials))
 	}
-	if len(tc.Raw) != 31 || len(tc.RawExtra) != 10 {
-		t.Errorf("ff131 lj: raw=%d rawExtra=%d; queria 31/10", len(tc.Raw), len(tc.RawExtra))
+	if len(tc.Raw) != 30 || len(tc.RawExtra) != 10 {
+		t.Errorf("ff131 lj: raw=%d rawExtra=%d; queria 30/10", len(tc.Raw), len(tc.RawExtra))
+	}
+	if len(tc.PairControls) != 1 {
+		t.Errorf("ff131 lj: pairControls=%d; queria 1", len(tc.PairControls))
 	}
 
 	// Ch não consulta o segundo conjunto de pares crus.

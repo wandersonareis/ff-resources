@@ -3131,7 +3131,7 @@ $f_opt_but_01h |:| {BTN:F1:43:Y} Save/Load paradigms {BTN:F1:42:X} Set as active
 $f_opt_but_02h |:| {BTN:F1:42:X} Set as leader
 $f_opt_but_03h |:| {BTN:F1:40:A} Edit
 $f_opt_but_04h |:| {BTN:F1:40:A} Swap
-$f_opt_but_05h |:| {BTN:F1:43:Y} Sort{RAW:81:40}{BTN:F1:42:X} Abilities
+$f_opt_but_05h |:| {BTN:F1:43:Y} Sort{TEXT_U3000}{BTN:F1:42:X} Abilities
 $f_opt_but_06h |:| {BTN:F1:42:X} Status
 $f_opt_but_08h |:| {BTN:F1:42:X} Move Adornment
 $f_opt_mes_00 |:| {ICON:F0:41:Warning} Battle team changed.
@@ -10149,7 +10149,7 @@ $pause_02 |:| {BTN:F1:45:Back}Skip   {BTN:F1:44:Start}Resume
 $pause_03 |:| {BTN:F1:45:Back}Quit   {BTN:F1:44:Start}Resume
 $pause_04 |:| {BTN:F1:40:A} OK
 $pause_05 |:| {BTN:F1:45:Back}Retry   {BTN:F1:44:Start}Resume
-$pause_05a |:| {BTN:F1:45:Back}Quit{RAW:81:40}{RAW:81:40}{BTN:F1:44:Start}Resume
+$pause_05a |:| {BTN:F1:45:Back}Quit{TEXT_U3000}{TEXT_U3000}{BTN:F1:44:Start}Resume
 $pause_06 |:| {BTN:F1:43:Y} Delete
 $pausechoice01 |:| Return to Historia Crux|Save|Exit game|Resume
 $pausechoice01e |:| ???|Exit game|Resume

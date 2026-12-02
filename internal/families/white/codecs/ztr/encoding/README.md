@@ -23,7 +23,7 @@ idiomas. O formato é comum a todas as classes:
 | variável/contador/chave | `{VAR:F4:40}` / `{CTR:F7:40}` / `{KEY:F6:40}` |
 | estruturais | `{PAGE:40:70}` / `{NL:40:72}` |
 | bytes crus | `{RAW:81:40}` / `{B:FF}` |
-| controles | `{END}` `{ESC}` `{TEXT_ITALIC}` `{TEXT_NORMAL}` `{LINE}` `{ART}` `{ART2}` |
+| controles | `{END}` `{ESC}` `{TEXT_ITALIC}` `{TEXT_NORMAL}` `{TEXT_U3000}` `{LINE}` `{ART}` `{ART2}` |
 
 Regra: **o hex manda**. O nome é ignorado no encode. `{COLOR:Nome}` e
 `{TAB:...}` não são aceitos pelo codec do FF13: a cor exige os dois bytes do
@@ -36,6 +36,11 @@ o binário.
 
 `{SPACE:85:60}` não é tabulação: é o espaço sem quebra (U+00A0; no francês,
 U+202F). O catálogo/editor mostra NBSP ou NNBSP conforme o idioma.
+
+`{TEXT_U3000}` é o espaço ideográfico de largura total (U+3000), que no
+Shift-JIS ocupa o par `0x81 0x40`. O decode emite o nome do controle; o encode
+também aceita o alias legado `{RAW:81:40}` e o próprio caractere U+3000 (o
+charset grava o par).
 
 As cores `Ex00..Ex28` são semitransparentes e majoritariamente sem uso no
 jogo. O codec as mantém (decode/encode), mas o editor as coloca num grupo
@@ -108,15 +113,15 @@ como o alias `0x85 0x89`; arquivos antigos com o alias continuam lendo
 
 ## Ordem de consulta
 
-`colors, icons, buttons, glyphs, PAGE, NL, SPACE, VAR, CTR, KEY, RAW` — uma
-só ordem para decode e encode. Nenhum par pode existir em duas categorias;
-`scripts/tagtables_check` falha se isso quebrar.
+`pair controls, colors, icons, buttons, glyphs, PAGE, NL, SPACE, VAR, CTR, KEY, RAW`
+— uma só ordem para decode e encode. Nenhum par pode existir em duas
+categorias; `scripts/tagtables_check` falha se isso quebrar.
 
 ## Verificação
 
 ```
 $ go run ./scripts/tagtables_check
-ff131  LatinJapanese  colors=43  icons=54  buttons=33  specials=11  raw=31  raw_extra=10  glyphs=147 controls=6
+ff131  LatinJapanese  colors=43  icons=54  buttons=33  specials=11  raw=30  raw_extra=10  pair_controls=1 glyphs=147 controls=6
 ...
 tag tables ok
 ```
