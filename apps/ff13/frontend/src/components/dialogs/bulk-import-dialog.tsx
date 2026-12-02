@@ -265,7 +265,7 @@ export function BulkImportDialog({
         <DialogContent
           className={cn(
             'flex max-h-[85vh] flex-col overflow-hidden',
-            expanded ? 'sm:max-w-3xl' : 'sm:max-w-md',
+            expanded ? 'sm:max-w-5xl' : 'sm:max-w-2xl',
           )}
         >
           <DialogHeader>
