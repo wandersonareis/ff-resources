@@ -469,7 +469,7 @@ func (l *linter) colorReset(inner string, ff13 bool) bool {
 var (
 	ff13Exact = map[string]bool{
 		"END": true, "ESC": true, "TEXT_ITALIC": true, "TEXT_NORMAL": true,
-		"LINE": true, "ART": true, "ART2": true,
+		"TEXT_U3000": true, "LINE": true, "ART": true, "ART2": true,
 	}
 	ff13Pair = map[string]bool{
 		"CLR": true, "ICON": true, "BTN": true, "VAR": true, "CTR": true,

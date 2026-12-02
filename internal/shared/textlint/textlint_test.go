@@ -33,7 +33,8 @@ func countCode(issues []Issue, want IssueCode) int {
 
 func TestFF13Valid(t *testing.T) {
 	text := "{CLR:F9:41:IceBlue}Oi{TEXT_ITALIC}x{TEXT_NORMAL}{CLR:F9:40:White}" +
-		"{NL:40:72}{TEXT_ITALIC}a{TEXT_ITALIC}{ICON:F0:40:Clock}{B:FF}{RAW:81:40}"
+		"{NL:40:72}{TEXT_ITALIC}a{TEXT_ITALIC}{ICON:F0:40:Clock}{B:FF}{RAW:81:40}" +
+		"{TEXT_U3000}"
 	issues := Lint(text, Options{Family: FamilyFF13})
 	if len(issues) != 0 {
 		t.Fatalf("issues = %v (%v)", codes(issues), issues)
@@ -57,6 +58,7 @@ func TestFF13UnknownMalformedEmptyAndUnclosed(t *testing.T) {
 		{"{CLR:F9}", IssueMalformedTag},
 		{"{CLR:F9:GG}", IssueMalformedTag},
 		{"{TEXT_ITALIC:X}", IssueMalformedTag},
+		{"{TEXT_U3000:X}", IssueMalformedTag},
 		{"{}", IssueEmptyTag},
 		{"{   }", IssueEmptyTag},
 		{"a {CLR:F9:40", IssueUnclosedTag},
