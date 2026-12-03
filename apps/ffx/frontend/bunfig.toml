@@ -1,0 +1,4 @@
+# Layout npm-like (hoisted). O tsconfig aponta para node_modules/@ff-resources/ui
+# e espera a árvore de dependências resolvível a partir da pasta do app.
+[install]
+linker = "hoisted"

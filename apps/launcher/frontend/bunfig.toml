@@ -1,0 +1,3 @@
+# Layout npm-like (hoisted). Mantém a instalação alinhada com os apps React.
+[install]
+linker = "hoisted"

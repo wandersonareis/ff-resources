@@ -9,19 +9,29 @@ Este é um app **Wails v3** (Go + WebView). O binário utilizável **só** sai d
 `Taskfile.yml`, porque a raiz não é projeto Wails: cada app (`apps/<app>`) tem o
 seu `build/` e o seu Taskfile, e a raiz apenas despacha.
 
-`go build`, `go test`, `npm run build`, `tsc` e afins **não geram nada para
+`go build`, `go test`, `bun run build`, `tsc` e afins **não geram nada para
 uso**: servem apenas para checar erros de compilação/testes. Nunca distribua um
 binário produzido por `go build` deste repositório.
 
 ## Pré-requisitos
 
-- Go, Node/npm e o CLI do Wails v3 (`wails3`).
+- Go, **Bun ≥1.4** (gerenciador e runner do frontend) e o CLI do Wails v3
+  (`wails3`).
+- Node.js apenas para `npx` e editores; as dependências do projeto são sempre
+  instaladas/rodadas com Bun.
 - **go-task instalado** (o comando `task` é o runner do Taskfile):
 
   ```powershell
   winget install Task.Task          # ou: scoop install task
   # ou: go install github.com/go-task/task/v3/cmd/task@latest
   task --version
+  ```
+
+  Instalação do Bun (Windows):
+
+  ```powershell
+  irm bun.sh/install.ps1 | iex
+  bun --version
   ```
 
 Todos os comandos rodam **a partir da raiz** (`F:\ff-resources`). O runner
@@ -49,6 +59,10 @@ task --list
 | `bundle` | `build` + `scripts/bundle.ps1` → `dist/` — **distribuição** |
 | `compile` | Só `go build ./...`: confere erros de compilação, **não** gera app |
 | `test` | `go test ./...` (depende de `testdata/ffx` e do fixture em `apps/ff13/bin/data`) |
+| `install` | `bun install` nos três frontends (`ffx`, `ff13`, `launcher`) |
+| `install:ffx` / `install:ff13` / `install:launcher` | `bun install` do frontend respectivo |
+| `check:ffx` / `check:ff13` | `bun run check` (Biome: lint + format + imports) |
+| `test:ffx` / `test:ff13` | `bun run test` (Vitest + coverage) |
 | `release:dry` | Monta zips/hashes do FF13 sem publicar |
 | `release:ffx` / `release:ff13` / `release:all` / `release:launcher` / `release:suite` | Publica release na tag `v<VERSION>` |
 
@@ -89,24 +103,54 @@ task --dir apps/ff13 test:e2e     # e2e do catálogo de tags (tag de build `e2e`
 
 ## Frontend (`apps/<app>/frontend`, `frontend/shared`)
 
-O `wails3 build` já roda `npm install && npm run build` (Vite) do frontend — é
+O `wails3 build` já roda `bun install && bun run build` (Vite) do frontend — é
 o bundle que entra no app, não um produto separado. Para gates e ajustes
-rápidos na UI, rode dentro da pasta do frontend:
+rápidos na UI, rode dentro da pasta do frontend (ou use as tasks da raiz):
 
 ```powershell
 cd apps/ff13/frontend
-npm run lint        # biome lint .
-npm run check       # biome check . (lint + format + imports)
-npm run test        # vitest run --coverage
+bun install         # dependências (bun.lock)
+bun run lint        # biome lint .
+bun run check       # biome check . (lint + format + imports)
+bun run test        # vitest run --coverage
 ```
 
 O pacote local `@ff-resources/ui` (`frontend/shared`) é consumido via
-`file:../../../frontend/shared`.
+`file:../../../frontend/shared`. Os apps usam `bunfig.toml` com
+`linker = "hoisted"` para manter o layout npm-like de `node_modules` esperado
+pelo `tsconfig` (`node_modules/@ff-resources/ui`).
+
+## Gerenciador de pacotes: Bun (obrigatório)
+
+Bun é o único gerenciador do frontend. `bun.lock` é versionado;
+`package-lock.json` é proibido (fica no `.gitignore`). Nunca rode `npm`, `yarn`
+ou `pnpm`.
+
+- **Projeto (deps e scripts): sempre Bun.**
+- **CLI pontual (scaffold, analisador, migrador): `npx` é o padrão.** O npx usa
+  `%LocalAppData%\npm-cache\_npx` e não altera o projeto.
+- **`bunx`:** só quando o binário precisar do runtime/cache do Bun.
+
+```powershell
+bun install                      # dependências de um app
+bun install --frozen-lockfile    # CI / reprodutível
+bun add <pacote>                 # dependency
+bun add -d <pacote>              # devDependency
+bun remove <pacote>
+bun update
+bun run <script>                 # scripts do package.json
+npx <pacote>                     # binário avulso, sem tocar no projeto
+```
+
+Instalar os três apps de uma vez: `task install`.
+Gates: `task check:ff13`, `task test:ff13` (idem ffx).
 
 ## Regras rápidas
 
 - Binário de uso é `task build:*` / `task build` / `task bundle`; `task compile`
   e `go build` são só checagem de erro.
+- Dependências do frontend: `bun install`; nunca `npm install` nem
+  `package-lock.json`. O lock versionado é `bun.lock`.
 - Rode tudo a partir da raiz, a menos que o comando peça explicitamente a pasta
   do app/frontend.
 - Não invente pipeline de build próprio: se falta uma etapa, **adicione uma task**

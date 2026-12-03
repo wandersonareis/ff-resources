@@ -83,9 +83,9 @@ go run ./scripts/ff13import -part part1 ^
   (`apps/ffx/frontend`), com o pacote local `frontend/shared`
   (`@ff-resources/ui`) para tema/GameApi. Os bindings do FFX são gerados como
   classes (`-ts`, sem `-i`) para manter a API `createFrom` da UI antiga.
-- A UI do FF13 é a UI do FFX copiada (Next.js), com adaptador em
-  `apps/ff13/frontend/bindings/ffxresources` e bindings gerados em
-  `bindings-ff13`. O texto lê `data/partN` e `mods/partN`.
+- A UI do FF13 é a UI do FFX copiada (Vite + React puro), com adaptador em
+  `apps/ff13/frontend/src/adapters/ffxresources` e bindings gerados em
+  `apps/ff13/frontend/bindings`. O texto lê `data/partN` e `mods/partN`.
 - Arquivos `system` usam o mesmo codec ZTR padrão; a preservação de IDs e da
   ordem das linhas é coberta por teste de round-trip com o fixture real de
   `txtres/resident/system`.

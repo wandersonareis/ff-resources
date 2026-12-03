@@ -36,6 +36,56 @@ tasks:
     cmds:
       - go test ./... -count=1
 
+  # Frontend: Bun é o único gerenciador (bun.lock versionado).
+  install:
+    desc: "bun install nos três frontends"
+    cmds:
+      - task: install:ffx
+      - task: install:ff13
+      - task: install:launcher
+
+  install:ffx:
+    desc: "bun install do frontend FFX"
+    dir: apps/ffx/frontend
+    cmds:
+      - bun install
+
+  install:ff13:
+    desc: "bun install do frontend FF13"
+    dir: apps/ff13/frontend
+    cmds:
+      - bun install
+
+  install:launcher:
+    desc: "bun install do frontend do launcher"
+    dir: apps/launcher/frontend
+    cmds:
+      - bun install
+
+  check:ffx:
+    desc: "bun run check no frontend FFX (Biome: lint + format + imports)"
+    dir: apps/ffx/frontend
+    cmds:
+      - bun run check
+
+  check:ff13:
+    desc: "bun run check no frontend FF13 (Biome: lint + format + imports)"
+    dir: apps/ff13/frontend
+    cmds:
+      - bun run check
+
+  test:ffx:
+    desc: "bun run test no frontend FFX (Vitest + coverage)"
+    dir: apps/ffx/frontend
+    cmds:
+      - bun run test
+
+  test:ff13:
+    desc: "bun run test no frontend FF13 (Vitest + coverage)"
+    dir: apps/ff13/frontend
+    cmds:
+      - bun run test
+
   build:ffx:
     desc: "wails3 build do FFX (saida: apps/ffx/bin/spira.exe)"
     run: once
