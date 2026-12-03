@@ -17,13 +17,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { parseError } from '@/lib/ffx/error-handler';
 import type { GameVersionId } from '@/lib/ffx/game-version';
-import { getSkipIdenticalText } from '@/lib/ffx/import-preferences';
+import { setSkipIdenticalText, useSkipIdenticalText } from '@/lib/ffx/import-preferences';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { importBulk, previewBulkImport } from '@/lib/ffx/tree-data';
 import { useInsertAvailability } from '@/lib/ffx/use-insert-availability';
+import { BulkImportLoadingDialog } from './bulk-import-loading-dialog';
 import { BulkImportReportDialog } from './bulk-import-report-dialog';
 
 export type BulkMode = 'default' | 'binary' | 'text_image';
@@ -51,18 +60,39 @@ const MODE_LABELS: Record<BulkMode, { label: string; hint: string }> = {
   },
 };
 
+const ARTIFACT_STATE_LABELS: Record<string, string> = {
+  applied: 'Aplicar',
+  ignored_binary: 'Ignorado (binário)',
+  unchanged: 'Sem alteração',
+  partial: 'Parcial',
+  error: 'Erro',
+  duplicate: 'Duplicado',
+  empty: 'Vazio',
+};
+
+function artifactStateClass(state: string): string {
+  switch (state) {
+    case 'applied':
+      return 'text-success';
+    case 'partial':
+      return 'text-warning';
+    case 'error':
+      return 'text-destructive';
+    default:
+      return 'text-muted-foreground';
+  }
+}
+
 /**
  * Contagens do que foi encontrado, em um bloco único, com a explicação do
  * sumário num help de HOVER — o texto longo não ocupa mais o topo do modal.
  */
 function BulkCounts({
   preview,
-  busy,
   version,
   selectedFormat,
 }: {
   preview: dto.BulkImportPreview | null;
-  busy: boolean;
   version: GameVersionId;
   selectedFormat: string;
 }) {
@@ -81,7 +111,6 @@ function BulkCounts({
           {preview?.ignored_language_artifacts ?? 0} fora do par
         </Badge>
       ) : null}
-      {busy ? <span className="text-xs text-muted-foreground">lendo…</span> : null}
       <Tooltip>
         <TooltipTrigger asChild>
           <button
@@ -137,6 +166,7 @@ export function BulkImportDialog({
   onOpenChange: (open: boolean) => void;
   onDone: () => void;
 }) {
+  const skipIdentical = useSkipIdenticalText();
   const [mode, setMode] = useState<BulkMode>('default');
   const [options, setOptions] = useState<dto.ImportDestination>({
     write_mods: true,
@@ -151,6 +181,10 @@ export function BulkImportDialog({
   const [selectedFormat, setSelectedFormat] = useState('');
   const [preview, setPreview] = useState<dto.BulkImportPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState({
+    title: 'Lendo o lote…',
+    detail: 'Verificando binários, textos e imagens nas fontes.',
+  });
   const [report, setReport] = useState<dto.BulkImportResult | null>(null);
   // Lista longa (275 avisos num caso real) vive em modal próprio; o sumário
   // só mostra a contagem e o gatilho.
@@ -170,10 +204,14 @@ export function BulkImportDialog({
   useEffect(() => {
     if (!open || report !== null) return;
     let cancelled = false;
+    setBusyLabel({
+      title: 'Lendo o lote…',
+      detail: 'Verificando binários, textos e imagens nas fontes.',
+    });
     setBusy(true);
     previewBulkImport(version, mode, selectedFormat, {
       ...options,
-      skip_identical: getSkipIdenticalText(),
+      skip_identical: skipIdentical,
       include_edits: includeEdits,
     })
       .then((p) => {
@@ -188,7 +226,7 @@ export function BulkImportDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, version, selectedFormat, options, report, includeEdits]);
+  }, [open, mode, version, selectedFormat, options, report, includeEdits, skipIdentical]);
 
   // Se o formato escolhido sumir da detecção (ex.: checkbox edits mudou),
   // limpa a seleção para o usuário escolher de novo.
@@ -218,6 +256,7 @@ export function BulkImportDialog({
   const total = bin + texts + images;
   const warnings = preview?.warnings ?? [];
   const errors = preview?.errors ?? [];
+  const artifacts = preview?.artifacts ?? [];
   const expanded = warnings.length > 0 || errors.length > 0;
   const showBinaryHint = mode !== 'text_image' && bin > 0 && !options.insert_filelist;
   const binaryNeedsInsert = showBinaryHint && texts + images === 0;
@@ -235,13 +274,16 @@ export function BulkImportDialog({
 
   const apply = async (): Promise<void> => {
     if (!canApply) return;
+    setBusyLabel({
+      title: 'Importando em lote…',
+      detail: 'Gravando os arquivos no destino escolhido.',
+    });
     setBusy(true);
     const toastId = 'bulk-import';
-    toast.loading('Importando em lote…', { id: toastId });
     try {
       const result = await importBulk(version, mode, selectedFormat, {
         ...options,
-        skip_identical: getSkipIdenticalText(),
+        skip_identical: skipIdentical,
         include_edits: includeEdits,
       });
       const issues = result.issues ?? [];
@@ -250,7 +292,7 @@ export function BulkImportDialog({
         toast.success(
           `Importado: ${result.applied} arquivo(s) — ` +
             `${result.binaries_applied} binário(s), ${result.texts_applied} texto(s), ` +
-            `${result.images_applied} imagem(ns).`,
+            `${result.changed_texts} linha(s) alterada(s), ${result.images_applied} imagem(ns).`,
           { id: toastId },
         );
         onDone();
@@ -288,31 +330,7 @@ export function BulkImportDialog({
           </DialogHeader>
 
           <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-            <BulkCounts
-              preview={preview}
-              busy={busy}
-              version={version}
-              selectedFormat={selectedFormat}
-            />
-
-            <div className="space-y-1 rounded-md border p-2">
-              <p className="text-xs font-medium text-muted-foreground">O que será aplicado</p>
-              <p className="text-sm">
-                {bin} binário(s) · {texts} texto(s) · {images} imagem(ns)
-              </p>
-              {(preview?.ignored_texts ?? 0) + (preview?.ignored_images ?? 0) > 0 ? (
-                <p className="text-xs text-muted-foreground">
-                  Ignorados pela precedência: {preview?.ignored_texts ?? 0} texto(s) e{' '}
-                  {preview?.ignored_images ?? 0} imagem(ns).
-                </p>
-              ) : null}
-              {(preview?.ignored_texts ?? 0) > 0 && mode === 'default' ? (
-                <p className="text-xs text-warning">
-                  Já existe binário em mods/{version} para o mesmo alvo. Use o modo Texto/Imagem
-                  para reaplicar os textos.
-                </p>
-              ) : null}
-            </div>
+            <BulkCounts preview={preview} version={version} selectedFormat={selectedFormat} />
 
             <fieldset className="space-y-1.5">
               <legend className="text-xs font-medium text-muted-foreground">Modo</legend>
@@ -326,6 +344,7 @@ export function BulkImportDialog({
                     <input
                       type="radio"
                       name="bulk-mode"
+                      className="accent-primary"
                       checked={mode === m}
                       disabled={busy}
                       onChange={() => setMode(m)}
@@ -336,22 +355,40 @@ export function BulkImportDialog({
               </div>
             </fieldset>
 
-            <label className="flex items-start gap-2 rounded-md border p-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-0.5"
-                checked={includeEdits}
-                disabled={busy}
-                onChange={(event) => setIncludeEdits(event.target.checked)}
-              />
-              <span>
-                <span className="font-medium">Incluir exportados (mods/edits)</span>
-                <span className="block text-xs text-muted-foreground">
-                  Textos de <code>mods/edits</code> e DDS de <code>mods/edits/images</code>.
-                  Desmarcado, o lote usa só <code>translated/</code>.
+            <div className="grid gap-2 sm:grid-cols-2">
+              <label className="flex items-start gap-2 rounded-md border p-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 accent-primary"
+                  checked={includeEdits}
+                  disabled={busy}
+                  onChange={(event) => setIncludeEdits(event.target.checked)}
+                />
+                <span>
+                  <span className="font-medium">Incluir exportados (mods/edits)</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Textos de <code>mods/edits</code> e DDS de <code>mods/edits/images</code>.
+                    Desmarcado, o lote usa só <code>translated/</code>.
+                  </span>
                 </span>
-              </span>
-            </label>
+              </label>
+              <label className="flex items-start gap-2 rounded-md border p-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 accent-primary"
+                  checked={skipIdentical}
+                  disabled={busy || mode === 'binary'}
+                  onChange={(event) => setSkipIdenticalText(event.target.checked)}
+                />
+                <span>
+                  <span className="font-medium">Pular linhas idênticas no import</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Ligado: pula as linhas iguais ao ZTR atual e ao original; só entram as
+                    modificadas. Desligado: as iguais também entram (inclusive voltar ao original).
+                  </span>
+                </span>
+              </label>
+            </div>
 
             <ImportFormatSelector
               formats={availableFormats}
@@ -414,8 +451,8 @@ export function BulkImportDialog({
               <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
                 <p className="font-semibold">Aviso(s) ({warnings.length})</p>
                 <p className="mt-0.5 text-xs">
-                  Itens que não existem em data/{version} ou não puderam ser lidos. Eles ficam de
-                  fora; o restante importa normalmente.
+                  Itens que ficaram de fora do lote ou não têm o que importar. O restante importa
+                  normalmente.
                 </p>
                 <Button
                   size="sm"
@@ -427,6 +464,89 @@ export function BulkImportDialog({
                 </Button>
               </div>
             ) : null}
+
+            <div className="space-y-1 rounded-md border p-2">
+              <p className="text-xs font-medium text-muted-foreground">O que será aplicado</p>
+              <p className="text-sm">
+                {bin} binário(s) · {texts} texto(s) · {images} imagem(ns)
+              </p>
+              {mode !== 'binary' ? (
+                <p className="text-sm">
+                  <b>{preview?.changed_texts ?? 0}</b> linha(s) modificada(s) a aplicar
+                </p>
+              ) : null}
+              {(preview?.ignored_texts ?? 0) + (preview?.ignored_images ?? 0) > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Ignorados pela precedência: {preview?.ignored_texts ?? 0} texto(s) e{' '}
+                  {preview?.ignored_images ?? 0} imagem(ns).
+                </p>
+              ) : null}
+              {(preview?.unchanged_texts ?? 0) > 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  {preview?.unchanged_texts} texto(s) sem alteração (idênticos ao original) — nada a
+                  aplicar.
+                </p>
+              ) : null}
+              {(preview?.ignored_texts ?? 0) > 0 && mode === 'default' ? (
+                <p className="text-xs text-warning">
+                  Já existe binário em mods/{version} para o mesmo alvo. Use o modo Texto/Imagem
+                  para reaplicar os textos.
+                </p>
+              ) : null}
+              {mode !== 'binary' && artifacts.length > 0 ? (
+                <div className="space-y-1 pt-1">
+                  <p className="text-xs font-medium text-muted-foreground">Por artefato</p>
+                  <Table containerClassName="max-h-48 overflow-auto rounded-md border">
+                    <TableHeader className="sticky top-0 z-[5]">
+                      <TableRow>
+                        <TableHead className="sticky top-0 z-[5] bg-popover">Artefato</TableHead>
+                        <TableHead className="sticky top-0 z-[5] bg-popover text-right">
+                          Unidades
+                        </TableHead>
+                        <TableHead className="sticky top-0 z-[5] bg-popover text-right">
+                          Linhas
+                        </TableHead>
+                        <TableHead className="sticky top-0 z-[5] bg-popover text-right">
+                          Modificadas
+                        </TableHead>
+                        <TableHead className="sticky top-0 z-[5] bg-popover">Situação</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {artifacts.map((artifact) => (
+                        <TableRow key={artifact.path}>
+                          <TableCell
+                            className="max-w-[18rem] truncate font-mono text-xs"
+                            title={artifact.path}
+                          >
+                            {artifact.path}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">
+                            {artifact.units}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums">{artifact.rows}</TableCell>
+                          <TableCell
+                            className={cn(
+                              'text-right tabular-nums',
+                              artifact.changed > 0 && 'font-semibold',
+                            )}
+                          >
+                            {artifact.changed}
+                          </TableCell>
+                          <TableCell className={cn('text-xs', artifactStateClass(artifact.state))}>
+                            {ARTIFACT_STATE_LABELS[artifact.state] ?? artifact.state}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                  <p className="text-[11px] text-muted-foreground">
+                    “Modificadas” é a contagem do artefato; o total acima é o que será aplicado
+                    (binário vence e “Pular linhas” pode ignorar linhas).
+                  </p>
+                </div>
+              ) : null}
+            </div>
           </div>
 
           <DialogFooter>
@@ -453,7 +573,7 @@ export function BulkImportDialog({
         description={
           issuesOpen === 'errors'
             ? 'Falhas por arquivo detectadas no preview deste lote.'
-            : 'Itens ignorados porque o alvo não existe em data/ ou não pôde ser lido.'
+            : 'Itens ignorados no preview: alvo ausente, ilegível ou sem nada a importar.'
         }
         items={issuesOpen === 'errors' ? errors : warnings}
         tone={issuesOpen === 'errors' ? 'destructive' : 'warning'}
@@ -469,6 +589,8 @@ export function BulkImportDialog({
           onOpenChange(false);
         }}
       />
+
+      <BulkImportLoadingDialog open={busy} title={busyLabel.title} detail={busyLabel.detail} />
     </>
   );
 }

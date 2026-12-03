@@ -308,6 +308,17 @@ export interface BulkTextFormat {
   newest_unix?: number;
 }
 
+/** Resumo de UM artefato de texto encontrado no bulk. */
+export interface BulkPreviewArtifact {
+  path: string;
+  units: number;
+  rows: number;
+  /** Linhas que este artefato mudaria (respeita SkipIdentical). */
+  changed: number;
+  /** applied | ignored_binary | unchanged | partial | error | duplicate | empty */
+  state: string;
+}
+
 /** Sumário do bulk (mods/<part> + translated/text + translated/images). */
 export interface BulkImportPreview {
   mode: 'default' | 'binary' | 'text_image' | string;
@@ -326,7 +337,13 @@ export interface BulkImportPreview {
   selected_images: number;
   ignored_texts: number;
   ignored_images: number;
+  /** Textos idênticos ao original: nada a aplicar (não perdem para binário). */
+  unchanged_texts?: number;
   ignored_language_artifacts: number;
+  /** Total de linhas que serão alteradas (unidades efetivamente aplicadas). */
+  changed_texts: number;
+  /** Resumo por artefato encontrado (_all = 1; por arquivo = N). */
+  artifacts: BulkPreviewArtifact[];
   issues: BulkImportIssue[];
   warnings: string[];
   errors: string[];
@@ -337,7 +354,10 @@ export interface BulkImportResult {
   mode: string;
   applied: number;
   binaries_applied: number;
+  /** Unidades de texto aplicadas. */
   texts_applied: number;
+  /** Linhas alteradas no texto aplicado. */
+  changed_texts: number;
   images_applied: number;
   text_errors: number;
   image_errors: number;

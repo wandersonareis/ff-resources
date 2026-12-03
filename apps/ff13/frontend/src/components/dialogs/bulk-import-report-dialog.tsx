@@ -53,8 +53,8 @@ export function BulkImportReportDialog({
           <DialogHeader>
             <DialogTitle>Relatório do import em lote</DialogTitle>
             <DialogDescription>
-              {report?.applied ?? 0} arquivo(s) aplicado(s). As falhas abaixo estão agrupadas por
-              tipo.
+              {report?.applied ?? 0} arquivo(s) aplicado(s) · {report?.changed_texts ?? 0} linha(s)
+              alterada(s). As falhas abaixo estão agrupadas por tipo.
             </DialogDescription>
           </DialogHeader>
 
@@ -125,7 +125,8 @@ export function BulkImportReportDialog({
         onOpenChange={setWarningsOpen}
         title={`Avisos do import em lote (${warnings.length})`}
         description="Itens que ficaram de fora sem bloquear o restante do lote."
-        items={warnings}      />
+        items={warnings}
+      />
     </>
   );
 }

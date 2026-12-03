@@ -17,7 +17,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Progress } from '@/components/ui/progress';
 import {
   Table,
   TableBody,
@@ -42,9 +41,10 @@ interface ImportSummaryDialogProps {
 
 /**
  * Resumo da importação antes de aplicar: estatísticas do arquivo, conferência
- * por entrada (índices vs store), uso do limite binário (uint16), avisos e
- * erros. Entradas com problema são ignoradas (aviso) e o import segue com as
- * demais; só um bloqueador global desabilita o botão Importar.
+ * por entrada (índices vs store), avisos e erros. Entradas com problema são
+ * ignoradas (aviso) e o import segue com as demais; só um bloqueador global
+ * desabilita o botão Importar. O limite binário é do FFX; o FF13 valida
+ * apenas o limite de keys, e o import já rejeita o que estoura.
  *
  * Rows puladas (origem não encontrada / tag divergente) não bloqueiam nada e
  * ficam no modal de DETALHES — o botão que o abre pulsa quando há algo para
@@ -76,7 +76,6 @@ export function ImportSummaryDialog({
     }
   }, [open]);
   const entries = summary?.entries ?? [];
-  const usages = summary?.usages ?? [];
   const errors = summary?.errors ?? [];
   const warnings = summary?.warnings ?? [];
   const skipped = summary?.skipped ?? [];
@@ -261,38 +260,6 @@ export function ImportSummaryDialog({
                   ))}
                 </TableBody>
               </Table>
-
-              {usages.length > 0 ? (
-                <div className="space-y-2">
-                  <p className="text-sm font-medium">Limite binário</p>
-                  {usages.map((usage) => {
-                    const pct = Math.min(
-                      100,
-                      Math.round((usage.used / Math.max(1, usage.limit)) * 100),
-                    );
-                    const label = usage.id
-                      ? resolveEntryLabel(usage.kind as EntryKind, usage.id)
-                      : 'Dicionário completo';
-                    return (
-                      <div key={`${usage.kind}:${usage.id || 'all'}`} className="space-y-1">
-                        <div className="flex justify-between gap-2 text-xs">
-                          <span className="truncate">{label}</span>
-                          <span
-                            className={
-                              usage.over
-                                ? 'font-semibold text-destructive'
-                                : 'text-muted-foreground'
-                            }
-                          >
-                            {usage.used} / {usage.limit} B ({pct}%)
-                          </span>
-                        </div>
-                        <Progress value={pct} />
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : null}
             </div>
           ) : null}
 

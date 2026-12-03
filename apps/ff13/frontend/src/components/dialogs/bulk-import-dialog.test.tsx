@@ -1,5 +1,5 @@
 import type * as dto from '@ff-resources/ui/dto';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { BulkImportDialog } from './bulk-import-dialog';
@@ -60,6 +60,9 @@ function previewOf(formats: dto.BulkTextFormat[], format = ''): dto.BulkImportPr
     ignored_language_artifacts: 0,
     ignored_texts: 0,
     ignored_images: 0,
+    unchanged_texts: 0,
+    changed_texts: 0,
+    artifacts: [],
     warnings: [],
     errors: [],
     issues: [],
@@ -79,6 +82,7 @@ describe('BulkImportDialog — formato do texto', () => {
     mocks.previewBulkImport.mockReset();
     mocks.importBulk.mockReset();
     mocks.toastError.mockReset();
+    localStorage.removeItem('ff13.skipIdenticalText');
   });
 
   it('marca sozinho quando existe um único formato', async () => {
@@ -108,5 +112,28 @@ describe('BulkImportDialog — formato do texto', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /JSON/ })).not.toBeChecked());
     expect(screen.getByRole('radio', { name: /PO/ })).not.toBeChecked();
     expect(screen.getByText(/Nenhum formato selecionado/)).toBeTruthy();
+  });
+
+  it('sincroniza Pular linhas com a preferência do Config', async () => {
+    mocks.previewBulkImport.mockImplementation(async (_v, _m, format: string) =>
+      previewOf([JSON_FORMAT], format),
+    );
+
+    renderDialog();
+
+    const checkbox = await screen.findByRole('checkbox', { name: /Pular linhas idênticas/ });
+    expect(checkbox).not.toBeChecked();
+
+    fireEvent.click(checkbox);
+
+    expect(localStorage.getItem('ff13.skipIdenticalText')).toBe('1');
+    await waitFor(() =>
+      expect(mocks.previewBulkImport).toHaveBeenLastCalledWith(
+        'part1',
+        'default',
+        'json',
+        expect.objectContaining({ skip_identical: true }),
+      ),
+    );
   });
 });

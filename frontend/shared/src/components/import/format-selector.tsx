@@ -47,7 +47,7 @@ export function ImportFormatSelector({
                 <input
                   type="radio"
                   name="import-text-format"
-                  className="mt-0.5"
+                  className="mt-0.5 accent-primary"
                   checked={selected === format.format}
                   disabled={disabled}
                   onChange={() => onSelect(format.format)}
