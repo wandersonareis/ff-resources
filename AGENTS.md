@@ -125,6 +125,42 @@ O pacote local `@ff-resources/ui` (`frontend/shared`) é consumido via
 `linker = "hoisted"` para manter o layout npm-like de `node_modules` esperado
 pelo `tsconfig` (`node_modules/@ff-resources/ui`).
 
+## Quando usar o quê
+
+| Situação | Comando | Por quê |
+|---|---|---|
+| Rodar o app de verdade (Wails + backend Go) | `task dev:ff13` / `task dev:ffx` | Sobe o backend Go, **gera os bindings** e inicia o Vite com HMR. |
+| Gerar o binário de distribuição | `task build:ff13` / `task build:ffx` / `task build` | Único caminho com `wails3 build`; produz `pulse.exe`/`spira.exe`. |
+| Iterar só na UI (bindings já gerados) | `bun run dev` dentro de `apps/<app>/frontend` | Só Vite/HMR; não gera bindings nem compila Go. |
+| Build só do frontend | `bun run build` | Gera `out/`; entra no app, mas não produz executável. |
+| Gate completo antes de commitar | `task check:ff13` / `task check:ffx` | Biome + Oxlint + tsrs numa passada. |
+| Formatar/organizar imports rápido | `bun run check` | Só Biome (lint + format + imports). |
+| Regras do React Compiler/type-aware | `bun run lint:oxc` | Cobre o que o Biome não tem; rode ao mexer em hooks/componentes. |
+| Typecheck rápido | `bun run typecheck:tsrs` | `tsrs` (Rust, TS 7.1 beta), ~2× mais rápido que o `tsc`. |
+| Conferir paridade com o TS estável | `bun run typecheck` | `tsc --noEmit`; use se o `tsrs` divergir ou antes de trocar TS. |
+| Testes unitários | `bun run test` / `task test:ff13` | Vitest + coverage. |
+| Verificar Go | `task compile` / `task test` | `go build ./...` / `go test ./...`; **não** gera app. |
+| Instalar/atualizar deps | `task install` ou `bun install` | Bun é o único gerenciador. |
+| CLI avulso (scaffold/análise) | `npx <pacote>` | Cache do npx, não instala no projeto. |
+| Script/binário do projeto | `bun run <script>` | Usa a versão do `node_modules` e o `bun.lock`. |
+
+Fluxo típico:
+
+```powershell
+task install                 # 1. dependências
+task dev:ff13                # 2. app completo (gera bindings)
+bun run check                # 3. durante a edição (Biome)
+bun run lint:oxc             # 4. se mexeu em hooks/componentes
+task check:ff13              # 5. antes do commit (Biome + Oxlint + tsrs)
+task test:ff13               # 6. testes
+task build:ff13              # 7. binário de uso
+```
+
+> `bindings/` é gerado pelo Wails e **não** deve ser editado. Se `bun run dev`
+> ou `bun run build` falhar por bindings ausentes, rode `task dev:ff13` ou
+> `task build:ff13` uma vez para regenerar. No ff13 os adaptadores manuais
+> ficam em `src/adapters/ffxresources` (não em `bindings/`).
+
 ## Gerenciador de pacotes: Bun (obrigatório)
 
 Bun é o único gerenciador do frontend. `bun.lock` é versionado;
@@ -160,6 +196,20 @@ Gates: `task check:ff13`, `task test:ff13` (idem ffx).
 - `bun run check:all` = Biome + Oxlint + tsrs (é o que `task check:ff13` roda).
 - O Biome continua sendo o formatter/linter base; a config do Oxlint fica em
   `oxlint.config.ts` de cada app.
+
+**Quando usar:**
+
+- `bun run check` a cada edição; `bun run check:fix` para aplicar correções
+  seguras do Biome.
+- `bun run lint:oxc` depois de mexer em componentes/hooks; `bun run lint:oxc:fix`
+  para fixes seguros.
+- `bun run typecheck:tsrs` como typecheck padrão; `bun run typecheck` (tsc)
+  quando precisar de paridade ou investigar divergência do `tsrs`.
+- `task check:ff13` / `task check:ffx` (ou `bun run check:all`) antes de
+  commitar/abrir PR.
+- **Não** rode `tsrs`/`oxlint` via `npx`: use os scripts, que fixam as versões
+  do `bun.lock`. O `oxlint`/`tsrs` são beta pinados; não atualize sem rodar
+  `check:all` e a suíte.
 
 ## Regras rápidas
 
