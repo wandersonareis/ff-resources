@@ -13,7 +13,7 @@ const { GetConfigSnapshot, SetEnableMods, toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('@/bindings/ffxresources/configservice', () => ({
+vi.mock('@/adapters/ffxresources/configservice', () => ({
   GetConfigSnapshot,
   SetEnableMods,
 }));

@@ -3,7 +3,7 @@
 import { useSelector } from '@tanstack/react-store';
 import { CornerDownLeft, FileText, Loader2, Search } from 'lucide-react';
 import { type KeyboardEvent, startTransition, useEffect, useMemo, useRef, useState } from 'react';
-import type * as services from '@/bindings/ffxresources/backend/services/models';
+import type * as services from '@/adapters/ffxresources/backend/services/models';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';

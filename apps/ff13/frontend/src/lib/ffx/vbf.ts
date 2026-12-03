@@ -1,4 +1,4 @@
-import type * as dto from '@/bindings/ffxresources/backend/dto/models';
+import type * as dto from '@/adapters/ffxresources/backend/dto/models';
 import {
   ExportVbfSelection,
   ExtractVbfImagesSelection,
@@ -15,7 +15,7 @@ import {
   SelectVbfExtractDir,
   SelectVbfImageExtractDir,
   VbfImageExportPath,
-} from '@/bindings/ffxresources/vbfservice';
+} from '@/adapters/ffxresources/vbfservice';
 import type { ExportFormat } from '@/lib/ffx/export-selection';
 
 /**

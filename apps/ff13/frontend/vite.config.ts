@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
-import wails from '@wailsio/runtime/plugins/vite';
 import react from '@vitejs/plugin-react';
+import wails from '@wailsio/runtime/plugins/vite';
 import { defineConfig } from 'vite';
 import { sharedAliases } from '../../../frontend/shared/vite-aliases.mjs';
 
@@ -59,7 +59,7 @@ export default defineConfig({
     // mais. O peer do @vitejs/plugin-react limita a faixa: >=0.152.0 <0.157.0.
     react({ compiler: true }),
     tailwindcss(),
-    wails('./bindings-ff13'),
+    wails('./bindings'),
     bindingsJsToTs(),
   ],
   resolve: {
@@ -69,7 +69,6 @@ export default defineConfig({
     alias: {
       ...sharedAliases(here),
       '@/bindings': path.resolve(here, 'bindings'),
-      '@ff13-bindings': path.resolve(here, 'bindings-ff13'),
     },
   },
   optimizeDeps: {

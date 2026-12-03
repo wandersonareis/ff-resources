@@ -28,6 +28,7 @@ frontend/dist/
 frontend/.next/
 frontend/coverage/
 *.tsbuildinfo
+# npm é proibido no projeto; o lock versionado é bun.lock
 package-lock.json
 npm-debug.log*
 
@@ -51,8 +52,8 @@ testdata/ffx/**/*.dcp
 .agent/
 .angular/
 
-# Bindings gerados pelo wails3 (regenerados em `wails3 build`)
-apps/*/frontend/bindings-ff13/
+# Bindings gerados pelo wails3 em cada app (regenerados em `wails3 build`)
+apps/*/frontend/bindings/
 
 # Config local do FF13: criado com placeholders pelo app/testes, nunca versionado.
 ff13.config.json

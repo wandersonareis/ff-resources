@@ -20,13 +20,13 @@ const { ValidateGameRoot, SelectGameExeForPart, toastError, roots } = vi.hoisted
   roots: {} as Record<string, string>,
 }));
 
-vi.mock('@/bindings/ffxresources/configservice', () => ({
+vi.mock('@/adapters/ffxresources/configservice', () => ({
   ValidateGameRoot,
   SelectGameExeForPart,
   ResolveEnableModsChange: vi.fn(async () => undefined),
 }));
 
-vi.mock('@/bindings/ffxresources/app', () => ({
+vi.mock('@/adapters/ffxresources/app', () => ({
   HasUnsavedEdits: vi.fn(async () => false),
 }));
 

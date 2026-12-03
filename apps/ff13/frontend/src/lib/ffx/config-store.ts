@@ -4,7 +4,7 @@ import {
   SetDefaultLanguage,
   SetEnableMods,
   SetTargetLanguage,
-} from '@/bindings/ffxresources/configservice';
+} from '@/adapters/ffxresources/configservice';
 import { exportLangs } from '@/lib/ffx/export-langs';
 import { setSourceLang } from '@/lib/ffx/save-all';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';

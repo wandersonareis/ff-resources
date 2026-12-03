@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -20,6 +20,7 @@
       // ("time": number -> time: number) e o TypeScript passa a acusar
       // TS2564 (strictPropertyInitialization) em todas as models geradas —
       // as aspas são load-bearing.
+      // Neste app o gerado é `bindings/`.
       "!!**/bindings"
     ]
   },

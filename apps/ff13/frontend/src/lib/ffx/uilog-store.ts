@@ -1,8 +1,8 @@
 import { useSelector } from '@tanstack/react-store';
 import { createStore } from '@tanstack/store';
 import { useEffect } from 'react';
-import type { Entry } from '../../../bindings/ffxresources/backend/uilog/models';
-import { ClearLog, History } from '../../../bindings/ffxresources/logservice';
+import type { Entry } from '@/adapters/ffxresources/backend/uilog/models';
+import { ClearLog, History } from '@/adapters/ffxresources/logservice';
 
 /**
  * Buffer de exibição dos logs de operação (backend/uilog) — store de MÓDULO

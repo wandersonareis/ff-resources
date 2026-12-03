@@ -36,7 +36,6 @@ export default defineConfig({
     alias: {
       ...sharedAliases(here),
       '@/bindings': path.resolve(here, 'bindings'),
-      '@ff13-bindings': path.resolve(here, 'bindings-ff13'),
       '@': path.resolve(here, 'src'),
     },
   },
@@ -48,7 +47,6 @@ export default defineConfig({
     alias: {
       ...sharedAliases(here),
       '@/bindings': path.resolve(here, 'bindings'),
-      '@ff13-bindings': path.resolve(here, 'bindings-ff13'),
       '@': path.resolve(here, 'src'),
     },
     deps: {

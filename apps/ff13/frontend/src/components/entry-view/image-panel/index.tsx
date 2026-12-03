@@ -2,7 +2,7 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { useEffect, useState } from 'react';
-import { ImageQuadCount } from '@/bindings/ffxresources/imageservice';
+import { ImageQuadCount } from '@/adapters/ffxresources/imageservice';
 import { EntryActionsMenu } from '@/components/entry-view/entry-actions-menu';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
 import { ImagePreview } from '@/components/entry-view/image-panel/image-preview';

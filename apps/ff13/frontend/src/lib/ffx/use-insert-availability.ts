@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ValidateGameRoot } from '@/bindings/ffxresources/configservice';
+import { ValidateGameRoot } from '@/adapters/ffxresources/configservice';
 import type { GameVersionId } from './game-version';
 
 /**

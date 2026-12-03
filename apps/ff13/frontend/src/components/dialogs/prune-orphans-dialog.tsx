@@ -2,7 +2,7 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { AlertTriangle } from 'lucide-react';
-import type * as services from '@/bindings/ffxresources/backend/services/models';
+import type * as services from '@/adapters/ffxresources/backend/services/models';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

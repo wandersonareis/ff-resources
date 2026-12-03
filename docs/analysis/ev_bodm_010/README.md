@@ -111,7 +111,7 @@ está integrada ao app:
 - **Parser/patcher:** `internal/families/white/codecs/imgb/core/vanm.go`
   (junto com GTEX/SEDB, onde o restante do core de imagem já vive).
 - **Bindings:** regenerados por `task run:server` (`wails3 generate bindings`);
-  os adaptadores ficam em `bindings/ffxresources/imageservice.ts`.
+  os adaptadores ficam em `src/adapters/ffxresources/imageservice.ts`.
 
 ### O que a ferramenta faz
 

@@ -1,11 +1,11 @@
 // Adapter do app FF13: implementa o contrato GameApi do pacote compartilhado
-// sobre o adaptor local (bindings/ffxresources/textservice), que por sua vez
+// sobre o adaptor local (adapters/ffxresources/textservice), que por sua vez
 // fala com o FF13Service do Go.
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
-import * as image from '@/bindings/ffxresources/imageservice';
-import * as log from '@/bindings/ffxresources/logservice';
-import * as text from '@/bindings/ffxresources/textservice';
+import * as image from '@/adapters/ffxresources/imageservice';
+import * as log from '@/adapters/ffxresources/logservice';
+import * as text from '@/adapters/ffxresources/textservice';
 
 const emptyBatchResult = { ok: 0, failed: 0 };
 

@@ -1,4 +1,4 @@
-import type * as services from '@/bindings/ffxresources/backend/services/models';
+import type * as services from '@/adapters/ffxresources/backend/services/models';
 import type { SideNode } from '@/lib/ffx/content-tree/model';
 import type { EntryKind } from '@/lib/ffx/display-names';
 

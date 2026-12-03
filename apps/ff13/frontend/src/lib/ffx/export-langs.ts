@@ -1,7 +1,7 @@
 import { useSelector } from '@tanstack/react-store';
 import { createStore } from '@tanstack/store';
 import { useEffect } from 'react';
-import { ListLanguages } from '@/bindings/ffxresources/textservice';
+import { ListLanguages } from '@/adapters/ffxresources/textservice';
 import { getSourceLang } from '@/lib/ffx/save-all';
 
 /**
@@ -187,4 +187,3 @@ export function useExportLangs(): LangsSnapshot {
 
   return snapshot;
 }
-

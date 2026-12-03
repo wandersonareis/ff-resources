@@ -1,8 +1,8 @@
 import { createStore, type Store } from '@tanstack/store';
-import type * as services from '@/bindings/ffxresources/backend/services/models';
+import type * as services from '@/adapters/ffxresources/backend/services/models';
 import { sendErrorNotification } from '@/lib/ffx/error-handler';
-import type { GameVersionId } from './game-version';
 import { searchTextEntries } from '@/lib/ffx/tree-data';
+import type { GameVersionId } from './game-version';
 
 /**
  * Modal de busca por ABA/VERSÃO — um store de módulo por versão, fora do

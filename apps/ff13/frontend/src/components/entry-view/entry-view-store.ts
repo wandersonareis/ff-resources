@@ -1,13 +1,12 @@
 import * as dto from '@ff-resources/ui/dto';
 import { createStore } from '@tanstack/store';
-import type * as services from '@/bindings/ffxresources/backend/services/models';
-import { ListImageContainers } from '@/bindings/ffxresources/imageservice';
-import { InvalidateDataCollection } from '@/bindings/ffxresources/textservice';
+import type * as services from '@/adapters/ffxresources/backend/services/models';
+import { ListImageContainers } from '@/adapters/ffxresources/imageservice';
+import { InvalidateDataCollection } from '@/adapters/ffxresources/textservice';
 import { isBlankSourceRow } from '@/lib/ffx/blank-us';
 import {
   ancestorPathOf,
   buildNodeIndex,
-  entryIdsInNode,
   mergeLoadedChildren,
   type SideNode,
   TEXT_ROOT_NODE_ID,
@@ -16,7 +15,6 @@ import { type EntryKind, KIND_LABELS, resolveEntryLabel } from '@/lib/ffx/displa
 import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
 import { type EntryProgress, entryProgress } from '@/lib/ffx/entry-progress';
 import { sendErrorNotification, sendErrorNotificationWithMessage } from '@/lib/ffx/error-handler';
-import { formatEventGroupLabel, resolveEventGroup, shortenedOf } from '@/lib/ffx/event-group-names';
 import {
   invalidateFilelistCache,
   loadFilelistDir,
@@ -27,7 +25,7 @@ import {
 import type { FilelistNode } from '@/lib/ffx/filelist-common';
 import { buildFilelistChildren, buildFilelistRoots } from '@/lib/ffx/filelist-tree';
 import type { GameVersionId } from '@/lib/ffx/game-version';
-import { ALL_FF13_KINDS, allKindsFor } from '@/lib/ffx/kinds';
+import { allKindsFor } from '@/lib/ffx/kinds';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import { loggedToast } from '@/lib/ffx/toast-logged';
@@ -288,65 +286,6 @@ export interface EntryView {
   readonly actions: EntryActions;
 }
 
-/**
- * true para os kinds de TEXTO do FF13 (ac/resident/zone/event/scenario).
- *
- * Esses kinds têm árvore própria (`buildUnitTree`, que devolve os
- * diretórios/folhas DENTRO do kind — a raiz `kind:<kind>` é montada aqui).
- * Os kinds do FFX (events/objects/…) mantêm a árvore plana de sempre.
- */
-function isFf13TextKind(kind: EntryKind): boolean {
-  return (ALL_FF13_KINDS as readonly string[]).includes(kind);
-}
-
-/**
- * Agrupa os arquivos de events por fragmento do eventID. Fragmentos com nome
- * no dicionário viram nós próprios; sem nome, fundem-se no primeiro fragmento
- * nomeado do mesmo shortened (azmm entra em azit = Home). Órfão sem
- * irmão nomeado exibe o próprio fragmento, igual ao nome da pasta no disco.
- */
-function eventGroups(version: GameVersionId, entries: EntryRow[]): SideNode[] {
-  const byFragment = new Map<string, EntryRow[]>();
-  for (const entry of entries) {
-    const fragment = shortenedOf(entry.id);
-    const list = byFragment.get(fragment) ?? [];
-    list.push(entry);
-    byFragment.set(fragment, list);
-  }
-  const fragments = [...byFragment.keys()];
-
-  // Fragmentos do mesmo shortened podem fundir-se em um alvo comum.
-  const fragmentsByTarget = new Map<string, string[]>();
-  const targetNames = new Map<string, string>();
-  for (const fragment of fragments) {
-    const { target, name } = resolveEventGroup(version, fragment, fragments);
-    if (name) targetNames.set(target, name);
-    const list = fragmentsByTarget.get(target) ?? [];
-    list.push(fragment);
-    fragmentsByTarget.set(target, list);
-  }
-
-  const nodes: SideNode[] = [];
-  for (const [target, frags] of [...fragmentsByTarget.entries()].sort(([a], [b]) =>
-    a.localeCompare(b),
-  )) {
-    const files = frags.flatMap((fragment) => byFragment.get(fragment) ?? []);
-    const name = targetNames.get(target);
-    nodes.push({
-      id: `group:events:${target}`,
-      label: formatEventGroupLabel(name ?? '', target, files.length),
-      kind: 'events' as EntryKind,
-      children: files.map((entry) => ({
-        id: `leaf:events:${entry.id}`,
-        label: entry.label,
-        kind: entry.kind,
-        entry,
-      })),
-    });
-  }
-  return nodes;
-}
-
 function createEntryStore(version: GameVersionId) {
   const kinds = allKindsFor(version);
   return createStore<EntryViewState>({
@@ -594,66 +533,6 @@ const IMAGE_LOAD_MAX_REFS = 400;
 /** Ref opaca de imagem do nó (container ou folha). */
 function imageRefOf(node: SideNode): string {
   return node.imageRef ?? node.entry?.imageRef ?? '';
-}
-
-/**
- * Árvore de imagens do FF13: as pastas reais de data/partN, misturando
- * arquivos de imagem e containers (que expandem sob demanda).
- */
-function imageTreeNodes(entries: EntryRow[]): SideNode[] {
-  const root = newImageDir('');
-  for (const entry of entries) {
-    const rel = imageDisplayPath(entry);
-    const segments = rel.split('/').filter(Boolean);
-    if (segments.length === 0) continue;
-    let dir = root;
-    for (let i = 0; i < segments.length - 1; i++) {
-      const name = segments[i];
-      let child = dir.children.get(name);
-      if (!child) {
-        child = newImageDir(dir.path ? `${dir.path}/${name}` : name);
-        dir.children.set(name, child);
-      }
-      dir = child;
-    }
-    dir.entries.push(entry);
-  }
-
-  const render = (dir: ImageDirNode): SideNode[] => {
-    const nodes: SideNode[] = dir.entries
-      .map((entry) => {
-        if (entry.imageContainer) {
-          return {
-            id: `imagecontainer:${entry.id}`,
-            label: entry.label,
-            type: 'folder',
-            imageContainer: true,
-            imageRef: entry.imageRef ?? entry.id,
-            expandable: true,
-          } satisfies SideNode;
-        }
-        return {
-          id: `leaf:images:${entry.id}`,
-          label: entry.label,
-          kind: 'images' as EntryKind,
-          type: 'image',
-          entry,
-        } satisfies SideNode;
-      })
-      .sort((a, b) => a.label.localeCompare(b.label));
-    for (const child of dir.children.values()) {
-      const collapsed = collapseImageDir(child);
-      nodes.push({
-        id: `imgdir:${collapsed.path}`,
-        label: collapsed.name,
-        type: 'folder',
-        children: render(collapsed),
-      });
-    }
-    return nodes.sort((a, b) => a.label.localeCompare(b.label));
-  };
-
-  return render(root);
 }
 
 function collapseImageDir(dir: ImageDirNode): ImageDirNode {
@@ -945,37 +824,6 @@ export function createEntryView(version: GameVersionId): EntryView {
     } finally {
       patch({ loading: false });
     }
-  };
-
-  const buildKindNode = (kind: EntryKind, entries: EntryRow[]): SideNode => {
-    const children =
-      kind === 'events'
-        ? eventGroups(version, entries)
-        : // O FF13 tem uma raiz de árvore por FAMÍLIA de texto (ac, resident,
-          // zone, event, scenario): o backend entrega o kind de cada unidade
-          // e `buildUnitTree` devolve os FILHOS da raiz (os diretórios já sem
-          // o prefixo estrutural). A raiz `kind:<kind>` é montada aqui.
-          isFf13TextKind(kind)
-          ? partUi(version).buildDataTree(entries)
-          : kind === 'images'
-            ? imageTreeNodes(entries)
-            : entries.map((entry) => ({
-                id: `leaf:${kind}:${entry.id}`,
-                label: entry.label,
-                kind: entry.kind,
-                entry,
-              }));
-    // Nos kinds do FF13 o dedupe esconde a cópia repetida: a contagem da
-    // raiz acompanha as FOLHAS visíveis, não as unidades cruas.
-    const count = isFf13TextKind(kind)
-      ? children.reduce((total, node) => total + entryIdsInNode(node).length, 0)
-      : entries.length;
-    return {
-      id: `kind:${kind}`,
-      label: `${KIND_LABELS[kind]} (${count})`,
-      kind,
-      children,
-    };
   };
 
   /** Contador de geração: patches de geração passada são descartados. */

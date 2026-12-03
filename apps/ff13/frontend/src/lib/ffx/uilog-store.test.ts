@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Entry } from '@/bindings/ffxresources/backend/uilog/models';
+import type { Entry } from '@/adapters/ffxresources/backend/uilog/models';
 import { uiLog } from './uilog-store';
 
 /**
@@ -22,7 +22,7 @@ const { History, ClearLog } = vi.hoisted(() => ({
   ClearLog: vi.fn(async () => undefined),
 }));
 
-vi.mock('../../../bindings/ffxresources/logservice', () => ({ History, ClearLog }));
+vi.mock('@/adapters/ffxresources/logservice', () => ({ History, ClearLog }));
 
 function entry(partial: Partial<Entry> = {}): Entry {
   return { time: Date.now(), level: 'info', message: 'linha', ...partial } as Entry;

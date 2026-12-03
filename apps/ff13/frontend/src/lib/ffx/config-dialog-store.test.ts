@@ -18,7 +18,7 @@ const { OpenWindow, CloseWindow, toastError } = vi.hoisted(() => ({
   toastError: vi.fn(),
 }));
 
-vi.mock('../../../bindings/ffxresources/windowservice', () => ({ OpenWindow, CloseWindow }));
+vi.mock('@/adapters/ffxresources/windowservice', () => ({ OpenWindow, CloseWindow }));
 
 vi.mock('@/lib/ffx/toast-logged', () => ({
   loggedToast: Object.assign(vi.fn(), {

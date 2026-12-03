@@ -2,13 +2,13 @@
 
 import { Check, ChevronDown, FolderOpen } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { HasUnsavedEdits } from '@/bindings/ffxresources/app';
+import { HasUnsavedEdits } from '@/adapters/ffxresources/app';
 import {
   type GameRootValidation,
   ResolveEnableModsChange,
   SelectGameExeForPart,
   ValidateGameRoot,
-} from '@/bindings/ffxresources/configservice';
+} from '@/adapters/ffxresources/configservice';
 import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,

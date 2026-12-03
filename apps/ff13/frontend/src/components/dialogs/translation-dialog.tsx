@@ -2,7 +2,7 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { useEffect, useState } from 'react';
-import { ListLanguages } from '@/bindings/ffxresources/textservice';
+import { ListLanguages } from '@/adapters/ffxresources/textservice';
 import { TranslationCellDialog } from '@/components/dialogs/translation-cell-dialog';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';

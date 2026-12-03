@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { ImageDeletePlans } from '@/bindings/ffxresources/imageservice';
+import { ImageDeletePlans } from '@/adapters/ffxresources/imageservice';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -179,4 +179,3 @@ export function DeleteImageDialog({ view, action }: ActionProps) {
     </Dialog>
   );
 }
-

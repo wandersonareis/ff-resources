@@ -2,7 +2,7 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PreloadVersions, SetUnsavedEdits } from '@/bindings/ffxresources/app';
+import { PreloadVersions, SetUnsavedEdits } from '@/adapters/ffxresources/app';
 import { ImageActionDialogs } from '@/components/dialogs/image-action-dialogs';
 import { TranslationDialog } from '@/components/dialogs/translation-dialog';
 import { ContentTree } from '@/components/entry-view/content-tree';

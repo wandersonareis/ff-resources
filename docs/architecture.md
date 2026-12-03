@@ -289,8 +289,8 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
 - `GAME_VERSIONS` = `part1`/`part2`/`part3` (exibição FFXIII/FFXIII-2/LRFFXIII);
 - **kinds por DIRETÓRIO** na árvore (ver seção "Kinds de texto do FF13"
   abaixo): `ac`, `resident`, `zone`, `event` — mais `scenario` no part3;
-- `bindings/ffxresources/*` como **adaptador** para os bindings gerados em
-  `bindings-ff13` — a UI copiada não conhece o backend FF13 diretamente;
+- `src/adapters/ffxresources/*` como **adaptador** para os bindings gerados em
+  `bindings` — a UI copiada não conhece o backend FF13 diretamente;
 - `FF13Service.ListTextEntries/GetTextEntry/ApplyTextCollection/ConfigSnapshot`
   como fonte de dados.
 - `FF13Service.ListFilelistRoots/ListFilelistDir/ListFilelistZone` — navegador de
@@ -662,7 +662,7 @@ O app FFX deste repositório foi migrado de Next.js para **Vite + React**:
 - o tema vem do pacote compartilhado via alias de `next-themes` (ver abaixo);
 - os bindings foram regenerados como **classes** (`wails3 generate bindings -ts`,
   sem `-i`) para manter a API `dto.TextRow.createFrom` usada pela UI antiga;
-- os imports da UI foram reescritos de `bindings/ffxresources/...` para
+- os imports da UI foram reescritos de um adaptador FFX para
   `bindings/ffresources/...` (o módulo real do monorepo).
 
 O `wails3 build` do app FFX passa e o binário fica em `apps/ffx/bin/spira.exe`

@@ -2,7 +2,7 @@
 
 import { AlertTriangle, FolderOpen, HardDriveDownload, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type * as dto from '@/bindings/ffxresources/backend/dto/models';
+import type * as dto from '@/adapters/ffxresources/backend/dto/models';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type * as services from '@/bindings/ffxresources/backend/services/models';
+import type * as services from '@/adapters/ffxresources/backend/services/models';
 import type { SideNode } from '@/lib/ffx/content-tree/model';
 import { buildSearchItems, foldDiacritics, searchTreeNames } from './search';
 

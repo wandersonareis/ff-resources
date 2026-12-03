@@ -3,7 +3,7 @@
 import { filterLogEntries, formatLogDetails } from '@ff-resources/ui/app/log-filters';
 import { cn } from 'cn';
 import { useEffect, useRef, useState } from 'react';
-import type { Entry } from '@/bindings/ffxresources/backend/uilog/models';
+import type { Entry } from '@/adapters/ffxresources/backend/uilog/models';
 import { Input } from '@/components/ui/input';
 import { uiLog, useUILog } from '@/lib/ffx/uilog-store';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
