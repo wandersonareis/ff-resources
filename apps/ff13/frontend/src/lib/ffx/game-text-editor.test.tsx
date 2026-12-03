@@ -1,9 +1,9 @@
+import { ApiProvider } from '@ff-resources/ui/api/ApiProvider';
+import type { GameApi, TagCatalog } from '@ff-resources/ui/api/GameApi';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { GameApi, TagCatalog } from '@ff-resources/ui/api/GameApi';
-import { ApiProvider } from '@ff-resources/ui/api/ApiProvider';
-import { TooltipProvider } from '@/components/ui/tooltip';
 import { GameTextEditor } from '@/components/editor/game-text-editor';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 const CATALOG: TagCatalog = {
   version: 'part1',
@@ -71,5 +71,4 @@ describe('GameTextEditor — cor com bytes do FF13', () => {
     fireEvent.click(exSummary);
     expect(await screen.findByRole('button', { name: 'Cor Ex00' })).toBeTruthy();
   });
-
 });

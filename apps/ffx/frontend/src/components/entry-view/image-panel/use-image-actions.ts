@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import type * as dto from '@ff-resources/ui/dto';
+import { useState } from 'react';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
 import { parseError } from '@/lib/ffx/error-handler';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';

@@ -175,4 +175,3 @@ export function DeleteImageSelectionDialog({ view, action }: ActionProps) {
     </Dialog>
   );
 }
-

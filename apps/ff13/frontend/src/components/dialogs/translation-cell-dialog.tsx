@@ -1,9 +1,9 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { useHotkey } from '@tanstack/react-hotkeys';
 import { ChevronLeft, ChevronRight, Copy, ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import { GameTextEditor } from '@/components/editor/game-text-editor';
 import { getActiveTagSuggestionPopup } from '@/components/editor/tag-suggestion-popup';
 import { GameTextView } from '@/components/game-text-view';

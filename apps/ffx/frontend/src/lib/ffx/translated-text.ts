@@ -1,10 +1,10 @@
 import * as dto from '@ff-resources/ui/dto';
 import type { EntryKind } from '@/lib/ffx/display-names';
 import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
-import type { GameVersionId } from './game-version';
 import { linkedRowText } from '@/lib/ffx/hash-ref';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
+import type { GameVersionId } from './game-version';
 
 /**
  * Régua da coluna "Traduzido" extraída para um módulo: a MESMA lógica que o

@@ -1,8 +1,11 @@
 import { useSelector } from '@tanstack/react-store';
 import { createStore } from '@tanstack/store';
-import { CloseWindow, OpenWindow } from '../../../bindings/ffresources/apps/ffx/backend/service/windowservice';
-import { isDesktop } from './env';
 import { loggedToast } from '@/lib/ffx/toast-logged';
+import {
+  CloseWindow,
+  OpenWindow,
+} from '../../../bindings/ffresources/apps/ffx/backend/service/windowservice';
+import { isDesktop } from './env';
 
 /**
  * Janela/painel de LOGS — estado de MÓDULO (mesmo padrão do

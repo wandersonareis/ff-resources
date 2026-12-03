@@ -1,8 +1,8 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { Copy } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import { Badge } from '@/components/ui/badge';
 import { formatBytes } from '@/lib/ffx/bytes';
 import {

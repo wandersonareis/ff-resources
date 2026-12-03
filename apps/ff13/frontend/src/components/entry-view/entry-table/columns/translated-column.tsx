@@ -1,13 +1,13 @@
 import type * as dto from '@ff-resources/ui/dto';
+import { EditableCell } from '@/components/entry-view/entry-table/columns/editable-cell';
+import { LinkedCell } from '@/components/entry-view/entry-table/columns/linked-cell';
+import { columnHelper, MISSING_SIDE } from '@/components/entry-view/entry-table/table-types';
 import { askDeleteOrphan } from '@/lib/ffx/delete-orphan-store';
 import { rowKey, type useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../../entry-view-store';
-import { columnHelper, MISSING_SIDE } from '@/components/entry-view/entry-table/table-types';
-import { EditableCell } from '@/components/entry-view/entry-table/columns/editable-cell';
-import { LinkedCell } from '@/components/entry-view/entry-table/columns/linked-cell';
 
 /** O que a coluna "Traduzido" precisa para montar accessor e célula. */
 export type TranslatedColumnDeps = {

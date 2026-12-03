@@ -142,4 +142,3 @@ export function ReplicateImageDialog({ view, action }: ActionProps) {
     </Dialog>
   );
 }
-

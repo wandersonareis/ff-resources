@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { formatGameTextForDisplay, formatGameTextSnippetForSearch } from '@/lib/ffx/game-text-format';
+import {
+  formatGameTextForDisplay,
+  formatGameTextSnippetForSearch,
+} from '@/lib/ffx/game-text-format';
 import { gameTextParser } from '@/lib/ffx/game-text-parser';
 
 // A camada de orquestração é a ponte entre o parser (fonte única com a

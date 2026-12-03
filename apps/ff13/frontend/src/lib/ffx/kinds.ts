@@ -20,13 +20,7 @@ const KINDS_BY_PART: Record<GameVersionId, EntryKind[]> = {
 };
 
 /** Ordem canônica das famílias de texto do FF13 (usada na lista completa). */
-export const ALL_FF13_KINDS: EntryKind[] = [
-  'ac',
-  'resident',
-  'zone',
-  'event',
-  'scenario',
-];
+export const ALL_FF13_KINDS: EntryKind[] = ['ac', 'resident', 'zone', 'event', 'scenario'];
 
 export function entryKindsFor(version: GameVersionId): EntryKind[] {
   return [...(KINDS_BY_PART[version] ?? KINDS_BY_PART.part1)];

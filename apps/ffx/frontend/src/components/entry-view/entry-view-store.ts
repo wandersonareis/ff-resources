@@ -1,5 +1,5 @@
-import { createStore } from '@tanstack/store';
 import * as dto from '@ff-resources/ui/dto';
+import { createStore } from '@tanstack/store';
 import type * as services from '@/bindings/ffresources/internal/families/ffx/service/models';
 import { isBlankSourceRow } from '@/lib/ffx/blank-us';
 import {
@@ -639,9 +639,7 @@ export function createEntryView(version: GameVersionId): EntryView {
   /** Upsert de UM kind na árvore (ordem canônica preservada). */
   const applyKindEntries = (kind: EntryKind, entries: EntryRow[]): void => {
     store.setState((prev) => {
-      const byKind = new Map(
-        prev.roots.flatMap((r) => (r.kind ? [[r.kind, r] as const] : [])),
-      );
+      const byKind = new Map(prev.roots.flatMap((r) => (r.kind ? [[r.kind, r] as const] : [])));
       // Kind sem nada (ex.: images numa versão sem texturas) não vira
       // raiz vazia "Imagens (0)" — a árvore só mostra o que existe.
       if (entries.length === 0) byKind.delete(kind);
@@ -731,7 +729,6 @@ export function createEntryView(version: GameVersionId): EntryView {
       sendErrorNotification(error);
     }
   };
-
 
   /**
    * Raízes dos containers .vbf descobertos perto do executável do jogo. O

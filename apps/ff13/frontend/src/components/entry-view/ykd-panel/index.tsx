@@ -64,11 +64,13 @@ export function YkdPanel({ view }: { view: EntryView }) {
       ? null
       : (textItems.find((item) => item.blockIndex === selectedBlock) ?? null);
   const selectedText = selectedTextItem?.text ?? null;
+  const selectedTextWidth = selectedText?.width;
 
   // Sincroniza o rascunho da largura ao trocar de caixa ou após aplicar.
   useEffect(() => {
-    if (selectedText) setDraftWidth(selectedText.width);
-  }, [selectedBlock, selectedText?.width]);
+    if (selectedBlock === null) return;
+    if (selectedTextWidth !== undefined) setDraftWidth(selectedTextWidth);
+  }, [selectedBlock, selectedTextWidth]);
 
   if (!entry) return null;
   if (loading && !screen) return <p className="mt-8 opacity-70">Carregando tela…</p>;
@@ -112,8 +114,8 @@ export function YkdPanel({ view }: { view: EntryView }) {
             {missing.length > 0 ? ` · ${missing.length} textura(s) ausente(s)` : ''}
           </span>
           <span className="text-muted-foreground text-[10px]">
-            camada 2D do .ykd — selecione uma caixa de texto para ajustar a largura; o fundo 3D e
-            o conteúdo dos textos não estão no arquivo
+            camada 2D do .ykd — selecione uma caixa de texto para ajustar a largura; o fundo 3D e o
+            conteúdo dos textos não estão no arquivo
           </span>
         </div>
 
@@ -215,9 +217,9 @@ export function YkdPanel({ view }: { view: EntryView }) {
                 'repeating-conic-gradient(#17171d 0% 25%, #101015 0% 50%) 50% / 24px 24px',
             }}
           >
-            {items.map((item, index) => (
+            {items.map((item) => (
               <YkdDrawItem
-                key={`${item.blockIndex}:${index}`}
+                key={`${item.blockIndex}:${item.resourceIndex}:${item.texture ?? ''}:${item.rotation}`}
                 item={item}
                 screen={screen}
                 resources={resources}
@@ -283,8 +285,8 @@ export function YkdPanel({ view }: { view: EntryView }) {
                 </button>
               </div>
               <p className="mt-1 text-[10px] leading-3 opacity-60">
-                original {selectedText.originalWidth}px · atual {selectedText.width}px · teto 2×
-                (ou +64 px) e borda direita da tela
+                original {selectedText.originalWidth}px · atual {selectedText.width}px · teto 2× (ou
+                +64 px) e borda direita da tela
               </p>
             </section>
           ) : (
@@ -328,7 +330,7 @@ export function YkdPanel({ view }: { view: EntryView }) {
                 const active = selectedBlock === index;
                 const visible = !hiddenBlocks.has(index);
                 return (
-                  <div key={`${index}:${block.index}`} className="flex items-start gap-1">
+                  <div key={`${block.type}:${block.index}`} className="flex items-start gap-1">
                     <input
                       type="checkbox"
                       className="mt-1 shrink-0"
@@ -346,7 +348,9 @@ export function YkdPanel({ view }: { view: EntryView }) {
                     />
                     <button
                       type="button"
-                      onClick={() => setSelectedBlock((current) => (current === index ? null : index))}
+                      onClick={() =>
+                        setSelectedBlock((current) => (current === index ? null : index))
+                      }
                       className={`min-w-0 flex-1 rounded px-1.5 py-0.5 text-left transition-colors hover:bg-primary/10 ${
                         active ? 'bg-primary/15 text-primary' : ''
                       } ${visible ? '' : 'opacity-40'}`}
@@ -363,7 +367,8 @@ export function YkdPanel({ view }: { view: EntryView }) {
                       {block.text ? (
                         <span className="opacity-50">
                           {' '}
-                          · texto {block.text.width}×{block.text.height > 0 ? block.text.height : 'auto'} ·{' '}
+                          · texto {block.text.width}×
+                          {block.text.height > 0 ? block.text.height : 'auto'} ·{' '}
                           {block.text.fontSize}px
                         </span>
                       ) : null}
@@ -426,16 +431,17 @@ function YkdDrawItem({
     const left = (usePivot ? item.x - item.pivotX : item.x) * zoom;
     const top = (usePivot ? item.y - item.pivotY : item.y) * zoom;
     return (
-      <div
+      <button
+        type="button"
         style={{ left, top, width, height }}
-        className={`absolute flex cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-dashed border-amber-500/70 bg-amber-500/10 text-[9px] text-amber-400 ${
+        className={`absolute flex cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-dashed border-amber-500/70 bg-amber-500/10 p-0 text-[9px] text-amber-400 ${
           selected ? 'ring-1 ring-primary' : ''
         }`}
         title={`${label} (bloco ${item.blockIndex})`}
         onClick={() => onSelect(item.blockIndex)}
       >
         <span className="truncate px-1">{label}</span>
-      </div>
+      </button>
     );
   }
 
@@ -498,9 +504,10 @@ function YkdSpriteItem({
 
   if (wireframe) {
     return (
-      <div
+      <button
+        type="button"
         style={{ position: 'absolute', left, top, width, height }}
-        className={`flex cursor-pointer flex-col justify-center overflow-hidden rounded-sm border border-dashed border-sky-500/60 bg-sky-500/5 px-1 text-[9px] leading-3 text-sky-300 ${
+        className={`flex cursor-pointer flex-col justify-center overflow-hidden rounded-sm border border-dashed border-sky-500/60 bg-sky-500/5 px-1 text-left text-[9px] leading-3 text-sky-300 ${
           selected ? 'ring-1 ring-primary' : ''
         }`}
         title={`${label} (bloco ${item.blockIndex}, ${viewWidth}×${viewHeight})`}
@@ -510,12 +517,14 @@ function YkdSpriteItem({
         <span className="opacity-70">
           {viewWidth}×{viewHeight}
         </span>
-      </div>
+      </button>
     );
   }
 
   return (
-    <div
+    <button
+      type="button"
+      className="border-0 bg-transparent p-0"
       style={{
         position: 'absolute',
         left,
@@ -551,7 +560,7 @@ function YkdSpriteItem({
           #{item.blockIndex} t{item.blockType}
         </span>
       ) : null}
-    </div>
+    </button>
   );
 }
 
@@ -579,7 +588,8 @@ function YkdTextItem({
   const fontSize = Math.max(8, Math.min(52, text.fontSize * zoom));
 
   return (
-    <div
+    <button
+      type="button"
       style={{
         position: 'absolute',
         left,
@@ -590,10 +600,10 @@ function YkdTextItem({
         lineHeight: 1.1,
         color: bgraToCss(text.color1) ?? 'rgba(255,255,255,0.9)',
       }}
-      className={`cursor-pointer overflow-hidden border border-dashed px-0.5 ${
+      className={`cursor-pointer overflow-hidden border border-dashed p-0 px-0.5 text-left ${
         selected ? 'border-primary bg-primary/10 ring-1 ring-primary' : 'border-violet-400/70'
       }`}
-      title={`Texto (bloco ${item.blockIndex}) — caixa ${text.width}×${
+      title={`Texto (bloco ${item.blockIndex}) - caixa ${text.width}×${
         text.height > 0 ? text.height : 'auto'
       }, fonte ${text.fontSize}px, máx. ${text.maxWidth}px`}
       onClick={onSelect}
@@ -602,7 +612,7 @@ function YkdTextItem({
       <span className="block truncate text-[9px] leading-3 opacity-60">
         {text.width}×{text.height > 0 ? text.height : 'auto'} · {text.fontSize}px
       </span>
-    </div>
+    </button>
   );
 }
 

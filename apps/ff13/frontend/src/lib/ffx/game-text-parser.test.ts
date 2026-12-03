@@ -272,9 +272,7 @@ describe('parseGameTextToHTML: cor corrompida de rascunho antigo', () => {
 
   it('byte canonico do decoder ({CLR:88}) tambem vira cor', () => {
     const html = gameTextParser.parseGameTextToHTML('{CLR:88}Oi');
-    expect(html).toBe(
-      '<p><span style="color: #2563eb" data-game-color="{CLR:88}">Oi</span></p>',
-    );
+    expect(html).toBe('<p><span style="color: #2563eb" data-game-color="{CLR:88}">Oi</span></p>');
   });
 
   it('byte desconhecido continua chip (byte preservado no round-trip)', () => {
@@ -309,9 +307,7 @@ describe('parseGameTextToHTML: cor FF13 com bytes', () => {
         },
       ],
     };
-    const palette = [
-      { label: 'White', name: 'White', hex: '#ffffff', tag: '{CLR:F9:40:White}' },
-    ];
+    const palette = [{ label: 'White', name: 'White', hex: '#ffffff', tag: '{CLR:F9:40:White}' }];
     expect(gameTextParser.serializeJSONToGameText(json, 'part1', palette)).toBe(
       '{CLR:F9:40:White}Hi',
     );

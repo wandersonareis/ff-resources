@@ -1,8 +1,8 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import type { EntryView, ImageActionState } from '@/components/entry-view/entry-view-store';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { parseError } from '@/lib/ffx/error-handler';
@@ -119,8 +119,7 @@ const DELETE_SCOPE_NOTICES: Record<DeleteScope, string> = {
     'Apaga em data/ a tabela do container (.xgr/.xfv/.bin/.trb) e o ' +
     '.imgb pareado. A cópia em mods/ permanece.',
   mods:
-    'Apaga em mods/ a tabela do container e o .imgb pareado. O original ' +
-    'em data/ permanece.',
+    'Apaga em mods/ a tabela do container e o .imgb pareado. O original ' + 'em data/ permanece.',
   both:
     'Apaga dos dois lados a tabela do container e o .imgb pareado. ' +
     'A textura sai da árvore por completo.',

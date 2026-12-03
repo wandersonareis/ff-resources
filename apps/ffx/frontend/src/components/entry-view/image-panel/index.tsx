@@ -4,6 +4,8 @@ import { useSelector } from '@tanstack/react-store';
 import { useState } from 'react';
 import { EntryActionsMenu } from '@/components/entry-view/entry-actions-menu';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
+import { ImagePreview } from '@/components/entry-view/image-panel/image-preview';
+import { useImagePreview } from '@/components/entry-view/image-panel/use-image-preview';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import type { EntryMenuTarget } from '@/lib/ffx/content-tree/menu-target';
 import { resolveEntryLabel } from '@/lib/ffx/display-names';
@@ -12,12 +14,10 @@ import { LAYOUT_DEFAULTS_PX } from '@/lib/ffx/layout-storage';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import { usePersistedLayout } from '@/lib/ffx/use-persisted-layout';
 import { ImageInfoPanel } from './image-info-panel';
-import { ImagePreview } from '@/components/entry-view/image-panel/image-preview';
 import { ImageImportDialog } from './import-dialog';
 import { ImportImagesDetailedDialog } from './import-images-detailed-dialog';
 import { ImageToolbar } from './toolbar';
 import { useImageActions } from './use-image-actions';
-import { useImagePreview } from '@/components/entry-view/image-panel/use-image-preview';
 
 /**
  * Painel da textura (kind=images): ocupa o lugar da tabela Original/

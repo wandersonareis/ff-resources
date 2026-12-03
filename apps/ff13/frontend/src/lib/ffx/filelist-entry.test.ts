@@ -90,4 +90,3 @@ describe('filelist-entry — folha de texto', () => {
     expect(filelistOpaqueLabel(node({ name: 'AUDIO_01.OGG' }))).toBe('audio_01.ogg');
   });
 });
-

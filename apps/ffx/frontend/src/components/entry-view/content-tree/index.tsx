@@ -3,25 +3,28 @@
 import { useSelector } from '@tanstack/react-store';
 import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { SearchControl } from '@/components/entry-view/content-tree/search-control';
+import {
+  ContentTreeProvider,
+  type ContentTreeValue,
+} from '@/components/entry-view/content-tree/tree-context';
+import { type TreeGroup, TreeList } from '@/components/entry-view/content-tree/tree-list';
 import { Button } from '@/components/ui/button';
 import { menuTargetOf, type TreeCtxNode } from '@/lib/ffx/content-tree/menu-target';
 import { buildContentRoots, highlightedNodeId, type SideNode } from '@/lib/ffx/content-tree/model';
 import type { EntryKind } from '@/lib/ffx/display-names';
 import { useExportSelection } from '@/lib/ffx/export-selection';
-import { openSearchDialog } from '@/lib/ffx/search-store';
+import { hasOwnVbfContainer } from '@/lib/ffx/game-version';
 import { entryKindsFor, imageKindsFor } from '@/lib/ffx/kinds';
+import { openSearchDialog } from '@/lib/ffx/search-store';
 import { useVbfSelection } from '@/lib/ffx/vbf-selection';
 import { EntryActionsMenu } from '../entry-actions-menu';
 import type { EntryView } from '../entry-view-store';
 import { SearchDialog } from '../search/search-dialog';
-import { SearchControl } from '@/components/entry-view/content-tree/search-control';
-import { ContentTreeProvider, type ContentTreeValue } from '@/components/entry-view/content-tree/tree-context';
-import { TreeList, type TreeGroup } from '@/components/entry-view/content-tree/tree-list';
-import { hasOwnVbfContainer } from '@/lib/ffx/game-version';
-import { VbfMissing } from './vbf-missing';
 import { useContentTreeActions } from './use-content-tree-actions';
 import { useContentTreeHotkeys } from './use-content-tree-hotkeys';
 import { VbfExtractDialog, type VbfExtractRequest } from './vbf-extract-dialog';
+import { VbfMissing } from './vbf-missing';
 
 /**
  * Sidebar da aba: árvore de kinds/grupos/arquivos com expandir, seleção de

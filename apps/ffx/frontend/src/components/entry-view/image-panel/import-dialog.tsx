@@ -1,7 +1,7 @@
 'use client';
 
-import { Copy } from 'lucide-react';
 import type * as dto from '@ff-resources/ui/dto';
+import { Copy } from 'lucide-react';
 import { DuplicateList } from '@/components/dialogs/image-duplicate-list';
 import { Button } from '@/components/ui/button';
 import {

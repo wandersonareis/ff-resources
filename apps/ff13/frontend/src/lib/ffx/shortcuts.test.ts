@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GAME_VERSIONS } from './game-version';
 import { SHORTCUTS, versionTabKeys } from '@/lib/ffx/shortcuts';
+import { GAME_VERSIONS } from './game-version';
 
 // Uma tecla de aba por versão: o registro (app-shell) e o tooltip por aba
 // derivam do MESMO array, então este é o único acoplamento que precisa bater.

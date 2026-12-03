@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type * as dto from '@ff-resources/ui/dto';
+import { describe, expect, it } from 'vitest';
 import {
   allSelectedState,
   buildImageImportSelection,
@@ -96,9 +96,7 @@ describe('plannedWrites / buildImageImportSelection', () => {
       entry('b', { selected: false }),
       entry('bad', { error: 'formato inválido' }),
     ]);
-    expect(
-      buildImageImportSelection(p, { write_mods: true, insert_filelist: true }),
-    ).toEqual({
+    expect(buildImageImportSelection(p, { write_mods: true, insert_filelist: true })).toEqual({
       entries: [{ id: 'a', image: true, copies: ['a1'] }],
       write_mods: true,
       insert_filelist: true,
@@ -107,9 +105,11 @@ describe('plannedWrites / buildImageImportSelection', () => {
 
   it('seleção vazia quando nada está marcado', () => {
     const p = preview([entry('a', { selected: false }), entry('b', { selected: false })]);
-    expect(
-      buildImageImportSelection(p, { write_mods: true, insert_filelist: false }),
-    ).toEqual({ entries: [], write_mods: true, insert_filelist: false });
+    expect(buildImageImportSelection(p, { write_mods: true, insert_filelist: false })).toEqual({
+      entries: [],
+      write_mods: true,
+      insert_filelist: false,
+    });
     expect(plannedWrites(p)).toBe(0);
   });
 });

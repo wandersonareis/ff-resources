@@ -102,15 +102,7 @@ const FFX_CATALOG: TagCatalog = {
 describe('autocomplete do FF13 — estágio 1 (classes)', () => {
   it('lista as classes do catálogo da versão, com prefixo e hint do backend', () => {
     const items = computeSuggestions('', FF13_CATALOG);
-    expect(items.map((i) => i.label)).toEqual([
-      'CLR',
-      'CTR',
-      'ICON',
-      'BTN',
-      'VAR',
-      'NL',
-      'SPACE',
-    ]);
+    expect(items.map((i) => i.label)).toEqual(['CLR', 'CTR', 'ICON', 'BTN', 'VAR', 'NL', 'SPACE']);
     expect(items.every((i) => i.kind === 'tag')).toBe(true);
     // O insert é o PREFIXO do backend (não um chute do frontend).
     expect(items[0].insert).toBe('{CLR:');
@@ -193,7 +185,14 @@ describe('chips do FF13 — label, lock e validade', () => {
   });
 
   it('classes de valor do jogo ficam travadas (byte calculado pelo jogo)', () => {
-    for (const inner of ['VAR:F4:40', 'CTR:F7:40', 'KEY:F6:40', 'PAGE:40:70', 'RAW:81:40', 'B:FF']) {
+    for (const inner of [
+      'VAR:F4:40',
+      'CTR:F7:40',
+      'KEY:F6:40',
+      'PAGE:40:70',
+      'RAW:81:40',
+      'B:FF',
+    ]) {
       expect(isLocked(inner)).toBe(true);
     }
     // Ícone, botão, cor e espaço são conteúdo: o tradutor pode escolher.

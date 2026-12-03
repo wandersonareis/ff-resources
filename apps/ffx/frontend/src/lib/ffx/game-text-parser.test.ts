@@ -272,9 +272,7 @@ describe('parseGameTextToHTML: cor corrompida de rascunho antigo', () => {
 
   it('byte canonico do decoder ({CLR:88}) tambem vira cor', () => {
     const html = gameTextParser.parseGameTextToHTML('{CLR:88}Oi');
-    expect(html).toBe(
-      '<p><span style="color: #2563eb" data-game-color="{CLR:88}">Oi</span></p>',
-    );
+    expect(html).toBe('<p><span style="color: #2563eb" data-game-color="{CLR:88}">Oi</span></p>');
   });
 
   it('byte desconhecido continua chip (byte preservado no round-trip)', () => {

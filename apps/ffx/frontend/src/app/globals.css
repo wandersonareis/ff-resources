@@ -6,19 +6,19 @@
      @import "./theme.css" layer(theme);
    ══════════════════════════════════════════════════════════════════════ */
 
-@import "tailwindcss";
-/* O pacote local @ff-resources/ui fica FORA da raiz do app: o Tailwind v4
-   só varre a árvore do app por padrão, então as classes usadas nos
-   componentes compartilhados precisam entrar na varredura explicitamente. */
-@source "../../../../../frontend/shared/src";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-
 /* Ordem das camadas do Tailwind v4 — declarada ANTES de qualquer import
    que as use, senão o cascade fica errado. */
 @layer theme, base, components, utilities;
 
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 @import "./theme.css" layer(theme);
+
+/* O pacote local @ff-resources/ui fica FORA da raiz do app: o Tailwind v4
+   só varre a árvore do app por padrão, então as classes usadas nos
+   componentes compartilhados precisam entrar na varredura explicitamente. */
+@source "../../../../../frontend/shared/src";
 
 @custom-variant dark (&:is(.dark *));
 

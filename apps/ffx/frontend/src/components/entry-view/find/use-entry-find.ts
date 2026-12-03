@@ -1,8 +1,8 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { useSelector } from '@tanstack/react-store';
 import { useCallback, useDeferredValue, useMemo } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import { rowKey, useEditDraft } from '@/lib/ffx/edit-draft';
 import { type FindRange, findMatches, replaceMatches } from '@/lib/ffx/find-in-text';
 import {

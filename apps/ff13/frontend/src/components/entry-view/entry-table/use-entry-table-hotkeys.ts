@@ -1,8 +1,8 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { useHotkeys } from '@tanstack/react-hotkeys';
 import { useRef, useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import { entryNodeId } from '@/lib/ffx/content-tree/model';
 import { rowKey } from '@/lib/ffx/edit-draft';
 import { SHORTCUTS } from '@/lib/ffx/shortcuts';

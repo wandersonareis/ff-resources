@@ -214,7 +214,9 @@ describe('hasSelectableContent (checkbox do nó)', () => {
     const zone: SideNode = {
       id: 'filelist:zone|',
       label: 'Zone',
-      children: [{ id: 'filelist:zone:z000', label: 'z000', filelistZone: 'z000', expandable: true }],
+      children: [
+        { id: 'filelist:zone:z000', label: 'z000', filelistZone: 'z000', expandable: true },
+      ],
     };
     expect(hasSelectableContent(zone)).toBe(false);
   });

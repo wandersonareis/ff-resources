@@ -1,7 +1,7 @@
 import { createStore } from '@tanstack/store';
 import { OpenWindow } from '@/bindings/ffresources/apps/ffx/backend/service/windowservice';
-import { isDesktop } from './env';
 import { loggedToast } from '@/lib/ffx/toast-logged';
+import { isDesktop } from './env';
 
 /**
  * Diálogo de Configurações — estado de MÓDULO (mesmo padrão do search-store

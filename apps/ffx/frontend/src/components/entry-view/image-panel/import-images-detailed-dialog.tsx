@@ -1,9 +1,9 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { cn } from 'cn';
 import { AlertTriangle, Check, ChevronRight, Copy, Info, X } from 'lucide-react';
 import { useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -260,8 +260,8 @@ export function ImportImagesDetailedDialog({
                 Nada novo para importar.
               </p>
               <p className="mt-0.5 text-xs">
-                Todos os .dds da pasta são iguais ao que já está em mods/. As linhas em cinza
-                podem ser marcadas para forçar a regravação do binário.
+                Todos os .dds da pasta são iguais ao que já está em mods/. As linhas em cinza podem
+                ser marcadas para forçar a regravação do binário.
               </p>
             </div>
           ) : null}

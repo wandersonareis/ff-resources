@@ -1,7 +1,11 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
 import type * as dto from '@ff-resources/ui/dto';
+import { useCallback, useMemo } from 'react';
+import { buildIndexColumn } from '@/components/entry-view/entry-table/columns/index-column';
+import { buildNameColumn } from '@/components/entry-view/entry-table/columns/name-column';
+import { buildOriginalColumn } from '@/components/entry-view/entry-table/columns/original-column';
+import { columnHelper } from '@/components/entry-view/entry-table/table-types';
 import type { EntryKind } from '@/lib/ffx/display-names';
 import { rowKey, useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
@@ -10,11 +14,7 @@ import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import { locFromVbfPath } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../entry-view-store';
-import { buildIndexColumn } from '@/components/entry-view/entry-table/columns/index-column';
-import { buildNameColumn } from '@/components/entry-view/entry-table/columns/name-column';
-import { buildOriginalColumn } from '@/components/entry-view/entry-table/columns/original-column';
 import { buildTranslatedColumn } from './columns/translated-column';
-import { columnHelper } from '@/components/entry-view/entry-table/table-types';
 
 /**
  * Colunas da tabela e os dados derivados que só existem por causa delas:

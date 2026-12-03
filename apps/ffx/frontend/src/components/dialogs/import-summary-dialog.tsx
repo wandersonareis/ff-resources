@@ -1,9 +1,9 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { cn } from 'cn';
 import { ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
 import { ImportSummaryDetailsDialog } from '@/components/dialogs/import-summary-details-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

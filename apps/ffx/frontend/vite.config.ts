@@ -2,8 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
-import wails from '@wailsio/runtime/plugins/vite';
 import react from '@vitejs/plugin-react';
+import wails from '@wailsio/runtime/plugins/vite';
 import { defineConfig } from 'vite';
 import { sharedAliases } from '../../../frontend/shared/vite-aliases.mjs';
 

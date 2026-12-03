@@ -55,8 +55,8 @@ export function ExtractImageDialog({ view, action }: ActionProps) {
         <DialogHeader>
           <DialogTitle>Extrair {action.label}?</DialogTitle>
           <DialogDescription>
-            Gera .dds e .png em mods/edits/images (a cópia de trabalho, sem tocar em data/).
-            Escolha o alcance.
+            Gera .dds e .png em mods/edits/images (a cópia de trabalho, sem tocar em data/). Escolha
+            o alcance.
           </DialogDescription>
         </DialogHeader>
 

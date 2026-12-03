@@ -1,8 +1,8 @@
 import type { GameVersionId } from '@/lib/ffx/game-version';
+import type { PartUi } from './part-ui';
 import { part1 } from './part1';
 import { part2 } from './part2';
 import { part3 } from './part3';
-import type { PartUi } from './part-ui';
 
 export type { PartUi } from './part-ui';
 

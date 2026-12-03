@@ -41,15 +41,17 @@ export type LightningTextProps = {
   /** Classes do texto (fonte, tamanho, degradê) ou do logo (`h-* w-auto`). */
   className?: string;
 } & (
-  | { /** Texto puro, em uma linha — é o que recebe o recorte dos raios. */
-    children: string;
-    src?: undefined;
-    alt?: undefined }
-  | { /** Fonte da imagem que recebe o recorte dos raios (em vez do texto). */
-    children?: undefined;
-    src: string;
-    /** Texto alternativo do `<img>` (modo imagem). */
-    alt?: string }
+  | {
+      /** Texto puro, em uma linha — é o que recebe o recorte dos raios. */ children: string;
+      src?: undefined;
+      alt?: undefined;
+    }
+  | {
+      /** Fonte da imagem que recebe o recorte dos raios (em vez do texto). */ children?: undefined;
+      src: string;
+      /** Texto alternativo do `<img>` (modo imagem). */
+      alt?: string;
+    }
 );
 
 type Strike = {
@@ -274,15 +276,9 @@ export function LightningText({
         <span ref={textRef} className={className}>
           {children}
         </span>
-      ):(
+      ) : (
         // biome-ignore lint/performance/noImgElement: app Vite/Wails sem next/image — o logo sai de public/ já otimizado no build.
-        <img
-          ref={imgRef}
-          src={src}
-          alt={alt ?? ''}
-          draggable={false}
-          className={className}
-        />
+        <img ref={imgRef} src={src} alt={alt ?? ''} draggable={false} className={className} />
       )}
       <canvas ref={canvasRef} aria-hidden className="pointer-events-none absolute left-0 top-0" />
     </span>

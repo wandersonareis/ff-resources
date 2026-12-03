@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import type * as dto from '@ff-resources/ui/dto';
+import { describe, expect, it } from 'vitest';
 import { linkedRowText } from '@/lib/ffx/hash-ref';
 
 // A anotação de link vem do backend (FileEntry.refs, chave = dto.RowKey =

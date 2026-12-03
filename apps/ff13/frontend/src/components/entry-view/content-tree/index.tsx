@@ -47,8 +47,6 @@ export function ContentTree({ view }: { view: EntryView }) {
   // Particularidades de UI do jogo (rótulos, agrupamento de /data).
   const part = partUi(version);
   const roots = useSelector(store, (s) => s.roots);
-  const vbfRoots = useSelector(store, (s) => s.vbfRoots);
-  const vbfStatus = useSelector(store, (s) => s.vbfStatus);
   const filelistRoots = useSelector(store, (s) => s.filelistRoots);
   const expanded = useSelector(store, (s) => s.expanded);
   const selectedEntry = useSelector(store, (s) => s.selectedEntry);
@@ -157,6 +155,7 @@ export function ContentTree({ view }: { view: EntryView }) {
       actions,
       onSelect,
       treeActions.checkNode,
+      part.typeLabels,
     ],
   );
 

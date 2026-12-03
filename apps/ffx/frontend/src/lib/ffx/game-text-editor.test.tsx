@@ -1,9 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
 import { ApiProvider } from '@ff-resources/ui/api/ApiProvider';
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { GameTextEditor } from '@/components/editor/game-text-editor';
+import { TooltipProvider } from '@/components/ui/tooltip';
 
 // O catálogo de tags vem do backend (via GameApi) — no teste não há runtime.
 // `null` = validação só estrutural: o editor nasce assim mesmo.

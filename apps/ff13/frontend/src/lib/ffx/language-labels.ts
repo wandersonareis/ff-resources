@@ -25,16 +25,7 @@ const LANGUAGE_LABELS: Record<string, string> = {
  * ck/uk/ru continuam no catálogo completo (referências/export) mas ficam fora
  * daqui.
  */
-export const SOURCE_LANGUAGE_CODES = [
-  'us',
-  'jp',
-  'fr',
-  'gr',
-  'it',
-  'sp',
-  'ch',
-  'kr',
-] as const;
+export const SOURCE_LANGUAGE_CODES = ['us', 'jp', 'fr', 'gr', 'it', 'sp', 'ch', 'kr'] as const;
 
 /** Nome em português a partir do código vindo do backend. */
 export function languageLabel(code: string): string {

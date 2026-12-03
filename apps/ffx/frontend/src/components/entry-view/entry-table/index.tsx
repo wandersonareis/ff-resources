@@ -3,16 +3,16 @@
 import { useSelector } from '@tanstack/react-store';
 import { useTable } from '@tanstack/react-table';
 import { memo, useEffect } from 'react';
+import { EntryTableBody } from '@/components/entry-view/entry-table/entry-table-body';
+import { EntryTableEmpty } from '@/components/entry-view/entry-table/entry-table-empty';
+import { EntryTableHeader } from '@/components/entry-view/entry-table/entry-table-header';
+import { EntryTableLoading } from '@/components/entry-view/entry-table/entry-table-loading';
+import { features } from '@/components/entry-view/entry-table/table-types';
 import { Table } from '@/components/ui/table';
 import { editDraft, rowKey, useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { DEDUP_VIEW_KINDS } from '@/lib/ffx/hash-ref';
 import type { EntryView } from '../entry-view-store';
-import { EntryTableBody } from '@/components/entry-view/entry-table/entry-table-body';
-import { EntryTableEmpty } from '@/components/entry-view/entry-table/entry-table-empty';
-import { EntryTableLoading } from '@/components/entry-view/entry-table/entry-table-loading';
-import { EntryTableHeader } from '@/components/entry-view/entry-table/entry-table-header';
-import { features } from '@/components/entry-view/entry-table/table-types';
 import { useEntryTableColumns } from './use-entry-table-columns';
 import { useEntryTableHotkeys } from './use-entry-table-hotkeys';
 

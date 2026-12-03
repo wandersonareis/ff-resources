@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
 import * as dto from '@ff-resources/ui/dto';
+import { describe, expect, it } from 'vitest';
 import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
 
 /** Entrada do dicionário (chunk_07) com uma linha casada e uma órfã. */

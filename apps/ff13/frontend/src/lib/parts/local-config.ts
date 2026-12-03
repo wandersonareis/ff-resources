@@ -1,4 +1,4 @@
-import { LocalConfig } from '@ff13-bindings/ffresources/apps/ff13/backend/service/ff13service';
+import { LocalConfig } from '@/bindings/ffresources/apps/ff13/backend/service/ff13service';
 
 /**
  * Config local do app (arquivo ff13.config.json): onde o jogo está instalado

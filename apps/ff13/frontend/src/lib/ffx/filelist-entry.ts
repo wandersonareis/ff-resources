@@ -1,5 +1,5 @@
-import type { EntryRow } from '@/lib/ffx/tree-data';
 import { entryKindOfUnit } from '@/lib/ffx/text-kind';
+import type { EntryRow } from '@/lib/ffx/tree-data';
 import type { FilelistNode } from './filelist-common';
 import { lowerName } from './filelist-common';
 

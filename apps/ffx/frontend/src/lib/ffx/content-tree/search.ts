@@ -1,6 +1,6 @@
 import type * as services from '@/bindings/ffresources/internal/families/ffx/service/models';
-import type { EntryKind } from '@/lib/ffx/display-names';
 import type { SideNode } from '@/lib/ffx/content-tree/model';
+import type { EntryKind } from '@/lib/ffx/display-names';
 
 /**
  * Lógica PURA da lista de resultados do modal de busca. Nada aqui toca
