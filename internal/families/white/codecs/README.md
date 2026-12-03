@@ -65,13 +65,16 @@ Cobrem:
   ocorrências do caminho são reapontadas. A leitura do navegador de filelist é
   source-aware — mostra o que está no filelist (com overlay de `mods/` quando
   ligado), nunca o snapshot de `data/`.
-- A inserção mantém um manifesto em `mods/partN/filelist-inserts.json` (tamanho
-  original dos bins, backup dos filelists e hash do último estado gravado) para
-  o "Reverter inserções" e para detectar alteração externa por caminho. Um crash
-  entre o append e a gravação do filelist deixa dados órfãos no fim do bin, mas
-  os ponteiros antigos continuam válidos.
+- A inserção mantém um **ledger gob** em `mods/partN/filelist-inserts.dat`
+  (tamanho original dos bins, backup dos filelists, hashes, blobs por
+  SHA-256/localização/tempo e patches por ocorrência com linha original/previous/
+  new). Não há cópia de white bin. O JSON v2 antigo é lido uma vez e migrado.
+  Um crash entre o append e a gravação do filelist deixa dados órfãos no fim do
+  bin, mas os ponteiros antigos continuam válidos.
 - A validação de import usa uma visão de baseline por caminho: backup pristine
   para caminho limpo, filelist atual para caminho alterado fora do app (mods
   externos são esperados) e `data/partN` como fallback. Conflito em alvo do
-  insert oferece rebase/abort; reverter só é permitido quando o filelist está
-  compatível com o backup. Inserir conteúdo idêntico ao já apontado não reanexa.
+  insert oferece rebase/abort. O restore usa o backup inteiro só quando todos os
+  filelists estão no último estado do app; com mod externo, restaura apenas as
+  linhas registradas e preserva as demais. Inserir conteúdo idêntico não reanexa
+  e o hash do ledger permite dedup entre caminhos/execuções.

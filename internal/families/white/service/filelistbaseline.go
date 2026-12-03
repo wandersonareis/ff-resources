@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/profile/config"
@@ -186,7 +187,7 @@ func buildBaselineView(part string) *baselineView {
 		backupPaths := BuildFileSources(p, backupDisc.Indexes)
 		view.warnings = append(view.warnings, loader.warnings...)
 		if manifestHasExternalChange(man) {
-			view.paths, view.external = mergeBaselinePaths(currentPaths, backupPaths, man)
+			view.paths, view.external = mergeBaselinePaths(part, currentPaths, backupPaths, man)
 		} else {
 			// Só inserções do app: o backup já é a visão correta e o merge
 			// por caminho (O(n²) em filelist grande) é desnecessário.
@@ -253,11 +254,32 @@ func unitSourceLocation(s UnitSource) (fl.FileLocation, bool) {
 	return loc, true
 }
 
-func appOwnedLocation(s UnitSource, man *insertManifest) bool {
-	if man == nil || len(man.Inserts) == 0 {
+func appOwnedLocation(part string, s UnitSource, man *insertManifest) bool {
+	if man == nil {
 		return false
 	}
 	norm := normalizeInsertRel(s.Rel)
+	gameRoot := config.GameRoot(part)
+	for i := len(man.Patches) - 1; i >= 0; i-- {
+		rec := man.Patches[i]
+		if normalizeInsertRel(rec.RelPath) != norm {
+			continue
+		}
+		if rec.Bin != "" && s.Bin != "" && gameRoot != "" {
+			if rel, err := relTo(gameRoot, s.Bin); err == nil && !strings.EqualFold(rec.Bin, rel) {
+				continue
+			}
+		}
+		loc, ok := unitSourceLocation(s)
+		if !ok {
+			return false
+		}
+		if loc.PosSectors == rec.NewPos &&
+			loc.UncmpSize == rec.NewUncmp &&
+			loc.CmpSize == rec.NewCmp {
+			return true
+		}
+	}
 	for i := len(man.Inserts) - 1; i >= 0; i-- {
 		rec := man.Inserts[i]
 		if normalizeInsertRel(rec.RelPath) != norm {
@@ -274,10 +296,28 @@ func appOwnedLocation(s UnitSource, man *insertManifest) bool {
 			loc.UncmpSize == rec.UncmpSize &&
 			loc.CmpSize == rec.CmpSize
 	}
+	for _, b := range man.Blobs {
+		if b.Bin == "" || s.Bin == "" || gameRoot == "" {
+			continue
+		}
+		rel, err := relTo(gameRoot, s.Bin)
+		if err != nil || !strings.EqualFold(b.Bin, rel) {
+			continue
+		}
+		loc, ok := unitSourceLocation(s)
+		if !ok {
+			return false
+		}
+		if loc.PosSectors == b.PosSectors &&
+			loc.UncmpSize == b.UncmpSize &&
+			loc.CmpSize == b.CmpSize {
+			return true
+		}
+	}
 	return false
 }
 
-func mergeBaselinePaths(current, backup map[string]UnitSource, man *insertManifest) (map[string]UnitSource, map[string]bool) {
+func mergeBaselinePaths(part string, current, backup map[string]UnitSource, man *insertManifest) (map[string]UnitSource, map[string]bool) {
 	keys := make([]string, 0, len(current)+len(backup))
 	seen := map[string]bool{}
 	for k := range current {
@@ -297,11 +337,11 @@ func mergeBaselinePaths(current, backup map[string]UnitSource, man *insertManife
 		cur, curOK := current[k]
 		bak, bakOK := backup[k]
 		switch {
-		case bakOK && (!curOK || sameFileLocation(bak, cur) || appOwnedLocation(cur, man)):
+		case bakOK && (!curOK || sameFileLocation(bak, cur) || appOwnedLocation(part, cur, man)):
 			out[k] = bak
 		case curOK:
 			out[k] = cur
-			if bakOK && !sameFileLocation(bak, cur) && !appOwnedLocation(cur, man) {
+			if bakOK && !sameFileLocation(bak, cur) && !appOwnedLocation(part, cur, man) {
 				external[k] = true
 			}
 		case bakOK:
@@ -499,14 +539,7 @@ func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) er
 		return err
 	}
 	if man == nil {
-		man = &insertManifest{
-			Version:   2,
-			Bins:      map[string]int64{},
-			BinLast:   map[string]int64{},
-			BinMod:    map[string]int64{},
-			Filelists: map[string]string{},
-			State:     map[string]insertFilelistState{},
-		}
+		man = emptyInsertManifest()
 	}
 	p := parts.Get(part)
 	rebased := map[string]bool{}
@@ -527,6 +560,8 @@ func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) er
 	}
 	if len(rebased) > 0 {
 		man.Inserts = nil
+		man.Patches = nil
+		man.UpdatedAt = time.Now().UTC()
 	}
 	if err := saveInsertManifest(part, man); err != nil {
 		return err

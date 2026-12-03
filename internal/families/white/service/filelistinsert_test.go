@@ -2,12 +2,14 @@ package service
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/insertledger"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
@@ -632,6 +634,455 @@ func TestRestoreRefusesExternalFilelist(t *testing.T) {
 	}
 	if !bytes.Equal(raw, external) {
 		t.Fatal("restore não pode sobrescrever a alteração externa")
+	}
+}
+
+func TestInsertBlobsDedupAcrossPathsUsesLedger(t *testing.T) {
+	gameRoot, modsRoot := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 0, 4),
+		testEntry("txtres/b_us.ztr", 1, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	copy(bin[2048:], []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("primeiro InsertBlobs: %v", err)
+	}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/b_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("segundo InsertBlobs: %v", err)
+	}
+
+	st, err := os.Stat(binPath)
+	if err != nil || st.Size() != 4100 {
+		t.Fatalf("bin após dedup = %v (err=%v), esperado 4100", st, err)
+	}
+	raw, err := os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := coll.FindByPath("txtres/b_us.ztr")
+	if len(refs) != 1 {
+		t.Fatalf("refs de b = %d", len(refs))
+	}
+	loc, err := fl.ParseFileInfo(coll.Chunks[refs[0].Chunk].Entries[refs[0].Entry].FileInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loc.PosSectors != 2 {
+		t.Fatalf("b deveria reutilizar o blob no setor 2, veio %+v", loc)
+	}
+
+	path := filepath.Join(modsRoot, "part1", insertLedgerName)
+	led, err := insertledger.Load(path)
+	if err != nil {
+		t.Fatalf("ledger gob: %v", err)
+	}
+	if len(led.Blobs) != 1 || len(led.Patches) != 2 {
+		t.Fatalf("ledger = %d blobs / %d patches, esperado 1/2", len(led.Blobs), len(led.Patches))
+	}
+}
+
+func TestRestorePatchesPreservesExternalMod(t *testing.T) {
+	gameRoot, _ := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 0, 4),
+		testEntry("txtres/b_us.ztr", 1, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	copy(bin[2048:], []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+
+	// Mod externo em OUTRA linha: b passa a apontar para um blob novo.
+	if err := whitebin.AppendPayload(binPath, 6144, []byte("mod")); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := coll.SetAddressByPathFold("txtres/b_us.ztr", 3, 3, 3); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = coll.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filelistPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	res, err := svc.RestoreFilelistInserts("part1")
+	if err != nil {
+		t.Fatalf("RestoreFilelistInserts: %v", err)
+	}
+	if len(res.Warnings) != 0 {
+		t.Fatalf("avisos inesperados: %v", res.Warnings)
+	}
+
+	raw, err = os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err = fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := coll.FindByPath("txtres/a_us.ztr")
+	b := coll.FindByPath("txtres/b_us.ztr")
+	if len(a) != 1 || len(b) != 1 {
+		t.Fatalf("refs a/b = %d/%d", len(a), len(b))
+	}
+	aLoc, _ := fl.ParseFileInfo(coll.Chunks[a[0].Chunk].Entries[a[0].Entry].FileInfo)
+	bLoc, _ := fl.ParseFileInfo(coll.Chunks[b[0].Chunk].Entries[b[0].Entry].FileInfo)
+	if aLoc.PosSectors != 0 || bLoc.PosSectors != 3 {
+		t.Fatalf("restore por linha = a %+v / b %+v; esperado a no setor 0 e b no 3", aLoc, bLoc)
+	}
+	st, err := os.Stat(binPath)
+	if err != nil || st.Size() != 6147 {
+		t.Fatalf("bin não deveria ser truncado: %v (err=%v)", st, err)
+	}
+}
+
+func TestRestorePatchesSkipsLaterSameLineMod(t *testing.T) {
+	gameRoot, modsRoot := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 0, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+
+	// Mod externo POSTERIOR na mesma linha.
+	if err := whitebin.AppendPayload(binPath, 6144, []byte("mod")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 3, 3)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	res, err := svc.RestoreFilelistInserts("part1")
+	if err != nil {
+		t.Fatalf("RestoreFilelistInserts: %v", err)
+	}
+	if len(res.Warnings) == 0 {
+		t.Fatal("esperava aviso de linha alterada fora do app")
+	}
+	raw, err := os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := coll.FindByPath("txtres/a_us.ztr")
+	loc, _ := fl.ParseFileInfo(coll.Chunks[refs[0].Chunk].Entries[refs[0].Entry].FileInfo)
+	if loc.PosSectors != 3 {
+		t.Fatalf("mod posterior deveria ser preservado, veio %+v", loc)
+	}
+	if _, err := insertledger.Load(filepath.Join(modsRoot, "part1", insertLedgerName)); err != nil {
+		t.Fatalf("ledger deveria permanecer: %v", err)
+	}
+}
+
+func TestPartialRestoreRetryKeepsExternalMod(t *testing.T) {
+	gameRoot, modsRoot := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 0, 4),
+		testEntry("txtres/b_us.ztr", 1, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	copy(bin[2048:], []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{
+		{RelPath: "txtres/a_us.ztr", Data: []byte("novoA")},
+		{RelPath: "txtres/b_us.ztr", Data: []byte("novoB")},
+	}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+
+	// Mod externo posterior na linha a; b continua com a inserção do app.
+	if err := whitebin.AppendPayload(binPath, 8192, []byte("mod")); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := coll.SetAddressByPathFold("txtres/a_us.ztr", 4, 3, 3); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = coll.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filelistPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	// Primeiro restore: b volta ao original; a é preservado e fica pendente.
+	if _, err := svc.RestoreFilelistInserts("part1"); err != nil {
+		t.Fatalf("primeiro restore: %v", err)
+	}
+	// Segunda tentativa: NÃO pode cair no fast path e restaurar o backup
+	// inteiro (isso apagaria o mod externo de a).
+	if _, err := svc.RestoreFilelistInserts("part1"); err != nil {
+		t.Fatalf("segundo restore: %v", err)
+	}
+
+	raw, err = os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err = fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := coll.FindByPath("txtres/a_us.ztr")
+	b := coll.FindByPath("txtres/b_us.ztr")
+	aLoc, _ := fl.ParseFileInfo(coll.Chunks[a[0].Chunk].Entries[a[0].Entry].FileInfo)
+	bLoc, _ := fl.ParseFileInfo(coll.Chunks[b[0].Chunk].Entries[b[0].Entry].FileInfo)
+	if aLoc.PosSectors != 4 || bLoc.PosSectors != 1 {
+		t.Fatalf("após retry = a %+v / b %+v; esperado a mod externo no 4 e b original no 1", aLoc, bLoc)
+	}
+	if _, err := insertledger.Load(filepath.Join(modsRoot, "part1", insertLedgerName)); err != nil {
+		t.Fatalf("ledger deveria permanecer com o patch pendente: %v", err)
+	}
+}
+
+func TestOriginalLineFromBackupPreservesPriorMod(t *testing.T) {
+	gameRoot, _ := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 0, 4),
+		testEntry("txtres/b_us.ztr", 1, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	copy(bin[2048:], []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Mod ANTERIOR ao app na linha a.
+	if err := whitebin.AppendPayload(binPath, 4096, []byte("mod")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 2, 3),
+		testEntry("txtres/b_us.ztr", 1, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+
+	// Mod posterior em outra linha força o restore por linha.
+	if err := whitebin.AppendPayload(binPath, 8192, []byte("modb")); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := coll.SetAddressByPathFold("txtres/b_us.ztr", 4, 3, 3); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = coll.Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filelistPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	if _, err := svc.RestoreFilelistInserts("part1"); err != nil {
+		t.Fatalf("RestoreFilelistInserts: %v", err)
+	}
+	raw, err = os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err = fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := coll.FindByPath("txtres/a_us.ztr")
+	b := coll.FindByPath("txtres/b_us.ztr")
+	aLoc, _ := fl.ParseFileInfo(coll.Chunks[a[0].Chunk].Entries[a[0].Entry].FileInfo)
+	bLoc, _ := fl.ParseFileInfo(coll.Chunks[b[0].Chunk].Entries[b[0].Entry].FileInfo)
+	if aLoc.PosSectors != 2 || bLoc.PosSectors != 4 {
+		t.Fatalf("original anterior = a %+v / b %+v; esperado a no setor 2 (mod anterior) e b no 4", aLoc, bLoc)
+	}
+}
+
+func TestReinsertKeepsOriginalLine(t *testing.T) {
+	gameRoot, modsRoot := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/a_us.ztr", 0, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("mais"),
+	}}); err != nil {
+		t.Fatal(err)
+	}
+
+	led, err := insertledger.Load(filepath.Join(modsRoot, "part1", insertLedgerName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(led.Patches) != 1 {
+		t.Fatalf("patches = %d, esperado 1", len(led.Patches))
+	}
+	p := led.Patches[0]
+	if p.OriginalPos != 0 || p.PreviousPos != 2 || p.NewPos != 3 {
+		t.Fatalf("linha original/previous/new = %d/%d/%d, esperado 0/2/3", p.OriginalPos, p.PreviousPos, p.NewPos)
+	}
+}
+
+func TestLoadInsertManifestMigratesJSONToGob(t *testing.T) {
+	gameRoot, modsRoot := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	backupPath := filepath.Join(modsRoot, "part1", ".filelist-backup", "x.bak")
+	if err := os.MkdirAll(filepath.Dir(backupPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{filelistPath, binPath, backupPath} {
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	legacy := insertManifest{
+		Version:   2,
+		Bins:      map[string]int64{binPath: 4096},
+		BinLast:   map[string]int64{binPath: 4100},
+		Filelists: map[string]string{filelistPath: backupPath},
+		State: map[string]insertFilelistState{
+			filelistPath: {BackupSHA1: "aa", LastWrittenSHA1: "bb"},
+		},
+	}
+	data, err := json.Marshal(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	jsonPath := filepath.Join(modsRoot, "part1", insertManifestName)
+	if err := os.WriteFile(jsonPath, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got, path, err := loadInsertManifest("part1")
+	if err != nil {
+		t.Fatalf("loadInsertManifest: %v", err)
+	}
+	if got == nil || path != filepath.Join(modsRoot, "part1", insertLedgerName) {
+		t.Fatalf("manifesto/path = %+v / %s", got, path)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("gob não foi criado: %v", err)
+	}
+	if _, err := os.Stat(jsonPath + ".bak"); err != nil {
+		t.Fatalf("JSON antigo deveria virar .bak: %v", err)
+	}
+	led, err := insertledger.Load(path)
+	if err != nil {
+		t.Fatalf("gob inválido: %v", err)
+	}
+	if len(led.Bins) != 1 || len(led.Filelists) != 1 {
+		t.Fatalf("ledger migrado = %+v", led)
 	}
 }
 

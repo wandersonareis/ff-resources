@@ -109,6 +109,21 @@ func (c *Collection) SetAddressByPathFold(path string, posSectors uint64, uncmpS
 	return len(refs), nil
 }
 
+// SetFileInfoByPathFold substitui a string FileInfo COMPLETA de uma ocorrência
+// (ordem de FindByPathFold), preservando a grafia exata. É o usado no restore
+// por linha: SetAddressByPathFold reformataria os números hexadecimais.
+func (c *Collection) SetFileInfoByPathFold(path string, occurrence int, fileInfo string) (bool, error) {
+	if _, err := ParseFileInfo(fileInfo); err != nil {
+		return false, err
+	}
+	refs := c.FindByPathFold(path)
+	if occurrence < 0 || occurrence >= len(refs) {
+		return false, nil
+	}
+	c.Chunks[refs[occurrence].Chunk].Entries[refs[occurrence].Entry].FileInfo = fileInfo
+	return true, nil
+}
+
 // PathCompressionFold informa se o caminho existe e se a entrada original
 // indicava compressão zlib no white bin (tamanho comprimido != descomprimido).
 //

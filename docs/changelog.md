@@ -7,11 +7,19 @@
   externos são esperados) e `data/partN` como fallback. Não é mais exigido o
   “original” do jogo.
 - Insert com alvo alterado fora do app abre um modal com **Rebasear** ou
-  **Abortar**. Reverter só é oferecido quando backup e filelist estão
-  compatíveis; alteração externa não é descartada automaticamente.
+  **Abortar**. Alteração externa não é descartada automaticamente; o restore
+  usa o backup inteiro só quando o filelist está compatível e, com mods
+  externos, restaura apenas as linhas registradas.
 - O bulk **não** desfaz mais as inserções anteriores antes de validar; inserts
   feitos por nó/arquivo único sobrevivem. Inserir bytes idênticos não reanexa o
   conteúdo no white bin.
+- O manifesto JSON virou um **ledger gob** (`filelist-inserts.dat`) com hash do
+  conteúdo, posição/tempo dos blobs e linha original/previous/new por ocorrência.
+  Isso permite dedup entre caminhos/execuções e restore por linha sem copiar os
+  white bins.
+- Com mods externos, o restore não restaura mais o filelist inteiro: ele devolve
+  apenas as linhas inseridas pelo app e preserva as demais. Linha alterada por
+  mod posterior é preservada com aviso; não há truncamento nesse caminho.
 - A extração para `data/` usa o backup pristine quando o filelist está limpo,
   evitando gravar a tradução já inserida em `data/`.
 - Avisos de 100% idêntico saem em uma linha agregada por operação de import, com

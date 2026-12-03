@@ -24,8 +24,10 @@ package service
 import (
 	"bytes"
 	"crypto/sha1"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -36,6 +38,7 @@ import (
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/insertledger"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
@@ -89,12 +92,18 @@ type insertPlan struct {
 	writes    map[string][]byte
 	order     []string
 	prepared  map[string]preparedBlob
+
+	patches []insertledger.PatchRecord
+	blobs   []insertledger.BlobRecord
 }
 
 type preparedBlob struct {
-	pos   uint64
-	uncmp uint32
-	cmp   uint32
+	pos         uint64
+	uncmp       uint32
+	cmp         uint32
+	compressed  bool
+	contentHash string
+	payloadHash string
 }
 
 func newInsertPlan() *insertPlan {
@@ -123,8 +132,13 @@ func (p *insertPlan) containerLen(bin string) (int64, error) {
 
 // appendBlob planeja um append: calcula o alinhamento, prepara a compressão
 // e atualiza o tamanho virtual do container.
+func preparedKey(bin string, data []byte, compress bool) string {
+	return fmt.Sprintf("%s|%t|%s", bin, compress, sha256Hex(data))
+}
+
 func (p *insertPlan) appendBlob(bin string, data []byte, compress, verify bool) (posSectors uint64, uncmp, cmp uint32, err error) {
-	key := fmt.Sprintf("%s|%t|%s", bin, compress, sha1Hex(data))
+	contentHash := sha256Hex(data)
+	key := preparedKey(bin, data, compress)
 	if prep, ok := p.prepared[key]; ok {
 		return prep.pos, prep.uncmp, prep.cmp, nil
 	}
@@ -150,7 +164,14 @@ func (p *insertPlan) appendBlob(bin string, data []byte, compress, verify bool) 
 	}
 	p.appends = append(p.appends, op)
 	p.lens[bin] = aligned + int64(len(prepared.Payload))
-	p.prepared[key] = preparedBlob{pos: pos, uncmp: prepared.UncmpSize, cmp: prepared.CmpSize}
+	p.prepared[key] = preparedBlob{
+		pos:         pos,
+		uncmp:       prepared.UncmpSize,
+		cmp:         prepared.CmpSize,
+		compressed:  compress,
+		contentHash: contentHash,
+		payloadHash: sha256Hex(prepared.Payload),
+	}
 	return pos, prepared.UncmpSize, prepared.CmpSize, nil
 }
 
@@ -279,6 +300,14 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 	if config.GameRoot(p.ID()) == "" {
 		return out, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
 	}
+	man, _, err := loadInsertManifest(part)
+	if err != nil {
+		return out, err
+	}
+	if man == nil {
+		man = emptyInsertManifest()
+	}
+	origIndex := buildOriginalIndex(part, p, man)
 
 	type work struct {
 		item int
@@ -319,6 +348,22 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 			out[w.item].Reason = "caminho não encontrado no índice"
 			continue
 		}
+		refs := idx.Coll.FindByPathFold(w.ref.origPath)
+		if len(refs) == 0 {
+			out[w.item].Reason = "caminho não encontrado no índice"
+			continue
+		}
+		oldInfos := make([]string, len(refs))
+		for i, ref := range refs {
+			oldInfos[i] = idx.Coll.Chunks[ref.Chunk].Entries[ref.Entry].FileInfo
+		}
+		binRel, rerr := relTo(config.GameRoot(part), idx.Container)
+		if rerr != nil {
+			return out, fmt.Errorf("bin de %s: %w", it.RelPath, rerr)
+		}
+		contentHash := sha256Hex(it.Data)
+		at := time.Now().UTC()
+
 		// Já aponta para bytes idênticos? Não reanexa.
 		if cur, xerr := whitebin.ExtractBytes(idx.Container, w.ref.origPath, idx.Coll); xerr == nil && bytes.Equal(cur, it.Data) {
 			out[w.item].Inserted = true
@@ -326,11 +371,52 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 			out[w.item].Targets++
 			out[w.item].Entries++
 			out[w.item].Binaries = appendUnique(out[w.item].Binaries, idx.Container)
+			if loc, ok := parseFileInfo(oldInfos[0]); ok {
+				plan.blobs = append(plan.blobs, insertledger.BlobRecord{
+					Bin:             binRel,
+					PosSectors:      loc.PosSectors,
+					UncmpSize:       loc.UncmpSize,
+					CmpSize:         loc.CmpSize,
+					Compressed:      loc.IsCompressed(),
+					ContentSHA256:   contentHash,
+					FirstInsertedAt: at,
+					LastVerifiedAt:  at,
+					PackageID:       man.PackageID,
+				})
+			}
 			continue
 		}
-		pos, uncmp, cmp, err := plan.appendBlob(idx.Container, it.Data, compressed, true)
-		if err != nil {
-			return out, fmt.Errorf("planejando %s: %w", it.RelPath, err)
+
+		var pos uint64
+		var uncmp, cmp uint32
+		reused := false
+		if blob, ok := man.FindBlob(binRel, compressed, contentHash); ok {
+			if raw, xerr := whitebin.ExtractAt(idx.Container, blob.PosSectors, blob.UncmpSize, blob.CmpSize); xerr == nil && sha256Hex(raw) == contentHash {
+				pos, uncmp, cmp = blob.PosSectors, blob.UncmpSize, blob.CmpSize
+				reused = true
+				blob.LastVerifiedAt = at
+				plan.blobs = append(plan.blobs, blob)
+			}
+		}
+		if !reused {
+			pos, uncmp, cmp, err = plan.appendBlob(idx.Container, it.Data, compressed, true)
+			if err != nil {
+				return out, fmt.Errorf("planejando %s: %w", it.RelPath, err)
+			}
+			if prep, ok := plan.prepared[preparedKey(idx.Container, it.Data, compressed)]; ok {
+				plan.blobs = append(plan.blobs, insertledger.BlobRecord{
+					Bin:             binRel,
+					PosSectors:      prep.pos,
+					UncmpSize:       prep.uncmp,
+					CmpSize:         prep.cmp,
+					Compressed:      compressed,
+					ContentSHA256:   contentHash,
+					PayloadSHA256:   prep.payloadHash,
+					FirstInsertedAt: at,
+					LastVerifiedAt:  at,
+					PackageID:       man.PackageID,
+				})
+			}
 		}
 		n, err := idx.Coll.SetAddressByPathFold(w.ref.origPath, pos, uncmp, cmp)
 		if err != nil {
@@ -344,6 +430,56 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 		out[w.item].CmpSize = cmp
 		out[w.item].Binaries = appendUnique(out[w.item].Binaries, idx.Container)
 		touched[idx] = true
+
+		filelistRel, rerr := relTo(config.GameRoot(part), diskIndexPath(idx))
+		if rerr != nil {
+			return out, fmt.Errorf("filelist de %s: %w", it.RelPath, rerr)
+		}
+		chain := indexVirtualChain(idx)
+		for occ, ref := range refs {
+			newInfo := idx.Coll.Chunks[ref.Chunk].Entries[ref.Entry].FileInfo
+			newLoc, _ := parseFileInfo(newInfo)
+			origInfo := oldInfos[occ]
+			origSource := "current"
+			if old, ok := findPatch(man, patchKey(insertledger.PatchRecord{
+				Filelist: filelistRel, IndexVirtual: chain,
+				EntryPath: w.ref.origPath, Occurrence: occ,
+			})); ok && old.OriginalFileInfo != "" {
+				origInfo = old.OriginalFileInfo
+				origSource = old.OriginalSource
+			} else if origIndex != nil {
+				if info, ok := origIndex.fileInfo(idx, w.ref.origPath, occ); ok {
+					origInfo = info
+					origSource = "backup"
+				}
+			}
+			origLoc, _ := parseFileInfo(origInfo)
+			prevLoc, _ := parseFileInfo(oldInfos[occ])
+			plan.patches = append(plan.patches, insertledger.PatchRecord{
+				Filelist:         filelistRel,
+				IndexVirtual:     chain,
+				Level:            idx.Level,
+				RelPath:          it.RelPath,
+				EntryPath:        w.ref.origPath,
+				Occurrence:       occ,
+				Bin:              binRel,
+				OriginalFileInfo: origInfo,
+				OriginalPos:      origLoc.PosSectors,
+				OriginalUncmp:    origLoc.UncmpSize,
+				OriginalCmp:      origLoc.CmpSize,
+				OriginalSource:   origSource,
+				PreviousFileInfo: oldInfos[occ],
+				PreviousPos:      prevLoc.PosSectors,
+				PreviousUncmp:    prevLoc.UncmpSize,
+				PreviousCmp:      prevLoc.CmpSize,
+				NewFileInfo:      newInfo,
+				NewPos:           newLoc.PosSectors,
+				NewUncmp:         newLoc.UncmpSize,
+				NewCmp:           newLoc.CmpSize,
+				ContentSHA256:    contentHash,
+				At:               at,
+			})
+		}
 	}
 
 	if len(touched) == 0 {
@@ -476,15 +612,180 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 	return out, nil
 }
 
-// RestoreFilelistInserts desfaz as inserções da part: restaura os filelists
-// do backup e trunca os white bins de volta ao tamanho original. Ao final,
-// remove o manifesto e os backups — é o "reverter" completo da UI.
-//
-// A restauração dos filelists vem PRIMEIRO: se o truncamento falhar, o índice
-// novo continua apontando para dados que ainda existem. Se truncar primeiro,
-// um filelist novo apontaria para regiões inexistentes.
+// RestoreFilelistInserts desfaz as inserções da part. Com todos os filelists
+// compatíveis, restaura o backup inteiro e trunca os bins; com mods externos,
+// restaura somente as linhas registradas no ledger e não trunca.
 func (s *Service) RestoreFilelistInserts(part string) (dto.FilelistRestoreResult, error) {
 	return s.restoreFilelistInserts(part, false)
+}
+
+// filelistsCompatible informa se TODOS os filelists do ledger estão no último
+// estado gravado pelo app (ou já no backup) e se o backup confere. Só nesse
+// caso o fast path de restaurar o filelist inteiro é seguro.
+func filelistsCompatible(man *insertManifest) bool {
+	if man == nil {
+		return false
+	}
+	for path := range man.Filelists {
+		cur, err := os.ReadFile(path)
+		if err != nil {
+			return false
+		}
+		st := man.State[path]
+		curHash := sha1Hex(cur)
+		if st.LastWrittenSHA1 == "" || (curHash != st.LastWrittenSHA1 && curHash != st.BackupSHA1) {
+			return false
+		}
+		backup := man.Filelists[path]
+		raw, err := os.ReadFile(backup)
+		if err != nil {
+			return false
+		}
+		if st.BackupSHA1 != "" && sha1Hex(raw) != st.BackupSHA1 {
+			return false
+		}
+	}
+	return true
+}
+
+// restorePatches restaura somente as linhas registradas no ledger. É o caminho
+// usado quando o filelist tem mods externos: o backup inteiro não pode ser
+// restaurado sem apagar essas alterações.
+func (s *Service) restorePatches(part string, man *insertManifest, ledgerPath string) (dto.FilelistRestoreResult, error) {
+	part = config.NormalizePart(part)
+	res := dto.FilelistRestoreResult{Warnings: []string{}}
+	p := parts.Get(part)
+	gameRoot := config.GameRoot(part)
+	if gameRoot == "" {
+		return res, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
+	}
+	disc := DiscoverPart(p)
+	touched := map[*FilelistIndex]bool{}
+	var applied []insertledger.PatchRecord
+	var remaining []insertledger.PatchRecord
+
+	for _, patch := range man.Patches {
+		diskPath := filepath.Join(gameRoot, filepath.FromSlash(patch.Filelist))
+		idx := findLiveIndex(disc, diskPath, patch.IndexVirtual)
+		if idx == nil {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: índice não encontrado; linha preservada", patch.EntryPath))
+			remaining = append(remaining, patch)
+			continue
+		}
+		refs := idx.Coll.FindByPathFold(patch.EntryPath)
+		if patch.Occurrence < 0 || patch.Occurrence >= len(refs) {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: ocorrência não encontrada; linha preservada", patch.EntryPath))
+			remaining = append(remaining, patch)
+			continue
+		}
+		cur := idx.Coll.Chunks[refs[patch.Occurrence].Chunk].Entries[refs[patch.Occurrence].Entry].FileInfo
+		if !fileInfoMatchesNew(cur, patch) {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: linha alterada fora do app; preservada", patch.EntryPath))
+			remaining = append(remaining, patch)
+			continue
+		}
+		if patch.OriginalFileInfo == "" {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: linha original ausente no ledger; preservada", patch.EntryPath))
+			remaining = append(remaining, patch)
+			continue
+		}
+		ok, err := idx.Coll.SetFileInfoByPathFold(patch.EntryPath, patch.Occurrence, patch.OriginalFileInfo)
+		if err != nil || !ok {
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%s: não foi possível restaurar a linha; preservada", patch.EntryPath))
+			remaining = append(remaining, patch)
+			continue
+		}
+		applied = append(applied, patch)
+		touched[idx] = true
+	}
+
+	if len(touched) > 0 {
+		rp := newInsertPlan()
+		all := map[*FilelistIndex]bool{}
+		for idx := range touched {
+			for cur := idx; cur != nil; cur = cur.ParentIndex {
+				all[cur] = true
+			}
+		}
+		list := make([]*FilelistIndex, 0, len(all))
+		for idx := range all {
+			list = append(list, idx)
+		}
+		sort.Slice(list, func(i, j int) bool {
+			if list[i].Level != list[j].Level {
+				return list[i].Level > list[j].Level
+			}
+			return list[i].Path < list[j].Path
+		})
+		for _, idx := range list {
+			data, err := idx.Coll.Build()
+			if err != nil {
+				return res, fmt.Errorf("reconstruindo %s: %w", IndexNameOf(idx), err)
+			}
+			if _, err := fl.Parse(data, p.GameCode()); err != nil {
+				return res, fmt.Errorf("índice reconstruído inválido (%s): %w", IndexNameOf(idx), err)
+			}
+			if idx.Level == 0 || idx.IndexBin == "" {
+				rp.addWrite(idx.Path, data)
+				continue
+			}
+			parent := idx.ParentIndex
+			if parent == nil {
+				return res, fmt.Errorf("índice embutido sem pai: %s", idx.Path)
+			}
+			_, compressed := parent.Coll.PathCompressionFold(idx.Virtual)
+			pos, uncmp, cmp, err := rp.appendBlob(idx.IndexBin, data, compressed, false)
+			if err != nil {
+				return res, fmt.Errorf("gravando índice %s no pai: %w", IndexNameOf(idx), err)
+			}
+			if _, err := parent.Coll.SetAddressByPathFold(idx.Virtual, pos, uncmp, cmp); err != nil {
+				return res, fmt.Errorf("reapontando índice %s no pai: %w", IndexNameOf(idx), err)
+			}
+		}
+
+		for bin, orig := range rp.snapshots {
+			st, err := os.Stat(bin)
+			if err != nil {
+				return res, fmt.Errorf("white bin %s: %w", filepath.Base(bin), err)
+			}
+			if st.Size() != orig {
+				return res, fmt.Errorf("white bin %s mudou durante o restore (tamanho %d, esperado %d)", filepath.Base(bin), st.Size(), orig)
+			}
+		}
+		for _, op := range rp.appends {
+			if err := whitebin.AppendPayload(op.bin, op.offset, op.payload); err != nil {
+				return res, fmt.Errorf("gravando em %s: %w", filepath.Base(op.bin), err)
+			}
+		}
+		for _, path := range rp.order {
+			if err := writeFileAtomic(path, rp.writes[path]); err != nil {
+				return res, fmt.Errorf("gravando filelist %s: %w", filepath.Base(path), err)
+			}
+			// Não atualizar LastWrittenSHA1 aqui: o filelist continua com mods
+			// externos, então uma nova tentativa deve permanecer no restore por
+			// linha (o fast path restauraria o backup inteiro e apagaria mods).
+			res.Filelists++
+		}
+		for bin, size := range rp.lens {
+			man.BinLast[bin] = size
+			man.BinMod[bin] = fileModUnix(bin)
+		}
+	}
+
+	man.Patches = remaining
+	if len(remaining) == 0 {
+		for _, backup := range man.Filelists {
+			_ = os.Remove(backup)
+		}
+		_ = os.Remove(ledgerPath)
+	} else if len(applied) > 0 {
+		man.UpdatedAt = time.Now().UTC()
+		_ = saveInsertManifest(part, man)
+	}
+
+	res.Applied = res.Filelists
+	invalidateAfterFilelistWrite(part)
+	return res, nil
 }
 
 // restoreFilelistInserts é o motor do restore. keepBackup mantém o manifesto e
@@ -507,6 +808,15 @@ func (s *Service) restoreFilelistInserts(part string, keepBackup bool) (dto.File
 		return res, err
 	}
 	if man == nil {
+		return res, nil
+	}
+
+	if !filelistsCompatible(man) {
+		if len(man.Patches) > 0 {
+			return s.restorePatches(part, man, path)
+		}
+		res.Warnings = append(res.Warnings,
+			"filelist foi alterado fora do app e não há linhas originais no ledger; nada foi restaurado para não apagar mods")
 		return res, nil
 	}
 
@@ -734,17 +1044,17 @@ func storeFilelistBackup(part, path string, data []byte) (string, error) {
 	return backup, nil
 }
 
-// saveInsertManifest grava o manifesto no caminho padrão da part.
+// saveInsertManifest grava o ledger gob no caminho padrão da part.
 func saveInsertManifest(part string, man *insertManifest) error {
-	path, err := insertManifestPath(part)
+	path, err := insertLedgerPath(part)
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(man, "", "  ")
+	led, err := ledgerFromManifest(part, man)
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(path, data)
+	return insertledger.Save(path, led)
 }
 
 // fileModUnix devolve o mtime em UnixNano (0 se falhar).
@@ -799,6 +1109,10 @@ const (
 
 type insertManifest struct {
 	Version   int                            `json:"version"`
+	PackageID string                         `json:"package_id,omitempty"`
+	Status    string                         `json:"status,omitempty"`
+	CreatedAt time.Time                      `json:"created_at,omitempty"`
+	UpdatedAt time.Time                      `json:"updated_at,omitempty"`
 	Bins      map[string]int64               `json:"bins"`
 	BinLast   map[string]int64               `json:"bin_last_size,omitempty"`
 	BinMod    map[string]int64               `json:"bin_last_mod_unix,omitempty"`
@@ -806,6 +1120,8 @@ type insertManifest struct {
 	State     map[string]insertFilelistState `json:"filelist_state,omitempty"`
 	Pending   *insertPending                 `json:"pending,omitempty"`
 	Inserts   []insertRecord                 `json:"inserts"`
+	Blobs     []insertledger.BlobRecord      `json:"-"`
+	Patches   []insertledger.PatchRecord     `json:"-"`
 }
 
 // insertFilelistState guarda a identidade do backup e do último conteúdo
@@ -842,21 +1158,46 @@ func insertManifestPath(part string) (string, error) {
 	return filepath.Join(mods, insertManifestName), nil
 }
 
+func insertLedgerPath(part string) (string, error) {
+	mods, err := config.PartRoot("mods", part)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(mods, insertLedgerName), nil
+}
+
 func loadInsertManifest(part string) (*insertManifest, string, error) {
-	path, err := insertManifestPath(part)
+	ledgerPath, err := insertLedgerPath(part)
 	if err != nil {
 		return nil, "", err
 	}
-	data, err := os.ReadFile(path)
+	if led, lerr := insertledger.Load(ledgerPath); lerr == nil {
+		man, merr := manifestFromLedger(part, led)
+		if merr != nil {
+			return nil, ledgerPath, merr
+		}
+		reconcilePendingManifest(part, man)
+		return man, ledgerPath, nil
+	} else if !errors.Is(lerr, insertledger.ErrNotFound) {
+		return nil, ledgerPath, lerr
+	}
+
+	// Migração somente-leitura do JSON v2 antigo. O formato canônico passa a
+	// ser o gob; o JSON é renomeado para .bak depois da conversão.
+	jsonPath, err := insertManifestPath(part)
+	if err != nil {
+		return nil, "", err
+	}
+	data, err := os.ReadFile(jsonPath)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return nil, path, nil
+			return nil, ledgerPath, nil
 		}
-		return nil, path, err
+		return nil, jsonPath, err
 	}
 	var man insertManifest
 	if err := json.Unmarshal(data, &man); err != nil {
-		return nil, path, fmt.Errorf("manifesto de inserções ilegível: %w", err)
+		return nil, jsonPath, fmt.Errorf("manifesto de inserções ilegível: %w", err)
 	}
 	if man.Bins == nil {
 		man.Bins = map[string]int64{}
@@ -873,8 +1214,24 @@ func loadInsertManifest(part string) (*insertManifest, string, error) {
 	if man.State == nil {
 		man.State = map[string]insertFilelistState{}
 	}
+	if man.PackageID == "" {
+		man.PackageID = defaultPackageID
+	}
+	if man.Status == "" {
+		man.Status = insertledger.StatusInstalled
+	}
+	if man.CreatedAt.IsZero() {
+		man.CreatedAt = time.Now().UTC()
+	}
+	if man.UpdatedAt.IsZero() {
+		man.UpdatedAt = man.CreatedAt
+	}
 	reconcilePendingManifest(part, &man)
-	return &man, path, nil
+	if err := saveInsertManifest(part, &man); err != nil {
+		return nil, jsonPath, fmt.Errorf("migrando manifesto para gob: %w", err)
+	}
+	_ = os.Rename(jsonPath, jsonPath+".bak")
+	return &man, ledgerPath, nil
 }
 
 // reconcilePendingManifest resolve um insert interrompido: se os arquivos já
@@ -920,9 +1277,19 @@ func sha1Hex(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func sha256Hex(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 func emptyInsertManifest() *insertManifest {
+	now := time.Now().UTC()
 	return &insertManifest{
-		Version:   2,
+		Version:   3,
+		PackageID: defaultPackageID,
+		Status:    insertledger.StatusInstalled,
+		CreatedAt: now,
+		UpdatedAt: now,
 		Bins:      map[string]int64{},
 		BinLast:   map[string]int64{},
 		BinMod:    map[string]int64{},
@@ -939,7 +1306,9 @@ func writePendingManifest(part string, plan *insertPlan) error {
 	if man == nil {
 		man = emptyInsertManifest()
 	}
-	man.Version = 2
+	man.Version = 3
+	man.Status = insertledger.StatusInstalling
+	man.UpdatedAt = time.Now().UTC()
 	man.Pending = &insertPending{
 		Files: map[string]string{},
 		Bins:  map[string]int64{},
@@ -965,7 +1334,9 @@ func recordInsertManifest(part string, plan *insertPlan, out []InsertOutcome, fi
 	if man == nil {
 		man = emptyInsertManifest()
 	}
-	man.Version = 2
+	man.Version = 3
+	man.Status = insertledger.StatusInstalled
+	man.UpdatedAt = time.Now().UTC()
 	man.Pending = nil
 	for bin, orig := range plan.snapshots {
 		if _, ok := man.Bins[bin]; !ok {
@@ -1006,6 +1377,12 @@ func recordInsertManifest(part string, plan *insertPlan, out []InsertOutcome, fi
 			Entries:    o.Entries,
 			At:         now,
 		})
+	}
+	for _, b := range plan.blobs {
+		upsertBlob(man, b)
+	}
+	for _, p := range plan.patches {
+		upsertPatch(man, p)
 	}
 	if err := saveInsertManifest(part, man); err != nil {
 		logging.Error("filelist: gravando manifesto: %v", err)

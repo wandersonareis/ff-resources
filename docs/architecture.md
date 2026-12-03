@@ -314,10 +314,11 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   nos índices são reapontadas. A cadeia embutida é regravada de baixo para
   cima (`filelist_z000u` → `white_imgu` → `filelistu`), e os filelists de disco
   são gravados por último, de forma atômica. O navegador de filelist passa a
-  mostrar o conteúdo inserido; `/data` continua intocado. O manifesto em
-  `mods/partN/filelist-inserts.json` guarda o tamanho original dos bins, o
-  backup dos filelists e o hash do último estado gravado, para "Reverter
-  inserções" e detecção de alteração externa. No import de imagens os dois
+  mostrar o conteúdo inserido; `/data` continua intocado. O ledger binário
+  gob em `mods/partN/filelist-inserts.dat` guarda o tamanho original dos bins,
+  o backup dos filelists, hashes do último estado, blobs (hash → posição/tempo)
+  e patches por ocorrência com a linha original/previous/new. Não há cópia de
+  white bin; o antigo JSON v2 é lido uma vez e migrado. No import de imagens os dois
   destinos são independentes: **Comprimir** (marcado por padrão) converte e
   grava em `mods/`; **Inserir** (desmarcado por padrão) grava no filelist.
   A escolha fica SEMPRE no sumário (bulk, arquivo único ou imagem aberta),
@@ -426,15 +427,24 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   do app (diferente do backup e do último insert do app), o preview reporta o
   conflito e o modal oferece **Rebasear** (adota o estado atual como nova base)
   ou **Abortar**. **Reverter não aparece no conflito**: alteração externa nunca
-  é descartada automaticamente. O "Reverter inserções" normal só executa quando
-  backup e filelist estão compatíveis; com alteração externa ele recusa e orienta
-  rebasear. O rebase atualiza o backup e o tamanho-base dos bins do índice
-  afetado; o Reverter passa a desfazer só as inserções posteriores ao rebase.
+  é descartada automaticamente. O rebase atualiza o backup e o tamanho-base dos
+  bins do índice afetado e **limpa os patches antigos**; o Reverter passa a
+  desfazer só as inserções posteriores ao rebase.
+- **Reverter inserções**: o fast path restaura o backup inteiro apenas quando
+  todos os filelists estão exatamente no último estado gravado pelo app e o
+  backup confere. Com qualquer mod externo, o restore é **por linha**: cada
+  ocorrência alterada pelo app volta para a `OriginalFileInfo` exata gravada no
+  ledger; linhas sem patch ficam intactas. Mod externo posterior na mesma linha
+  (estado diferente do `NewFileInfo`) é preservado com aviso, e não há
+  truncamento de bin nesse caminho. Mod de texto/imagem anterior pode ser
+  sobrescrito pelo app; o restore devolve a linha original registrada, que
+  aponta para o binário que já existia no white bin.
 - **Bulk sem restore**: o lote **não** desfaz mais as inserções anteriores antes
   de validar. A validação usa a visão de baseline (backup/atual por caminho) e o
   bulk preserva inserts feitos por import por nó/arquivo único. Inserção é
-  idempotente: antes de anexar, o app compara os bytes já apontados pelo filelist;
-  conteúdo idêntico não é reanexado.
+  idempotente: antes de anexar, o app compara os bytes já apontados pelo filelist
+  e consulta o índice de blobs do ledger (SHA-256 do conteúdo); conteúdo idêntico
+  não é reanexado, inclusive entre caminhos e execuções.
 - **Avisos de 100% idêntico**: saem em **uma linha agregada por operação de
   import** (contagem + poucos exemplos), não uma por unidade. O agregado só
   inclui unidades sem mudanças (`changed==0`); unidade 100% igual ao original que
