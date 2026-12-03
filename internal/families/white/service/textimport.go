@@ -14,9 +14,11 @@ package service
 // rejeitado por causa de uma row. Um Source divergente só gera aviso (a
 // tradução continua sendo aplicada pela chave).
 //
-// A fonte do PRISTINE é a validada: filelist/white bin primeiro (o dado real
-// do jogo), com data/partN só como fallback quando a unidade não está
-// indexada. O /data pode estar incompleto/velho; o filelist não.
+// A fonte do PRISTINE é a visão de baseline por caminho: o backup do app para
+// caminhos limpos (o próprio filelist vivo quando não há backup), o filelist
+// atual para caminhos alterados fora do app (mods externos são esperados) e
+// data/partN só como fallback quando a unidade não está indexada. Ausência nas
+// duas fontes é erro.
 //
 // Destinos independentes (TextImportOptions):
 //
@@ -512,7 +514,8 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	plan.summary.Languages = langList
 
 	var totalApplicable, totalIdenticalCur, totalIdenticalOrig int
-	unitIdenticalWarnings := make([]string, 0, len(unitIDs))
+	unitIdenticalWarnings := make([]string, 0)
+	identicalAgg := &identicalWarningAgg{}
 
 	for _, unitID := range unitIDs {
 		u := acc.units[unitID]
@@ -520,14 +523,24 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		unit, err := resolveTextUnitSource(part, unitID, source)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
-			plan.batch.Warnings = append(plan.batch.Warnings, msg)
-			plan.summary.Warnings = append(plan.summary.Warnings, msg)
+			plan.batch.Errors = append(plan.batch.Errors, msg)
+			plan.summary.Errors = append(plan.summary.Errors, msg)
 			plan.summary.Entries = append(plan.summary.Entries, dto.ImportEntryInfo{
 				ID:    unitID,
 				Key:   part + "/" + unitID,
 				Error: err.Error(),
 			})
 			continue
+		}
+		if c := ConflictForUnit(part, unit); c.Changed {
+			if plan.summary.Conflict == nil {
+				plan.summary.Conflict = &dto.FilelistConflict{}
+			}
+			if plan.batch.Conflict == nil {
+				plan.batch.Conflict = &dto.FilelistConflict{}
+			}
+			MergeFilelistConflict(plan.summary.Conflict, c)
+			MergeFilelistConflict(plan.batch.Conflict, c)
 		}
 		if skip != nil && skip[bulkKey(unit.Primary)] {
 			continue
@@ -634,7 +647,13 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		if msg := textIdenticalMessage(
 			unitID+": ", applicable, identicalCur, identicalOrig, changed,
 		); msg != "" {
-			unitIdenticalWarnings = append(unitIdenticalWarnings, msg)
+			if changed == 0 {
+				identicalAgg.add(unitID, applicable, identicalCur, identicalOrig)
+			} else {
+				// 100% igual ao original, mas ainda reverteria tradução:
+				// aviso próprio, não entra no agregado "nada a importar".
+				unitIdenticalWarnings = append(unitIdenticalWarnings, msg)
+			}
 		}
 		if changed > 0 {
 			plan.units = append(plan.units, &textImportUnitPlan{
@@ -672,6 +691,10 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		plan.batch.Warnings = append(plan.batch.Warnings, msg)
 		plan.summary.Warnings = append(plan.summary.Warnings, msg)
 	} else {
+		if msg := identicalAgg.message(); msg != "" {
+			plan.batch.Warnings = append(plan.batch.Warnings, msg)
+			plan.summary.Warnings = append(plan.summary.Warnings, msg)
+		}
 		plan.batch.Warnings = append(plan.batch.Warnings, unitIdenticalWarnings...)
 		plan.summary.Warnings = append(plan.summary.Warnings, unitIdenticalWarnings...)
 	}
@@ -698,6 +721,44 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	plan.summary.Warnings = append(plan.summary.Warnings, acc.warnings...)
 	plan.summary.Errors = plan.batch.Errors
 	return plan, nil
+}
+
+// identicalWarningAgg agrega unidades que não mudam nada para não inflar o
+// resumo/log com uma linha de "100% idêntico" por unidade.
+type identicalWarningAgg struct {
+	units         []string
+	applicable    int
+	identicalCur  int
+	identicalOrig int
+}
+
+func (a *identicalWarningAgg) add(unitID string, applicable, identicalCur, identicalOrig int) {
+	if applicable <= 0 {
+		return
+	}
+	a.units = append(a.units, unitID)
+	a.applicable += applicable
+	a.identicalCur += identicalCur
+	a.identicalOrig += identicalOrig
+}
+
+func (a *identicalWarningAgg) message() string {
+	if a == nil || len(a.units) == 0 {
+		return ""
+	}
+	if len(a.units) == 1 {
+		return textIdenticalMessage(a.units[0]+": ", a.applicable, a.identicalCur, a.identicalOrig, 0)
+	}
+	const examples = 5
+	shown := a.units
+	suffix := ""
+	if len(shown) > examples {
+		shown = shown[:examples]
+		suffix = fmt.Sprintf(" (+%d)", len(a.units)-examples)
+	}
+	return fmt.Sprintf(
+		"artefato: %d unidade(s) sem mudanças (100%% idênticas ao texto atual/original); nada a importar nelas: %s%s",
+		len(a.units), strings.Join(shown, ", "), suffix)
 }
 
 // truncateImportText encurta o texto para o resumo de rows ignoradas.
@@ -922,7 +983,7 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 	}
 
 	if opts.InsertFilelist && len(insertItems) > 0 {
-		outcomes, ierr := s.InsertBlobs(part, insertItems)
+		outcomes, ierr := s.InsertBlobs(part, insertItems, opts.FilelistConflictResolution)
 		if ierr != nil {
 			insertErr = ierr
 			plan.batch.Errors = append(plan.batch.Errors, "filelist: "+ierr.Error())

@@ -360,11 +360,14 @@ export function useImageActions({
    * com a regra da imagem igual ao binário sendo reimportada junto com as
    * cópias) e chama o backend. Só o que está marcado é gravado.
    */
-  const confirmImportImages = async () => {
+  const confirmImportImages = async (resolution?: string) => {
     if (!pendingPreview) return;
     if (!importOptions.write_mods && !importOptions.insert_filelist) return;
     const options = importOptions;
-    const selection = buildImageImportSelection(pendingPreview, options);
+    const selection = {
+      ...buildImageImportSelection(pendingPreview, options),
+      ...(resolution ? { filelist_conflict_resolution: resolution } : {}),
+    };
     setBusy('importBatch');
     const toastId = 'importImages';
     toast.loading('Importando imagens…', { id: toastId });

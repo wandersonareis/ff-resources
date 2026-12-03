@@ -40,11 +40,18 @@ type PartDiscovery struct {
 // cópia da pasta de dados da part, depois a que tem white bin par, depois o
 // caminho mais curto (empate: ordem alfabética).
 func DiscoverPart(p parts.Part) PartDiscovery {
+	return DiscoverPartWith(p, liveFilelistLoader{part: p.ID()})
+}
+
+// DiscoverPartWith é DiscoverPart com a origem das coleções injetada. A
+// descoberta de backup usa este ponto para montar a cadeia a partir dos .bak,
+// sem contaminar os caches do filelist vivo.
+func DiscoverPartWith(p parts.Part, loader filelistLoader) PartDiscovery {
 	disk := ListDiskRoots(p)
 	var indexes []*FilelistIndex
 	if config.GameRoot(p.ID()) != "" {
 		_, bins := ScanPartFiles(p)
-		indexes = DiscoverFilelists(p, disk, bins)
+		indexes = DiscoverFilelistsWith(p, disk, bins, loader)
 	}
 
 	byName := map[string]common.FilelistRoot{}

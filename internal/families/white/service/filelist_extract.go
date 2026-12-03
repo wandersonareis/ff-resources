@@ -33,8 +33,10 @@ type FilelistExtractResult struct {
 	Requested    int      `json:"requested"`
 	Written      int      `json:"written"`
 	Skipped      int      `json:"skipped"`
+	Pristine     bool     `json:"pristine,omitempty"`
 	Done         []string `json:"done,omitempty"`
 	SkippedFiles []string `json:"skipped_files,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`
 	Errors       []string `json:"errors,omitempty"`
 }
 
@@ -76,6 +78,52 @@ func ExtractIndexEntriesToData(dataDir, zone string, idx *FilelistIndex, selecte
 	return result
 }
 
+// extractIndexEntriesToDataBaseline é a extração usada pelos fluxos da UI:
+// prefere a visão de baseline (backup pristine para caminho limpo; estado
+// atual para caminho externo) e só cai no índice vivo quando o caminho não
+// está na visão. Assim data/ não recebe a tradução já inserida.
+func extractIndexEntriesToDataBaseline(part, dataDir, zone string, idx *FilelistIndex, selected []IndexEntry, force bool) FilelistExtractResult {
+	result := FilelistExtractResult{Zone: zone, Requested: len(selected)}
+	man, _, _ := loadInsertManifest(part)
+	for _, e := range selected {
+		dataPath := FilelistDataPath(zone, e.Path)
+		dst := filepath.Join(dataDir, filepath.FromSlash(dataPath))
+		if !force {
+			if _, serr := os.Stat(dst); serr == nil {
+				result.Skipped++
+				result.SkippedFiles = append(result.SkippedFiles, dst)
+				continue
+			}
+		}
+		raw, xerr := ReadBaselineFilelistBytes(part, dataPath)
+		if xerr == nil && man != nil {
+			result.Pristine = true
+		}
+		if xerr != nil {
+			raw, xerr = whitebin.ExtractBytes(idx.Container, e.Path, idx.Coll)
+		}
+		if xerr != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", e.Path, xerr))
+			continue
+		}
+		if merr := os.MkdirAll(filepath.Dir(dst), 0o755); merr != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", dataPath, merr))
+			continue
+		}
+		if werr := os.WriteFile(dst, raw, 0o644); werr != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", dataPath, werr))
+			continue
+		}
+		result.Written++
+		result.Done = append(result.Done, dst)
+	}
+	if result.Pristine {
+		result.Warnings = append(result.Warnings,
+			"inserções ativas: extraído da visão de baseline (backup/atual)")
+	}
+	return result
+}
+
 // ExtractFilelistEntries é o "Extrair binário em data/" do filelist: resolve
 // o índice da raiz, seleciona os caminhos (arquivo ou diretório) e grava os
 // arquivos REAIS (descomprimindo o zlib do white bin) em data/partN, no
@@ -97,12 +145,13 @@ func (Service) ExtractFilelistEntries(part, root string, paths []string, force b
 	if err != nil {
 		return dto.BatchResult{Done: []string{}, Failed: []string{}}, err
 	}
-	extracted := ExtractIndexEntriesToData(dataDir, zone, idx, selected, force)
+	extracted := extractIndexEntriesToDataBaseline(part, dataDir, zone, idx, selected, force)
 	res = dto.BatchResult{
-		Done:    extracted.Done,
-		Failed:  extracted.Errors,
-		Skipped: extracted.SkippedFiles,
-		Total:   extracted.Requested,
+		Done:     extracted.Done,
+		Failed:   extracted.Errors,
+		Skipped:  extracted.SkippedFiles,
+		Warnings: extracted.Warnings,
+		Total:    extracted.Requested,
 	}
 	if res.Done == nil {
 		res.Done = []string{}

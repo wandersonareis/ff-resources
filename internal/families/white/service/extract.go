@@ -47,7 +47,7 @@ func (Service) ExtractFilelistToData(part, root string, paths []string, force bo
 		return result, fmt.Errorf("filelist: nenhum arquivo encontrado em %s", root)
 	}
 
-	extracted := ExtractIndexEntriesToData(dataDir, zone, idx, selected, force)
+	extracted := extractIndexEntriesToDataBaseline(part, dataDir, zone, idx, selected, force)
 	extracted.Root = result.Root
 	extracted.Zone = result.Zone
 	return extracted, nil

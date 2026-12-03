@@ -11,11 +11,12 @@ import (
 
 // Baseline modes for an import:
 //
-//	baselineCompress: the import writes to mods/ ("Comprimir"). The pristine is
-//	  the validated filelist first, with data/partN as fallback. Without a valid
-//	  game folder there is no filelist source, so data is used.
-//	baselineInsertOnly: the import only inserts into the filelist ("Inserir").
-//	  The target MUST come from the filelist; there is no data fallback.
+//	baselineCompress: the import writes to mods/ ("Comprimir"). The baseline is
+//	  the per-path filelist view (backup pristine for clean paths, current
+//	  filelist for externally changed paths), with data/partN as fallback.
+//	baselineInsertOnly: the import inserts into the filelist ("Inserir"). The
+//	  same per-path view applies; there is no requirement to be the factory
+//	  original, because external mods are expected.
 type baselineMode int
 
 const (
@@ -72,59 +73,62 @@ func readFilelistBytes(part, rel string) ([]byte, error) {
 	return f.Read()
 }
 
-// resolveBaseline chooses the target bytes for a rel path according to the
-// destination policy. It returns the effective source even on error so callers
-// can decide warning vs. error (data = warning for text, error for images).
-func resolveBaseline(part, rel string, mode baselineMode) (string, []byte, error) {
+// resolveBaseline chooses the target bytes for a rel path. A visão de baseline
+// já decide, POR CAMINHO, entre backup pristine e filelist atual; data/ é o
+// fallback quando o caminho não está no filelist.
+func resolveBaseline(part, rel string, _ baselineMode) (string, []byte, error) {
 	part = config.NormalizePart(part)
-	if mode == baselineInsertOnly {
-		if !gameFolderValid(part) {
-			return dto.ValidationSourceFilelist, nil, fmt.Errorf(
-				"filelist: instalação do jogo não configurada/válida para %s", part)
-		}
-		raw, err := readFilelistBytes(part, rel)
-		return dto.ValidationSourceFilelist, raw, err
+	var flErr error
+	if raw, err := ReadBaselineFilelistBytes(part, rel); err == nil {
+		return dto.ValidationSourceFilelist, raw, nil
+	} else {
+		flErr = err
 	}
-
-	if gameFolderValid(part) {
-		if raw, err := readFilelistBytes(part, rel); err == nil {
-			return dto.ValidationSourceFilelist, raw, nil
-		}
+	raw, dataErr := readDataOnlyFile(part, rel)
+	if dataErr == nil {
+		return dto.ValidationSourceData, raw, nil
 	}
-	raw, err := readDataOnlyFile(part, rel)
-	return dto.ValidationSourceData, raw, err
+	return "", nil, fmt.Errorf(
+		"%s: não encontrado no filelist (%v) nem em data/partN (%v)", rel, flErr, dataErr)
 }
 
-// resolveBaselineTextUnit resolves a text unit for the chosen destination.
-func resolveBaselineTextUnit(part, unitID string, mode baselineMode) (string, *TextUnit, error) {
+// resolveBaselineTextUnit resolves a text unit for the chosen destination. A
+// visão de baseline escolhe o backup ou o estado atual por caminho; data/ só
+// entra quando a unidade não está no filelist.
+func resolveBaselineTextUnit(part, unitID string, _ baselineMode) (string, *TextUnit, error) {
 	part = config.NormalizePart(part)
-	if mode == baselineInsertOnly {
-		if !gameFolderValid(part) {
-			return dto.ValidationSourceFilelist, nil, fmt.Errorf(
-				"filelist: instalação do jogo não configurada/válida para %s", part)
-		}
-		u, err := resolveFilelistTextUnitStrict(part, unitID)
-		return dto.ValidationSourceFilelist, u, err
+	var flErr error
+	if u, err := resolveFilelistTextUnitBaseline(part, unitID); err == nil {
+		return dto.ValidationSourceFilelist, u, nil
+	} else {
+		flErr = err
 	}
-
-	if gameFolderValid(part) {
-		if u, err := resolveFilelistTextUnitStrict(part, unitID); err == nil {
-			return dto.ValidationSourceFilelist, u, nil
-		}
+	u, dataErr := resolveTextUnitSource(part, unitID, dto.ValidationSourceData)
+	if dataErr == nil {
+		return dto.ValidationSourceData, u, nil
 	}
-	u, err := resolveTextUnitSource(part, unitID, dto.ValidationSourceData)
-	return dto.ValidationSourceData, u, err
+	return "", nil, fmt.Errorf(
+		"%s: não encontrado no filelist (%v) nem em data/partN (%v)", unitID, flErr, dataErr)
 }
 
 // resolveFilelistTextUnitStrict resolves a unit from the filelist/white bin
 // only. Unlike resolveValidatedTextUnit it never falls back to data/.
 func resolveFilelistTextUnitStrict(part, id string) (*TextUnit, error) {
+	return resolveFilelistTextUnitFrom(part, id, PartSources(parts.Get(part)))
+}
+
+// resolveFilelistTextUnitBaseline usa a visão de baseline por caminho.
+func resolveFilelistTextUnitBaseline(part, id string) (*TextUnit, error) {
+	return resolveFilelistTextUnitFrom(part, id, BaselineSources(part))
+}
+
+func resolveFilelistTextUnitFrom(part, id string, sources *SourceIndex) (*TextUnit, error) {
 	p := parts.Get(part)
 	dir, base, err := UnitScope(id)
 	if err != nil {
 		return nil, err
 	}
-	src := PartSources(p).UnitsOf(id)
+	src := sources.UnitsOf(id)
 	if len(src) == 0 {
 		return nil, fmt.Errorf("filelist: unidade %s não encontrada", id)
 	}

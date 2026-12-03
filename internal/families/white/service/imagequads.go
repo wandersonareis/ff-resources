@@ -57,13 +57,13 @@ type XfvTextureGroup struct {
 
 // XfvDocument é o resultado de ImageQuads.
 type XfvDocument struct {
-	Ref      string             `json:"ref"`
-	Records  []XfvRecordDTO     `json:"records"`
-	Quads    []XfvQuadDTO       `json:"quads"`
-	Textures []XfvTextureGroup  `json:"textures"`
-	Width    int                `json:"width"`  // primeira textura (compat)
-	Height   int                `json:"height"` // primeira textura (compat)
-	Modded   bool               `json:"modded"`
+	Ref      string            `json:"ref"`
+	Records  []XfvRecordDTO    `json:"records"`
+	Quads    []XfvQuadDTO      `json:"quads"`
+	Textures []XfvTextureGroup `json:"textures"`
+	Width    int               `json:"width"`  // primeira textura (compat)
+	Height   int               `json:"height"` // primeira textura (compat)
+	Modded   bool              `json:"modded"`
 }
 
 // XfvQuadEditDTO é a edição de um quad. Índices são os de XfvDocument.Quads.

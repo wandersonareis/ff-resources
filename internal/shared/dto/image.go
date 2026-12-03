@@ -86,6 +86,9 @@ type ImageDuplicate struct {
 type ImageImportOptions struct {
 	WriteMods      bool `json:"write_mods"`
 	InsertFilelist bool `json:"insert_filelist"`
+	// FilelistConflictResolution responde ao conflito de alvo alterado fora
+	// do app: "rebase" adota o estado atual; vazio/"abort" recusa o insert.
+	FilelistConflictResolution string `json:"filelist_conflict_resolution,omitempty"`
 }
 
 // ImageImportFileSummary é o resumo do import de UM arquivo de imagem na
@@ -119,6 +122,8 @@ type ImageImportFileSummary struct {
 	SavesBinary bool     `json:"saves_binary"`
 	Errors      []string `json:"errors"`
 	Warnings    []string `json:"warnings"`
+	// Conflict informa alvos alterados fora do app.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }
 
 // ImageImportResult é o resultado de uma importação em lote: o que entrou,
@@ -135,10 +140,11 @@ type ImageImportResult struct {
 // (extrair / replicar / deletar): o que deu certo, o que falhou (id:
 // motivo), o que foi pulado (já existe) e o total considerado.
 type BatchResult struct {
-	Done    []string `json:"done"`
-	Failed  []string `json:"failed"`
-	Skipped []string `json:"skipped,omitempty"`
-	Total   int      `json:"total"`
+	Done     []string `json:"done"`
+	Failed   []string `json:"failed"`
+	Skipped  []string `json:"skipped,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
+	Total    int      `json:"total"`
 }
 
 // ImageDuplicates é o resultado do binding leve das cópias — sem a imagem
@@ -198,6 +204,8 @@ type ImageImportPreviewEntry struct {
 	// Selected é o estado do checkbox da imagem (estado do modal): só as
 	// novas e válidas nascem marcadas.
 	Selected bool `json:"selected"`
+	// Conflict informa alvos alterados fora do app.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }
 
 // ImageImportPreview é o resumo devolvido pelo preview do import de
@@ -217,6 +225,8 @@ type ImageImportPreview struct {
 	// Errors agrega as falhas de validação por textura (formato DX,
 	// dimensões, mipmaps, IO, formato inválido) — estas não importam.
 	Errors []string `json:"errors"`
+	// Conflict informa alvos alterados fora do app no lote com Inserir.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }
 
 // ImageImportSelectionEntry é a decisão do modal para UMA imagem da
@@ -238,8 +248,12 @@ type ImageImportSelection struct {
 	Entries        []ImageImportSelectionEntry `json:"entries"`
 	WriteMods      bool                        `json:"write_mods"`
 	InsertFilelist bool                        `json:"insert_filelist"`
+	// FilelistConflictResolution responde ao conflito de alvo alterado fora
+	// do app: "rebase" adota o estado atual; vazio/"abort" recusa o insert.
+	FilelistConflictResolution string `json:"filelist_conflict_resolution,omitempty"`
 	// Source é o baseline usado para resolver o alvo: "data" no bulk
-	// (translated/images) e "filelist" no import pelo nó. Vazio = filelist.
+	// (translated/images) e "filelist" no import pelo nó. Vazio = data quando
+	// o container existir, senão a visão de baseline do filelist.
 	Source string `json:"source,omitempty"`
 	// Root é a pasta de onde os DDS são lidos (bulk pode usar edits/images ou
 	// translated/images). Vazio = TranslatedImagesRoot(part).

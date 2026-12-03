@@ -176,45 +176,51 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     setBulkOpen(true);
   }, [version]);
 
-  const onConfirmImport = useCallback(async () => {
-    const current = importSummary;
-    if (!current) return;
-    const options = importOptions;
-    setImporting(true);
-    const toastId = 'import';
-    toast.loading('Importando…', { id: toastId });
-    try {
-      const changed = await importFile(current.path, version, textImportOptions(options));
-      setImportSummary(null);
-      const ignored = current.warnings?.length ?? 0;
-      const skippedRows = current.skipped?.length ?? 0;
-      // Sucesso com asterisco: entrada ignorada (aviso) e/ou row pulada
-      // continuam existindo depois que o modal fecha — o toast carrega o
-      // mesmo número que o botão pulsante.
-      const parts: string[] = [];
-      if (ignored > 0) parts.push(`${ignored} entrada(s) ignorada(s)`);
-      if (skippedRows > 0) parts.push(`${skippedRows} row(s) ignorada(s)`);
-      const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-      if (changed === 0) {
-        toast.warning(
-          `Nada a importar — ${current.path.split(/[\\/]/).pop() ?? current.path}: ` +
-            'os values são iguais ao ZTR atual ou ao original.',
-          { id: toastId, duration: 6000 },
-        );
-      } else {
-        toast.success(
-          `Importação concluída — ${changed} texto(s) atualizado(s) → ` +
-            `${destinationLabel(options)}.${suffix}`,
-          { id: toastId },
-        );
+  const onConfirmImport = useCallback(
+    async (resolution?: string) => {
+      const current = importSummary;
+      if (!current) return;
+      const options = {
+        ...importOptions,
+        ...(resolution ? { filelist_conflict_resolution: resolution } : {}),
+      };
+      setImporting(true);
+      const toastId = 'import';
+      toast.loading('Importando…', { id: toastId });
+      try {
+        const changed = await importFile(current.path, version, textImportOptions(options));
+        setImportSummary(null);
+        const ignored = current.warnings?.length ?? 0;
+        const skippedRows = current.skipped?.length ?? 0;
+        // Sucesso com asterisco: entrada ignorada (aviso) e/ou row pulada
+        // continuam existindo depois que o modal fecha — o toast carrega o
+        // mesmo número que o botão pulsante.
+        const parts: string[] = [];
+        if (ignored > 0) parts.push(`${ignored} entrada(s) ignorada(s)`);
+        if (skippedRows > 0) parts.push(`${skippedRows} row(s) ignorada(s)`);
+        const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+        if (changed === 0) {
+          toast.warning(
+            `Nada a importar — ${current.path.split(/[\\/]/).pop() ?? current.path}: ` +
+              'os values são iguais ao ZTR atual ou ao original.',
+            { id: toastId, duration: 6000 },
+          );
+        } else {
+          toast.success(
+            `Importação concluída — ${changed} texto(s) atualizado(s) → ` +
+              `${destinationLabel(options)}.${suffix}`,
+            { id: toastId },
+          );
+        }
+        afterTextImport(options);
+      } catch (error) {
+        toast.error(parseError(error), { id: toastId });
+      } finally {
+        setImporting(false);
       }
-      afterTextImport(options);
-    } catch (error) {
-      toast.error(parseError(error), { id: toastId });
-    } finally {
-      setImporting(false);
-    }
-  }, [importSummary, version, importOptions]);
+    },
+    [importSummary, version, importOptions],
+  );
 
   return (
     <>
@@ -294,7 +300,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
         onOpenChange={(open) => {
           if (!open && !importing) setImportSummary(null);
         }}
-        onConfirm={() => void onConfirmImport()}
+        onConfirm={(resolution) => void onConfirmImport(resolution)}
       />
       <BulkImportDialog
         open={bulkOpen}

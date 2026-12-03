@@ -66,6 +66,12 @@ Cobrem:
   source-aware — mostra o que está no filelist (com overlay de `mods/` quando
   ligado), nunca o snapshot de `data/`.
 - A inserção mantém um manifesto em `mods/partN/filelist-inserts.json` (tamanho
-  original dos bins + backup dos filelists) para o "Reverter inserções". Um
-  crash entre o append e a gravação do filelist deixa dados órfãos no fim do
-  bin, mas os ponteiros antigos continuam válidos.
+  original dos bins, backup dos filelists e hash do último estado gravado) para
+  o "Reverter inserções" e para detectar alteração externa por caminho. Um crash
+  entre o append e a gravação do filelist deixa dados órfãos no fim do bin, mas
+  os ponteiros antigos continuam válidos.
+- A validação de import usa uma visão de baseline por caminho: backup pristine
+  para caminho limpo, filelist atual para caminho alterado fora do app (mods
+  externos são esperados) e `data/partN` como fallback. Conflito em alvo do
+  insert oferece rebase/abort; reverter só é permitido quando o filelist está
+  compatível com o backup. Inserir conteúdo idêntico ao já apontado não reanexa.

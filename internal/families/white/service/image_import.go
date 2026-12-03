@@ -212,19 +212,31 @@ func resolveImageImportTarget(part, containerDir, recordName string) (*imageImpo
 // resolveImageImportTargetSource aceita o baseline "data" (bulk: somente
 // data/partN) ou "filelist" (nó do editor).
 func resolveImageImportTargetSource(part, containerDir, recordName, source string) (*imageImportTarget, error) {
-	if source == dto.ValidationSourceData {
-		return resolveImageImportTargetData(part, containerDir, recordName)
+	if source == dto.ValidationSourceData || source == "" {
+		target, err := resolveImageImportTargetData(part, containerDir, recordName)
+		if err == nil || source == dto.ValidationSourceData {
+			return target, err
+		}
 	}
-	containerRel, err := resolveContainerRel(part, containerDir)
+	return resolveImageImportTargetBaseline(part, containerDir, recordName)
+}
+
+// resolveImageImportTargetBaseline resolve o alvo pela visão de baseline
+// (backup pristine ou estado atual, por caminho). É o fluxo do lote por
+// caminho; o import por ref/nó continua usando a ref viva.
+func resolveImageImportTargetBaseline(part, containerDir, recordName string) (*imageImportTarget, error) {
+	containerRel, ok := BaselineImageContainerRel(part, containerDir)
+	if !ok {
+		return nil, fmt.Errorf(
+			"container %q não encontrado no filelist da part %s (o diretório precisa ser o caminho do container relativo a data/%s)",
+			containerDir, part, part)
+	}
+	raw, err := ReadBaselineFilelistBytes(part, containerRel)
 	if err != nil {
 		return nil, err
 	}
-	containerRef := EncodeImageRef(ImageRef{
-		Source:   "data",
-		Path:     containerRel,
-		Platform: ImagePlatformOf(containerRel),
-	})
-	nodes, err := (Service{}).ListImageContainer(part, containerRef)
+	ref := ImageRef{Source: "filelist", Path: containerRel, Platform: ImagePlatformOf(containerRel)}
+	nodes, err := listContainerNodes(part, ref, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -240,11 +252,28 @@ func resolveImageImportTargetSource(part, containerDir, recordName, source strin
 			"a imagem %q não existe no container %s — o arquivo precisa ter o nome original do registro (nome.ext no WPD, N.tipo no TRB) seguido de .dds",
 			recordName, containerRel)
 	}
-	ref, err := DecodeImageRef(found.ImageRef)
+	nodeRef, err := DecodeImageRef(found.ImageRef)
 	if err != nil {
 		return nil, err
 	}
-	return imageImportTargetFromRef(part, ref)
+	sec, err := ImageRecordSection(ContainerKind(containerRel, raw), raw, nodeRef.Entry)
+	if err != nil {
+		return nil, err
+	}
+	target, err := imageTargetFromSection(part, nodeRef, sec)
+	if err != nil {
+		return nil, err
+	}
+	target.containerRel = containerRel
+	target.payloadRel = found.Pair
+	if found.Pair != "" {
+		payload, perr := ReadBaselineFilelistBytes(part, found.Pair)
+		if perr != nil {
+			return nil, fmt.Errorf("payload %s não encontrado no filelist", found.Pair)
+		}
+		target.payload = payload
+	}
+	return target, nil
 }
 
 // resolveImageImportTargetData resolve o alvo SOMENTE em data/partN.
@@ -605,7 +634,7 @@ func (b *imageImportBatch) deliver(s *Service, part string, opts dto.ImageImport
 	}
 
 	if opts.InsertFilelist && len(insertItems) > 0 {
-		outcomes, err := s.InsertBlobs(part, insertItems)
+		outcomes, err := s.InsertBlobs(part, insertItems, opts.FilelistConflictResolution)
 		if err != nil {
 			failed = append(failed, "filelist: "+err.Error())
 		}
@@ -683,10 +712,21 @@ func buildImportPreviewEntry(part, root, displayPath string) dto.ImageImportPrev
 	dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(displayPath)))
 	base := filepath.Base(displayPath)
 	record := strings.TrimSuffix(base, filepath.Ext(base))
-	target, err := resolveImageImportTarget(part, dir, record)
+	// Caminho rápido: se o container já está em data/, não precisa montar a
+	// visão do filelist só para o preview. O conflito de filelist é checado
+	// no apply (InsertBlobs), onde a inserção realmente acontece.
+	target, err := resolveImageImportTargetData(part, dir, record)
 	if err != nil {
-		entry.ValidationError = err.Error()
-		return entry
+		target, err = resolveImageImportTargetBaseline(part, dir, record)
+		if err != nil {
+			entry.ValidationError = err.Error()
+			return entry
+		}
+	}
+	if man, _, _ := loadInsertManifest(part); man != nil {
+		if c := CheckFilelistConflict(part, []string{target.containerRel, target.payloadRel}); c.Changed {
+			entry.Conflict = &c
+		}
 	}
 	dds, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(displayPath)))
 	if err != nil {
@@ -721,6 +761,12 @@ func (s *Service) PreviewImportImages(part string) (dto.ImageImportPreview, erro
 	preview.Max = len(files)
 	for _, rel := range files {
 		entry := buildImportPreviewEntry(part, root, rel)
+		if entry.Conflict != nil && entry.Conflict.Changed {
+			if preview.Conflict == nil {
+				preview.Conflict = &dto.FilelistConflict{}
+			}
+			MergeFilelistConflict(preview.Conflict, *entry.Conflict)
+		}
 		if entry.ValidationError != "" {
 			preview.Errors = append(preview.Errors,
 				fmt.Sprintf("%s: %s", entry.DisplayPath, entry.ValidationError))
@@ -746,8 +792,9 @@ func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) 
 		root = selection.Root
 	}
 	opts := normalizeImageImportOptions(dto.ImageImportOptions{
-		WriteMods:      selection.WriteMods,
-		InsertFilelist: selection.InsertFilelist,
+		WriteMods:                  selection.WriteMods,
+		InsertFilelist:             selection.InsertFilelist,
+		FilelistConflictResolution: selection.FilelistConflictResolution,
 	})
 	res = dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Warnings: []string{}}
 	for _, e := range selection.Entries {

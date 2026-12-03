@@ -112,6 +112,9 @@ type ImportSummary struct {
 	// como o estouro do dicionário macro (binário único compartilhado).
 	// Não vazio desabilita o botão Importar.
 	Errors []string `json:"errors"`
+	// Conflict informa alvos alterados fora do app. Presente só quando o
+	// import insere no filelist e o alvo conflita.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }
 
 // BulkImportIssue é um problema de UM arquivo no bulk. Kind separa o
@@ -189,6 +192,8 @@ type BulkImportPreview struct {
 	Issues   []BulkImportIssue `json:"issues"`
 	Warnings []string          `json:"warnings"`
 	Errors   []string          `json:"errors"`
+	// Conflict informa alvos alterados fora do app no lote com Inserir.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }
 
 // BulkImportResult é o pós-aplicação: o que entrou e o que falhou, agrupado
@@ -237,4 +242,6 @@ type ImportBatch struct {
 	// inexistente, erro de medição, estouro do limite): só aquela entrada
 	// fica de fora — as demais entradas do arquivo são importadas.
 	Warnings []string `json:"warnings"`
+	// Conflict informa alvos alterados fora do app no lote com Inserir.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }

@@ -315,8 +315,9 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   cima (`filelist_z000u` → `white_imgu` → `filelistu`), e os filelists de disco
   são gravados por último, de forma atômica. O navegador de filelist passa a
   mostrar o conteúdo inserido; `/data` continua intocado. O manifesto em
-  `mods/partN/filelist-inserts.json` guarda o tamanho original dos bins e o
-  backup dos filelists para "Reverter inserções". No import de imagens os dois
+  `mods/partN/filelist-inserts.json` guarda o tamanho original dos bins, o
+  backup dos filelists e o hash do último estado gravado, para "Reverter
+  inserções" e detecção de alteração externa. No import de imagens os dois
   destinos são independentes: **Comprimir** (marcado por padrão) converte e
   grava em `mods/`; **Inserir** (desmarcado por padrão) grava no filelist.
   A escolha fica SEMPRE no sumário (bulk, arquivo único ou imagem aberta),
@@ -328,9 +329,12 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   **chave do ZTR** (`Name`), então é parcial: linhas ausentes preservam a
   tradução atual e linhas com `Source` divergente ainda são aplicadas (com um
   aviso agregado por unidade) — diferente do FFX, que casa por índice. O
-  pristino vem da fonte **validada** (filelist/white bin), com `data/` só como
-  fallback quando a unidade não está indexada. Os destinos são os mesmos do
-  import de imagens: **Comprimir** e/ou **Inserir**.
+  pristine vem da **visão de baseline por caminho**: o backup do app quando o
+  caminho está limpo (sem alteração externa), o filelist atual quando o caminho
+  mudou fora do app (mods externos são esperados) e `data/partN` só como
+  fallback quando a unidade não está no filelist. Ausência nas duas fontes é
+  **erro**. Os destinos são os mesmos do import de imagens: **Comprimir** e/ou
+  **Inserir**.
 - **Pastas de import**: `translated/text/<part>` e `translated/images/<part>`
   são criadas **somente no clique de import** (bulk, `Importar de…` e import por
   nó), se ainda não existirem; o startup e as demais operações não as criam. O
@@ -379,14 +383,15 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   estruturado guarda `file`, `line`, `key`, `index` e as razões; a linha é a
   física do artefato (JSON não tem linha por row: `line=0`).
 - **Aviso de 100% e confirmação**: quando todos os values aplicáveis são
-  idênticos ao ZTR atual e/ou ao original, o resumo mostra **um** aviso por
-  unidade, já com “nada a importar” na mesma linha (nunca “100% idêntico” +
-  “nada a importar” separados); num lote/`_all` inteiro 100% idêntico o aviso é
-  único do artefato. O aviso não bloqueia sozinho: no import por nó e no bulk o
-  botão vira **Importar mesmo assim**; no arquivo avulso o botão permanece
-  **Importar** (só erros globais bloqueiam). Se nenhuma linha for aplicada, o
-  backend não grava binário no-op e o toast é **Nada a importar**; com mudanças
-  e avisos, o toast é **Importado com avisos**.
+  idênticos ao ZTR atual e/ou ao original, o resumo mostra **uma linha agregada
+  por operação de import** (contagem + poucos exemplos), nunca uma por unidade.
+  O agregado só inclui unidades sem mudanças (`changed==0`); unidade 100% igual
+  ao original que ainda reverteria tradução mantém aviso próprio. O aviso não
+  bloqueia sozinho: no import por nó e no bulk o botão vira **Importar mesmo
+  assim**; no arquivo avulso o botão permanece **Importar** (só erros globais
+  bloqueiam). Se nenhuma linha for aplicada, o backend não grava binário no-op e
+  o toast é **Nada a importar**; com mudanças e avisos, o toast é **Importado
+  com avisos**.
 - **Import em lote (bulk)**: uma tela única (sempre exibida) soma três fontes:
   **binários** de `mods/partN` (o que o import com "Comprimir" gravou),
   **textos** de `mods/translated/text/<part>` (só a raiz; subpastas
@@ -403,21 +408,37 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   usa binário válido e completa com texto/imagem (precedência binário > texto >
   imagem por alvo); **Binário** só insere no filelist; **Texto/Imagem** ignora
   binários.
-  A compatibilidade é validada em memória contra a **fonte do destino**:
-  **Comprimir** usa o filelist/white bin primeiro, com `data/partN` como
-  fallback; **só Inserir** exige instalação válida e lê o filelist
-  **estritamente** (sem fallback). Texto casa chaves por ocorrência (≥1 =
-  compatível, parcial vira aviso, nenhuma = incompatível — chaves repetidas são
-  repetições reais, inclusive `_all` por unidade). Binário ZTR segue a mesma
-  regra; imagem exige o **nome do registro** no container alvo e compara
-  DX/dimensões/mipmaps; `.imgb` é validado pelo layout da tabela pareada. Na
-  fonte `data`, binário/texto ausente vira **aviso** (pode ser intencional:
-  extraia pelo menu de contexto e importe de novo); binário de imagem e alvo
-  ausente no filelist são **erro**. Só formatos conhecidos de binário contam
+  A compatibilidade é validada em memória contra a **visão de baseline por
+  caminho**: backup pristine do app para caminhos limpos, filelist atual para
+  caminhos alterados fora do app e `data/partN` como fallback. Mods externos no
+  filelist/white bin são esperados e **não exigem o original**. Texto casa chaves
+  por ocorrência (≥1 = compatível, parcial vira aviso, nenhuma = incompatível —
+  chaves repetidas são repetições reais, inclusive `_all` por unidade). Binário
+  ZTR segue a mesma regra; imagem exige o **nome do registro** no container alvo
+  e compara DX/dimensões/mipmaps; `.imgb` é validado pelo layout da tabela
+  pareada. Ausência da unidade no filelist **e** em `data` é **erro** (não há
+  alvo para validar/importar). Só formatos conhecidos de binário contam
   (`.ztr`, `.imgb`, containers de imagem e `.bin`/`.wpd` classificados pelo
   registro ZTR); o desconhecido é ignorado em silêncio. Sem avisos/erros o
   sumário é compacto e o import vira só um toast de sucesso; com falhas, um
   relatório agrupa os erros por texto/imagem/binário.
+- **Conflito por alvo no insert**: se a entrada de um alvo do import mudou fora
+  do app (diferente do backup e do último insert do app), o preview reporta o
+  conflito e o modal oferece **Rebasear** (adota o estado atual como nova base)
+  ou **Abortar**. **Reverter não aparece no conflito**: alteração externa nunca
+  é descartada automaticamente. O "Reverter inserções" normal só executa quando
+  backup e filelist estão compatíveis; com alteração externa ele recusa e orienta
+  rebasear. O rebase atualiza o backup e o tamanho-base dos bins do índice
+  afetado; o Reverter passa a desfazer só as inserções posteriores ao rebase.
+- **Bulk sem restore**: o lote **não** desfaz mais as inserções anteriores antes
+  de validar. A validação usa a visão de baseline (backup/atual por caminho) e o
+  bulk preserva inserts feitos por import por nó/arquivo único. Inserção é
+  idempotente: antes de anexar, o app compara os bytes já apontados pelo filelist;
+  conteúdo idêntico não é reanexado.
+- **Avisos de 100% idêntico**: saem em **uma linha agregada por operação de
+  import** (contagem + poucos exemplos), não uma por unidade. O agregado só
+  inclui unidades sem mudanças (`changed==0`); unidade 100% igual ao original que
+  ainda reverteria tradução mantém aviso próprio.
 
 - **Busca**: duas camadas no mesmo modal. **Conteúdo** é um índice em memória
   por part, montado da fonte validada do filelist (com fallback `data/partN`) +

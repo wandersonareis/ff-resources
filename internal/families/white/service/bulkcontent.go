@@ -8,8 +8,6 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/config"
-	"ffresources/internal/families/white/profile/parts"
-	"ffresources/internal/shared/dto"
 )
 
 // bulkBinaryValidation is the per-file result of the binary content checks.
@@ -42,10 +40,10 @@ func validateBulkBinary(part string, f bulkBinaryFile, mode baselineMode) bulkBi
 			out.Errors = append(out.Errors, fmt.Sprintf("binário %s: %v", f.Rel, terr))
 			return out
 		}
-		source, targetPayload, berr := resolveBaseline(part, f.Rel, mode)
+		_, targetPayload, berr := resolveBaseline(part, f.Rel, mode)
 		if berr != nil {
 			out.Warnings = append(out.Warnings, fmt.Sprintf(
-				"binário %s: payload alvo não encontrado em %s — layout validado pela tabela", f.Rel, source))
+				"binário %s: payload alvo não encontrado — layout validado pela tabela", f.Rel))
 		}
 		report, verr := validateImagePayload(part, tableRel, tableRaw, targetPayload, candidate)
 		if verr != nil {
@@ -66,11 +64,6 @@ func validateBulkBinary(part string, f bulkBinaryFile, mode baselineMode) bulkBi
 
 	source, baseline, berr := resolveBaseline(part, f.Rel, mode)
 	if berr != nil {
-		if f.Kind == "text" && source == dto.ValidationSourceData && mode != baselineInsertOnly {
-			out.Warnings = append(out.Warnings, fmt.Sprintf(
-				"binário %s: não encontrado em data/partN — conteúdo não validado", f.Rel))
-			return out
-		}
 		out.Compatible = false
 		out.Errors = append(out.Errors, fmt.Sprintf("binário %s: %v", f.Rel, berr))
 		return out
@@ -128,44 +121,15 @@ func resolveBaselineTableForPayload(part, payloadRel string, mode baselineMode) 
 		return "", nil, fmt.Errorf("filelist: instalação do jogo não configurada/válida para %s", part)
 	}
 
+	if gameFolderValid(part) {
+		if rel, raw, err := BaselineContainerForPayload(part, payloadRel); err == nil {
+			return rel, raw, nil
+		}
+	}
+
 	targetRel := func(rel string) bool {
 		return IsContainerExt(rel) && normalizeImageRel(ImagePairPath(rel)) == payloadKey
 	}
-
-	var filelistCandidates []string
-	if mode == baselineInsertOnly || gameFolderValid(part) {
-		for rel := range ImageFileIndexFor(parts.Get(part)) {
-			if targetRel(rel) {
-				filelistCandidates = append(filelistCandidates, rel)
-			}
-		}
-	}
-	if mode == baselineInsertOnly {
-		if len(filelistCandidates) == 0 {
-			return "", nil, fmt.Errorf("tabela do .imgb não encontrada no filelist: %s", payloadRel)
-		}
-		sort.Strings(filelistCandidates)
-		tableRel := filelistCandidates[0]
-		raw, err := readFilelistBytes(part, tableRel)
-		if err != nil {
-			return "", nil, err
-		}
-		if _, ierr := imageRecordsFromRaw(part, tableRel, raw); ierr != nil {
-			return "", nil, fmt.Errorf("tabela %s inválida: %v", tableRel, ierr)
-		}
-		return tableRel, raw, nil
-	}
-
-	if len(filelistCandidates) > 0 {
-		sort.Strings(filelistCandidates)
-		tableRel := filelistCandidates[0]
-		if raw, err := readFilelistBytes(part, tableRel); err == nil {
-			if _, ierr := imageRecordsFromRaw(part, tableRel, raw); ierr == nil {
-				return tableRel, raw, nil
-			}
-		}
-	}
-
 	dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(payloadRel)))
 	root, err := config.PartRoot("data", part)
 	if err != nil {

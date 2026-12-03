@@ -427,6 +427,12 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 		}
 		for _, v := range textVals {
 			out.Warnings = append(out.Warnings, v.Warnings...)
+			if v.Conflict != nil && v.Conflict.Changed {
+				if out.Conflict == nil {
+					out.Conflict = &dto.FilelistConflict{}
+				}
+				MergeFilelistConflict(out.Conflict, *v.Conflict)
+			}
 			for _, e := range v.Errors {
 				out.Errors = append(out.Errors, e)
 				out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
@@ -454,6 +460,12 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	imageFound := make([]dto.ImageValidation, 0, len(imageVals))
 	for _, v := range imageVals {
 		out.Warnings = append(out.Warnings, v.Warnings...)
+		if v.Conflict != nil && v.Conflict.Changed {
+			if out.Conflict == nil {
+				out.Conflict = &dto.FilelistConflict{}
+			}
+			MergeFilelistConflict(out.Conflict, *v.Conflict)
+		}
 		for _, e := range v.Errors {
 			out.Errors = append(out.Errors, e)
 			out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "image", Path: v.Path, Reason: e})
@@ -663,7 +675,7 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 	if len(items) == 0 {
 		return
 	}
-	outcomes, err := s.InsertBlobs(part, items)
+	outcomes, err := s.InsertBlobs(part, items, opts.FilelistConflictResolution)
 	if err != nil {
 		res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "binary", Reason: "filelist: " + err.Error()})
 		res.BinaryErrors++

@@ -8,6 +8,7 @@ import (
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
 )
@@ -460,5 +461,211 @@ func TestInsertEmbeddedChain(t *testing.T) {
 	}
 	if !bytes.Equal(got, []byte("orig")) {
 		t.Fatalf("dado da zona após restore = %q, esperado orig", got)
+	}
+}
+
+func TestInsertBlobsDedupIdentical(t *testing.T) {
+	gameRoot, _ := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/test_us.ztr", 0, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	item := InsertItem{RelPath: "txtres/test_us.ztr", Data: []byte("novo")}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{item}); err != nil {
+		t.Fatalf("primeiro InsertBlobs: %v", err)
+	}
+	st, err := os.Stat(binPath)
+	if err != nil || st.Size() != 4100 {
+		t.Fatalf("bin após 1a inserção = %v (err=%v), esperado 4100", st, err)
+	}
+
+	out, err := svc.InsertBlobs("part1", []InsertItem{item})
+	if err != nil {
+		t.Fatalf("segundo InsertBlobs: %v", err)
+	}
+	if len(out) != 1 || !out[0].Inserted || !out[0].Unchanged {
+		t.Fatalf("resultado = %+v, esperado inserido/unchanged", out)
+	}
+	st, err = os.Stat(binPath)
+	if err != nil || st.Size() != 4100 {
+		t.Fatalf("bin após dedup = %v (err=%v), esperado 4100", st, err)
+	}
+}
+
+func TestBaselineUsesBackupAfterInsert(t *testing.T) {
+	gameRoot, _ := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/test_us.ztr", 0, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dataDir, err := config.PartRoot("data", "part1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dataDir, "txtres"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "txtres", "test_us.ztr"), []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/test_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+
+	source, got, err := resolveBaseline("part1", "txtres/test_us.ztr", baselineCompress)
+	if err != nil {
+		t.Fatalf("resolveBaseline: %v", err)
+	}
+	if source != dto.ValidationSourceFilelist || !bytes.Equal(got, []byte("orig")) {
+		t.Fatalf("baseline source=%s bytes=%q, esperado filelist/orig", source, got)
+	}
+	if conflict := CheckFilelistConflict("part1", []string{"txtres/test_us.ztr"}); conflict.Changed {
+		t.Fatalf("insert do próprio app não pode virar conflito: %+v", conflict)
+	}
+}
+
+func TestInsertBlobsConflictRebaseAndAbort(t *testing.T) {
+	gameRoot, _ := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/test_us.ztr", 0, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/test_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+	// Mod externo no alvo.
+	external := testFilelistData(t, testEntry("txtres/test_us.ztr", 8, 4))
+	if err := os.WriteFile(filelistPath, external, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/test_us.ztr", Data: []byte("mais"),
+	}}); err == nil {
+		t.Fatal("sem resolução o insert deveria abortar no conflito")
+	} else if _, ok := err.(*FilelistConflictError); !ok {
+		t.Fatalf("erro = %T, esperado *FilelistConflictError", err)
+	}
+
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/test_us.ztr", Data: []byte("mais"),
+	}}, dto.FilelistConflictRebase); err != nil {
+		t.Fatalf("insert com rebase: %v", err)
+	}
+	if conflict := CheckFilelistConflict("part1", []string{"txtres/test_us.ztr"}); conflict.Changed {
+		t.Fatalf("após rebase não deveria haver conflito: %+v", conflict)
+	}
+}
+
+func TestRestoreRefusesExternalFilelist(t *testing.T) {
+	gameRoot, _ := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/test_us.ztr", 0, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/test_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+	external := testFilelistData(t, testEntry("txtres/test_us.ztr", 8, 4))
+	if err := os.WriteFile(filelistPath, external, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	res, err := svc.RestoreFilelistInserts("part1")
+	if err != nil {
+		t.Fatalf("RestoreFilelistInserts: %v", err)
+	}
+	if len(res.Warnings) == 0 {
+		t.Fatal("restore deveria recusar filelist alterado fora do app")
+	}
+	raw, err := os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw, external) {
+		t.Fatal("restore não pode sobrescrever a alteração externa")
+	}
+}
+
+func TestCheckFilelistConflictDetectsExternalTarget(t *testing.T) {
+	gameRoot, _ := setupInsertEnv(t)
+	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
+	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/test_us.ztr", 0, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bin := make([]byte, 4096)
+	copy(bin, []byte("orig"))
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/test_us.ztr", Data: []byte("novo"),
+	}}); err != nil {
+		t.Fatalf("InsertBlobs: %v", err)
+	}
+
+	// Mod externo: o mesmo caminho repontado para outro endereço.
+	if err := os.WriteFile(filelistPath, testFilelistData(t,
+		testEntry("txtres/test_us.ztr", 8, 4)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	conflict := CheckFilelistConflict("part1", []string{"txtres/test_us.ztr", "outro/arquivo.bin"})
+	if !conflict.Changed || len(conflict.Targets) != 1 || conflict.Targets[0].RelPath != "txtres/test_us.ztr" {
+		t.Fatalf("conflito = %+v, esperado só o alvo alterado", conflict)
 	}
 }

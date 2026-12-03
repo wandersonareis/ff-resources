@@ -1,10 +1,10 @@
 package service
 
 // Validação de IMAGEM. Duas fontes:
-//   - bulk (data): o caminho do DDS é o rastro "<containerRel>/<nome>.dds";
-//     container e nome são procurados SOMENTE em data/partN. Não achou =
-//     aviso de "não encontrado" (pode ser intencional; o usuário extrai pelo
-//     contexto do filelist e importa de novo).
+//   - bulk: o caminho do DDS é o rastro "<containerRel>/<nome>.dds"; container
+//     e nome são procurados na visão de baseline por caminho (backup pristine,
+//     filelist atual para caminho externo e data/partN como fallback). Não
+//     achou nas duas fontes = erro.
 //   - nó do filelist: o alvo é a imagem ABERTA (ref); o nome do arquivo
 //     escolhido não importa.
 //
@@ -153,6 +153,9 @@ func (s *Service) validateImagesPath(part, source string, items []dto.ImageValid
 			v.Found = true
 			v.Container = dir
 			v.Payload = found.Pair
+			if c := CheckFilelistConflict(part, []string{dir, found.Pair}); c.Changed {
+				v.Conflict = &c
+			}
 			dds, rerr := os.ReadFile(filepath.Join(
 				imageItemRoot(part, items[i]), filepath.FromSlash(v.Path)))
 			if rerr != nil {

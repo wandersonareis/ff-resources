@@ -6,7 +6,9 @@ package dto
 // Fontes:
 //   - Os arquivos a importar vêm de mods/ (binários) e de mods/translated/
 //     (texto/imagem).
-//   - O baseline de compatibilidade do bulk é SOMENTE data/partN.
+//   - O baseline de compatibilidade do bulk é a visão de baseline por caminho
+//     (backup pristine, filelist atual para caminho externo e data/partN como
+//     fallback).
 //   - No import pelo nó do filelist o baseline é o próprio nó.
 
 const (
@@ -69,6 +71,8 @@ type TextValidation struct {
 	// Compatible=false continua sendo o bloqueio duro; no bulk o erro de
 	// fechamento apenas deixa a row fora do import.
 	Errors []string `json:"errors"`
+	// Conflict informa alvos alterados fora do app.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }
 
 // ImageValidateItem é UM arquivo de imagem a validar.
@@ -110,4 +114,6 @@ type ImageValidation struct {
 	MipsOK         bool     `json:"mips_ok"`
 	Warnings       []string `json:"warnings"`
 	Errors         []string `json:"errors"`
+	// Conflict informa alvos alterados fora do app.
+	Conflict *FilelistConflict `json:"conflict,omitempty"`
 }

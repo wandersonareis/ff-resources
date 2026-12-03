@@ -1,8 +1,9 @@
 package service
 
 // Validação de TEXTO contra o baseline:
-//   - bulk: data/partN (sem filelist, sem white bin, sem mods);
-//   - nó do filelist: a fonte validada do filelist (como o editor já lê).
+//   - bulk e import por nó: visão de baseline por caminho (backup pristine,
+//     filelist atual para caminho externo e data/partN como fallback);
+//   - ausência nas duas fontes é erro, não aviso.
 //
 // A compatibilidade é por CHAVE (multiconjunto): pelo menos 1 chave presente
 // = compatível (parcial vira aviso); nenhuma = incompatível. Chaves repetidas
@@ -453,6 +454,9 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 	v.Found = true
 	v.Kind = unit.Kind
 	v.TargetPath = unit.Primary
+	if c := ConflictForUnit(part, unit); c.Changed {
+		v.Conflict = &c
+	}
 	overlay := textOverlayMods(source, unit) || item.OverlayMods
 	content, err := loadTextContent(part, unit, overlay)
 	if err != nil {

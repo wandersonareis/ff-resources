@@ -8,9 +8,9 @@ import (
 	"fmt"
 	"strings"
 
-	"ffresources/internal/families/white/contentvalidation"
 	"ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/codecs/ztr"
+	"ffresources/internal/families/white/contentvalidation"
 	"ffresources/internal/families/white/imagery"
 	"ffresources/internal/shared/dto"
 )

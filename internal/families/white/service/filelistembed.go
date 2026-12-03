@@ -56,23 +56,16 @@ var (
 	embeddedCache = map[string]*fl.Collection{}
 )
 
-// ReadEmbeddedIndex extrai o índice embutido (virtual) do container do pai e
-// o parseia. O cache evita reextrair o mesmo índice a cada consulta.
-func ReadEmbeddedIndex(parent *FilelistIndex, virtual string, game fl.GameCode) (*fl.Collection, error) {
+// readEmbeddedIndexRaw extrai e parseia o índice embutido sem cache. Usado
+// pela descoberta normal (que cacheia) e pela descoberta de backup (que tem
+// cache próprio).
+func readEmbeddedIndexRaw(parent *FilelistIndex, virtual string, game fl.GameCode) (*fl.Collection, error) {
 	if parent == nil || parent.Coll == nil {
 		return nil, fmt.Errorf("indice pai invalido")
 	}
 	if parent.Container == "" {
 		return nil, fmt.Errorf("container desconhecido para %s", parent.Path)
 	}
-	key := parent.Path + "#" + virtual
-	embeddedMu.Lock()
-	if c, ok := embeddedCache[key]; ok {
-		embeddedMu.Unlock()
-		return c, nil
-	}
-	embeddedMu.Unlock()
-
 	tmp, err := os.MkdirTemp("", "ff13-filelist")
 	if err != nil {
 		return nil, err
@@ -94,10 +87,48 @@ func ReadEmbeddedIndex(parent *FilelistIndex, virtual string, game fl.GameCode) 
 	if err != nil {
 		return nil, fmt.Errorf("parse do indice embutido %s: %w", virtual, err)
 	}
+	return coll, nil
+}
+
+// ReadEmbeddedIndex extrai o índice embutido (virtual) do container do pai e
+// o parseia. O cache evita reextrair o mesmo índice a cada consulta.
+func ReadEmbeddedIndex(parent *FilelistIndex, virtual string, game fl.GameCode) (*fl.Collection, error) {
+	if parent == nil || parent.Coll == nil {
+		return nil, fmt.Errorf("indice pai invalido")
+	}
+	key := parent.Path + "#" + virtual
+	embeddedMu.Lock()
+	if c, ok := embeddedCache[key]; ok {
+		embeddedMu.Unlock()
+		return c, nil
+	}
+	embeddedMu.Unlock()
+
+	coll, err := readEmbeddedIndexRaw(parent, virtual, game)
+	if err != nil {
+		return nil, err
+	}
 	embeddedMu.Lock()
 	embeddedCache[key] = coll
 	embeddedMu.Unlock()
 	return coll, nil
+}
+
+// filelistLoader separa a descoberta da ORIGEM da coleção: o caminho normal lê
+// os índices do disco; a visão de backup lê os .bak do manifesto.
+type filelistLoader interface {
+	LoadDisk(path string) (*fl.Collection, error)
+	LoadEmbedded(parent *FilelistIndex, virtual string) (*fl.Collection, error)
+}
+
+type liveFilelistLoader struct{ part string }
+
+func (l liveFilelistLoader) LoadDisk(path string) (*fl.Collection, error) {
+	return LoadFilelist(path, l.part)
+}
+
+func (l liveFilelistLoader) LoadEmbedded(parent *FilelistIndex, virtual string) (*fl.Collection, error) {
+	return ReadEmbeddedIndex(parent, virtual, parts.Get(l.part).GameCode())
 }
 
 // DiscoverFilelists varre os índices em disco e, dentro deles, procura OUTROS
@@ -107,6 +138,12 @@ func ReadEmbeddedIndex(parent *FilelistIndex, virtual string, game fl.GameCode) 
 //
 // Devolve todos os índices encontrados (nível 0 e embutidos).
 func DiscoverFilelists(p parts.Part, roots []common.FilelistRoot, bins map[string]string) []*FilelistIndex {
+	return DiscoverFilelistsWith(p, roots, bins, liveFilelistLoader{part: p.ID()})
+}
+
+// DiscoverFilelistsWith é o motor de DiscoverFilelists com a origem das
+// coleções injetada (vivo ou backup).
+func DiscoverFilelistsWith(p parts.Part, roots []common.FilelistRoot, bins map[string]string, loader filelistLoader) []*FilelistIndex {
 	queue := make([]*FilelistIndex, 0, len(roots))
 	out := make([]*FilelistIndex, 0, len(roots))
 	seen := map[string]bool{}
@@ -116,7 +153,7 @@ func DiscoverFilelists(p parts.Part, roots []common.FilelistRoot, bins map[strin
 		if r.WhiteBin == "" {
 			continue
 		}
-		coll, err := LoadFilelist(r.Path, p.ID())
+		coll, err := loader.LoadDisk(r.Path)
 		if err != nil {
 			continue
 		}
@@ -153,7 +190,7 @@ func DiscoverFilelists(p parts.Part, roots []common.FilelistRoot, bins map[strin
 			if seen[id] {
 				continue
 			}
-			coll, err := ReadEmbeddedIndex(cur, ep, p.GameCode())
+			coll, err := loader.LoadEmbedded(cur, ep)
 			if err != nil {
 				logging.Warn("filelist: indice embutido ilegivel")
 				continue

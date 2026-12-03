@@ -142,7 +142,7 @@ func (s *Service) ImportImageNodeBinary(part, ref, path string, opts dto.ImageIm
 		}
 	}
 	if opts.InsertFilelist {
-		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: rel, Data: candidate}})
+		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: rel, Data: candidate}}, opts.FilelistConflictResolution)
 		if ierr != nil {
 			return summary, ierr
 		}

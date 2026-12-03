@@ -34,6 +34,7 @@ import { importBulk, previewBulkImport } from '@/lib/ffx/tree-data';
 import { useInsertAvailability } from '@/lib/ffx/use-insert-availability';
 import { BulkImportLoadingDialog } from './bulk-import-loading-dialog';
 import { BulkImportReportDialog } from './bulk-import-report-dialog';
+import { FilelistConflictDialog } from './filelist-conflict-dialog';
 
 export type BulkMode = 'default' | 'binary' | 'text_image';
 
@@ -180,6 +181,7 @@ export function BulkImportDialog({
   // marca sozinho (não existe ambiguidade a resolver).
   const [selectedFormat, setSelectedFormat] = useState('');
   const [preview, setPreview] = useState<dto.BulkImportPreview | null>(null);
+  const [conflictOpen, setConflictOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyLabel, setBusyLabel] = useState({
     title: 'Lendo o lote…',
@@ -272,7 +274,10 @@ export function BulkImportDialog({
     !needsTextFormat &&
     !busy;
 
-  const apply = async (): Promise<void> => {
+  const conflict = preview?.conflict;
+  const conflictBlocked = options.insert_filelist && Boolean(conflict?.changed);
+
+  const apply = async (resolution?: string): Promise<void> => {
     if (!canApply) return;
     setBusyLabel({
       title: 'Importando em lote…',
@@ -285,6 +290,7 @@ export function BulkImportDialog({
         ...options,
         skip_identical: skipIdentical,
         include_edits: includeEdits,
+        ...(resolution ? { filelist_conflict_resolution: resolution } : {}),
       });
       const issues = result.issues ?? [];
       const warns = result.warnings ?? [];
@@ -549,16 +555,46 @@ export function BulkImportDialog({
             </div>
           </div>
 
+          {conflictBlocked ? (
+            <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
+              <p className="font-semibold">Filelist alterado fora do app</p>
+              <p className="mt-0.5">
+                {conflict?.targets?.length ?? 0} alvo(s) do lote têm entrada diferente do backup. Ao
+                Importar, escolha rebasear ou abortar; reverter não é oferecido nesse estado.
+              </p>
+            </div>
+          ) : null}
+
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
-            <Button disabled={!canApply} onClick={() => void apply()}>
+            <Button
+              disabled={!canApply}
+              onClick={() => {
+                if (conflictBlocked) {
+                  setConflictOpen(true);
+                  return;
+                }
+                void apply();
+              }}
+            >
               {expanded ? 'Importar mesmo assim' : 'Importar'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <FilelistConflictDialog
+        open={conflictOpen}
+        conflict={conflict}
+        onOpenChange={setConflictOpen}
+        onAbort={() => setConflictOpen(false)}
+        onRebase={() => {
+          setConflictOpen(false);
+          void apply('rebase');
+        }}
+      />
 
       <IssueListDialog
         open={issuesOpen !== null}

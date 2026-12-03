@@ -23,4 +23,7 @@ type TextImportOptions struct {
 	// Só o bulk usa este campo; arquivo avulso e import por nó têm caminho
 	// explícito.
 	IncludeEdits bool `json:"include_edits,omitempty"`
+	// FilelistConflictResolution responde ao conflito de alvo alterado fora
+	// do app: "rebase" adota o estado atual; vazio/"abort" recusa o insert.
+	FilelistConflictResolution string `json:"filelist_conflict_resolution,omitempty"`
 }

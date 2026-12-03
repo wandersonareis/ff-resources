@@ -116,6 +116,7 @@ func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts dto
 	summary.ChangedTexts = v.Changed
 	summary.MissingKeys = v.MissingKeys
 	summary.Compatible = v.Compatible
+	summary.Conflict = v.Conflict
 	summary.Warnings = append(summary.Warnings, v.Warnings...)
 	summary.Errors = append(summary.Errors, v.Errors...)
 	summary.Entries = []dto.ImportEntryInfo{{
@@ -203,6 +204,9 @@ func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts d
 		return summary, nil
 	}
 	summary.Kind = unit.Kind
+	if c := ConflictForUnit(part, unit); c.Changed {
+		summary.Conflict = &c
+	}
 	imp, err := os.ReadFile(path)
 	if err != nil {
 		summary.Compatible = false
@@ -290,7 +294,8 @@ func applyTextReportToSummary(summary *dto.ImportSummary, report contentvalidati
 }
 
 func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto.TextImportOptions) error {
-	unit, err := resolveValidatedTextUnit(part, unitID)
+	mode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
+	_, unit, err := resolveBaselineTextUnit(part, unitID, mode)
 	if err != nil {
 		return err
 	}
@@ -323,7 +328,7 @@ func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto
 		}
 	}
 	if opts.InsertFilelist {
-		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: unit.Primary, Data: blob}})
+		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: unit.Primary, Data: blob}}, opts.FilelistConflictResolution)
 		if ierr != nil {
 			return ierr
 		}

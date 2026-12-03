@@ -66,7 +66,13 @@ export function buildImageImportSelection(
     if (!image && copies.length === 0) continue;
     entries.push({ id: entry.id, image, copies });
   }
-  return { entries, ...options };
+  return {
+    entries,
+    ...options,
+    // Com conflito/rebase, o alvo real é o filelist atual (mod externo); não
+    // patche o DDS sobre o pristine de data/.
+    ...(preview.conflict?.changed ? { source: 'filelist' } : {}),
+  };
 }
 
 /**

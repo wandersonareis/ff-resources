@@ -60,6 +60,7 @@ type InsertOutcome struct {
 	PosSectors uint64   `json:"pos_sectors,omitempty"`
 	UncmpSize  uint32   `json:"uncmp_size,omitempty"`
 	CmpSize    uint32   `json:"cmp_size,omitempty"`
+	Unchanged  bool     `json:"unchanged,omitempty"`
 }
 
 // insertTargetRef é um índice que declara o caminho + o caminho ORIGINAL
@@ -87,6 +88,13 @@ type insertPlan struct {
 	appends   []insertAppendOp
 	writes    map[string][]byte
 	order     []string
+	prepared  map[string]preparedBlob
+}
+
+type preparedBlob struct {
+	pos   uint64
+	uncmp uint32
+	cmp   uint32
 }
 
 func newInsertPlan() *insertPlan {
@@ -94,6 +102,7 @@ func newInsertPlan() *insertPlan {
 		lens:      map[string]int64{},
 		snapshots: map[string]int64{},
 		writes:    map[string][]byte{},
+		prepared:  map[string]preparedBlob{},
 	}
 }
 
@@ -115,6 +124,10 @@ func (p *insertPlan) containerLen(bin string) (int64, error) {
 // appendBlob planeja um append: calcula o alinhamento, prepara a compressão
 // e atualiza o tamanho virtual do container.
 func (p *insertPlan) appendBlob(bin string, data []byte, compress, verify bool) (posSectors uint64, uncmp, cmp uint32, err error) {
+	key := fmt.Sprintf("%s|%t|%s", bin, compress, sha1Hex(data))
+	if prep, ok := p.prepared[key]; ok {
+		return prep.pos, prep.uncmp, prep.cmp, nil
+	}
 	cur, err := p.containerLen(bin)
 	if err != nil {
 		return 0, 0, 0, err
@@ -137,6 +150,7 @@ func (p *insertPlan) appendBlob(bin string, data []byte, compress, verify bool) 
 	}
 	p.appends = append(p.appends, op)
 	p.lens[bin] = aligned + int64(len(prepared.Payload))
+	p.prepared[key] = preparedBlob{pos: pos, uncmp: prepared.UncmpSize, cmp: prepared.CmpSize}
 	return pos, prepared.UncmpSize, prepared.CmpSize, nil
 }
 
@@ -216,7 +230,7 @@ func lockPartWrite(part string) func() {
 //
 // Um item que não existe em nenhum índice volta com Inserted=false e Reason
 // (o chamador decide se é aviso ou erro). Erro de I/O aborta o lote.
-func (s *Service) InsertBlobs(part string, items []InsertItem) ([]InsertOutcome, error) {
+func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...string) ([]InsertOutcome, error) {
 	part = config.NormalizePart(part)
 	out := make([]InsertOutcome, len(items))
 	for i := range out {
@@ -228,6 +242,25 @@ func (s *Service) InsertBlobs(part string, items []InsertItem) ([]InsertOutcome,
 
 	unlock := lockPartWrite(part)
 	defer unlock()
+
+	// Conflito é por ALVO: um mod externo em outro caminho não interrompe.
+	rels := make([]string, 0, len(items))
+	for _, it := range items {
+		rels = append(rels, it.RelPath)
+	}
+	res := ""
+	if len(resolution) > 0 {
+		res = strings.ToLower(strings.TrimSpace(resolution[0]))
+	}
+	if conflict := CheckFilelistConflict(part, rels); conflict.Changed {
+		if res == dto.FilelistConflictRebase {
+			if err := rebaseBaselineTargets(part, conflict.Targets); err != nil {
+				return out, err
+			}
+		} else {
+			return out, &FilelistConflictError{Conflict: conflict}
+		}
+	}
 
 	// Só marca Inserted=true no retorno de SUCESSO: falha de planejamento,
 	// commit ou filelist desfaz o lote (bins truncados/filelists restaurados)
@@ -286,6 +319,15 @@ func (s *Service) InsertBlobs(part string, items []InsertItem) ([]InsertOutcome,
 			out[w.item].Reason = "caminho não encontrado no índice"
 			continue
 		}
+		// Já aponta para bytes idênticos? Não reanexa.
+		if cur, xerr := whitebin.ExtractBytes(idx.Container, w.ref.origPath, idx.Coll); xerr == nil && bytes.Equal(cur, it.Data) {
+			out[w.item].Inserted = true
+			out[w.item].Unchanged = true
+			out[w.item].Targets++
+			out[w.item].Entries++
+			out[w.item].Binaries = appendUnique(out[w.item].Binaries, idx.Container)
+			continue
+		}
 		pos, uncmp, cmp, err := plan.appendBlob(idx.Container, it.Data, compressed, true)
 		if err != nil {
 			return out, fmt.Errorf("planejando %s: %w", it.RelPath, err)
@@ -305,6 +347,8 @@ func (s *Service) InsertBlobs(part string, items []InsertItem) ([]InsertOutcome,
 	}
 
 	if len(touched) == 0 {
+		// Nada a gravar: os itens já estavam apontando para os mesmos bytes.
+		committedOK = true
 		return out, nil
 	}
 
@@ -365,6 +409,11 @@ func (s *Service) InsertBlobs(part string, items []InsertItem) ([]InsertOutcome,
 				"white bin %s mudou durante a importação (tamanho %d, esperado %d) — tente de novo",
 				filepath.Base(bin), st.Size(), orig)
 		}
+	}
+
+	// 3.5) diário do que VAI ser gravado, para reconciliar um crash.
+	if err := writePendingManifest(part, plan); err != nil {
+		return out, err
 	}
 
 	// 4) grava os bins (append), verificando o que os dados apontam.
@@ -428,12 +477,25 @@ func (s *Service) InsertBlobs(part string, items []InsertItem) ([]InsertOutcome,
 }
 
 // RestoreFilelistInserts desfaz as inserções da part: restaura os filelists
-// do backup e trunca os white bins de volta ao tamanho original.
+// do backup e trunca os white bins de volta ao tamanho original. Ao final,
+// remove o manifesto e os backups — é o "reverter" completo da UI.
 //
 // A restauração dos filelists vem PRIMEIRO: se o truncamento falhar, o índice
 // novo continua apontando para dados que ainda existem. Se truncar primeiro,
 // um filelist novo apontaria para regiões inexistentes.
 func (s *Service) RestoreFilelistInserts(part string) (dto.FilelistRestoreResult, error) {
+	return s.restoreFilelistInserts(part, false)
+}
+
+// restoreFilelistInserts é o motor do restore. keepBackup mantém o manifesto e
+// os backups depois de voltar ao pristine: é o usado ANTES de uma nova
+// inserção, para o mesmo backup limpo servir de base em toda reinserção.
+//
+// O backup é sempre o da PRIMEIRA inserção (recordInsertManifest nunca
+// sobrescreve o snapshot original); com keepBackup o ciclo fica "restaura do
+// backup, aplica por cima e mantém o backup" — sem precisar adivinhar se o
+// estado atual é original.
+func (s *Service) restoreFilelistInserts(part string, keepBackup bool) (dto.FilelistRestoreResult, error) {
 	part = config.NormalizePart(part)
 	res := dto.FilelistRestoreResult{Warnings: []string{}}
 
@@ -456,6 +518,25 @@ func (s *Service) RestoreFilelistInserts(part string) (dto.FilelistRestoreResult
 	sort.Strings(paths)
 	filelistFailed := false
 	for _, p := range paths {
+		// Reverter só é permitido quando o conteúdo atual é o último gravado
+		// pelo app (ou já é o backup). Alteração externa não é descartada.
+		if current, cerr := os.ReadFile(p); cerr == nil {
+			if st, ok := man.State[p]; ok && st.LastWrittenSHA1 != "" {
+				curHash := sha1Hex(current)
+				if curHash != st.LastWrittenSHA1 && curHash != st.BackupSHA1 {
+					res.Warnings = append(res.Warnings,
+						fmt.Sprintf("%s foi alterado fora do app — não revertido; rebaseie primeiro",
+							filepath.Base(p)))
+					filelistFailed = true
+					continue
+				}
+				if curHash == st.BackupSHA1 {
+					// Já está no backup.
+					res.Filelists++
+					continue
+				}
+			}
+		}
 		backup := man.Filelists[p]
 		data, rerr := os.ReadFile(backup)
 		if rerr != nil {
@@ -490,6 +571,7 @@ func (s *Service) RestoreFilelistInserts(part string) (dto.FilelistRestoreResult
 				res.Warnings = append(res.Warnings, fmt.Sprintf("%s: %v", filepath.Base(bin), serr))
 				continue
 			}
+			last, hasLast := man.BinLast[bin]
 			switch {
 			case st.Size() == orig:
 				// já está no tamanho original
@@ -497,6 +579,10 @@ func (s *Service) RestoreFilelistInserts(part string) (dto.FilelistRestoreResult
 				res.Warnings = append(res.Warnings, fmt.Sprintf(
 					"%s está menor que o original (%d < %d) — não truncado",
 					filepath.Base(bin), st.Size(), orig))
+			case hasLast && st.Size() != last:
+				res.Warnings = append(res.Warnings, fmt.Sprintf(
+					"%s mudou fora do app (%d ≠ último %d) — não truncado",
+					filepath.Base(bin), st.Size(), last))
 			default:
 				if terr := os.Truncate(bin, orig); terr != nil {
 					res.Warnings = append(res.Warnings, fmt.Sprintf("truncando %s: %v", filepath.Base(bin), terr))
@@ -508,10 +594,11 @@ func (s *Service) RestoreFilelistInserts(part string) (dto.FilelistRestoreResult
 		}
 	}
 
-	// 3) limpa o journal e os backups SÓ quando tudo foi revertido. Com
-	// avisos (ex.: bin menor que o original), o manifesto fica para uma nova
-	// tentativa.
-	if len(res.Warnings) == 0 {
+	// 3) limpa o journal e os backups SÓ quando tudo foi revertido E o
+	// chamador quer o revert completo. Com avisos (ex.: bin menor que o
+	// original), o manifesto fica para uma nova tentativa; antes de reinserir
+	// (keepBackup) ele também fica, porque o backup pristine continua valendo.
+	if len(res.Warnings) == 0 && !keepBackup {
 		for _, backup := range man.Filelists {
 			_ = os.Remove(backup)
 		}
@@ -591,21 +678,40 @@ func writeFileAtomic(path string, data []byte) error {
 	return os.Rename(tmpName, path)
 }
 
-// ensureFilelistBackup cria (uma vez) o backup do filelist antes de
-// sobrescrevê-lo; se o backup já existe, devolve o caminho sem tocar nele
-// (o primeiro backup é o pristine, o que interessa para o reverter).
-func ensureFilelistBackup(part, path string, orig []byte) (string, error) {
+// filelistBackupPathFor calcula o caminho do .bak sem criar diretórios (usado
+// também na leitura/reconciliação).
+func filelistBackupPathFor(part, path string) (string, error) {
 	mods, err := config.PartRoot("mods", part)
 	if err != nil {
 		return "", err
 	}
 	dir := filepath.Join(mods, insertBackupDirName)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", fmt.Errorf("criando pasta de backup do filelist: %w", err)
-	}
 	sum := sha1.Sum([]byte(strings.ToLower(filepath.Clean(path))))
 	name := hex.EncodeToString(sum[:6]) + "-" + filepath.Base(path) + ".bak"
-	backup := filepath.Join(dir, name)
+	return filepath.Join(dir, name), nil
+}
+
+// filelistBackupPath devolve o caminho do .bak de um filelist de disco,
+// criando a pasta de backup quando necessário.
+func filelistBackupPath(part, path string) (string, error) {
+	p, err := filelistBackupPathFor(part, path)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return "", fmt.Errorf("criando pasta de backup do filelist: %w", err)
+	}
+	return p, nil
+}
+
+// ensureFilelistBackup cria (uma vez) o backup do filelist antes de
+// sobrescrevê-lo; se o backup já existe, devolve o caminho sem tocar nele
+// (o primeiro backup é o pristine, o que interessa para o reverter).
+func ensureFilelistBackup(part, path string, orig []byte) (string, error) {
+	backup, err := filelistBackupPath(part, path)
+	if err != nil {
+		return "", err
+	}
 	if _, err := os.Stat(backup); err == nil {
 		return backup, nil
 	}
@@ -613,6 +719,41 @@ func ensureFilelistBackup(part, path string, orig []byte) (string, error) {
 		return "", fmt.Errorf("fazendo backup de %s: %w", filepath.Base(path), err)
 	}
 	return backup, nil
+}
+
+// storeFilelistBackup grava/reescreve o backup com o conteúdo dado. É o usado
+// quando o app ADOTA o estado atual como nova base (sem backup ou rebase).
+func storeFilelistBackup(part, path string, data []byte) (string, error) {
+	backup, err := filelistBackupPath(part, path)
+	if err != nil {
+		return "", err
+	}
+	if err := writeFileAtomic(backup, data); err != nil {
+		return "", fmt.Errorf("gravando backup de %s: %w", filepath.Base(path), err)
+	}
+	return backup, nil
+}
+
+// saveInsertManifest grava o manifesto no caminho padrão da part.
+func saveInsertManifest(part string, man *insertManifest) error {
+	path, err := insertManifestPath(part)
+	if err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(man, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, data)
+}
+
+// fileModUnix devolve o mtime em UnixNano (0 se falhar).
+func fileModUnix(path string) int64 {
+	st, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return st.ModTime().UnixNano()
 }
 
 // invalidateAfterFilelistWrite limpa TODOS os caches que dependem do
@@ -645,6 +786,7 @@ func invalidateAfterFilelistWrite(part string) {
 
 	InvalidateImageContainerIndex(part)
 	InvalidateImageFileIndex(part)
+	invalidateBaselineCache(part)
 	invalidateCollection(part)
 }
 
@@ -656,10 +798,30 @@ const (
 )
 
 type insertManifest struct {
-	Version   int               `json:"version"`
-	Bins      map[string]int64  `json:"bins"`
-	Filelists map[string]string `json:"filelists"`
-	Inserts   []insertRecord    `json:"inserts"`
+	Version   int                            `json:"version"`
+	Bins      map[string]int64               `json:"bins"`
+	BinLast   map[string]int64               `json:"bin_last_size,omitempty"`
+	BinMod    map[string]int64               `json:"bin_last_mod_unix,omitempty"`
+	Filelists map[string]string              `json:"filelists"`
+	State     map[string]insertFilelistState `json:"filelist_state,omitempty"`
+	Pending   *insertPending                 `json:"pending,omitempty"`
+	Inserts   []insertRecord                 `json:"inserts"`
+}
+
+// insertFilelistState guarda a identidade do backup e do último conteúdo
+// gravado pelo app. É o que permite distinguir "inserção minha" de "mod
+// externo" e decidir se o Reverter é seguro.
+type insertFilelistState struct {
+	BackupSHA1      string `json:"backup_sha1"`
+	LastWrittenSHA1 string `json:"last_written_sha1"`
+}
+
+// insertPending é o diário mínimo de crash: os hashes/tamanhos que o insert
+// VAI gravar. Na carga seguinte, se o estado atual já é o "next", o manifesto
+// é finalizado; senão o Pending é descartado.
+type insertPending struct {
+	Files map[string]string `json:"files,omitempty"`
+	Bins  map[string]int64  `json:"bins,omitempty"`
 }
 
 type insertRecord struct {
@@ -699,36 +861,131 @@ func loadInsertManifest(part string) (*insertManifest, string, error) {
 	if man.Bins == nil {
 		man.Bins = map[string]int64{}
 	}
+	if man.BinLast == nil {
+		man.BinLast = map[string]int64{}
+	}
+	if man.BinMod == nil {
+		man.BinMod = map[string]int64{}
+	}
 	if man.Filelists == nil {
 		man.Filelists = map[string]string{}
 	}
+	if man.State == nil {
+		man.State = map[string]insertFilelistState{}
+	}
+	reconcilePendingManifest(part, &man)
 	return &man, path, nil
+}
+
+// reconcilePendingManifest resolve um insert interrompido: se os arquivos já
+// estão no estado "next", finaliza; senão descarta o diário e mantém o estado
+// antigo (o próximo insert trata o mesmo caminho como alteração de bin).
+func reconcilePendingManifest(part string, man *insertManifest) {
+	if man == nil || man.Pending == nil {
+		return
+	}
+	ok := true
+	for p, want := range man.Pending.Files {
+		raw, err := os.ReadFile(p)
+		if err != nil || sha1Hex(raw) != want {
+			ok = false
+			break
+		}
+	}
+	if ok {
+		for p, want := range man.Pending.Files {
+			st := man.State[p]
+			st.LastWrittenSHA1 = want
+			if st.BackupSHA1 == "" {
+				if backup, berr := filelistBackupPathFor(part, p); berr == nil {
+					if raw, rerr := os.ReadFile(backup); rerr == nil {
+						st.BackupSHA1 = sha1Hex(raw)
+						if _, exists := man.Filelists[p]; !exists {
+							man.Filelists[p] = backup
+						}
+					}
+				}
+			}
+			man.State[p] = st
+		}
+		for bin, size := range man.Pending.Bins {
+			man.BinLast[bin] = size
+		}
+	}
+	man.Pending = nil
+}
+
+func sha1Hex(data []byte) string {
+	sum := sha1.Sum(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func emptyInsertManifest() *insertManifest {
+	return &insertManifest{
+		Version:   2,
+		Bins:      map[string]int64{},
+		BinLast:   map[string]int64{},
+		BinMod:    map[string]int64{},
+		Filelists: map[string]string{},
+		State:     map[string]insertFilelistState{},
+	}
+}
+
+func writePendingManifest(part string, plan *insertPlan) error {
+	man, _, err := loadInsertManifest(part)
+	if err != nil {
+		return err
+	}
+	if man == nil {
+		man = emptyInsertManifest()
+	}
+	man.Version = 2
+	man.Pending = &insertPending{
+		Files: map[string]string{},
+		Bins:  map[string]int64{},
+	}
+	for _, path := range plan.order {
+		man.Pending.Files[path] = sha1Hex(plan.writes[path])
+	}
+	for bin := range plan.snapshots {
+		man.Pending.Bins[bin] = plan.lens[bin]
+	}
+	return saveInsertManifest(part, man)
 }
 
 // recordInsertManifest grava/atualiza o journal. O snapshot dos bins e o
 // backup dos filelists são mantidos da PRIMEIRA inserção: "reverter" volta ao
 // estado pristine, não ao estado da última importação.
 func recordInsertManifest(part string, plan *insertPlan, out []InsertOutcome, files []writtenFilelist) {
-	man, path, err := loadInsertManifest(part)
+	man, _, err := loadInsertManifest(part)
 	if err != nil {
 		logging.Error("filelist: manifesto de inserções: %v", err)
 		return
 	}
 	if man == nil {
-		man = &insertManifest{
-			Version:   1,
-			Bins:      map[string]int64{},
-			Filelists: map[string]string{},
-		}
+		man = emptyInsertManifest()
 	}
+	man.Version = 2
+	man.Pending = nil
 	for bin, orig := range plan.snapshots {
 		if _, ok := man.Bins[bin]; !ok {
 			man.Bins[bin] = orig
 		}
+		if size, ok := plan.lens[bin]; ok {
+			man.BinLast[bin] = size
+		}
+		man.BinMod[bin] = fileModUnix(bin)
 	}
 	for _, f := range files {
 		if _, ok := man.Filelists[f.path]; !ok {
 			man.Filelists[f.path] = f.backup
+		}
+		backupRaw, rerr := os.ReadFile(f.backup)
+		if rerr == nil {
+			man.State[f.path] = insertFilelistState{
+				BackupSHA1:      sha1Hex(backupRaw),
+				LastWrittenSHA1: sha1Hex(plan.writes[f.path]),
+			}
 		}
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
@@ -750,12 +1007,7 @@ func recordInsertManifest(part string, plan *insertPlan, out []InsertOutcome, fi
 			At:         now,
 		})
 	}
-	data, err := json.MarshalIndent(man, "", "  ")
-	if err != nil {
-		logging.Error("filelist: serializando manifesto: %v", err)
-		return
-	}
-	if err := writeFileAtomic(path, data); err != nil {
+	if err := saveInsertManifest(part, man); err != nil {
 		logging.Error("filelist: gravando manifesto: %v", err)
 	}
 }

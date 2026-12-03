@@ -1,5 +1,22 @@
 # Não lançado
 
+## FINAL FANTASY XIII - baseline pristine e conflito de filelist
+
+- O baseline de import passou a ser **por caminho**: backup pristine do app para
+  caminhos limpos, filelist atual para caminhos alterados fora do app (mods
+  externos são esperados) e `data/partN` como fallback. Não é mais exigido o
+  “original” do jogo.
+- Insert com alvo alterado fora do app abre um modal com **Rebasear** ou
+  **Abortar**. Reverter só é oferecido quando backup e filelist estão
+  compatíveis; alteração externa não é descartada automaticamente.
+- O bulk **não** desfaz mais as inserções anteriores antes de validar; inserts
+  feitos por nó/arquivo único sobrevivem. Inserir bytes idênticos não reanexa o
+  conteúdo no white bin.
+- A extração para `data/` usa o backup pristine quando o filelist está limpo,
+  evitando gravar a tradução já inserida em `data/`.
+- Avisos de 100% idêntico saem em uma linha agregada por operação de import, com
+  contagem e poucos exemplos.
+
 ## FINAL FANTASY XIII - import em lote de traduções
 
 - O lote de texto lê somente a raiz `translated/text/<part>` (sem varredura

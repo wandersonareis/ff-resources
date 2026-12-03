@@ -3,6 +3,7 @@
 import type * as dto from '@ff-resources/ui/dto';
 // Import por nó do filelist (texto/binário ou imagem vista).
 import { useEffect, useRef, useState } from 'react';
+import { FilelistConflictDialog } from '@/components/dialogs/filelist-conflict-dialog';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
 import { Button } from '@/components/ui/button';
@@ -61,6 +62,7 @@ export function FilelistImportDialog({
   const [summary, setSummary] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [issuesOpen, setIssuesOpen] = useState<'warnings' | 'errors' | null>(null);
+  const [conflictOpen, setConflictOpen] = useState(false);
   const [imageMode, setImageMode] = useState<'image' | 'binary'>('image');
   // Descarta o preview de uma seleção anterior quando o destino muda no meio.
   const validateSeq = useRef(0);
@@ -76,6 +78,7 @@ export function FilelistImportDialog({
     setPath('');
     setSummary(null);
     setIssuesOpen(null);
+    setConflictOpen(false);
     setImageMode('image');
   }, [open]);
 
@@ -144,19 +147,22 @@ export function FilelistImportDialog({
     }
   };
 
-  const apply = async (file = path): Promise<void> => {
+  const apply = async (file = path, resolution?: string): Promise<void> => {
     if (!file || !hasDestination || insertBlocked) return;
+    const applyOptions = resolution
+      ? { ...options, filelist_conflict_resolution: resolution }
+      : options;
     setBusy(true);
     try {
       if (isImage) {
         if (imageMode === 'binary') {
-          await importImageNodeBinary(version, target.id, file, options);
+          await importImageNodeBinary(version, target.id, file, applyOptions);
         } else {
-          await importImageFile(version, target.id, file, options);
+          await importImageFile(version, target.id, file, applyOptions);
         }
         toast.success(`Importado em ${target.label}.`);
       } else {
-        const result = await importNode(version, target.id, file, textOptions(options));
+        const result = await importNode(version, target.id, file, textOptions(applyOptions));
         const changed = result?.changed_texts ?? 0;
         const resultWarnings = result?.warnings ?? [];
         if (changed === 0) {
@@ -180,6 +186,8 @@ export function FilelistImportDialog({
   const warnings: string[] = summary?.warnings ?? [];
   const incompatible = summary != null && summary.compatible === false;
   const hasIssues = errors.length > 0 || warnings.length > 0;
+  const conflict = summary?.conflict as dto.FilelistConflict | undefined;
+  const conflictBlocked = options.insert_filelist && Boolean(conflict?.changed);
 
   return (
     <>
@@ -307,19 +315,46 @@ export function FilelistImportDialog({
             ) : null}
           </div>
 
+          {conflictBlocked ? (
+            <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
+              <p className="font-semibold">Filelist alterado fora do app</p>
+              <p className="mt-0.5">
+                {conflict?.targets?.length ?? 0} alvo(s) deste import têm entrada diferente do
+                backup. Ao Importar, escolha rebasear ou abortar; reverter não é oferecido.
+              </p>
+            </div>
+          ) : null}
+
           <DialogFooter>
             <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
               Cancelar
             </Button>
             <Button
               disabled={busy || !path || !hasDestination || incompatible || insertBlocked}
-              onClick={() => void apply()}
+              onClick={() => {
+                if (conflictBlocked) {
+                  setConflictOpen(true);
+                  return;
+                }
+                void apply();
+              }}
             >
               {incompatible ? 'Incompatível' : hasIssues ? 'Importar mesmo assim' : 'Importar'}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <FilelistConflictDialog
+        open={conflictOpen}
+        conflict={conflict}
+        onOpenChange={setConflictOpen}
+        onAbort={() => setConflictOpen(false)}
+        onRebase={() => {
+          setConflictOpen(false);
+          void apply(path, 'rebase');
+        }}
+      />
 
       <IssueListDialog
         open={issuesOpen !== null}

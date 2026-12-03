@@ -27,9 +27,9 @@ func setupBulkRoot(t *testing.T) string {
 
 // TestBulkBinaryKnownFormats garante que só formatos conhecidos contam e que
 // .bin/.wpd são classificados pelo registro ZTR.
-// TestBulkPreviewImageNotFoundIsWarning: DDS exportado sem container em data
-// entra como aviso — não como erro e não selecionado.
-func TestBulkPreviewImageNotFoundIsWarning(t *testing.T) {
+// TestBulkPreviewImageNotFoundIsError: DDS exportado sem container no filelist
+// nem em data é erro — não há alvo para validar/importar.
+func TestBulkPreviewImageNotFoundIsError(t *testing.T) {
 	setupBulkRoot(t)
 	rel := "gui/resident/missing.win32.xgr/461728_256_1.dds"
 	writeFile(t, filepath.Join(TranslatedImagesRoot("part1"), filepath.FromSlash(rel)),
@@ -42,11 +42,8 @@ func TestBulkPreviewImageNotFoundIsWarning(t *testing.T) {
 	if got.Images != 1 || got.SelectedImages != 0 {
 		t.Fatalf("imagens = %+v, esperado 1 encontrada / 0 aplicável", got)
 	}
-	if len(got.Errors) != 0 {
-		t.Fatalf("não encontrado não pode virar erro: %v", got.Errors)
-	}
-	if len(got.Warnings) == 0 {
-		t.Fatalf("esperado aviso de container não encontrado")
+	if len(got.Errors) == 0 {
+		t.Fatalf("esperado erro de container não encontrado")
 	}
 }
 
@@ -227,9 +224,9 @@ func TestBulkPreviewBinaryTextPartialIsWarning(t *testing.T) {
 	}
 }
 
-// TestBulkPreviewBinaryTextNoBaselineIsWarning: sem baseline em data o
-// conteúdo não é validado, mas o binário segue selecionado.
-func TestBulkPreviewBinaryTextNoBaselineIsWarning(t *testing.T) {
+// TestBulkPreviewBinaryTextNoBaselineIsError: sem filelist nem data não há
+// alvo para validar/importar.
+func TestBulkPreviewBinaryTextNoBaselineIsError(t *testing.T) {
 	root := setupBulkRoot(t)
 	rel := "txtres/zone/ac/txtres_us.ztr"
 	writeFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(rel)),
@@ -239,8 +236,8 @@ func TestBulkPreviewBinaryTextNoBaselineIsWarning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.SelectedBinaries != 1 || len(got.Errors) != 0 || len(got.Warnings) == 0 {
-		t.Fatalf("esperado warning e 1 selecionado: %+v", got)
+	if got.SelectedBinaries != 0 || len(got.Errors) == 0 {
+		t.Fatalf("esperado erro e 0 selecionado: %+v", got)
 	}
 }
 

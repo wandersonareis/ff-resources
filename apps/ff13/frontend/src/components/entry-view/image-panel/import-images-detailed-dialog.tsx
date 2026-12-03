@@ -1,9 +1,11 @@
 'use client';
 
+import type * as dto from '@ff-resources/ui/dto';
 import { cn } from 'cn';
 import { AlertTriangle, Check, ChevronRight, Copy, Info, X } from 'lucide-react';
 import { useState } from 'react';
-import type * as dto from '@ff-resources/ui/dto';
+import { FilelistConflictDialog } from '@/components/dialogs/filelist-conflict-dialog';
+import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -17,7 +19,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { allSelectedState, plannedWrites } from './import-selection';
 
 interface ImportImagesDetailedDialogProps {
@@ -27,7 +28,7 @@ interface ImportImagesDetailedDialogProps {
   options: dto.ImageImportOptions;
   onOptionsChange: (next: dto.ImageImportOptions) => void;
   onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
+  onConfirm: (resolution?: string) => void;
   onToggleAll: () => void;
   onToggleEntry: (entryId: string) => void;
   onToggleCopy: (entryId: string, copyId: string) => void;
@@ -183,6 +184,9 @@ export function ImportImagesDetailedDialog({
 }: ImportImagesDetailedDialogProps) {
   const planned = preview ? plannedWrites(preview) : 0;
   const hasDestination = options.write_mods || options.insert_filelist;
+  const [conflictOpen, setConflictOpen] = useState(false);
+  const conflict = preview?.conflict;
+  const conflictBlocked = options.insert_filelist && Boolean(conflict?.changed);
 
   if (!preview) {
     return (
@@ -231,11 +235,7 @@ export function ImportImagesDetailedDialog({
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-          <ImportDestinationOptions
-            options={options}
-            onChange={onOptionsChange}
-            disabled={busy}
-          />
+          <ImportDestinationOptions options={options} onChange={onOptionsChange} disabled={busy} />
 
           {/* Origem — exibida uma vez, completa; as linhas ficam relativas. */}
           <div className="rounded-md border border-muted bg-muted/40 p-2 text-sm">
@@ -346,11 +346,30 @@ export function ImportImagesDetailedDialog({
           </div>
         </div>
 
+        {conflictBlocked ? (
+          <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
+            <p className="font-semibold">Filelist alterado fora do app</p>
+            <p className="mt-0.5">
+              {conflict?.targets?.length ?? 0} alvo(s) deste import têm entrada diferente do backup.
+              Ao Importar, escolha rebasear ou abortar; reverter não é oferecido.
+            </p>
+          </div>
+        ) : null}
+
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button disabled={busy || planned === 0 || !hasDestination} onClick={onConfirm}>
+          <Button
+            disabled={busy || planned === 0 || !hasDestination}
+            onClick={() => {
+              if (conflictBlocked) {
+                setConflictOpen(true);
+                return;
+              }
+              onConfirm();
+            }}
+          >
             {busy ? (
               'Importando…'
             ) : (
@@ -362,6 +381,17 @@ export function ImportImagesDetailedDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+
+      <FilelistConflictDialog
+        open={conflictOpen}
+        conflict={conflict}
+        onOpenChange={setConflictOpen}
+        onAbort={() => setConflictOpen(false)}
+        onRebase={() => {
+          setConflictOpen(false);
+          onConfirm('rebase');
+        }}
+      />
     </Dialog>
   );
 }

@@ -4,6 +4,7 @@ import type * as dto from '@ff-resources/ui/dto';
 import { cn } from 'cn';
 import { ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { FilelistConflictDialog } from '@/components/dialogs/filelist-conflict-dialog';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { ImportSummaryDetailsDialog } from '@/components/dialogs/import-summary-details-dialog';
 import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
@@ -36,7 +37,7 @@ interface ImportSummaryDialogProps {
   options: dto.ImportDestination;
   onOptionsChange: (next: dto.ImportDestination) => void;
   onOpenChange: (open: boolean) => void;
-  onConfirm: () => void;
+  onConfirm: (resolution?: string) => void;
 }
 
 /**
@@ -67,12 +68,16 @@ export function ImportSummaryDialog({
   const insertBlocked = options.insert_filelist && summary !== null && !insert.available;
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [warningsOpen, setWarningsOpen] = useState(false);
+  const [conflictOpen, setConflictOpen] = useState(false);
+  const conflict = summary?.conflict;
+  const conflictBlocked = options.insert_filelist && Boolean(conflict?.changed);
   // O componente fica montado (open é prop) — sem isto o detalhe reabriria
   // sozinho na PRÓXIMA importação depois de ficar aberto numa sessão anterior.
   useEffect(() => {
     if (!open) {
       setDetailsOpen(false);
       setWarningsOpen(false);
+      setConflictOpen(false);
     }
   }, [open]);
   const entries = summary?.entries ?? [];
@@ -204,6 +209,17 @@ export function ImportSummaryDialog({
                 </div>
               ) : null}
 
+              {conflictBlocked ? (
+                <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
+                  <p className="font-semibold">Filelist alterado fora do app</p>
+                  <p className="mt-0.5">
+                    {conflict?.targets?.length ?? 0} alvo(s) deste import têm entrada diferente do
+                    backup. Ao Importar, escolha rebasear ou abortar; reverter não é oferecido nesse
+                    estado.
+                  </p>
+                </div>
+              ) : null}
+
               {blocked ? (
                 <div className="rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">
                   <p className="font-semibold">Importação bloqueada ({errors.length}):</p>
@@ -276,7 +292,13 @@ export function ImportSummaryDialog({
                 insertBlocked ||
                 (entries.length > 0 && !importable)
               }
-              onClick={onConfirm}
+              onClick={() => {
+                if (conflictBlocked && options.filelist_conflict_resolution !== 'rebase') {
+                  setConflictOpen(true);
+                  return;
+                }
+                onConfirm();
+              }}
             >
               {importing ? 'Importando…' : 'Importar'}
             </Button>
@@ -285,6 +307,16 @@ export function ImportSummaryDialog({
       </Dialog>
       {/* Detalhe aninhado: abre por cima sem fechar a confirmação — o
         revisor vê o que ficou fora e decide Importar/Cancelar ali. */}
+      <FilelistConflictDialog
+        open={conflictOpen}
+        conflict={conflict}
+        onOpenChange={setConflictOpen}
+        onAbort={() => setConflictOpen(false)}
+        onRebase={() => {
+          setConflictOpen(false);
+          onConfirm('rebase');
+        }}
+      />
       <ImportSummaryDetailsDialog
         summary={summary}
         open={detailsOpen}

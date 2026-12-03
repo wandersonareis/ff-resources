@@ -17,8 +17,8 @@ import { usePersistedLayout } from '@/lib/ffx/use-persisted-layout';
 import { ImageInfoPanel } from './image-info-panel';
 import { ImageImportDialog } from './import-dialog';
 import { ImportImagesDetailedDialog } from './import-images-detailed-dialog';
-import { ImageToolbar } from './toolbar';
 import { QuadsDialog } from './quads-dialog';
+import { ImageToolbar } from './toolbar';
 import { useImageActions } from './use-image-actions';
 
 /**
@@ -273,7 +273,7 @@ export function ImagePanel({ view }: { view: EntryView }) {
           onOpenChange={(open) => {
             if (!open) closeImportImages();
           }}
-          onConfirm={() => void confirmImportImages()}
+          onConfirm={(resolution) => void confirmImportImages(resolution)}
           onToggleAll={() => void toggleAllEntries()}
           onToggleEntry={toggleEntry}
           onToggleCopy={toggleCopy}

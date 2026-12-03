@@ -1,0 +1,570 @@
+package service
+
+// BASELINE do filelist com mods externos.
+//
+// O app não exige o “original” do jogo. Ele escolhe, POR CAMINHO:
+//   - a entrada do backup pristine do app, quando o caminho não mudou fora do
+//     app (evita comparar a tradução já inserida com ela mesma);
+//   - a entrada do filelist atual, quando o caminho mudou fora do app;
+//   - data/partN, quando o caminho não está no filelist.
+//
+// O conflito também é por caminho: um mod externo em outro arquivo não abre
+// modal nem interrompe a tradução.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+
+	fl "ffresources/internal/families/white/codecs/filelist"
+	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
+)
+
+// FilelistConflictError é devolvido pelo insert quando um alvo mudou fora do
+// app e o chamador não escolheu rebase.
+type FilelistConflictError struct {
+	Conflict dto.FilelistConflict
+}
+
+func (e *FilelistConflictError) Error() string {
+	if e == nil {
+		return "filelist: conflito de alteração externa"
+	}
+	if e.Conflict.Message != "" {
+		return e.Conflict.Message
+	}
+	return "filelist: alvo alterado fora do app; rebase ou abort"
+}
+
+type baselineView struct {
+	sources  *SourceIndex
+	paths    map[string]UnitSource
+	external map[string]bool
+	warnings []string
+}
+
+var (
+	baselineMu    sync.Mutex
+	baselineCache = map[string]*baselineView{}
+)
+
+func invalidateBaselineCache(part string) {
+	part = config.NormalizePart(part)
+	baselineMu.Lock()
+	for k := range baselineCache {
+		if strings.HasPrefix(k, part+"|") {
+			delete(baselineCache, k)
+		}
+	}
+	baselineMu.Unlock()
+}
+
+func baselineViewFor(part string) *baselineView {
+	part = config.NormalizePart(part)
+	dataRoot, _ := config.DataRoot("data")
+	modsRoot, _ := config.DataRoot("mods")
+	key := part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + modsRoot
+	baselineMu.Lock()
+	if v, ok := baselineCache[key]; ok {
+		baselineMu.Unlock()
+		return v
+	}
+	baselineMu.Unlock()
+
+	v := buildBaselineView(part)
+	baselineMu.Lock()
+	baselineCache[key] = v
+	baselineMu.Unlock()
+	return v
+}
+
+// backupFilelistLoader lê os .bak do manifesto. Um filelist sem backup usa o
+// vivo (ele não foi modificado pelo app, ou o backup se perdeu).
+type backupFilelistLoader struct {
+	part     string
+	game     fl.GameCode
+	backups  map[string]string
+	disk     map[string]*fl.Collection
+	embedded map[string]*fl.Collection
+	warnings []string
+}
+
+func newBackupFilelistLoader(part string, man *insertManifest) *backupFilelistLoader {
+	l := &backupFilelistLoader{
+		part:     part,
+		game:     parts.Get(part).GameCode(),
+		backups:  map[string]string{},
+		disk:     map[string]*fl.Collection{},
+		embedded: map[string]*fl.Collection{},
+	}
+	if man != nil {
+		for p, b := range man.Filelists {
+			l.backups[filepath.Clean(p)] = b
+		}
+	}
+	return l
+}
+
+func (l *backupFilelistLoader) LoadDisk(path string) (*fl.Collection, error) {
+	clean := filepath.Clean(path)
+	if c, ok := l.disk[clean]; ok {
+		return c, nil
+	}
+	backup := l.backups[clean]
+	if backup != "" {
+		if _, err := os.Stat(backup); err != nil {
+			l.warnings = append(l.warnings,
+				fmt.Sprintf("filelist: backup ausente para %s; usando o estado atual", filepath.Base(clean)))
+			backup = ""
+		}
+	}
+	var (
+		c   *fl.Collection
+		err error
+	)
+	if backup != "" {
+		var raw []byte
+		raw, err = os.ReadFile(backup)
+		if err == nil {
+			c, err = fl.Parse(raw, l.game)
+		}
+	}
+	if c == nil || err != nil {
+		c, err = LoadFilelist(path, l.part)
+	}
+	if err != nil {
+		return nil, err
+	}
+	l.disk[clean] = c
+	return c, nil
+}
+
+func (l *backupFilelistLoader) LoadEmbedded(parent *FilelistIndex, virtual string) (*fl.Collection, error) {
+	if parent == nil {
+		return nil, fmt.Errorf("indice pai invalido")
+	}
+	key := parent.Path + "#" + virtual
+	if c, ok := l.embedded[key]; ok {
+		return c, nil
+	}
+	c, err := readEmbeddedIndexRaw(parent, virtual, l.game)
+	if err != nil {
+		return nil, err
+	}
+	l.embedded[key] = c
+	return c, nil
+}
+
+func buildBaselineView(part string) *baselineView {
+	p := parts.Get(part)
+	view := &baselineView{
+		paths:    map[string]UnitSource{},
+		external: map[string]bool{},
+		sources:  &SourceIndex{Units: map[string]map[string]UnitSource{}},
+	}
+	if config.GameRoot(p.ID()) == "" {
+		return view
+	}
+
+	man, _, err := loadInsertManifest(part)
+	if err != nil {
+		logging.Warn("filelist: lendo manifesto de baseline: %v", err)
+	}
+
+	currentDisc := DiscoverPart(p)
+	currentPaths := BuildFileSources(p, currentDisc.Indexes)
+
+	if man != nil && len(man.Filelists) > 0 {
+		loader := newBackupFilelistLoader(part, man)
+		backupDisc := DiscoverPartWith(p, loader)
+		backupPaths := BuildFileSources(p, backupDisc.Indexes)
+		view.warnings = append(view.warnings, loader.warnings...)
+		if manifestHasExternalChange(man) {
+			view.paths, view.external = mergeBaselinePaths(currentPaths, backupPaths, man)
+		} else {
+			// Só inserções do app: o backup já é a visão correta e o merge
+			// por caminho (O(n²) em filelist grande) é desnecessário.
+			view.paths = backupPaths
+		}
+	} else {
+		// Sem backup: não há o que comparar. Evita o merge O(n²) no jogo real.
+		view.paths = currentPaths
+	}
+	view.sources = unitSourcesFromPaths(view.paths)
+	for key := range view.external {
+		view.warnings = append(view.warnings,
+			fmt.Sprintf("filelist: %s mudou fora do app; usando o estado atual", key))
+	}
+	return view
+}
+
+// manifestHasExternalChange verifica, pelo hash dos filelists, se algum deles
+// mudou fora do app. Sem State (manifesto v1) assume que não — o próximo
+// insert grava o State e a detecção passa a valer.
+func manifestHasExternalChange(man *insertManifest) bool {
+	if man == nil {
+		return false
+	}
+	for path, st := range man.State {
+		if st.LastWrittenSHA1 == "" {
+			continue
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return true
+		}
+		cur := sha1Hex(raw)
+		if cur != st.LastWrittenSHA1 && cur != st.BackupSHA1 {
+			return true
+		}
+	}
+	return false
+}
+
+func sameFileLocation(a, b UnitSource) bool {
+	la, oka := unitSourceLocation(a)
+	lb, okb := unitSourceLocation(b)
+	if !oka || !okb {
+		return false
+	}
+	return la.PosSectors == lb.PosSectors &&
+		la.UncmpSize == lb.UncmpSize &&
+		la.CmpSize == lb.CmpSize
+}
+
+func unitSourceLocation(s UnitSource) (fl.FileLocation, bool) {
+	if s.Coll == nil || strings.TrimSpace(s.VPath) == "" {
+		return fl.FileLocation{}, false
+	}
+	refs := s.Coll.FindByPathFold(s.VPath)
+	if len(refs) == 0 {
+		return fl.FileLocation{}, false
+	}
+	loc, err := fl.ParseFileInfo(s.Coll.Chunks[refs[0].Chunk].Entries[refs[0].Entry].FileInfo)
+	if err != nil {
+		return fl.FileLocation{}, false
+	}
+	return loc, true
+}
+
+func appOwnedLocation(s UnitSource, man *insertManifest) bool {
+	if man == nil || len(man.Inserts) == 0 {
+		return false
+	}
+	norm := normalizeInsertRel(s.Rel)
+	for i := len(man.Inserts) - 1; i >= 0; i-- {
+		rec := man.Inserts[i]
+		if normalizeInsertRel(rec.RelPath) != norm {
+			continue
+		}
+		if rec.Bin != "" && s.Bin != "" && !strings.EqualFold(rec.Bin, s.Bin) {
+			continue
+		}
+		loc, ok := unitSourceLocation(s)
+		if !ok {
+			return false
+		}
+		return loc.PosSectors == rec.PosSectors &&
+			loc.UncmpSize == rec.UncmpSize &&
+			loc.CmpSize == rec.CmpSize
+	}
+	return false
+}
+
+func mergeBaselinePaths(current, backup map[string]UnitSource, man *insertManifest) (map[string]UnitSource, map[string]bool) {
+	keys := make([]string, 0, len(current)+len(backup))
+	seen := map[string]bool{}
+	for k := range current {
+		seen[k] = true
+		keys = append(keys, k)
+	}
+	for k := range backup {
+		if !seen[k] {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+
+	out := make(map[string]UnitSource, len(keys))
+	external := map[string]bool{}
+	for _, k := range keys {
+		cur, curOK := current[k]
+		bak, bakOK := backup[k]
+		switch {
+		case bakOK && (!curOK || sameFileLocation(bak, cur) || appOwnedLocation(cur, man)):
+			out[k] = bak
+		case curOK:
+			out[k] = cur
+			if bakOK && !sameFileLocation(bak, cur) && !appOwnedLocation(cur, man) {
+				external[k] = true
+			}
+		case bakOK:
+			out[k] = bak
+		}
+	}
+	return out, external
+}
+
+func unitSourcesFromPaths(paths map[string]UnitSource) *SourceIndex {
+	idx := &SourceIndex{Units: map[string]map[string]UnitSource{}}
+	keys := make([]string, 0, len(paths))
+	for k := range paths {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		src := paths[k]
+		unitID, lang, ok := FilelistUnitID(src.Rel)
+		if !ok {
+			continue
+		}
+		langs := idx.Units[unitID]
+		if langs == nil {
+			langs = map[string]UnitSource{}
+			idx.Units[unitID] = langs
+		}
+		if _, exists := langs[lang]; exists {
+			continue
+		}
+		langs[lang] = src
+	}
+	return idx
+}
+
+// BaselineSources devolve o índice unidade→idioma→fonte já na visão por
+// caminho (backup para caminho limpo, atual para caminho externo).
+func BaselineSources(part string) *SourceIndex {
+	return baselineViewFor(part).sources
+}
+
+// BaselineWarnings devolve os avisos da visão de baseline.
+func BaselineWarnings(part string) []string {
+	return append([]string(nil), baselineViewFor(part).warnings...)
+}
+
+// ReadBaselineFilelistBytes lê um caminho interno na visão de baseline.
+func ReadBaselineFilelistBytes(part, rel string) ([]byte, error) {
+	key := normalizeInsertRel(rel)
+	if key == "" {
+		return nil, fmt.Errorf("filelist: caminho vazio")
+	}
+	src, ok := baselineViewFor(part).paths[key]
+	if !ok || src.Bin == "" || src.Coll == nil {
+		return nil, fmt.Errorf("filelist: %s não encontrado", rel)
+	}
+	return ReadSource(src)
+}
+
+// BaselineImageContainerRel resolve o caminho canônico de um container na
+// visão de baseline (usado pelo lote de imagens por caminho).
+func BaselineImageContainerRel(part, dir string) (string, bool) {
+	part = config.NormalizePart(part)
+	want := normalizeImageRel(dir)
+	if want == "" {
+		return "", false
+	}
+	for _, src := range baselineViewFor(part).paths {
+		rel := src.Rel
+		if rel == "" {
+			continue
+		}
+		if !IsContainerExt(rel) {
+			continue
+		}
+		if normalizeImageRel(rel) == want {
+			return rel, true
+		}
+	}
+	return "", false
+}
+
+// BaselineContainerForPayload localiza o container pareado com um .imgb na
+// visão de baseline (backup/atual). Devolve o caminho canônico e os bytes.
+func BaselineContainerForPayload(part, payloadRel string) (string, []byte, error) {
+	part = config.NormalizePart(part)
+	payloadKey := normalizeImageRel(payloadRel)
+	if payloadKey == "" {
+		return "", nil, fmt.Errorf("caminho do .imgb vazio")
+	}
+	view := baselineViewFor(part)
+	candidates := make([]string, 0, 2)
+	for key, src := range view.paths {
+		rel := src.Rel
+		if rel == "" {
+			rel = key
+		}
+		if !IsContainerExt(rel) {
+			continue
+		}
+		if normalizeImageRel(ImagePairPath(rel)) != payloadKey {
+			continue
+		}
+		candidates = append(candidates, rel)
+	}
+	if len(candidates) == 0 {
+		return "", nil, fmt.Errorf("tabela do .imgb não encontrada: %s", payloadRel)
+	}
+	sort.Strings(candidates)
+	rel := candidates[0]
+	raw, err := ReadBaselineFilelistBytes(part, rel)
+	if err != nil {
+		return "", nil, err
+	}
+	if _, err := imageRecordsFromRaw(part, rel, raw); err != nil {
+		return "", nil, fmt.Errorf("tabela %s inválida: %v", rel, err)
+	}
+	return rel, raw, nil
+}
+
+// ConflictForUnit checa os caminhos de uma unidade de texto.
+func ConflictForUnit(part string, u *TextUnit) dto.FilelistConflict {
+	if u == nil {
+		return dto.FilelistConflict{}
+	}
+	rels := make([]string, 0, len(u.Sources))
+	for _, src := range u.Sources {
+		if src.Rel != "" {
+			rels = append(rels, src.Rel)
+		}
+	}
+	return CheckFilelistConflict(part, rels)
+}
+
+// MergeFilelistConflict acumula alvos de conflito sem duplicar.
+func MergeFilelistConflict(dst *dto.FilelistConflict, src dto.FilelistConflict) {
+	if dst == nil || !src.Changed {
+		return
+	}
+	seen := map[string]bool{}
+	for _, t := range dst.Targets {
+		seen[normalizeInsertRel(t.RelPath)] = true
+	}
+	for _, t := range src.Targets {
+		key := normalizeInsertRel(t.RelPath)
+		if key == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		dst.Targets = append(dst.Targets, t)
+	}
+	if len(dst.Targets) > 0 {
+		dst.Changed = true
+		dst.Message = fmt.Sprintf(
+			"filelist: %d alvo(s) do import mudaram fora do app; rebase ou abort",
+			len(dst.Targets))
+	}
+}
+
+// CheckFilelistConflict devolve os ALVOS do import cuja entrada mudou fora do
+// app. Caminhos não mencionados não entram no conflito.
+func CheckFilelistConflict(part string, rels []string) dto.FilelistConflict {
+	part = config.NormalizePart(part)
+	view := baselineViewFor(part)
+	conflict := dto.FilelistConflict{Targets: []dto.FilelistConflictTarget{}}
+	seen := map[string]bool{}
+	for _, rel := range rels {
+		key := normalizeInsertRel(rel)
+		if key == "" || !view.external[key] || seen[key] {
+			continue
+		}
+		seen[key] = true
+		src := view.paths[key]
+		conflict.Targets = append(conflict.Targets, dto.FilelistConflictTarget{
+			RelPath: src.Rel,
+			Bin:     src.Bin,
+			Reason:  "entrada do filelist mudou fora do app",
+		})
+	}
+	if len(conflict.Targets) > 0 {
+		conflict.Changed = true
+		conflict.Message = fmt.Sprintf(
+			"filelist: %d alvo(s) do import mudaram fora do app; rebase ou abort",
+			len(conflict.Targets))
+	}
+	return conflict
+}
+
+// rebaseBaselineTargets adota o estado atual dos filelists que contêm os alvos
+// do conflito. É executado no insert, já sob lockPartWrite.
+func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) error {
+	part = config.NormalizePart(part)
+	man, _, err := loadInsertManifest(part)
+	if err != nil {
+		return err
+	}
+	if man == nil {
+		man = &insertManifest{
+			Version:   2,
+			Bins:      map[string]int64{},
+			BinLast:   map[string]int64{},
+			BinMod:    map[string]int64{},
+			Filelists: map[string]string{},
+			State:     map[string]insertFilelistState{},
+		}
+	}
+	p := parts.Get(part)
+	rebased := map[string]bool{}
+	for _, t := range targets {
+		for _, ref := range findInsertTargets(p, t.RelPath) {
+			disk := ref.idx
+			for disk != nil && disk.Level > 0 {
+				disk = disk.ParentIndex
+			}
+			if disk == nil || disk.Path == "" || rebased[disk.Path] {
+				continue
+			}
+			if err := rebaseOneFilelist(part, man, disk.Path); err != nil {
+				return err
+			}
+			rebased[disk.Path] = true
+		}
+	}
+	if len(rebased) > 0 {
+		man.Inserts = nil
+	}
+	if err := saveInsertManifest(part, man); err != nil {
+		return err
+	}
+	invalidateAfterFilelistWrite(part)
+	return nil
+}
+
+func rebaseOneFilelist(part string, man *insertManifest, path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("lendo filelist %s: %w", filepath.Base(path), err)
+	}
+	backup, err := storeFilelistBackup(part, path, raw)
+	if err != nil {
+		return err
+	}
+	man.Filelists[path] = backup
+	man.State[path] = insertFilelistState{
+		BackupSHA1:      sha1Hex(raw),
+		LastWrittenSHA1: sha1Hex(raw),
+	}
+	// Adota o tamanho atual de todos os bins conhecidos. Assim um mod externo
+	// que cresceu um bin não é truncado por um Reverter posterior.
+	_, bins := ScanPartFiles(parts.Get(part))
+	for _, bin := range bins {
+		if st, serr := os.Stat(bin); serr == nil {
+			man.Bins[bin] = st.Size()
+			man.BinLast[bin] = st.Size()
+			man.BinMod[bin] = st.ModTime().UnixNano()
+		}
+	}
+	for bin := range man.Bins {
+		if st, serr := os.Stat(bin); serr == nil {
+			man.Bins[bin] = st.Size()
+			man.BinLast[bin] = st.Size()
+			man.BinMod[bin] = st.ModTime().UnixNano()
+		}
+	}
+	return nil
+}

@@ -1,7 +1,9 @@
 package service
 
 import (
+	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
@@ -67,21 +69,31 @@ func PartSources(p parts.Part) *SourceIndex {
 // caminho: os de ZONA vêm antes dos globais (a mesma regra da união de zona
 // em ZoneNodes) e, dentro da zona, o índice "u" (inglês) vem antes do "c".
 func BuildSourceIndex(p parts.Part) *SourceIndex {
-	idx := &SourceIndex{Units: map[string]map[string]UnitSource{}}
 	if config.GameRoot(p.ID()) == "" {
-		return idx
+		return &SourceIndex{Units: map[string]map[string]UnitSource{}}
 	}
-	disc := DiscoverPart(p)
-	indexes := append([]*FilelistIndex(nil), disc.Indexes...)
-	sort.SliceStable(indexes, func(i, j int) bool {
-		zi, zj := ZoneOfIndex(indexes[i]) != "", ZoneOfIndex(indexes[j]) != ""
+	return BuildSourceIndexFromIndexes(p, DiscoverPart(p).Indexes)
+}
+
+// SortedSourceIndexes aplica a ordem de precedência das fontes: zonas antes
+// dos globais e, dentro do grupo, "u" antes de "c".
+func SortedSourceIndexes(p parts.Part, indexes []*FilelistIndex) []*FilelistIndex {
+	out := append([]*FilelistIndex(nil), indexes...)
+	sort.SliceStable(out, func(i, j int) bool {
+		zi, zj := ZoneOfIndex(out[i]) != "", ZoneOfIndex(out[j]) != ""
 		if zi != zj {
 			return zi
 		}
-		return IndexLanguageRank(p, indexes[i]) < IndexLanguageRank(p, indexes[j])
+		return IndexLanguageRank(p, out[i]) < IndexLanguageRank(p, out[j])
 	})
+	return out
+}
 
-	for _, ix := range indexes {
+// BuildSourceIndexFromIndexes monta o índice unidade→idioma→fonte a partir
+// dos índices já descobertos (vivo ou backup).
+func BuildSourceIndexFromIndexes(p parts.Part, indexes []*FilelistIndex) *SourceIndex {
+	idx := &SourceIndex{Units: map[string]map[string]UnitSource{}}
+	for _, ix := range SortedSourceIndexes(p, indexes) {
 		if ix.Container == "" {
 			continue
 		}
@@ -109,6 +121,36 @@ func BuildSourceIndex(p parts.Part) *SourceIndex {
 		}
 	}
 	return idx
+}
+
+// BuildFileSources mapeia o caminho interno (relativo a data/partN) para a
+// fonte no white bin. Cobre TODOS os arquivos indexados, não só unidades de
+// texto — é o que imagens e binários prontos usam.
+func BuildFileSources(p parts.Part, indexes []*FilelistIndex) map[string]UnitSource {
+	out := map[string]UnitSource{}
+	for _, ix := range SortedSourceIndexes(p, indexes) {
+		if ix.Container == "" {
+			continue
+		}
+		zone := ZoneOfIndex(ix)
+		for _, e := range IndexEntries(p, ix, nil) {
+			dataPath := FilelistDataPath(zone, e.Path)
+			key := strings.ToLower(filepath.ToSlash(dataPath))
+			if key == "" {
+				continue
+			}
+			if _, exists := out[key]; exists {
+				continue
+			}
+			out[key] = UnitSource{
+				Rel:   dataPath,
+				Bin:   ix.Container,
+				Coll:  ix.Coll,
+				VPath: e.Path,
+			}
+		}
+	}
+	return out
 }
 
 // UnitsOf devolve as fontes de uma unidade (idioma -> fonte).

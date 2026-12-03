@@ -114,6 +114,7 @@ export interface ImageImportPreviewEntry {
   copies?: ImageImportPreviewCopy[];
   validation_error?: string;
   selected: boolean;
+  conflict?: FilelistConflict;
 }
 
 export interface ImageImportPreview {
@@ -123,6 +124,7 @@ export interface ImageImportPreview {
   new_count: number;
   identical_count: number;
   errors: string[];
+  conflict?: FilelistConflict;
 }
 
 /**
@@ -138,6 +140,23 @@ export interface ImportDestination {
    * ou ao original/pristine. O import de binário pronto ignora.
    */
   skip_identical?: boolean;
+  /** Resposta ao conflito de alvo alterado fora do app: "rebase". */
+  filelist_conflict_resolution?: string;
+}
+
+/** Alvo do import cuja entrada no filelist mudou fora do app. */
+export interface FilelistConflictTarget {
+  rel_path: string;
+  bin?: string;
+  backup?: string;
+  reason?: string;
+}
+
+/** Conflito por caminho: rebase adota o estado atual; abort não escreve. */
+export interface FilelistConflict {
+  changed: boolean;
+  targets?: FilelistConflictTarget[];
+  message?: string;
 }
 
 /** Alias histórico do import de imagem. */
@@ -193,6 +212,8 @@ export interface ImageImportSelection {
   source?: string;
   /** Pasta de onde os DDS são lidos (bulk: edits/images ou translated/images). */
   root?: string;
+  /** Resposta ao conflito de alvo alterado fora do app: "rebase". */
+  filelist_conflict_resolution?: string;
 }
 
 /** Resumo do import de UM DDS na imagem vista (sem nome de arquivo). */
@@ -214,6 +235,7 @@ export interface ImageImportFileSummary {
   saves_binary: boolean;
   errors: string[];
   warnings: string[];
+  conflict?: FilelistConflict;
 }
 
 /** Retrato de "reverter inserções do filelist". */
@@ -291,6 +313,7 @@ export interface ImportSummary {
   warnings: string[];
   skipped: ImportRowIssue[];
   errors: string[];
+  conflict?: FilelistConflict;
 }
 
 /** Problema de UM arquivo no bulk (relatório por tipo). */
@@ -347,6 +370,7 @@ export interface BulkImportPreview {
   issues: BulkImportIssue[];
   warnings: string[];
   errors: string[];
+  conflict?: FilelistConflict;
 }
 
 /** Resultado pós-aplicação do bulk. */
@@ -382,6 +406,7 @@ export interface ImportBatch {
   changed_texts: number;
   errors: string[];
   warnings: string[];
+  conflict?: FilelistConflict;
 }
 
 export interface BatchResult {
@@ -389,6 +414,7 @@ export interface BatchResult {
   failed: string[];
   /** Arquivos pulados (já existiam no destino). */
   skipped?: string[];
+  warnings?: string[];
   total: number;
 }
 
