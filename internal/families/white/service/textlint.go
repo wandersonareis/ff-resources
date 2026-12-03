@@ -78,28 +78,39 @@ func textLintIssuesToRowIssue(unitID, file string, row dto.TextRow, text string,
 	}
 
 	reasons := make([]string, 0, len(issues))
+	blocking := false
 	for _, issue := range issues {
 		reasons = append(reasons, issue.Message)
+		if textlint.MandatoryClosure(issue.Code) {
+			blocking = true
+		}
 	}
 	joined := strings.Join(reasons, "; ")
-	reason := fmt.Sprintf("linha %s key %s: tag inválida: %s", lineLabel, key, joined)
+	// Chave e valor no mesmo par do .strings ("key = value"): o revisor vê o
+	// texto exato que falhou, em qualquer formato de artefato.
+	reason := fmt.Sprintf("linha %s: %s = %q: tag inválida: %s", lineLabel, key, truncateImportText(text), joined)
 
+	// O log persistido NÃO leva chave/valor (conteúdo do jogo): o par
+	// "key = value" vive no Reason, que o modal exibe. Aqui fica só a
+	// coordenada técnica.
 	loggingService.DiagWarn("text-lint",
 		fmt.Sprintf("tag inválida na linha %s", lineLabel),
 		map[string]any{
-			"line":   line,
-			"index":  row.Index,
-			"issues": len(issues),
+			"line":     line,
+			"index":    row.Index,
+			"issues":   len(issues),
+			"blocking": blocking,
 		})
 
 	return []dto.ImportRowIssue{{
-		ID:     unitID,
-		Key:    key,
-		Index:  row.Index,
-		Line:   line,
-		File:   file,
-		Text:   truncateImportText(text),
-		Reason: reason,
+		ID:       unitID,
+		Key:      key,
+		Index:    row.Index,
+		Line:     line,
+		File:     file,
+		Text:     truncateImportText(text),
+		Reason:   reason,
+		Blocking: blocking,
 	}}
 }
 

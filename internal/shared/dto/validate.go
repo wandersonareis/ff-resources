@@ -29,6 +29,9 @@ type TextValidateItem struct {
 	// (mods-first) mesmo quando o baseline caiu para data/. O bulk mantém o
 	// baseline de data/ (false).
 	OverlayMods bool `json:"overlay_mods,omitempty"`
+	// SuppressNoopWarnings: o bulk já resume os textos sem mudança em
+	// UnchangedTexts e não precisa de um aviso "nada a importar" por unidade.
+	SuppressNoopWarnings bool `json:"suppress_noop_warnings,omitempty"`
 }
 
 // TextValidation é o resultado por item. Compatible=false bloqueia o item;
@@ -43,17 +46,29 @@ type TextValidation struct {
 	Found bool `json:"found"`
 	// TargetPath é o arquivo original da unidade (usado na precedência
 	// binário > texto).
-	TargetPath  string   `json:"target_path,omitempty"`
-	Compatible  bool     `json:"compatible"`
-	Rows        int      `json:"rows"`
-	UnitKeys    int      `json:"unit_keys"`
-	KeysPresent int      `json:"keys_present"`
-	KeysMissing int      `json:"keys_missing"`
-	KeysExtra   int      `json:"keys_extra"`
-	Changed     int      `json:"changed"`
+	TargetPath  string `json:"target_path,omitempty"`
+	Compatible  bool   `json:"compatible"`
+	Rows        int    `json:"rows"`
+	UnitKeys    int    `json:"unit_keys"`
+	KeysPresent int    `json:"keys_present"`
+	// KeysMissing é o total de ocorrências da unidade ausentes no artefato.
+	// KeysMissingText e KeysMissingEmpty separam o que ainda tem texto no
+	// original (lacuna real, gera aviso) do que já é vazio (omitir é o
+	// esperado; não há tradução a importar).
+	KeysMissing      int `json:"keys_missing"`
+	KeysMissingText  int `json:"keys_missing_text,omitempty"`
+	KeysMissingEmpty int `json:"keys_missing_empty,omitempty"`
+	KeysExtra        int `json:"keys_extra"`
+	Changed          int `json:"changed"`
+	// MissingKeys lista só as chaves ausentes com texto no original — as
+	// vazias não têm o que importar e não entram no aviso.
 	MissingKeys []string `json:"missing_keys,omitempty"`
 	Warnings    []string `json:"warnings"`
-	Errors      []string `json:"errors"`
+	// Errors são os problemas exibidos como ERRO no modal (inclui fechamento
+	// obrigatório de tag: cor sem reset, itálico sem par, tag sem "}").
+	// Compatible=false continua sendo o bloqueio duro; no bulk o erro de
+	// fechamento apenas deixa a row fora do import.
+	Errors []string `json:"errors"`
 }
 
 // ImageValidateItem é UM arquivo de imagem a validar.

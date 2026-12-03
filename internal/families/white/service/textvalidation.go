@@ -172,8 +172,13 @@ func findArtifactUnitEntry(c dto.Collection, unitID string) (dto.FileEntry, bool
 
 // textMatch é o resultado da comparação por ocorrência de chave.
 type textMatch struct {
-	present       int
+	present int
+	// missing é o total de ocorrências da unidade ausentes no artefato;
+	// missingText é o recorte que ainda tem texto no original (o único que
+	// gera aviso) e missingEmpty o recorte cujo original já é vazio.
 	missing       int
+	missingText   int
+	missingEmpty  int
 	extra         int
 	changed       int
 	applicable    int
@@ -182,7 +187,9 @@ type textMatch struct {
 	byKey         map[string]string
 	skipped       []dto.ImportRowIssue
 	lint          []dto.ImportRowIssue
-	missingKeys   []string
+	// missingKeys lista só as chaves com texto no original (as vazias não
+	// têm o que importar) para o aviso não obrigar a abrir o binário.
+	missingKeys []string
 }
 
 // legacyTextSpace reconhece a grafia antiga do espaço U+3000 (par 81:40).
@@ -314,13 +321,64 @@ func matchTextRows(unitID string, rows []dto.TextRow, content *UnitContent, skip
 		}
 		seen[k] = true
 		if n := unitCounts[k]; n > matched[k] {
-			out.missing += n - matched[k]
+			gap := n - matched[k]
+			out.missing += gap
+			// Chave vazia no original não tem tradução a importar: o artefato
+			// omiti-la é o esperado e não vira aviso. Só o que tem texto no
+			// original é uma lacuna real.
+			if strings.TrimSpace(content.Orig[k]) == "" {
+				out.missingEmpty += gap
+				continue
+			}
+			out.missingText += gap
 			if len(out.missingKeys) < 20 {
 				out.missingKeys = append(out.missingKeys, k)
 			}
 		}
 	}
 	return out
+}
+
+// missingTextKeysDetail descreve as chaves ausentes e o texto do original,
+// para o aviso já dizer o que falta sem precisar comparar com o binário.
+// Limitado para o modal não crescer sem limite.
+func missingTextKeysDetail(content *UnitContent, keys []string, total int) string {
+	const (
+		maxKeys = 10
+		maxText = 60
+	)
+	if len(keys) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i, k := range keys {
+		if i >= maxKeys {
+			break
+		}
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		b.WriteString(k)
+		if text := strings.TrimSpace(content.Orig[k]); text != "" {
+			b.WriteString(" (")
+			b.WriteString(shortArtifactText(text, maxText))
+			b.WriteString(")")
+		}
+	}
+	if total > maxKeys {
+		fmt.Fprintf(&b, " (+%d)", total-maxKeys)
+	}
+	return b.String()
+}
+
+// shortArtifactText achata quebras de linha e encurta o texto do aviso.
+func shortArtifactText(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	runes := []rune(s)
+	if len(runes) <= max {
+		return s
+	}
+	return string(runes[:max]) + "…"
 }
 
 // ValidateTexts valida UM OU VÁRIOS artefatos contra o baseline pedido.
@@ -410,37 +468,65 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 	v.Rows = len(entry.Rows)
 	v.UnitKeys = len(content.IDs)
 	v.KeysPresent = report.Present
-	v.KeysMissing = report.Missing
+	v.KeysMissing = m.missing
+	v.KeysMissingText = m.missingText
+	v.KeysMissingEmpty = m.missingEmpty
 	v.KeysExtra = report.Extra
 	v.Changed = m.changed
-	v.MissingKeys = report.MissingKeys
+	v.MissingKeys = m.missingKeys
 	v.Compatible = report.Compatible
 	if !report.Compatible {
 		v.Errors = append(v.Errors, fmt.Sprintf(
 			"incompatível: nenhuma chave do artefato existe na unidade %q (%s)", unitID, effectiveSource))
 		return v
 	}
-	if report.Missing > 0 {
-		v.Warnings = append(v.Warnings, fmt.Sprintf(
-			"%s: %d chave(s) da unidade não estão no artefato; permanecem como estão", unitID, report.Missing))
+	// Chave ausente com original vazio não vira aviso: o artefato omiti-la é
+	// o esperado e não há tradução a importar. Chave ausente COM texto é
+	// lacuna real e o aviso lista as chaves para não exigir abrir o binário.
+	if m.missingText > 0 {
+		msg := fmt.Sprintf(
+			"%s: %d chave(s) da unidade não estão no artefato; permanecem como estão", unitID, m.missingText)
+		if detail := missingTextKeysDetail(content, m.missingKeys, m.missingText); detail != "" {
+			msg += ": " + detail
+		}
+		v.Warnings = append(v.Warnings, msg)
 	}
 	if report.Extra > 0 {
 		v.Warnings = append(v.Warnings, fmt.Sprintf(
 			"%s: %d linha(s) do artefato não existem na unidade; serão ignoradas", unitID, report.Extra))
 	}
 	if len(m.lint) > 0 {
-		v.Warnings = append(v.Warnings, lintWarnings(unitID, m.lint)...)
-	} else if msg := textIdenticalMessage(
-		unitID+": ", m.applicable, m.identicalCur, m.identicalOrig, m.changed,
-	); msg != "" {
-		v.Warnings = append(v.Warnings, msg)
+		// Fechamento obrigatório (cor/italico/tag sem "}") é ERRO no modal;
+		// os demais lint continuam como aviso. A row fica fora do import nos
+		// dois casos; o resto da unidade segue.
+		var blocking, nonBlocking []dto.ImportRowIssue
+		for _, issue := range m.lint {
+			if issue.Blocking {
+				blocking = append(blocking, issue)
+			} else {
+				nonBlocking = append(nonBlocking, issue)
+			}
+		}
+		if len(blocking) > 0 {
+			v.Errors = append(v.Errors, lintIssueMessages(unitID, blocking)...)
+		}
+		if len(nonBlocking) > 0 {
+			v.Warnings = append(v.Warnings, lintIssueMessages(unitID, nonBlocking)...)
+		}
+	} else if !item.SuppressNoopWarnings {
+		if msg := textIdenticalMessage(
+			unitID+": ", m.applicable, m.identicalCur, m.identicalOrig, m.changed,
+		); msg != "" {
+			v.Warnings = append(v.Warnings, msg)
+		}
 	}
 	return v
 }
 
-// lintWarnings espelha as rows bloqueadas no preview de validação. O detalhe
-// completo fica no log; aqui limitamos para não inundar o modal.
-func lintWarnings(unitID string, issues []dto.ImportRowIssue) []string {
+// lintIssueMessages espelha as rows bloqueadas no preview de validação. A
+// mensagem já traz "key = value"; aqui limitamos a quantidade para não
+// inundar o modal.
+func lintIssueMessages(unitID string, issues []dto.ImportRowIssue) []string {
 	const max = 20
 	out := make([]string, 0, len(issues)+1)
 	for i, issue := range issues {

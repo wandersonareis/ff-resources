@@ -44,10 +44,11 @@ func countsFromImportBatch(batch dto.ImportBatch) logging.Counts {
 
 func countsFromBulkPreview(preview dto.BulkImportPreview) logging.Counts {
 	return logging.Counts{
-		Total:     preview.SelectedBinaries + preview.SelectedTexts + preview.SelectedImages,
-		Processed: preview.SelectedBinaries + preview.SelectedTexts + preview.SelectedImages,
-		Failed:    len(preview.Errors),
-		Skipped:   len(preview.Warnings),
+		Total:        preview.SelectedBinaries + preview.SelectedTexts + preview.SelectedImages,
+		Processed:    preview.SelectedBinaries + preview.SelectedTexts + preview.SelectedImages,
+		Failed:       len(preview.Errors),
+		Skipped:      len(preview.Warnings),
+		ChangedTexts: preview.ChangedTexts,
 	}
 }
 
@@ -59,7 +60,7 @@ func countsFromBulkResult(result dto.BulkImportResult) logging.Counts {
 		Written:      result.Applied,
 		Failed:       failed,
 		Skipped:      len(result.Warnings),
-		ChangedTexts: result.TextsApplied,
+		ChangedTexts: result.ChangedTexts,
 	}
 }
 

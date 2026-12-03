@@ -233,8 +233,8 @@ func bulkTextFiles(part, format string, includeEdits bool) (files []bulkTextArti
 // artefatos. É a entrada do serviço de validação: um job por unidade.
 // O Metadata.Key é a autoridade; uma entrada que declara outra part fica de
 // fora mesmo estando na pasta ativa.
-func (s *Service) bulkTextItems(part, format string, includeEdits bool) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
-	files, other, err := bulkTextFiles(part, format, includeEdits)
+func (s *Service) bulkTextItems(part, format string, opts dto.TextImportOptions) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
+	files, other, err := bulkTextFiles(part, format, opts.IncludeEdits)
 	if err != nil {
 		return nil, 0, 0, nil, nil, err
 	}
@@ -269,7 +269,16 @@ func (s *Service) bulkTextItems(part, format string, includeEdits bool) (items [
 				warnings = append(warnings, fmt.Sprintf("%s: entrada sem unidade no metadata", artifact.Rel))
 				continue
 			}
-			items = append(items, dto.TextValidateItem{UnitID: id, Path: path})
+			items = append(items, dto.TextValidateItem{
+				UnitID: id, Path: path,
+				// O skip do config precisa valer no PREVIEW e no apply; antes
+				// ele só chegava no buildTextImportPlan e o preview contava
+				// linhas que o import pularia.
+				SkipIdentical: opts.SkipIdentical,
+				// O bulk conta os sem mudança em UnchangedTexts; um aviso por
+				// unidade só inundaria o modal depois de um Converter.
+				SuppressNoopWarnings: true,
+			})
 			added++
 		}
 		if added == 0 && len(c) > 0 {
@@ -355,6 +364,7 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 		AvailableFormats: formats,
 		SourceLang:       config.DefaultLanguage(),
 		TargetLang:       config.TargetLanguage(),
+		Artifacts:        []dto.BulkPreviewArtifact{},
 		Issues:           []dto.BulkImportIssue{},
 		Warnings:         []string{},
 		Errors:           []string{},
@@ -390,8 +400,9 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	// ---- TEXTO: só o formato escolhido; sem escolha, apenas detecta ----
 	textUnits := map[string]dto.TextValidation{}
 	allTextUnits := map[string]bool{}
+	var textVals []dto.TextValidation
 	if format != "" {
-		textItems, other, ignoredLanguage, textWarn, textErrs, err := s.bulkTextItems(part, format, opts.IncludeEdits)
+		textItems, other, ignoredLanguage, textWarn, textErrs, err := s.bulkTextItems(part, format, opts)
 		if err != nil {
 			return out, err
 		}
@@ -406,7 +417,7 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 			out.Errors = append(out.Errors, e)
 			out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
 		}
-		textVals, err := s.ValidateTexts(part, source, textItems)
+		textVals, err = s.ValidateTexts(part, source, textItems)
 		if err != nil {
 			return out, err
 		}
@@ -453,20 +464,42 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	}
 
 	// ---- seleção pelo modo + precedência ----
+	selectedUnits := map[string]bool{}
+	ignoredUnits := map[string]bool{}
+	unchangedUnits := map[string]bool{}
 	switch mode {
 	case BulkModeBinary:
 		out.SelectedBinaries = len(validBinaries)
 	case BulkModeTextImage:
-		out.SelectedTexts = len(textUnits)
+		// Texto idêntico ao original não muda nada: contá-lo como "aplicado"
+		// faria o modal prometer 23 textos que o import não grava.
+		for _, v := range textUnits {
+			if v.Changed == 0 {
+				unchangedUnits[v.UnitID] = true
+				out.UnchangedTexts++
+				continue
+			}
+			selectedUnits[v.UnitID] = true
+			out.SelectedTexts++
+			out.ChangedTexts += v.Changed
+		}
 		out.SelectedImages = len(imageFound)
 	default:
 		out.SelectedBinaries = len(validBinaries)
 		for _, v := range textUnits {
 			if binaryKeys[bulkKey(v.TargetPath)] {
+				ignoredUnits[v.UnitID] = true
 				out.IgnoredTexts++
 				continue
 			}
+			if v.Changed == 0 {
+				unchangedUnits[v.UnitID] = true
+				out.UnchangedTexts++
+				continue
+			}
+			selectedUnits[v.UnitID] = true
 			out.SelectedTexts++
+			out.ChangedTexts += v.Changed
 		}
 		textTargets := map[string]bool{}
 		for _, v := range textUnits {
@@ -480,7 +513,103 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 			out.SelectedImages++
 		}
 	}
+	displayRoot := root
+	if modsRoot, derr := config.DataRoot("mods"); derr == nil && modsRoot != "" {
+		displayRoot = modsRoot
+	}
+	out.Artifacts = bulkPreviewArtifacts(displayRoot, textVals, textUnits, selectedUnits, ignoredUnits, unchangedUnits)
 	return out, nil
+}
+
+// bulkArtifactAgg é o acumulador do resumo por artefato.
+type bulkArtifactAgg struct {
+	units                                    int
+	rows                                     int
+	changed                                  int
+	selected, ignored, unchanged, duplicated int
+	errors                                   int
+}
+
+// bulkPreviewArtifacts agrupa as validações por arquivo de artefato. Um _all
+// vira uma linha; um arquivo por unidade vira uma linha por arquivo. O total
+// de linhas do preview é deduplicado por unidade; aqui cada artefato mostra o
+// que ELE contém, inclusive unidades que perdem para binário ou duplicadas.
+func bulkPreviewArtifacts(root string, vals []dto.TextValidation, winners map[string]dto.TextValidation, selected, ignored, unchanged map[string]bool) []dto.BulkPreviewArtifact {
+	byPath := map[string]*bulkArtifactAgg{}
+	for _, v := range vals {
+		path := bulkArtifactDisplayPath(root, v.Path)
+		a := byPath[path]
+		if a == nil {
+			a = &bulkArtifactAgg{}
+			byPath[path] = a
+		}
+		a.units++
+		a.rows += v.Rows
+		a.changed += v.Changed
+		switch {
+		case !v.Found || !v.Compatible:
+			a.errors++
+		case winners[v.UnitID].Path == "" || winners[v.UnitID].Path != v.Path:
+			a.duplicated++
+		case selected[v.UnitID]:
+			a.selected++
+		case ignored[v.UnitID]:
+			a.ignored++
+		case unchanged[v.UnitID]:
+			a.unchanged++
+		default:
+			a.duplicated++
+		}
+	}
+	paths := make([]string, 0, len(byPath))
+	for path := range byPath {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	out := make([]dto.BulkPreviewArtifact, 0, len(paths))
+	for _, path := range paths {
+		a := byPath[path]
+		out = append(out, dto.BulkPreviewArtifact{
+			Path:    path,
+			Units:   a.units,
+			Rows:    a.rows,
+			Changed: a.changed,
+			State:   bulkArtifactState(a),
+		})
+	}
+	return out
+}
+
+func bulkArtifactState(a *bulkArtifactAgg) string {
+	mixed := a.ignored+a.unchanged+a.duplicated > 0
+	switch {
+	case a.errors > 0 && a.selected > 0:
+		return "partial"
+	case a.errors > 0:
+		return "error"
+	case a.selected > 0 && mixed:
+		return "partial"
+	case a.selected > 0:
+		return "applied"
+	case a.ignored > 0:
+		return "ignored_binary"
+	case a.unchanged > 0:
+		return "unchanged"
+	case a.duplicated > 0:
+		return "duplicate"
+	default:
+		return "empty"
+	}
+}
+
+// bulkArtifactDisplayPath mostra o caminho relativo a mods/ quando possível.
+func bulkArtifactDisplayPath(root, path string) string {
+	if root != "" {
+		if rel, err := filepath.Rel(root, path); err == nil && !strings.HasPrefix(rel, "..") {
+			return filepath.ToSlash(rel)
+		}
+	}
+	return filepath.Base(path)
 }
 
 // bulkBinarySizeWarnings compara o tamanho do binário de mods/ com o original
@@ -568,7 +697,6 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 		Issues:   []dto.BulkImportIssue{},
 		Warnings: []string{},
 	}
-
 	// O formato é uma ESCOLHA explícita: sem seleção não há fallback. Se há
 	// texto disponível, o lote não adivinha qual formato o usuário quer.
 	formats, ferr := detectBulkTextFormats(part, opts.IncludeEdits)
@@ -614,7 +742,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	textKeys := map[string]bool{}
 	if format != "" {
 		// ---- TEXTO: só o formato escolhido ----
-		textItems, _, _, textWarn, textErrs, err := s.bulkTextItems(part, format, opts.IncludeEdits)
+		textItems, _, _, textWarn, textErrs, err := s.bulkTextItems(part, format, opts)
 		if err != nil {
 			return res, err
 		}
@@ -683,7 +811,10 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 				res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: aerr.Error()})
 				res.TextErrors++
 			} else {
-				res.TextsApplied = plan.summary.ChangedTexts
+				// TextsApplied é UNIDADE; ChangedTexts é LINHA. São métricas
+				// diferentes e o modal mostra as duas.
+				res.TextsApplied = len(plan.units)
+				res.ChangedTexts = plan.summary.ChangedTexts
 			}
 		}
 		for _, up := range plan.units {

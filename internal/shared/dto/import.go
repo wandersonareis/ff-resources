@@ -40,6 +40,10 @@ type ImportRowIssue struct {
 	Hash   string `json:"hash"`   // hash 'us' da row ($hash do arquivo)
 	Text   string `json:"text"`   // truncado para o modal (inteiro no log)
 	Reason string `json:"reason"` // "hash não encontrado" | "tag de controle divergente"
+	// Blocking marca fechamento obrigatório de tag (cor sem reset, itálico
+	// sem par, tag sem "}"): a row é inválida para o jogo e o modal mostra
+	// como ERRO. As demais rows da unidade seguem normalmente.
+	Blocking bool `json:"blocking,omitempty"`
 }
 
 // ImportUsage reporta o uso pós-rebuild do limite uint16 de um binário
@@ -129,6 +133,20 @@ type BulkTextFormat struct {
 	Newest int64 `json:"newest_unix,omitempty"`
 }
 
+// BulkPreviewArtifact é o resumo de UM artefato de texto encontrado no bulk.
+// Um _all aparece como uma linha; arquivos por unidade aparecem como N linhas.
+type BulkPreviewArtifact struct {
+	// Path é o caminho exibido (relativo a mods/, quando possível).
+	Path  string `json:"path"`
+	Units int    `json:"units"`
+	Rows  int    `json:"rows"`
+	// Changed é a soma das linhas que o artefato mudaria (respeita
+	// SkipIdentical). Pode incluir unidades que perdem para binário/duplicadas.
+	Changed int `json:"changed"`
+	// State: applied | ignored_binary | unchanged | partial | error | duplicate.
+	State string `json:"state"`
+}
+
 // BulkImportPreview é o sumário do bulk: mods/partN (binários já comprimidos),
 // mods/translated/text (texto) e mods/translated/images (imagens).
 // Conta TUDO o que foi encontrado; Selected* já aplica o modo e a precedência
@@ -153,9 +171,19 @@ type BulkImportPreview struct {
 	SelectedTexts    int    `json:"selected_texts"`
 	SelectedImages   int    `json:"selected_images"`
 	// Ignored* foram encontrados mas perdem para uma fonte de maior prioridade.
-	IgnoredTexts             int `json:"ignored_texts"`
-	IgnoredImages            int `json:"ignored_images"`
+	IgnoredTexts  int `json:"ignored_texts"`
+	IgnoredImages int `json:"ignored_images"`
+	// UnchangedTexts são unidades de texto idênticas ao original: nada a
+	// aplicar. Não entram em SelectedTexts nem em IgnoredTexts (não perderam
+	// para binário; simplesmente não mudam nada).
+	UnchangedTexts           int `json:"unchanged_texts,omitempty"`
 	IgnoredLanguageArtifacts int `json:"ignored_language_artifacts"`
+	// ChangedTexts é o total de linhas que serão alteradas — só das unidades
+	// efetivamente aplicadas (dedupe por unidade, precedência já aplicada).
+	ChangedTexts int `json:"changed_texts"`
+	// Artifacts é o resumo por artefato encontrado (um _all = uma linha;
+	// arquivos individuais = uma linha por arquivo).
+	Artifacts []BulkPreviewArtifact `json:"artifacts"`
 	// Issues são falhas por arquivo já detectadas no preview (imagem inválida,
 	// artefato ilegível). Não bloqueiam o resto do lote.
 	Issues   []BulkImportIssue `json:"issues"`
@@ -166,16 +194,19 @@ type BulkImportPreview struct {
 // BulkImportResult é o pós-aplicação: o que entrou e o que falhou, agrupado
 // por tipo (texto/imagem/binário).
 type BulkImportResult struct {
-	Mode            string            `json:"mode"`
-	Applied         int               `json:"applied"`
-	BinariesApplied int               `json:"binaries_applied"`
-	TextsApplied    int               `json:"texts_applied"`
-	ImagesApplied   int               `json:"images_applied"`
-	TextErrors      int               `json:"text_errors"`
-	ImageErrors     int               `json:"image_errors"`
-	BinaryErrors    int               `json:"binary_errors"`
-	Issues          []BulkImportIssue `json:"issues"`
-	Warnings        []string          `json:"warnings"`
+	Mode            string `json:"mode"`
+	Applied         int    `json:"applied"`
+	BinariesApplied int    `json:"binaries_applied"`
+	// TextsApplied conta UNIDADES de texto aplicadas (não linhas).
+	TextsApplied int `json:"texts_applied"`
+	// ChangedTexts conta as LINHAS alteradas no texto aplicado.
+	ChangedTexts  int               `json:"changed_texts"`
+	ImagesApplied int               `json:"images_applied"`
+	TextErrors    int               `json:"text_errors"`
+	ImageErrors   int               `json:"image_errors"`
+	BinaryErrors  int               `json:"binary_errors"`
+	Issues        []BulkImportIssue `json:"issues"`
+	Warnings      []string          `json:"warnings"`
 }
 
 // ImportBatch descreve uma importação em LOTE a partir de um diretório

@@ -48,6 +48,17 @@ const (
 	IssueDialogueLineLimit IssueCode = "dialogue-line-limit" // reservado para o TODO
 )
 
+// MandatoryClosure diz se o problema é um FECHAMENTO OBRIGATÓRIO ausente:
+// cor sem reset, itálico sem par ou tag sem o "}". Esses casos invalidam a
+// row para o jogo e o import os trata como ERRO (não como simples aviso).
+func MandatoryClosure(code IssueCode) bool {
+	switch code {
+	case IssueUnclosedTag, IssueUnpairedColor, IssueUnpairedItalic:
+		return true
+	}
+	return false
+}
+
 // Issue é um problema encontrado no texto.
 type Issue struct {
 	Code    IssueCode
@@ -98,6 +109,7 @@ type linter struct {
 	// FFX: itálico com abre/fecha. FF13: contagem de toggles no texto.
 	italicOpen  bool
 	italicTag   string
+	italicLine  int
 	italicStart int
 	italicEnd   int
 
@@ -106,6 +118,7 @@ type linter struct {
 	lastItalicLine int
 
 	colorTag   string
+	colorLine  int
 	colorStart int
 	colorEnd   int
 }
@@ -120,7 +133,6 @@ func (l *linter) run() {
 			}
 			l.add(IssueRawNewline, l.text[i:end],
 				"quebra de linha crua não é aceita (use tag de quebra)", i, end)
-			l.endLine()
 			l.line++
 			i = end
 
@@ -190,7 +202,6 @@ func (l *linter) reportInnerNewlines(inner string, base int) {
 		}
 		l.add(IssueRawNewline, inner[k:end],
 			"quebra de linha crua não é aceita (use tag de quebra)", base+k, base+end)
-		l.endLine()
 		l.line++
 		k = end - 1
 	}
@@ -206,6 +217,7 @@ func (l *linter) apply(eff effect) {
 	case effectItalicOpen:
 		l.italicOpen = true
 		l.italicTag = eff.tag
+		l.italicLine = l.line
 		l.italicStart = eff.start
 		l.italicEnd = eff.end
 
@@ -220,6 +232,7 @@ func (l *linter) apply(eff effect) {
 
 	case effectColor:
 		l.colorTag = eff.tag
+		l.colorLine = l.line
 		l.colorStart = eff.start
 		l.colorEnd = eff.end
 
@@ -227,29 +240,26 @@ func (l *linter) apply(eff effect) {
 		l.colorTag = ""
 
 	case effectLineBreak:
-		l.endLine()
 		l.line++
 	}
 }
 
-func (l *linter) endLine() {
+// finishText fecha a validação no FIM do texto, não em cada quebra de linha:
+// cor/itálico podem atravessar {NL}/{LINE} e só precisam fechar antes do fim
+// (ou de um reset). Tratar a quebra como fim acusava "sem reset" em textos
+// válidos, como o original do próprio jogo.
+func (l *linter) finishText() {
 	if l.colorTag != "" {
-		l.add(IssueUnpairedColor, l.colorTag,
+		l.addAt(l.colorLine, IssueUnpairedColor, l.colorTag,
 			"cor sem reset: "+clip(l.colorTag), l.colorStart, l.colorEnd)
 		l.colorTag = ""
 	}
-	if l.opts.Family == FamilyFFX {
-		if l.italicOpen {
-			l.add(IssueUnpairedItalic, l.italicTag,
-				"itálico sem par: "+clip(l.italicTag), l.italicStart, l.italicEnd)
-		}
+	if l.opts.Family == FamilyFFX && l.italicOpen {
+		l.addAt(l.italicLine, IssueUnpairedItalic, l.italicTag,
+			"itálico sem par: "+clip(l.italicTag), l.italicStart, l.italicEnd)
 		l.italicOpen = false
 		l.italicTag = ""
 	}
-}
-
-func (l *linter) finishText() {
-	l.endLine()
 	if l.opts.Family != FamilyFF13 || l.italicCount%2 == 0 {
 		return
 	}

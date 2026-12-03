@@ -150,10 +150,23 @@ func TestFF13ItalicParityAcrossLineBreak(t *testing.T) {
 	}
 }
 
-func TestFF13ColorStillResetsAtLineBreak(t *testing.T) {
+// A cor pode atravessar {NL}/{LINE}: o texto original do jogo abre antes da
+// quebra e só reseta no fim. O fechamento é cobrado no FIM do texto, não em
+// cada quebra — senão o próprio original vira "cor sem reset".
+func TestFF13ColorSpansLineBreak(t *testing.T) {
 	issues := Lint("{CLR:F9:41:IceBlue}a{NL:40:72}b{CLR:F9:40:White}", Options{Family: FamilyFF13})
-	if countCode(issues, IssueUnpairedColor) != 1 {
-		t.Fatalf("issues = %v, queria 1 cor sem reset", codes(issues))
+	if len(issues) != 0 {
+		t.Fatalf("issues = %v, queria nenhum com reset no fim", codes(issues))
+	}
+
+	unclosed := Lint("{CLR:F9:41:IceBlue}a{NL:40:72}b", Options{Family: FamilyFF13})
+	if countCode(unclosed, IssueUnpairedColor) != 1 {
+		t.Fatalf("issues = %v, queria 1 cor sem reset", codes(unclosed))
+	}
+	for _, issue := range unclosed {
+		if issue.Code == IssueUnpairedColor && issue.Line != 1 {
+			t.Fatalf("issue = %+v, queria linha da abertura (1)", issue)
+		}
 	}
 }
 
@@ -186,6 +199,40 @@ func TestFFXNormalWithoutItalic(t *testing.T) {
 	issues := Lint("{TEXT_NORMAL}x", Options{Family: FamilyFFX})
 	if !hasCode(issues, IssueUnpairedItalic) {
 		t.Fatalf("issues = %v", codes(issues))
+	}
+}
+
+// Cor e itálico podem atravessar TEXT_NEWLINE; só precisam fechar até o fim
+// do texto. Sem isso, o fechamento depois da quebra era contado como "sem
+// par" (e o abre antes da quebra como "sem reset").
+func TestFFXTagsSpanLineBreak(t *testing.T) {
+	valid := []string{
+		"{CLR:RED}a{TEXT_NEWLINE}b{CLR:WHITE}",
+		"{TEXT_ITALIC}a{TEXT_NEWLINE}b{TEXT_NORMAL}",
+	}
+	for _, text := range valid {
+		if issues := Lint(text, Options{Family: FamilyFFX}); len(issues) != 0 {
+			t.Errorf("%q: issues=%v, queria nenhum", text, codes(issues))
+		}
+	}
+
+	unclosed := []struct {
+		text string
+		want IssueCode
+	}{
+		{"{CLR:RED}a{TEXT_NEWLINE}b", IssueUnpairedColor},
+		{"{TEXT_ITALIC}a{TEXT_NEWLINE}b", IssueUnpairedItalic},
+	}
+	for _, tc := range unclosed {
+		issues := Lint(tc.text, Options{Family: FamilyFFX})
+		if countCode(issues, tc.want) != 1 {
+			t.Errorf("%q: issues=%v, queria 1 %s", tc.text, codes(issues), tc.want)
+		}
+		for _, issue := range issues {
+			if issue.Code == tc.want && issue.Line != 1 {
+				t.Errorf("%q: issue=%+v, queria linha da abertura (1)", tc.text, issue)
+			}
+		}
 	}
 }
 

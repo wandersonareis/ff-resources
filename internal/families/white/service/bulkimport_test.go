@@ -312,6 +312,101 @@ func TestBulkImportPrecedence(t *testing.T) {
 	}
 }
 
+// TestBulkPreviewNoopTextIsUnchangedNotSelected: texto idêntico ao original
+// não é aplicado (o import não grava nada) e também não é "ignorado por
+// precedência". Ele aparece como UnchangedTexts, fora do total a aplicar.
+func TestBulkPreviewNoopTextIsUnchangedNotSelected(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"A"}))
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "ac.json"),
+		textUnitCollection(unitID, "part1",
+			dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "A"}))
+
+	svc := &Service{}
+	got, err := svc.PreviewBulkImport("part1", BulkModeDefault, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.Texts != 1 || got.SelectedTexts != 0 || got.UnchangedTexts != 1 || got.IgnoredTexts != 0 {
+		t.Fatalf("texto sem mudança não pode ser selecionado: %+v", got)
+	}
+	for _, warning := range got.Warnings {
+		if strings.Contains(warning, "nada a importar") {
+			t.Fatalf("o bulk não deve avisar unidade sem mudança: %v", got.Warnings)
+		}
+	}
+
+	textOnly, err := svc.PreviewBulkImport("part1", BulkModeTextImage, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport(text_image): %v", err)
+	}
+	if textOnly.SelectedTexts != 0 || textOnly.UnchangedTexts != 1 {
+		t.Fatalf("modo texto/imagem = %+v", textOnly)
+	}
+}
+
+// TestBulkPreviewArtifactsAndChangedTexts: o sumário por artefato conta
+// unidades/linhas/modificadas e o total separa unidades de linhas. Um _all
+// com duas unidades vira UMA linha de artefato.
+func TestBulkPreviewArtifactsAndChangedTexts(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitA := "txtres/resident/book/txtres"
+	unitB := "txtres/resident/book/txtres2"
+	for _, unitID := range []string{unitA, unitB} {
+		writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+			testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
+	}
+	c := textUnitCollection(unitA, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
+		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"},
+	)
+	for k, v := range textUnitCollection(unitB, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hello"},
+		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "World"},
+	) {
+		c[k] = v
+	}
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), c)
+
+	got, err := (&Service{}).PreviewBulkImport("part1", BulkModeTextImage, "json")
+	if err != nil {
+		t.Fatalf("PreviewBulkImport: %v", err)
+	}
+	if got.Texts != 2 || got.SelectedTexts != 1 || got.UnchangedTexts != 1 || got.ChangedTexts != 2 {
+		t.Fatalf("contagens = %+v, esperado 2 textos / 1 aplicado / 1 sem mudança / 2 linhas", got)
+	}
+	if len(got.Artifacts) != 1 {
+		t.Fatalf("artefatos = %+v, esperado 1 (_all)", got.Artifacts)
+	}
+	art := got.Artifacts[0]
+	if art.Units != 2 || art.Rows != 4 || art.Changed != 2 || art.State != "partial" {
+		t.Fatalf("artefato = %+v, esperado 2 unidades / 4 linhas / 2 modificadas / partial", art)
+	}
+}
+
+// TestBulkTextItemsPropagatesSkipIdentical garante que a opção do config
+// chega ao ValidateTexts também no PREVIEW (antes só o apply a usava).
+func TestBulkTextItemsPropagatesSkipIdentical(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "ac.json"),
+		textUnitCollection(unitID, "part1",
+			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
+
+	items, _, _, _, _, err := (&Service{}).bulkTextItems("part1", "json",
+		dto.TextImportOptions{WriteMods: true, SkipIdentical: true})
+	if err != nil {
+		t.Fatalf("bulkTextItems: %v", err)
+	}
+	if len(items) != 1 || !items[0].SkipIdentical {
+		t.Fatalf("items = %+v, esperado SkipIdentical no item", items)
+	}
+}
+
 // TestBulkImportTextFormat: o bulk de texto segue o formato global de export.
 func TestBulkImportTextFormat(t *testing.T) {
 	root := setupBulkRoot(t)
@@ -413,8 +508,8 @@ func TestBulkImportTextApplies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
-	if res.Applied != 1 || res.TextsApplied != 1 {
-		t.Fatalf("resultado = %+v, esperado 1 texto aplicado", res)
+	if res.Applied != 1 || res.TextsApplied != 1 || res.ChangedTexts != 1 {
+		t.Fatalf("resultado = %+v, esperado 1 texto/1 linha aplicada", res)
 	}
 	blob, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
 	if err != nil {
@@ -423,6 +518,28 @@ func TestBulkImportTextApplies(t *testing.T) {
 	texts := decodeUnitText(t, blob)
 	if len(texts) != 1 || texts[0] != "Ola" {
 		t.Fatalf("textos em mods = %v, esperado [Ola]", texts)
+	}
+}
+
+// TestBulkImportResultSeparatesUnitsAndLines: TextsApplied conta a UNIDADE;
+// ChangedTexts conta as LINHAS. O modal mostra as duas métricas.
+func TestBulkImportResultSeparatesUnitsAndLines(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "book.json"),
+		textUnitCollection(unitID, "part1",
+			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
+			dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"}))
+
+	res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "json",
+		dto.TextImportOptions{WriteMods: true})
+	if err != nil {
+		t.Fatalf("ImportBulk: %v", err)
+	}
+	if res.Applied != 1 || res.TextsApplied != 1 || res.ChangedTexts != 2 {
+		t.Fatalf("resultado = %+v, esperado 1 unidade / 2 linhas", res)
 	}
 }
 

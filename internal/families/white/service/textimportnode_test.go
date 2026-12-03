@@ -135,9 +135,10 @@ func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
 	if !got.Compatible || got.ChangedTexts != 0 {
 		t.Fatalf("summary = %+v, queria compatível e 0 alterações", got)
 	}
-	joined := strings.Join(got.Warnings, "\n")
-	if !strings.Contains(joined, "tag inválida") || !strings.Contains(joined, "cor sem reset") {
-		t.Fatalf("warnings = %v, queria motivo de tag/cor", got.Warnings)
+	joined := strings.Join(got.Errors, "\n")
+	if !strings.Contains(joined, "tag inválida") || !strings.Contains(joined, "cor sem reset") ||
+		!strings.Contains(joined, `id1 = "{CLR:F9:41:IceBlue}Ola"`) {
+		t.Fatalf("errors = %v, queria motivo de tag/cor com chave e valor", got.Errors)
 	}
 
 	if _, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true}); err != nil {

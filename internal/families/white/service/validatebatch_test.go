@@ -112,6 +112,139 @@ func TestValidateTextRepeatedKeys(t *testing.T) {
 	}
 }
 
+// TestValidateTextEmptyOriginalMissingIsSilent: chave ausente no artefato
+// cujo original já é vazio não gera aviso — omitir é o esperado e não há
+// tradução a importar. O total continua em KeysMissing, com o recorte em
+// KeysMissingEmpty.
+func TestValidateTextEmptyOriginalMissingIsSilent(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/system/txtres"
+	writeDataZtr(t, root, unitID, []string{"empty1", "empty2", "real1"}, []string{"", "", "A"})
+	art := writeValidationArtifact(t, unitID,
+		dto.TextRow{Index: 0, Name: "real1", Source: "A", Target: "Ola"})
+
+	v, err := (&Service{}).ValidateText("part1", dto.ValidationSourceData, dto.TextValidateItem{
+		UnitID: unitID, Path: art,
+	})
+	if err != nil {
+		t.Fatalf("ValidateText: %v", err)
+	}
+	if !v.Compatible || v.Changed != 1 {
+		t.Fatalf("esperado compatível com 1 mudança, veio %+v", v)
+	}
+	if v.KeysMissing != 2 || v.KeysMissingText != 0 || v.KeysMissingEmpty != 2 {
+		t.Fatalf("chaves ausentes = %d/%d/%d, esperado 2/0/2", v.KeysMissing, v.KeysMissingText, v.KeysMissingEmpty)
+	}
+	if strings.Contains(strings.Join(v.Warnings, "\n"), "não estão no artefato") {
+		t.Fatalf("chave vazia no original não pode avisar, veio %+v", v.Warnings)
+	}
+}
+
+// TestValidateTextEmptyOriginalWithArtifactContentIsApplied: a chave pode ser
+// vazia no original us e trazer texto no artefato (tradução vinda de outro
+// idioma). Isso NÃO é ruído: precisa continuar contando como mudança.
+func TestValidateTextEmptyOriginalWithArtifactContentIsApplied(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/system/txtres"
+	writeDataZtr(t, root, unitID, []string{"empty1", "real1"}, []string{"", "A"})
+	art := writeValidationArtifact(t, unitID,
+		dto.TextRow{Index: 0, Name: "empty1", Source: "", Target: "Texto vindo do JP"},
+		dto.TextRow{Index: 1, Name: "real1", Source: "A", Target: "Ola"})
+
+	v, err := (&Service{}).ValidateText("part1", dto.ValidationSourceData, dto.TextValidateItem{
+		UnitID: unitID, Path: art,
+	})
+	if err != nil {
+		t.Fatalf("ValidateText: %v", err)
+	}
+	if !v.Compatible || v.Changed != 2 {
+		t.Fatalf("esperado compatível com 2 mudanças, veio %+v", v)
+	}
+	if v.KeysMissing != 0 || v.KeysMissingEmpty != 0 {
+		t.Fatalf("não deveria haver chave ausente, veio %+v", v)
+	}
+}
+
+// TestValidateTextMissingWithTextListsKeys: a lacuna real continua avisando e
+// agora lista a chave e o texto do original — sem precisar abrir o binário.
+func TestValidateTextMissingWithTextListsKeys(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeDataZtr(t, root, unitID,
+		[]string{"real1", "real2", "empty1"}, []string{"Hello", "Goodbye", ""})
+	art := writeValidationArtifact(t, unitID,
+		dto.TextRow{Index: 0, Name: "real1", Source: "Hello", Target: "Ola"})
+
+	v, err := (&Service{}).ValidateText("part1", dto.ValidationSourceData, dto.TextValidateItem{
+		UnitID: unitID, Path: art,
+	})
+	if err != nil {
+		t.Fatalf("ValidateText: %v", err)
+	}
+	if v.KeysMissing != 2 || v.KeysMissingText != 1 || v.KeysMissingEmpty != 1 {
+		t.Fatalf("chaves ausentes = %d/%d/%d, esperado 2/1/1", v.KeysMissing, v.KeysMissingText, v.KeysMissingEmpty)
+	}
+	warnings := strings.Join(v.Warnings, "\n")
+	if !strings.Contains(warnings, "1 chave(s)") || !strings.Contains(warnings, "real2") ||
+		!strings.Contains(warnings, "Goodbye") || strings.Contains(warnings, "empty1") {
+		t.Fatalf("aviso deveria listar só a chave com texto, veio %+v", v.Warnings)
+	}
+}
+
+// TestValidateTextMandatoryClosureIsError: fechamento obrigatório (cor sem
+// reset, itálico sem par, tag sem "}") vira ERRO no preview, com chave e
+// valor no formato do .strings, para todos os formatos de artefato.
+func TestValidateTextMandatoryClosureIsError(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeDataZtr(t, root, unitID, []string{"id1"}, []string{"Hello"})
+	art := writeValidationArtifact(t, unitID,
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello",
+			Target: "{CLR:F9:41:IceBlue}Ola"})
+
+	v, err := (&Service{}).ValidateText("part1", dto.ValidationSourceData, dto.TextValidateItem{
+		UnitID: unitID, Path: art,
+	})
+	if err != nil {
+		t.Fatalf("ValidateText: %v", err)
+	}
+	if len(v.Errors) == 0 {
+		t.Fatalf("fechamento obrigatório deveria virar erro, veio %+v", v)
+	}
+	if len(v.Warnings) != 0 {
+		t.Fatalf("não deveria sobrar aviso de tag, veio %+v", v.Warnings)
+	}
+	joined := strings.Join(v.Errors, "\n")
+	if !strings.Contains(joined, "cor sem reset") ||
+		!strings.Contains(joined, `id1 = "{CLR:F9:41:IceBlue}Ola"`) {
+		t.Fatalf("erro deveria trazer chave e valor, veio %+v", v.Errors)
+	}
+}
+
+// TestValidateTextUnknownTagStaysWarning: problema que não é fechamento
+// obrigatório continua como aviso; só os fechamentos viram erro.
+func TestValidateTextUnknownTagStaysWarning(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeDataZtr(t, root, unitID, []string{"id1"}, []string{"Hello"})
+	art := writeValidationArtifact(t, unitID,
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "{FOO}Ola"})
+
+	v, err := (&Service{}).ValidateText("part1", dto.ValidationSourceData, dto.TextValidateItem{
+		UnitID: unitID, Path: art,
+	})
+	if err != nil {
+		t.Fatalf("ValidateText: %v", err)
+	}
+	if len(v.Errors) != 0 {
+		t.Fatalf("tag desconhecida não bloqueia como erro, veio %+v", v.Errors)
+	}
+	joined := strings.Join(v.Warnings, "\n")
+	if !strings.Contains(joined, "tag inválida") || !strings.Contains(joined, "id1 = \"{FOO}Ola\"") {
+		t.Fatalf("aviso deveria trazer chave e valor, veio %+v", v.Warnings)
+	}
+}
+
 // TestValidateImageDataMissing: container fora de data = aviso de não
 // encontrado (nunca erro).
 func TestValidateImageDataMissing(t *testing.T) {
