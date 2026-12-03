@@ -208,10 +208,11 @@ export function SelectImageExportDir(): $CancellablePromise<string> {
 
 /**
  * SelectImageFile abre o seletor nativo para escolher um .dds a importar,
- * começando no diretório de trabalho da textura (mods/images/<raiz>/<dir do
- * id>) — o lugar onde o .dds extraído dela já mora. Só .dds: é o único
- * formato aceito no importe (o repack usa os bytes crus — um PNG/PDV teria
- * de ser re-encodado para DXT, com perda e sem mips).
+ * começando em translated/images (a pasta das FONTES .dds). Se ela não
+ * existir, cai no diretório de trabalho da textura (mods/images/...), onde o
+ * .dds extraído dela mora. Só .dds: é o único formato aceito no import (o
+ * repack usa os bytes crus — um PNG/PDV teria de ser re-encodado para DXT,
+ * com perda e sem mips).
  * Devolve "" quando o usuário cancela.
  */
 export function SelectImageFile(id: string, version: common$0.GameVersion): $CancellablePromise<string> {

@@ -441,7 +441,7 @@ export class ImageEntry {
 
 /**
  * ImageImportPreview é o resumo devolvido pelo preview do import de
- * imagens traduzidas — uma entrada por .dds.phyre encontrado na raiz.
+ * imagens traduzidas — uma entrada por .dds encontrado na raiz.
  */
 export class ImageImportPreview {
     /**
@@ -450,7 +450,7 @@ export class ImageImportPreview {
     "root": string;
 
     /**
-     * Entries são TODAS as imagens candidatas (uma por .dds.phyre encontrado).
+     * Entries são TODAS as imagens candidatas (uma por .dds encontrado).
      */
     "entries": ImageImportPreviewEntry[];
 
@@ -583,24 +583,24 @@ export class ImageImportPreviewCopy {
 
 /**
  * ImageImportPreviewEntry descreve uma imagem candidata ao import vinda de
- * mods/translated/images, com detalhes para o modal de confirmação.
+ * translated/images, com detalhes para o modal de confirmação.
  */
 export class ImageImportPreviewEntry {
     /**
-     * ID da textura (caminho relativo sem sufixo .dds.phyre).
+     * ID da textura (caminho relativo sem sufixo .dds).
      */
     "id": string;
 
     /**
      * DisplayPath é o caminho relativo à raiz traduzida
-     * (mods/translated/images), COM extensão — semelhante ao caminho
-     * interno do .vbf e sem o prefixo absoluto, que alongaria o modal
-     * (ex.: "gamedata/ps3data/event/obj/bl/bltz0201/tex_us/d3d11/461728_256_1.dds.phyre").
+     * (translated/images), COM extensão .dds — sem o prefixo absoluto, que
+     * alongaria o modal
+     * (ex.: "gamedata/ps3data/event/obj/bl/bltz0201/tex_us/d3d11/461728_256_1.dds").
      */
     "display_path": string;
 
     /**
-     * Differs indica se o .dds.phyre difere do que já está em mods/.
+     * Differs indica se o .dds reempacotado difere do que já está em mods/.
      * False = igual ao binário (hoje pulada): vem desmarcada e com cor de
      * texto distinta no modal — marcar força a regravação do binário.
      */
@@ -780,7 +780,7 @@ export class ImageImportSelection {
  */
 export class ImageImportSelectionEntry {
     /**
-     * ID da imagem de origem (o .dds.phyre da pasta traduzida).
+     * ID da imagem de origem (o .dds da pasta traduzida).
      */
     "id": string;
 
@@ -790,7 +790,7 @@ export class ImageImportSelectionEntry {
     "image": boolean;
 
     /**
-     * Copies são os ids das cópias a receber os mesmos bytes.
+     * Copies são os ids das cópias a receber o mesmo .dds reempacotado.
      */
     "copies"?: string[];
 
@@ -1027,6 +1027,13 @@ export class ImportRowIssue {
      * "hash não encontrado" | "tag de controle divergente"
      */
     "reason": string;
+
+    /**
+     * Blocking marca fechamento obrigatório de tag (cor sem reset, itálico
+     * sem par, tag sem "}"): a row é inválida para o jogo e o modal mostra
+     * como ERRO. As demais rows da unidade seguem normalmente.
+     */
+    "blocking"?: boolean;
 
     /** Creates a new ImportRowIssue instance. */
     constructor($$source: Partial<ImportRowIssue> = {}) {
