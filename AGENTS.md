@@ -197,6 +197,21 @@ Gates: `task check:ff13`, `task test:ff13` (idem ffx).
 - O Biome continua sendo o formatter/linter base; a config do Oxlint fica em
   `oxlint.config.ts` de cada app.
 
+### Divisão de responsabilidades
+
+| Ferramenta | Cuida de | Comando |
+|---|---|---|
+| **Biome** | formatação, imports, lint base (recommended, a11y, unused) | `bun run check` / `bun run check:fix` |
+| **Oxlint** | React Compiler + regras type-aware que o Biome não tem | `bun run lint:oxc` |
+| **tsrs** | typecheck (TS 7.1 em Rust) | `bun run typecheck:tsrs` |
+| **tsc** | baseline/paridade do typecheck | `bun run typecheck` |
+| **Vitest** | testes | `bun run test` |
+
+O Biome **não** foi removido: ele roda em `lint`, `format`, `check`,
+`check:fix` e dentro do `check:all`. O Oxlint entra só nas regras extras
+(React Compiler/type-aware), com `categories.correctness = off` para não
+duplicar diagnóstico.
+
 **Quando usar:**
 
 - `bun run check` a cada edição; `bun run check:fix` para aplicar correções
