@@ -568,8 +568,12 @@ export function createEntryView(version: GameVersionId): EntryView {
         return;
       }
       patch({ image: null });
-      const full = entry.vbf
-        ? await loadVbfEntry(entry.vbf.root, entry.vbf.path, entry.id)
+      const full: dto.FileEntry = entry.vbf
+        ? ((await loadVbfEntry(
+            entry.vbf.root,
+            entry.vbf.path,
+            entry.id,
+          )) as unknown as dto.FileEntry)
         : await loadEntry(entry.kind, entry.id, version);
       if (token !== selectionCounter.current) return;
       // Rascunho por fonte: data/ e o .vbf têm namespaces separados (o
@@ -922,7 +926,7 @@ export function createEntryView(version: GameVersionId): EntryView {
           );
           return false;
         }
-        full = await loadVbfEntry(t.source, path, t.id);
+        full = (await loadVbfEntry(t.source, path, t.id)) as unknown as dto.FileEntry;
       } else {
         full = await loadEntry(t.kind, t.id, version);
       }

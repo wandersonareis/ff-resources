@@ -41,4 +41,8 @@ export interface PrunedRowView {
   index: number;
   /** Conteúdo da linha (o texto em branco que ficou). */
   text?: string;
+  /** Nome/label da linha (usado no modal de prune). */
+  name?: string;
+  /** Idiomas presentes na linha. */
+  langs?: string[];
 }

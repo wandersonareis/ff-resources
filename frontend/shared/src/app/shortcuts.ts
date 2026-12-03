@@ -70,6 +70,8 @@ export function shortcutTip(label: string, keys: DisplayHotkey): string {
  * 4 entradas (o FFX tem 4 versões); um app com menos versões (FF13: 3) usa só
  * as primeiras — sem inventedar teclas que não existem.
  */
-export function versionTabKeys(count: number): string[] {
+export function versionTabKeys(
+  count: number,
+): ReadonlyArray<(typeof SHORTCUTS.versionTabs.keys)[number]> {
   return SHORTCUTS.versionTabs.keys.slice(0, Math.max(0, count));
 }

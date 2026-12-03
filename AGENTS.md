@@ -61,7 +61,9 @@ task --list
 | `test` | `go test ./...` (depende de `testdata/ffx` e do fixture em `apps/ff13/bin/data`) |
 | `install` | `bun install` nos três frontends (`ffx`, `ff13`, `launcher`) |
 | `install:ffx` / `install:ff13` / `install:launcher` | `bun install` do frontend respectivo |
-| `check:ffx` / `check:ff13` | `bun run check` (Biome: lint + format + imports) |
+| `check:ffx` / `check:ff13` | `bun run check:all` (Biome + Oxlint + tsrs) |
+| `typecheck:ffx` / `typecheck:ff13` | `bun run typecheck:tsrs` (tsrs lê o tsconfig) |
+| `lint:oxc:ffx` / `lint:oxc:ff13` | `bun run lint:oxc` (React Compiler + type-aware) |
 | `test:ffx` / `test:ff13` | `bun run test` (Vitest + coverage) |
 | `release:dry` | Monta zips/hashes do FF13 sem publicar |
 | `release:ffx` / `release:ff13` / `release:all` / `release:launcher` / `release:suite` | Publica release na tag `v<VERSION>` |
@@ -112,6 +114,9 @@ cd apps/ff13/frontend
 bun install         # dependências (bun.lock)
 bun run lint        # biome lint .
 bun run check       # biome check . (lint + format + imports)
+bun run lint:oxc    # Oxlint: React Compiler + type-aware
+bun run typecheck:tsrs  # tsrs (Rust, TS 7.1) — typecheck do projeto
+bun run check:all   # Biome + Oxlint + tsrs
 bun run test        # vitest run --coverage
 ```
 
@@ -144,6 +149,17 @@ npx <pacote>                     # binário avulso, sem tocar no projeto
 
 Instalar os três apps de uma vez: `task install`.
 Gates: `task check:ff13`, `task test:ff13` (idem ffx).
+
+## Typecheck e Oxlint (tsrs)
+
+- `tsrs` é o port Rust do TypeScript 7.1 (beta, pinado em `devDependencies`).
+  `bun run typecheck:tsrs` checa o projeto inteiro; `bun run typecheck` mantém
+  o `tsc` como baseline.
+- `bun run lint:oxc` cobre o que o Biome não tem: regras do React Compiler
+  (o compiler está ligado no Vite) e regras type-aware do TypeScript.
+- `bun run check:all` = Biome + Oxlint + tsrs (é o que `task check:ff13` roda).
+- O Biome continua sendo o formatter/linter base; a config do Oxlint fica em
+  `oxlint.config.ts` de cada app.
 
 ## Regras rápidas
 

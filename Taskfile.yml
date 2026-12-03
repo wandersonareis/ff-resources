@@ -63,16 +63,40 @@ tasks:
       - bun install
 
   check:ffx:
-    desc: "bun run check no frontend FFX (Biome: lint + format + imports)"
+    desc: "Biome + Oxlint + tsrs no frontend FFX"
     dir: apps/ffx/frontend
     cmds:
-      - bun run check
+      - bun run check:all
 
   check:ff13:
-    desc: "bun run check no frontend FF13 (Biome: lint + format + imports)"
+    desc: "Biome + Oxlint + tsrs no frontend FF13"
     dir: apps/ff13/frontend
     cmds:
-      - bun run check
+      - bun run check:all
+
+  typecheck:ffx:
+    desc: "typecheck com tsrs no frontend FFX"
+    dir: apps/ffx/frontend
+    cmds:
+      - bun run typecheck:tsrs
+
+  typecheck:ff13:
+    desc: "typecheck com tsrs no frontend FF13"
+    dir: apps/ff13/frontend
+    cmds:
+      - bun run typecheck:tsrs
+
+  lint:oxc:ffx:
+    desc: "Oxlint (React Compiler + type-aware) no frontend FFX"
+    dir: apps/ffx/frontend
+    cmds:
+      - bun run lint:oxc
+
+  lint:oxc:ff13:
+    desc: "Oxlint (React Compiler + type-aware) no frontend FF13"
+    dir: apps/ff13/frontend
+    cmds:
+      - bun run lint:oxc
 
   test:ffx:
     desc: "bun run test no frontend FFX (Vitest + coverage)"

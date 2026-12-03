@@ -147,13 +147,13 @@ export function importVbfImage(root: string, path: string, ddsPath: string): Pro
   return ImportVbfImage(root, path, ddsPath);
 }
 
-export function saveVbfImage(
+export async function saveVbfImage(
   root: string,
   path: string,
   format: 'dds' | 'png',
   destPath: string,
 ): Promise<void> {
-  return SaveVbfImage(root, path, format, destPath);
+  await SaveVbfImage(root, path, format, destPath);
 }
 
 export function replicateVbfImage(

@@ -114,7 +114,9 @@ function groupByFile(rows: services.PrunedRowView[]): Array<[string, services.Pr
       file,
       [...list].sort(
         (a, b) =>
-          (a.block ?? -1) - (b.block ?? -1) || a.index - b.index || a.name.localeCompare(b.name),
+          (a.block ?? -1) - (b.block ?? -1) ||
+          a.index - b.index ||
+          (a.name ?? '').localeCompare(b.name ?? ''),
       ),
     ]);
 }

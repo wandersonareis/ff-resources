@@ -131,7 +131,7 @@ export async function loadKindEntries(
     .map((s) => ({
       kind,
       id: s.id,
-      key: s.key,
+      key: s.key ?? s.id,
       type: s.type,
       title: s.title,
       text: s.text,
@@ -176,7 +176,10 @@ export async function loadEntry(
   lang?: string,
   origin?: { root?: string; path?: string },
 ): Promise<dto.FileEntry> {
-  return api().getEntry(kind, id, version, lang, origin);
+  // O contrato GameApi é deliberadamente mínimo (kind/id/metadata); o backend
+  // devolve o DTO completo com `rows`, que é o que os consumidores usam.
+  const entry = await api().getEntry(kind, id, version, lang, origin);
+  return entry as unknown as dto.FileEntry;
 }
 
 // ---- Imagens (.dds.phyre) ----
