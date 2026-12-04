@@ -1,5 +1,20 @@
 # Não lançado
 
+# 1.2.0
+
+## Launcher — nova interface e abertura dos apps
+
+- Novo launcher da suíte com os cards **FFX Series** e **FFXIII Series**, na
+  ordem FFX → FFXIII, com capas AVIF, chips das versões, foco por teclado e
+  acentos visuais por série.
+- Clicar em um card abre `spira.exe` ou `pulse.exe` de verdade e fecha o
+  launcher; app ausente mostra "Não instalado" e toast de erro.
+- `build:launcher` agora builda FFX + FF13, compila o launcher e stageia os
+  executáveis em `apps/launcher/bin/{ffx,ff13}`; `build` delega para ele.
+- Em dev/server a abertura fica desativada para evitar conflito de porta do
+  Wails; `dev:launcher` usa `stage:launcher:dev` e não exige os builds dos jogos.
+- Ícone próprio da suíte gerado pelo Wails.
+
 ## FINAL FANTASY XIII - baseline pristine e conflito de filelist
 
 - O baseline de import passou a ser **por caminho**: backup pristine do app para

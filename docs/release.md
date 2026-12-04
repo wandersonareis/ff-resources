@@ -30,7 +30,7 @@ Um zip por app incluído + a suite + os hashes:
 ```
 spira-<train>-portable-windows-amd64.zip     # FFX (spira.exe)
 pulse-<train>-portable-windows-amd64.zip     # FF13 (pulse.exe)
-launcher-<train>-portable-windows-amd64.zip  # launcher (quando tiver updater)
+launcher-<train>-portable-windows-amd64.zip  # launcher
 ff-resources-suite.zip                       # launcher + apps + manifest + assets
 SHA256SUMS                                   # hash de cada zip publicado
 ```
@@ -71,7 +71,7 @@ publicar) e `-SkipBuild` para reutilizar binários.
 | `apps/ff13` / `internal/families/white` | só `release:ff13` |
 | `internal/shared` / `internal/platform` | os apps que precisam herdar a mudança |
 | `frontend/shared` | os apps que usam a UI compartilhada |
-| launcher/manifest/assets | launcher/bundle (fora do updater até ter UI) |
+| launcher/manifest/assets | launcher/bundle (ainda sem updater) |
 
 Cada binário é autocontido: código compartilhado compilado no `spira.exe` não
 chega ao `pulse.exe` sem rebuild. Não é obrigatório rebuildar tudo para um
