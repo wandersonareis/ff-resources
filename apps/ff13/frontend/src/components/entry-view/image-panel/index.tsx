@@ -1,25 +1,14 @@
 'use client';
 
-import { useSelector } from '@tanstack/react-store';
-import { useEffect, useState } from 'react';
-import { ImageQuadCount } from '@/adapters/ffxresources/imageservice';
-import { EntryActionsMenu } from '@/components/entry-view/entry-actions-menu';
+import { EntryActionsMenu } from '@/components/entry-view/entry-actions/entry-actions-menu';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
-import { ImagePreview } from '@/components/entry-view/image-panel/image-preview';
-import { useImagePreview } from '@/components/entry-view/image-panel/use-image-preview';
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
-import type { EntryMenuTarget } from '@/lib/ffx/content-tree/menu-target';
-import { resolveEntryLabel } from '@/lib/ffx/display-names';
-import { imageInfoStore, toggleImageInfo } from '@/lib/ffx/image-info-store';
-import { LAYOUT_DEFAULTS_PX } from '@/lib/ffx/layout-storage';
-import type { EntryRow } from '@/lib/ffx/tree-data';
-import { usePersistedLayout } from '@/lib/ffx/use-persisted-layout';
-import { ImageInfoPanel } from './image-info-panel';
+import { toggleImageInfo } from '@/lib/ffx/image-info-store';
+import { ImagePanelPreview } from './image-panel-preview';
 import { ImportImagesDetailedDialog } from './import/import-images-detailed-dialog';
 import { ImageImportDialog } from './import-dialog';
 import { QuadsDialog } from './quads/quads-dialog';
 import { ImageToolbar } from './toolbar';
-import { useImageActions } from './use-image-actions';
+import { useImagePanel } from './use-image-panel';
 
 /**
  * Painel da textura (kind=images): ocupa o lugar da tabela Original/
@@ -37,82 +26,8 @@ import { useImageActions } from './use-image-actions';
  * edição externa em hex editor.
  */
 export function ImagePanel({ view }: { view: EntryView }) {
-  const { store } = view;
-  const entry = useSelector(store, (s) => s.selectedEntry);
-  const image = useSelector(store, (s) => s.image);
-  const imageAction = useSelector(store, (s) => s.imageAction);
-  const loading = useSelector(store, (s) => s.loading);
-  /**
-   * Menu de contexto do painel (o mesmo da árvore). O alvo é SEMPRE a
-   * textura aberta — todo o painel é o nó — então o target é fixo quando
-   * aberto e null quando fechado.
-   */
-  const [menuTarget, setMenuTarget] = useState<EntryMenuTarget | null>(null);
-  /** Editor de quads vanm/veff do container (botão "Quads" da barra). */
-  const [quadsOpen, setQuadsOpen] = useState(false);
-  const [quadCount, setQuadCount] = useState(0);
-
-  useEffect(() => {
-    let alive = true;
-    setQuadCount(0);
-    void ImageQuadCount(view.version, entry?.id ?? '').then((n) => {
-      if (alive) setQuadCount(Number(n) || 0);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [entry?.id, view.version]);
-  /**
-   * Largura da coluna de informações persistida. O painel monta/desmonta ao
-   * trocar de kind, então o initializer relê o localStorage a cada abertura —
-   * idempotente e já no cliente (sem SSR).
-   */
-  const { defaultLayout, onLayoutChanged } = usePersistedLayout('imageInfo');
-  /**
-   * Coluna de informações OCULTA (sessão): sobrevive à troca imagem↔texto e
-   * entre abas de versão, mas não ao fechamento do app (padrão = aberta).
-   * Vive no store de módulo, fora daqui — o ImagePanel desmonta.
-   */
-  const infoHidden = useSelector(imageInfoStore, (s) => s.hidden);
-
-  const {
-    busy,
-    readOnly,
-    pendingImport,
-    setPendingImport,
-    pendingPreview,
-    importOptions,
-    setImportOptions,
-    openImportImages,
-    confirmImportImages,
-    closeImportImages,
-    openAction,
-    onExport,
-    onImport,
-    onExtractTo,
-    runImport,
-    onRefresh,
-    onRestoreInserts,
-    toggleAllEntries,
-    toggleEntry,
-    toggleCopy,
-  } = useImageActions({
-    view,
-    entry,
-    duplicates: image?.duplicates ?? [],
-  });
-
-  // Painel sem overlay por cima (diálogo de escopo, diálogo de ação ou menu
-  // de contexto) — os atalhos só valem para a textura em exibição.
-  const panelIdle =
-    entry !== null &&
-    pendingImport === null &&
-    pendingPreview === null &&
-    imageAction === null &&
-    menuTarget === null &&
-    busy === null;
-
-  const preview = useImagePreview({ entryId: entry?.id ?? '', enabled: panelIdle });
+  const panel = useImagePanel({ view });
+  const { entry, image, loading } = panel;
 
   if (!entry) return null;
   if (loading && !image) return <p className="mt-8 opacity-70">Carregando…</p>;
@@ -123,141 +38,74 @@ export function ImagePanel({ view }: { view: EntryView }) {
   const duplicates = image.duplicates ?? [];
   const copyTotal = duplicates.length + 1;
 
-  /** Navega para uma cópia (a árvore já tem o entry — é só selecionar). */
-  const goToCopy = async (id: string, key: string, vbfPath?: string): Promise<void> => {
-    const target: EntryRow = {
-      kind: 'images',
-      id,
-      key,
-      label: resolveEntryLabel('images', id),
-      ...(entry.vbf && vbfPath ? { vbf: { root: entry.vbf.root, path: vbfPath } } : {}),
-    };
-    await view.actions.selectEntry(target);
-  };
-
-  // Alvo do menu de contexto: o painel inteiro é a textura aberta. Textura
-  // vinda do .vbf não tem menu (as ações são sobre data/ + mods/).
-  const panelTarget: EntryMenuTarget | null = readOnly
-    ? null
-    : {
-        kind: 'images',
-        id: entry.id,
-        label: entry.label,
-      };
-
   // Botão direito em QUALQUER ponto do painel abre o mesmo menu da árvore
   // (Exportar / Abrir até o arquivo / Replicar / Deletar).
   return (
     <EntryActionsMenu
       view={view}
-      target={menuTarget}
-      onOpenChange={(open) => setMenuTarget(open ? panelTarget : null)}
+      target={panel.menuTarget}
+      onOpenChange={(open) => panel.setMenuTarget(open ? panel.panelTarget : null)}
       initialId={entry.id}
       initialDuplicates={duplicates}
     >
       <div
         className="flex h-full flex-col gap-4 pt-4"
-        onContextMenuCapture={() => setMenuTarget(readOnly ? null : panelTarget)}
+        onContextMenuCapture={() => panel.setMenuTarget(panel.readOnly ? null : panel.panelTarget)}
       >
         <ImageToolbar
-          busy={busy}
-          readOnly={readOnly}
-          flipped={preview.flipped}
+          busy={panel.busy}
+          readOnly={panel.readOnly}
+          flipped={panel.preview.flipped}
           duplicateCount={duplicates.length}
-          infoHidden={infoHidden}
-          onExport={(format) => void onExport(format)}
-          onExtractTo={(format) => void onExtractTo(format)}
-          onImport={() => void onImport()}
-          onImportTranslated={() => void openImportImages()}
-          onRestoreInserts={() => void onRestoreInserts()}
+          infoHidden={panel.infoHidden}
+          onExport={(format) => void panel.onExport(format)}
+          onExtractTo={(format) => void panel.onExtractTo(format)}
+          onImport={() => void panel.onImport()}
+          onImportTranslated={() => void panel.openImportImages()}
+          onRestoreInserts={() => void panel.onRestoreInserts()}
           extractDisabled={entry.source !== 'filelist'}
-          onReplicate={() => openAction('replicate')}
-          onToggleFlip={preview.toggleFlip}
+          onReplicate={() => panel.openAction('replicate')}
+          onToggleFlip={panel.preview.toggleFlip}
           onToggleInfo={toggleImageInfo}
-          onRefresh={() => void onRefresh()}
-          onOpenQuads={() => setQuadsOpen(true)}
-          showQuads={quadCount > 0}
+          onRefresh={() => void panel.onRefresh()}
+          onOpenQuads={() => panel.setQuadsOpen(true)}
+          showQuads={panel.quadCount > 0}
           showReplicate={false}
           showRefresh={false}
         />
 
-        {/* O grupo preenche a altura DISPONÍVEL da aba — não mede mais pelo
-            conteúdo. O wrapper tem flex-1/min-h-0 (altura definida dentro do
-            flex-col do painel), o height:100% inline do grupo resolve contra
-            ele, e a página deixa de crescer/rolar por causa de textura alta:
-            a rolagem mora DENTRO do box da prévia (imagem maior que o
-            container) e do wrapper da coluna de info (metadados altos). */}
-        <div className="min-h-0 flex-1">
-          <ResizablePanelGroup
-            orientation="horizontal"
-            defaultLayout={defaultLayout}
-            onLayoutChanged={onLayoutChanged}
-          >
-            <ResizablePanel id="preview" minSize={280}>
-              <ImagePreview
-                src={image.pngData}
-                alt={entry.label}
-                width={image.width}
-                height={image.height}
-                zoomLevel={preview.zoomLevel}
-                flipped={preview.flipped}
-                pixelated={preview.pixelated}
-                onZoomIn={preview.zoomIn}
-                onResetZoom={preview.resetZoom}
-                onSetZoomLevel={preview.setZoomLevel}
-                onTogglePixelated={preview.togglePixelated}
-              />
-            </ResizablePanel>
-            {/*
-                Coluna oculta (botão Info da barra): handle e painel saem do
-                grupo juntos e a prévia fica com 100% da largura. Ocultar não
-                polui a largura PERSISTIDA — o re-layout programático chega no
-                onLayoutChanged com isUserInteraction=false e não grava; ao
-                reexibir, o painel volta pela defaultLayout/defaultSize (a
-                largura salva, ou 320px pelo padrão).
-            */}
-            {!infoHidden ? (
-              <>
-                <ResizableHandle withHandle />
-                <ResizablePanel
-                  id="info"
-                  // relative: containing block do card absoluto da coluna
-                  // (o visual full-height). A v4 aplica o className no
-                  // wrapper interno do painel — exatamente quem precisa
-                  // posicionar o card.
-                  className="relative"
-                  defaultSize={LAYOUT_DEFAULTS_PX.imageInfo}
-                  minSize={180}
-                  maxSize={480}
-                >
-                  <ImageInfoPanel
-                    image={image}
-                    duplicates={duplicates}
-                    onGoToCopy={(id, key, vbfPath) => void goToCopy(id, key, vbfPath)}
-                  />
-                </ResizablePanel>
-              </>
-            ) : null}
-          </ResizablePanelGroup>
-        </div>
+        <ImagePanelPreview
+          image={image}
+          entryLabel={entry.label}
+          duplicates={duplicates}
+          preview={panel.preview}
+          infoHidden={panel.infoHidden}
+          defaultLayout={panel.defaultLayout}
+          onLayoutChanged={panel.onLayoutChanged}
+          onGoToCopy={(id, key, vbfPath) => void panel.goToCopy(id, key, vbfPath)}
+        />
 
         <ImageImportDialog
-          open={pendingImport !== null}
+          open={panel.pendingImport !== null}
           entryId={entry.id}
-          path={pendingImport}
+          path={panel.pendingImport}
           duplicates={duplicates}
           total={copyTotal}
-          busy={busy}
-          options={importOptions}
-          onOptionsChange={setImportOptions}
-          onCancel={() => setPendingImport(null)}
-          onImportOne={() => pendingImport && void runImport(pendingImport, false)}
-          onImportAll={() => pendingImport && void runImport(pendingImport, duplicates.length > 0)}
+          busy={panel.busy}
+          options={panel.importOptions}
+          onOptionsChange={panel.setImportOptions}
+          onCancel={() => panel.setPendingImport(null)}
+          onImportOne={() =>
+            panel.pendingImport && void panel.runImport(panel.pendingImport, false)
+          }
+          onImportAll={() =>
+            panel.pendingImport && void panel.runImport(panel.pendingImport, duplicates.length > 0)
+          }
         />
 
         <QuadsDialog
-          open={quadsOpen && quadCount > 0}
-          onOpenChange={setQuadsOpen}
+          open={panel.quadsOpen && panel.quadCount > 0}
+          onOpenChange={panel.setQuadsOpen}
           version={view.version}
           imageRef={entry.id}
           pngData={image.pngData}
@@ -265,18 +113,18 @@ export function ImagePanel({ view }: { view: EntryView }) {
         />
 
         <ImportImagesDetailedDialog
-          open={pendingPreview !== null}
-          preview={pendingPreview}
-          busy={busy === 'importBatch'}
-          options={importOptions}
-          onOptionsChange={setImportOptions}
+          open={panel.pendingPreview !== null}
+          preview={panel.pendingPreview}
+          busy={panel.busy === 'importBatch'}
+          options={panel.importOptions}
+          onOptionsChange={panel.setImportOptions}
           onOpenChange={(open) => {
-            if (!open) closeImportImages();
+            if (!open) panel.closeImportImages();
           }}
-          onConfirm={(resolution) => void confirmImportImages(resolution)}
-          onToggleAll={() => void toggleAllEntries()}
-          onToggleEntry={toggleEntry}
-          onToggleCopy={toggleCopy}
+          onConfirm={(resolution) => void panel.confirmImportImages(resolution)}
+          onToggleAll={() => void panel.toggleAllEntries()}
+          onToggleEntry={panel.toggleEntry}
+          onToggleCopy={panel.toggleCopy}
         />
       </div>
     </EntryActionsMenu>

@@ -19,7 +19,7 @@ import { ALL_FF13_KINDS, entryKindsFor, imageKindsFor } from '@/lib/ffx/kinds';
 import { openSearchDialog, searchStoreFor } from '@/lib/ffx/search-store';
 import { useVbfSelection } from '@/lib/ffx/vbf-selection';
 import { partUi } from '@/lib/parts';
-import { EntryActionsMenu } from '../entry-actions-menu';
+import { EntryActionsMenu } from '../entry-actions/entry-actions-menu';
 import type { EntryView } from '../entry-view-store';
 import { useContentTreeActions } from './use-content-tree-actions';
 import { useContentTreeHotkeys } from './use-content-tree-hotkeys';
