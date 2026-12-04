@@ -48,12 +48,13 @@ task --list
 
 | Task | O que faz |
 |---|---|
-| `build` | `build:ffx` + `build:ff13` + `build:launcher` (com stage) — **produto** |
+| `build` | `build:launcher` (que builda FFX + FF13, compila e stageia) — **produto** |
 | `build:ffx` | `wails3 build` do FFX → `apps/ffx/bin/spira.exe` |
 | `build:ff13` | `wails3 build` do FF13 → `apps/ff13/bin/pulse.exe` |
-| `build:launcher` | `stage:launcher` + `wails3 build` → `apps/launcher/bin/launcher.exe` |
+| `build:launcher` | Builda FFX + FF13, `wails3 build` do launcher e `stage:launcher` → `apps/launcher/bin/` |
 | `stage:launcher` | Copia `spira.exe`/`pulse.exe` + `manifest.json` + `assets/` para `apps/launcher/bin/` |
-| `dev:ffx` / `dev:ff13` / `dev:launcher` | `wails3 dev` (HMR da UI, com backend Go) |
+| `stage:launcher:dev` | Copia só `manifest.json` + `assets/` (sem apps) para o `dev:launcher` |
+| `dev:ffx` / `dev:ff13` / `dev:launcher` | `wails3 dev` (HMR da UI, com backend Go); o launcher em dev não abre os apps |
 | `build:server:ffx` / `build:server:ff13` | Binário modo server (HTTP, sem GUI) |
 | `run:server:ffx` / `run:server:ff13` | Sobe o modo server (build DEV como dependência) |
 | `bundle` | `build` + `scripts/bundle.ps1` → `dist/` — **distribuição** |
@@ -76,11 +77,17 @@ task dev:ff13
 
 # Gerar o binário de uso:
 task build:ff13
-task build            # os três apps + stage no launcher
+task build:launcher   # builda FFX + FF13 e stageia tudo em apps/launcher/bin/
+task build            # o mesmo que build:launcher (produto da suíte)
 
 # Distribuição completa:
 task bundle
 ```
+
+> Em `task dev:launcher` os cards ficam desativados: o launcher só abre
+> `spira.exe`/`pulse.exe` no build de produção (`production`), para não disputar
+> porta com outro processo Wails. `task dev:launcher` também não exige os builds
+> dos jogos (`stage:launcher:dev` copia só manifest + assets).
 
 Para passar flags ao `wails3`, elas vão depois do nome da task, ex.:
 `task build:ff13 GOOS=linux` (cross-compile, via `GOOS` do Taskfile do app).

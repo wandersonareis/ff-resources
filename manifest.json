@@ -2,9 +2,10 @@
   "apps": [
     {
       "id": "ffx",
-      "title": "FINAL FANTASY X | X-2 HD Remaster",
+      "title": "FFX Series",
+      "subtitle": "FINAL FANTASY X · X-2 HD Remaster",
       "exe": "ffx/spira.exe",
-      "cover": "assets/launcher/ffx.png",
+      "cover": "covers/ffx-series.avif",
       "profiles": [
         { "id": "ffx", "display": "FFX" },
         { "id": "ffx2", "display": "FFX-2" },
@@ -14,13 +15,14 @@
     },
     {
       "id": "ff13",
-      "title": "FINAL FANTASY XIII Trilogy",
+      "title": "FFXIII Series",
+      "subtitle": "FINAL FANTASY XIII Trilogy",
       "exe": "ff13/pulse.exe",
-      "cover": "assets/launcher/ff13.png",
+      "cover": "covers/ff13-series.avif",
       "profiles": [
-        { "id": "part1", "display": "FINAL FANTASY XIII", "cover": "assets/launcher/ff13.png" },
-        { "id": "part2", "display": "FINAL FANTASY XIII-2", "cover": "assets/launcher/ff13-2.png" },
-        { "id": "part3", "display": "LRFFXIII", "cover": "assets/launcher/lrff13.png" }
+        { "id": "part1", "display": "FINAL FANTASY XIII" },
+        { "id": "part2", "display": "FINAL FANTASY XIII-2" },
+        { "id": "part3", "display": "LRFFXIII" }
       ]
     }
   ]

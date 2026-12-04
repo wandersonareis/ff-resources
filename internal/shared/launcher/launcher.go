@@ -12,6 +12,7 @@ import (
 type AppEntry struct {
 	ID       string       `json:"id"`
 	Title    string       `json:"title"`
+	Subtitle string       `json:"subtitle,omitempty"`
 	Exe      string       `json:"exe"`
 	Cover    string       `json:"cover,omitempty"`
 	Profiles []ProfileRef `json:"profiles,omitempty"`

@@ -724,6 +724,23 @@ frontend/shared/
   `build.target es2022` e chunks separados (`react`, `tiptap`) para o app shell
   recarregar menos.
 
+## Launcher (UI, build e modos)
+
+`apps/launcher` é a tela inicial da suíte: dois cards (**FFX Series** e
+**FFXIII Series**) com capas AVIF embutidas, manifesto lido de `manifest.json`
+ao lado do executável e abertura dos apps via `LauncherService.Launch`.
+
+- `build:launcher` (e `build`) builda `spira.exe`/`pulse.exe`, compila o
+  launcher e roda `stage:launcher`, deixando `apps/launcher/bin/{ffx,ff13}` ao
+  lado de `launcher.exe`.
+- `LauncherService.Mode` vem de build tag (`production`, `server`, `dev`).
+  `Launch` só abre os apps em `production`; em `dev`/`server` os cards ficam
+  desativados com aviso, porque dois processos Wails disputam porta.
+- `dev:launcher` usa `stage:launcher:dev` (manifest + assets, sem apps), então
+  não exige os builds dos jogos.
+- Em produção o launcher fecha depois de abrir o app; app ausente mostra badge
+  "Não instalado" e toast de erro.
+
 ## Pendente (próximos passos)
 
 - **Contrato DTO/formato do plano**: `Key`/`Layout`/`Files` no DTO,
@@ -746,5 +763,9 @@ frontend/shared/
 - **Part1 `zone/FF13Z`**: 413 textos de zona + filelists aninhados não casaram
   com os pares principais; falta abrir os filelists de zona e extrair os
   originais correspondentes.
-- **Launcher**: ainda é o template do `wails3 init`; a UI real (capas +
-  `--profile`) é a fase seguinte.
+- **Launcher**: UI própria com os cards **FFX Series** e **FFXIII Series**
+  (capas AVIF embutidas no frontend), `LauncherService` com
+  `Load`/`Launch`/`Installed`/`Mode` e `build:launcher` que builda FFX + FF13,
+  compila o launcher e stageia `spira.exe`/`pulse.exe` em
+  `apps/launcher/bin/{ffx,ff13}`. Em dev/server os cards ficam desativados
+  (conflito de porta do Wails); `stage:launcher:dev` copia só manifest/assets.

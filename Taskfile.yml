@@ -137,21 +137,32 @@ tasks:
     cmds:
       - powershell -NoProfile -ExecutionPolicy Bypass -File {{.STAGE_SCRIPT}}
 
-  # `dir: apps/launcher` vale para o `wails3 build`; a task chamada roda na raiz.
-  build:launcher:
-    desc: "wails3 build do launcher, ja com os apps staged em bin/"
+  # Dev nao abre os apps (conflito de porta do Wails), entao nem exige os builds
+  # dos jogos: so manifest.json + assets/ ao lado do launcher de dev.
+  stage:launcher:dev:
+    desc: "copia so manifest.json + assets/ para apps/launcher/bin/ (sem apps)"
     run: once
     cmds:
-      - task: stage:launcher
+      - powershell -NoProfile -ExecutionPolicy Bypass -File {{.STAGE_SCRIPT}} -SkipApps
+
+  # O launcher e o produto: ele mesmo builda os dois apps, compila e stageia os
+  # executaveis em bin/ffx e bin/ff13 (ordem: apps -> launcher -> stage, para o
+  # stage nunca ser apagado pelo build do launcher).
+  # `dir: apps/launcher` vale para o `wails3 build`; a task chamada roda na raiz.
+  build:launcher:
+    desc: "builda FFX + FF13, compila o launcher e stageia os apps em bin/"
+    run: once
+    cmds:
+      - task: build:ffx
+      - task: build:ff13
       - wails3 build
+      - task: stage:launcher
     dir: apps/launcher
 
   build:
     desc: "build dos tres apps (ffx, ff13, launcher) + stage no launcher"
     run: once
     cmds:
-      - task: build:ffx
-      - task: build:ff13
       - task: build:launcher
 
   # Server mode (HTTP, sem GUI): binarios apps/<app>/bin/<app>-server.exe.
@@ -186,9 +197,9 @@ tasks:
     dir: apps/ff13
 
   dev:launcher:
-    desc: "wails3 dev do launcher (staged: apps + manifest + assets em bin/)"
+    desc: "wails3 dev do launcher (só manifest+assets em bin/; apps não abrem)"
     cmds:
-      - task: stage:launcher
+      - task: stage:launcher:dev
       - wails3 dev
     dir: apps/launcher
 

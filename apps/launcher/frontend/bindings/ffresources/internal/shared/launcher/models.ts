@@ -7,6 +7,7 @@
 export interface AppEntry {
     "id": string;
     "title": string;
+    "subtitle"?: string;
     "exe": string;
     "cover"?: string;
     "profiles"?: ProfileRef[] | null;

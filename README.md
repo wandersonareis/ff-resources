@@ -14,7 +14,7 @@ Decisões de migração e status: `docs/architecture.md`.
 |---|---|---|
 | **ffx** | `apps/ffx` | backend + UI migrados; frontend **Vite + React puro**; `wails3 build` verde |
 | **ff13** | `apps/ff13` | UI copiada do FFX em **Vite + React puro** + codecs White + texto `data/partN`/`mods/partN`; **compilado** |
-| **launcher** | `apps/launcher` | `wails3 init` (UI inicial) + `internal/shared/launcher`; **compilado** |
+| **launcher** | `apps/launcher` | UI própria (**FFX Series** / **FFXIII Series**) com capas AVIF; abre `spira.exe`/`pulse.exe` no build de produção; **compilado** |
 
 ## Estrutura
 
@@ -30,7 +30,7 @@ scripts/ff13import/   originais -> bin/data/partN; 7z -> bin/data/mods/partN
 apps/ff13/bin/data/partN       originais extraídos do filelist/white bin
 apps/ff13/bin/data/mods/partN  traduções do 7z normalizadas para o caminho interno
 frontend/shared/      pacote local @ff-resources/ui: tema, GameApi, primitivas UI e editor
-assets/               capas do launcher, ícones (a fornecer)
+assets/               capas AVIF do launcher, ícones
 testdata/ffx/         fixtures Go do FFX (a trazer manualmente)
 ```
 
@@ -50,12 +50,15 @@ wails3 task build
 # Um app só (saídas: spira.exe, pulse.exe, launcher.exe):
 wails3 task build:ffx
 wails3 task build:ff13
+# build:launcher builda FFX + FF13, compila o launcher e stageia os apps em bin/:
 wails3 task build:launcher
 
 # Só o stage (copia spira/pulse + manifest.json + assets/ para apps/launcher/bin/):
 wails3 task stage:launcher
 
-# Dev — `wails3 dev` não tem -dir, então cada task entra na pasta do app:
+# Dev — `wails3 dev` não tem -dir, então cada task entra na pasta do app.
+# O launcher em dev não abre os apps (conflito de porta do Wails) e não exige
+# os builds dos jogos; stage:launcher:dev copia só manifest + assets:
 wails3 task dev:ffx
 wails3 task dev:ff13
 wails3 task dev:launcher
@@ -77,8 +80,9 @@ go run ./scripts/ff13import -part part1 ^
 
 ## Notas
 
-- `build/` e a UI default de `ff13`/`launcher` são **gerados por wails3 init**;
-  nada foi copiado do `build/` do projeto antigo.
+- Os `build/` de `ff13` e `launcher` são **gerados por wails3 init**; nada foi
+  copiado do `build/` do projeto antigo. A UI do launcher, porém, é própria
+  (cards FFX/FFXIII, capas AVIF e abertura de `spira.exe`/`pulse.exe`).
 - A UI do FFX foi migrada de Next.js para **Vite + React puro**
   (`apps/ffx/frontend`), com o pacote local `frontend/shared`
   (`@ff-resources/ui`) para tema/GameApi. Os bindings do FFX são gerados como

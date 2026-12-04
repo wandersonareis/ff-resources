@@ -1,65 +1,270 @@
-import {Events, WML} from "@wailsio/runtime";
-import {GreetService} from "../bindings/ffresources/apps/launcher";
+import { Application } from "@wailsio/runtime";
+import { LauncherService } from "../bindings/ffresources/apps/launcher";
+import type { AppEntry } from "../bindings/ffresources/internal/shared/launcher/models";
 
-// Wire up data-wml-openURL links (logos + footer "Docs" link) once the DOM is ready.
-WML.Enable();
+// Usado quando o manifesto não está disponível (ex.: `bun run dev` sem o
+// backend do Wails). Em produção o manifesto é a fonte da verdade.
+const FALLBACK_APPS: AppEntry[] = [
+    {
+        id: "ffx",
+        title: "FFX Series",
+        subtitle: "FINAL FANTASY X · X-2 HD Remaster",
+        exe: "ffx/spira.exe",
+        cover: "covers/ffx-series.avif",
+        profiles: [
+            { id: "ffx", display: "FFX" },
+            { id: "ffx2", display: "FFX-2" },
+            { id: "eternalcalm", display: "Eternal Calm" },
+            { id: "lastmiss", display: "Last Mission" },
+        ],
+    },
+    {
+        id: "ff13",
+        title: "FFXIII Series",
+        subtitle: "FINAL FANTASY XIII Trilogy",
+        exe: "ff13/pulse.exe",
+        cover: "covers/ff13-series.avif",
+        profiles: [
+            { id: "part1", display: "FINAL FANTASY XIII" },
+            { id: "part2", display: "FINAL FANTASY XIII-2" },
+            { id: "part3", display: "LRFFXIII" },
+        ],
+    },
+];
 
-const greetButton = document.getElementById('greet')! as HTMLButtonElement;
-const nameElement = document.getElementById('name')! as HTMLInputElement;
-const resultElement = document.getElementById('result')! as HTMLSpanElement;
-const timeElement = document.getElementById('time')! as HTMLSpanElement;
-const titleNameElement = document.querySelector('.title-name')! as HTMLElement;
-const toastElement = document.getElementById('toast')! as HTMLDivElement;
-let toastTimer: ReturnType<typeof setTimeout>;
+const PROFILE_SHORT: Record<string, string> = {
+    "FINAL FANTASY XIII": "XIII",
+    "FINAL FANTASY XIII-2": "XIII-2",
+    LRFFXIII: "LR",
+};
 
-// Show the actual Wails version this project was generated against.
-document.getElementById('version')!.innerText = "v3.1.0";
+const SERIES_TAG: Record<string, string> = {
+    ffx: "FFX",
+    ff13: "XIII",
+};
 
-// Crossfade the framework word in the heading ("Wails + JavaScript") to the name
-// the user entered ("Wails + <name>"): the old word fades out while the new one
-// fades in over the same spot.
-function swapTitleName(name: string) {
-    const current = titleNameElement.querySelector('.title-name-text:not(.is-outgoing)') as HTMLElement | null;
-    if (!current || current.textContent === name) {
+const ARROW_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>';
+
+const grid = document.getElementById("series-grid")! as HTMLElement;
+const notice = document.getElementById("notice")! as HTMLDivElement;
+const toast = document.getElementById("toast")! as HTMLDivElement;
+const toastMessage = document.getElementById("toast-msg")! as HTMLSpanElement;
+
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let appMode = "dev";
+
+function showToast(message: string) {
+    toastMessage.textContent = message;
+    toast.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 5000);
+}
+
+function errorMessage(error: unknown): string {
+    if (error instanceof Error && error.message) {
+        return error.message.replace(/^Error:\s*/i, "");
+    }
+    if (typeof error === "string") {
+        return error.replace(/^Error:\s*/i, "");
+    }
+    return "Não foi possível abrir o app.";
+}
+
+function coverUrl(cover: string | undefined): string {
+    if (!cover) {
+        return "";
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(cover) || cover.startsWith("//")) {
+        return cover;
+    }
+    return `/${cover.replace(/^\/+/, "")}`;
+}
+
+function createCard(app: AppEntry, enabled: boolean, installed: boolean): HTMLButtonElement {
+    const label = app.title || app.id;
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "series-card";
+    card.dataset.app = app.id;
+    card.dataset.series = app.id === "ff13" ? "ff13" : "ffx";
+    card.setAttribute("aria-label", enabled && installed ? `Abrir ${label}` : `${label} indisponível`);
+
+    const media = document.createElement("span");
+    media.className = "card-media";
+
+    const image = document.createElement("img");
+    image.className = "card-image";
+    image.src = coverUrl(app.cover);
+    image.alt = "";
+    image.decoding = "async";
+    image.loading = "eager";
+
+    const scrim = document.createElement("span");
+    scrim.className = "card-scrim";
+
+    const tag = document.createElement("span");
+    tag.className = "card-tag";
+    tag.textContent = SERIES_TAG[app.id] ?? app.id.toUpperCase();
+
+    media.append(image, scrim, tag);
+
+    if (enabled && !installed) {
+        const state = document.createElement("span");
+        state.className = "card-state";
+        state.textContent = "Não instalado";
+        media.append(state);
+    }
+
+    const body = document.createElement("span");
+    body.className = "card-body";
+
+    const topline = document.createElement("span");
+    topline.className = "card-topline";
+
+    const title = document.createElement("span");
+    title.className = "card-title";
+    title.textContent = label;
+
+    const arrow = document.createElement("span");
+    arrow.className = "card-arrow";
+    arrow.innerHTML = ARROW_SVG;
+
+    topline.append(title, arrow);
+    body.append(topline);
+
+    if (app.subtitle) {
+        const subtitle = document.createElement("span");
+        subtitle.className = "card-subtitle";
+        subtitle.textContent = app.subtitle;
+        body.append(subtitle);
+    }
+
+    const profiles = app.profiles ?? [];
+    if (profiles.length > 0) {
+        const chips = document.createElement("span");
+        chips.className = "card-chips";
+        for (const profile of profiles) {
+            const chip = document.createElement("span");
+            chip.className = "chip";
+            chip.textContent = PROFILE_SHORT[profile.display] ?? profile.display;
+            chips.append(chip);
+        }
+        body.append(chips);
+    }
+
+    const cta = document.createElement("span");
+    cta.className = "card-cta";
+    if (!enabled) {
+        cta.textContent = "Abertura desativada";
+    } else if (!installed) {
+        cta.textContent = "Instale o app para abrir";
+    } else {
+        cta.textContent = "Abrir editor";
+    }
+    body.append(cta);
+
+    card.append(media, body);
+
+    if (!enabled || !installed) {
+        card.disabled = true;
+        card.title = !enabled
+            ? "Disponível apenas no build de produção (task build:launcher)."
+            : `${label} não está instalado ao lado do launcher.`;
+    }
+
+    return card;
+}
+
+function render(apps: AppEntry[], enabled: boolean, installed: Map<string, boolean>) {
+    const cards = apps.map((app) => createCard(app, enabled, installed.get(app.id) ?? !enabled));
+    grid.replaceChildren(...cards);
+}
+
+function updateChrome(mode: string) {
+    if (mode === "production") {
+        notice.hidden = true;
         return;
     }
-    const incoming = document.createElement('span');
-    incoming.className = 'title-name-text is-entering';
-    incoming.textContent = name;
-    current.classList.add('is-outgoing');
-    titleNameElement.appendChild(incoming);
-    // Force a reflow so the transitions run from the starting state.
-    void incoming.offsetWidth;
-    incoming.classList.remove('is-entering');
-    current.classList.add('is-leaving');
-    current.addEventListener('transitionend', () => current.remove(), {once: true});
+
+    notice.hidden = false;
+    notice.textContent =
+        mode === "server"
+            ? "Modo server: a abertura dos apps fica desativada para evitar conflito de porta do Wails. Use o build de produção."
+            : 'Modo dev: a abertura dos apps fica desativada para evitar conflito de porta do Wails. Use "task build:launcher" para gerar o launcher de produção.';
 }
 
-// Pop the toast with the message Go returned, then auto-dismiss it.
-function showToast(message: string) {
-    resultElement.innerText = message;
-    toastElement.classList.add('is-visible');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => toastElement.classList.remove('is-visible'), 4000);
-}
-
-greetButton.addEventListener('click', async () => {
-    let name = nameElement.value;
-    if (!name) {
-        name = 'anonymous';
-    }
-    swapTitleName(name);
+async function boot() {
+    let mode = "dev";
     try {
-        showToast(await GreetService.Greet(name));
-    } catch (err) {
-        console.error(err);
+        mode = await LauncherService.Mode();
+    } catch {
+        // Sem backend (Vite puro): mantém o modo dev e os cards desativados.
+    }
+    appMode = mode;
+
+    let apps = FALLBACK_APPS;
+    try {
+        const manifest = await LauncherService.Load("manifest.json");
+        if (manifest?.apps?.length) {
+            apps = manifest.apps;
+        }
+    } catch {
+        // Mantém o fallback para a tela continuar navegável.
+    }
+
+    const enabled = mode === "production";
+    const installed = new Map<string, boolean>();
+
+    if (enabled) {
+        await Promise.all(
+            apps.map(async (app) => {
+                try {
+                    installed.set(app.id, await LauncherService.Installed(app.id));
+                } catch {
+                    installed.set(app.id, false);
+                }
+            }),
+        );
+    }
+
+    updateChrome(mode);
+    render(apps, enabled, installed);
+}
+
+grid.addEventListener("click", async (event) => {
+    const target = event.target as HTMLElement | null;
+    const card = target?.closest<HTMLButtonElement>(".series-card");
+    if (!card || card.disabled) {
+        return;
+    }
+
+    const appID = card.dataset.app;
+    if (!appID) {
+        return;
+    }
+
+    const cta = card.querySelector<HTMLSpanElement>(".card-cta");
+    const previousLabel = cta?.textContent ?? "";
+    card.classList.add("is-busy");
+    if (cta) {
+        cta.textContent = "Abrindo…";
+    }
+
+    try {
+        await LauncherService.Launch(appID);
+        if (appMode === "production") {
+            await Application.Quit();
+        }
+    } catch (error) {
+        showToast(errorMessage(error));
+        card.classList.remove("is-busy");
+        if (cta) {
+            cta.textContent = previousLabel;
+        }
     }
 });
 
-Events.On('time', (time) => {
-    // The full RFC1123 stamp is too wide for the footer on a phone, so on narrow
-    // screens (matching the CSS breakpoint) we show just the clock time.
-    const full = time.data;
-    const compact = (full.match(/\d{1,2}:\d{2}:\d{2}/) || [full])[0];
-    timeElement.innerText = window.matchMedia('(max-width: 640px)').matches ? compact : full;
-});
+void boot();
