@@ -439,6 +439,7 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   truncamento de bin nesse caminho. Mod de texto/imagem anterior pode ser
   sobrescrito pelo app; o restore devolve a linha original registrada, que
   aponta para o binário que já existia no white bin.
+- **Fontes neutras e com sigla (áudio)**: `translated/text/partN` e `mods/partN` são **neutros** e podem preencher os dois áudios. Fontes com sigla usam `partN_<sigla>` (`u/c` no part1/2, `a/v` no part3) e aplicam **somente** ao filelist daquela sigla. A precedência é por fonte inteira e por alvo: se a sigla do alvo foi selecionada/detectada, o alvo usa só ela; senão usa o neutro. Não há merge unidade a unidade. O modal só lista fontes detectadas, com 2+ sem seleção inicial; pelo nó, o neutro aplica só ao nó e uma sigla incompatível é recusada.
 - **Bulk sem restore**: o lote **não** desfaz mais as inserções anteriores antes
   de validar. A validação usa a visão de baseline (backup/atual por caminho) e o
   bulk preserva inserts feitos por import por nó/arquivo único. Inserção é

@@ -1081,10 +1081,14 @@ func (Service) readImageBytes(part string, r ImageRef) ([]byte, error) {
 
 // writeModsFile grava bytes em mods/partN no caminho interno informado.
 func writeModsFile(part, rel string, raw []byte) error {
+	return writeModsFileVariant(part, "", rel, raw)
+}
+
+func writeModsFileVariant(part, variant, rel string, raw []byte) error {
 	if rel == "" || strings.Contains(rel, "..") || filepath.IsAbs(filepath.FromSlash(rel)) {
 		return fmt.Errorf("caminho interno inválido: %q", rel)
 	}
-	mods, err := config.PartRoot("mods", part)
+	mods, err := PartRootVariant("mods", part, variant)
 	if err != nil {
 		return err
 	}

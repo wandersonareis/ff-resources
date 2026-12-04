@@ -51,7 +51,11 @@ func preparedTextCodec(part, lang string) (*encoding.TextCodec, error) {
 }
 
 // resolveTextUnitSource resolve a unidade na fonte pedida.
-func resolveTextUnitSource(part, id, source string) (*TextUnit, error) {
+func resolveTextUnitSource(part, id, source string, variant ...string) (*TextUnit, error) {
+	v := ""
+	if len(variant) > 0 {
+		v = strings.ToLower(strings.TrimSpace(variant[0]))
+	}
 	switch source {
 	case dto.ValidationSourceData:
 		dir, base, err := UnitScope(id)
@@ -65,31 +69,35 @@ func resolveTextUnitSource(part, id, source string) (*TextUnit, error) {
 		// SourceIndex vazio = SEM fallback para o white bin.
 		return ResolveUnitWithSources(dataDir, parts.Get(part), &SourceIndex{}, UnitID(dir, base))
 	case dto.ValidationSourceFilelist:
-		return resolveValidatedTextUnit(part, id)
+		return resolveValidatedTextUnitVariant(part, id, v)
 	case validationSourceCompress:
-		_, u, err := resolveBaselineTextUnit(part, id, baselineCompress)
+		_, u, err := resolveBaselineTextUnit(part, id, baselineCompress, v)
 		return u, err
 	case validationSourceInsertOnly:
-		_, u, err := resolveBaselineTextUnit(part, id, baselineInsertOnly)
+		_, u, err := resolveBaselineTextUnit(part, id, baselineInsertOnly, v)
 		return u, err
 	default:
 		return nil, fmt.Errorf("fonte de validação inválida: %s", source)
 	}
 }
 
-func resolveValidationTextUnit(part, id, source string) (*TextUnit, string, error) {
+func resolveValidationTextUnit(part, id, source string, variant ...string) (*TextUnit, string, error) {
+	v := ""
+	if len(variant) > 0 {
+		v = strings.ToLower(strings.TrimSpace(variant[0]))
+	}
 	switch source {
 	case dto.ValidationSourceData:
-		u, err := resolveTextUnitSource(part, id, dto.ValidationSourceData)
+		u, err := resolveTextUnitSource(part, id, dto.ValidationSourceData, v)
 		return u, dto.ValidationSourceData, err
 	case dto.ValidationSourceFilelist:
-		u, err := resolveTextUnitSource(part, id, dto.ValidationSourceFilelist)
+		u, err := resolveTextUnitSource(part, id, dto.ValidationSourceFilelist, v)
 		return u, dto.ValidationSourceFilelist, err
 	case validationSourceCompress:
-		src, u, err := resolveBaselineTextUnit(part, id, baselineCompress)
+		src, u, err := resolveBaselineTextUnit(part, id, baselineCompress, v)
 		return u, src, err
 	case validationSourceInsertOnly:
-		src, u, err := resolveBaselineTextUnit(part, id, baselineInsertOnly)
+		src, u, err := resolveBaselineTextUnit(part, id, baselineInsertOnly, v)
 		return u, src, err
 	default:
 		return nil, source, fmt.Errorf("fonte de validação inválida: %s", source)
@@ -99,6 +107,10 @@ func resolveValidationTextUnit(part, id, source string) (*TextUnit, string, erro
 // loadTextContent lê o conteúdo da unidade. overlayMods=false é o baseline de
 // data/ (o bulk); true acompanha o comportamento do editor/filelist.
 func loadTextContent(part string, unit *TextUnit, overlayMods bool) (*UnitContent, error) {
+	return loadTextContentVariant(part, unit, overlayMods, "")
+}
+
+func loadTextContentVariant(part string, unit *TextUnit, overlayMods bool, variant string) (*UnitContent, error) {
 	ks, err := preparedTextCodec(part, unit.PrimaryLang)
 	if err != nil {
 		return nil, err
@@ -131,7 +143,7 @@ func loadTextContent(part string, unit *TextUnit, overlayMods bool) (*UnitConten
 	if !overlayMods {
 		return content, nil
 	}
-	modsDir, err := config.PartRoot("mods", part)
+	modsDir, err := PartRootVariant("mods", part, variant)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +427,7 @@ func (s *Service) ValidateText(part, source string, item dto.TextValidateItem) (
 
 func (s *Service) validateTextItem(part, source string, item dto.TextValidateItem) dto.TextValidation {
 	v := dto.TextValidation{
-		Path: item.Path, UnitID: item.UnitID, Source: source,
+		Path: item.Path, UnitID: item.UnitID, Variant: strings.ToLower(strings.TrimSpace(item.Variant)), Source: source,
 		Warnings: []string{}, Errors: []string{},
 	}
 	unitID := strings.TrimSpace(item.UnitID)
@@ -439,7 +451,7 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 			"unidade %q não encontrada no artefato", unitID))
 		return v
 	}
-	unit, effectiveSource, err := resolveValidationTextUnit(part, unitID, source)
+	unit, effectiveSource, err := resolveValidationTextUnit(part, unitID, source, item.Variant)
 	if err != nil {
 		if effectiveSource == dto.ValidationSourceData {
 			v.Source = dto.ValidationSourceData
@@ -454,11 +466,11 @@ func (s *Service) validateTextItem(part, source string, item dto.TextValidateIte
 	v.Found = true
 	v.Kind = unit.Kind
 	v.TargetPath = unit.Primary
-	if c := ConflictForUnit(part, unit); c.Changed {
+	if c := ConflictForUnitVariant(part, unit, item.Variant); c.Changed {
 		v.Conflict = &c
 	}
 	overlay := textOverlayMods(source, unit) || item.OverlayMods
-	content, err := loadTextContent(part, unit, overlay)
+	content, err := loadTextContentVariant(part, unit, overlay, item.Variant)
 	if err != nil {
 		v.Errors = append(v.Errors, err.Error())
 		return v

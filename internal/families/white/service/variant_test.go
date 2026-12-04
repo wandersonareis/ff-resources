@@ -1,0 +1,224 @@
+package service
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	fl "ffresources/internal/families/white/codecs/filelist"
+	"ffresources/internal/families/white/insertledger"
+	"ffresources/internal/shared/dto"
+)
+
+func TestInsertBlobsVariantFiltersFilelist(t *testing.T) {
+	gameRoot, modsRoot := setupInsertEnv(t)
+	sys := filepath.Join(gameRoot, "white_data", "sys")
+	filelistU := filepath.Join(sys, "filelistu.win32.bin")
+	filelistC := filepath.Join(sys, "filelistc.win32.bin")
+	binU := filepath.Join(sys, "white_imgu.win32.bin")
+	binC := filepath.Join(sys, "white_imgc.win32.bin")
+	for _, path := range []string{filelistU, filelistC} {
+		if err := os.WriteFile(path, testFilelistData(t,
+			testEntry("txtres/a_us.ztr", 0, 4)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, path := range []string{binU, binC} {
+		bin := make([]byte, 4096)
+		copy(bin, []byte("orig"))
+		if err := os.WriteFile(path, bin, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	invalidateAfterFilelistWrite("part1")
+
+	svc := &Service{}
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("novo"), Variant: "c",
+	}}); err != nil {
+		t.Fatalf("insert c: %v", err)
+	}
+
+	uLoc := readEntryLocation(t, filelistU, "txtres/a_us.ztr")
+	cLoc := readEntryLocation(t, filelistC, "txtres/a_us.ztr")
+	if uLoc.PosSectors != 0 {
+		t.Fatalf("u foi alterado: %+v", uLoc)
+	}
+	if cLoc.PosSectors != 2 {
+		t.Fatalf("c não recebeu o append: %+v", cLoc)
+	}
+	if st, _ := os.Stat(binU); st.Size() != 4096 {
+		t.Fatalf("bin u cresceu: %d", st.Size())
+	}
+	if st, _ := os.Stat(binC); st.Size() != 4100 {
+		t.Fatalf("bin c = %d, esperado 4100", st.Size())
+	}
+
+	if _, err := svc.InsertBlobs("part1", []InsertItem{{
+		RelPath: "txtres/a_us.ztr", Data: []byte("mais"), Variant: "u",
+	}}); err != nil {
+		t.Fatalf("insert u: %v", err)
+	}
+	uLoc = readEntryLocation(t, filelistU, "txtres/a_us.ztr")
+	cLoc = readEntryLocation(t, filelistC, "txtres/a_us.ztr")
+	if uLoc.PosSectors != 2 || cLoc.PosSectors != 2 {
+		t.Fatalf("após u = u %+v / c %+v", uLoc, cLoc)
+	}
+	if st, _ := os.Stat(binU); st.Size() != 4100 {
+		t.Fatalf("bin u = %d, esperado 4100", st.Size())
+	}
+
+	led, err := insertledger.Load(filepath.Join(modsRoot, "part1", insertLedgerName))
+	if err != nil {
+		t.Fatalf("ledger: %v", err)
+	}
+	if len(led.Blobs) != 2 {
+		t.Fatalf("blobs = %d, esperado 2 (um por áudio)", len(led.Blobs))
+	}
+	variants := map[string]bool{}
+	for _, b := range led.Blobs {
+		variants[b.Variant] = true
+	}
+	if !variants["u"] || !variants["c"] {
+		t.Fatalf("variantes dos blobs = %+v", variants)
+	}
+}
+
+func readEntryLocation(t *testing.T, filelistPath, entry string) fl.FileLocation {
+	t.Helper()
+	raw, err := os.ReadFile(filelistPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := fl.Parse(raw, fl.GameFF131)
+	if err != nil {
+		t.Fatal(err)
+	}
+	refs := coll.FindByPath(entry)
+	if len(refs) != 1 {
+		t.Fatalf("refs de %s = %d", entry, len(refs))
+	}
+	loc, err := fl.ParseFileInfo(coll.Chunks[refs[0].Chunk].Entries[refs[0].Entry].FileInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loc
+}
+
+func TestListImportSourcesDetectsOnlyExisting(t *testing.T) {
+	_, _ = setupInsertEnv(t)
+	for _, variant := range []string{"neutral", "c"} {
+		root := TranslatedTextRootVariant("part1", variant)
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "x.json"), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sources, err := (&Service{}).ListImportSources("part1", BulkModeTextImage, "json", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, src := range sources {
+		got[src.Variant] = true
+	}
+	if !got["neutral"] || !got["c"] || got["u"] {
+		t.Fatalf("fontes = %+v", sources)
+	}
+}
+
+func TestImportBulkSourcesWholeSourcePrecedence(t *testing.T) {
+	root := setupBulkRoot(t)
+	unitID := "txtres/resident/book/txtres"
+	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
+
+	neutral := filepath.Join(TranslatedTextRootVariant("part1", "neutral"), "book.json")
+	writeTextArtifact(t, neutral, textUnitCollection(unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Neutro"}))
+	english := filepath.Join(TranslatedTextRootVariant("part1", "u"), "book.json")
+	writeTextArtifact(t, english, textUnitCollection(unitID, "part1",
+		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ingles"}))
+
+	svc := &Service{}
+	if _, err := svc.ImportBulk("part1", BulkModeTextImage, "json", dto.TextImportOptions{
+		WriteMods: true,
+		Sources:   []string{"neutral", "u"},
+	}); err != nil {
+		t.Fatalf("ImportBulk: %v", err)
+	}
+	englishOut := filepath.Join(root, "mods", "part1_u", filepath.FromSlash(unitID+"_us.ztr"))
+	neutralOut := filepath.Join(root, "mods", "part1", filepath.FromSlash(unitID+"_us.ztr"))
+	if _, err := os.Stat(englishOut); err != nil {
+		t.Fatalf("inglês deveria usar a fonte _u: %v", err)
+	}
+	if _, err := os.Stat(neutralOut); err != nil {
+		t.Fatalf("japonês deveria usar o neutro: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "mods", "part1_c", filepath.FromSlash(unitID+"_us.ztr"))); !os.IsNotExist(err) {
+		t.Fatalf("não deveria criar saída _c: %v", err)
+	}
+}
+
+func TestResolveTargetSourcesPrecedence(t *testing.T) {
+	got, err := ResolveTargetSources("part1", []string{"neutral", "u"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["u"] != "u" || got["c"] != "neutral" {
+		t.Fatalf("neutral+u = %+v", got)
+	}
+
+	got, err = ResolveTargetSources("part1", []string{"neutral", "c"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["u"] != "neutral" || got["c"] != "c" {
+		t.Fatalf("neutral+c = %+v", got)
+	}
+
+	got, err = ResolveTargetSources("part1", []string{"u", "c", "neutral"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["u"] != "u" || got["c"] != "c" {
+		t.Fatalf("u+c+neutral = %+v", got)
+	}
+
+	got, err = ResolveTargetSources("part1", []string{"neutral"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["u"] != "neutral" || got["c"] != "neutral" {
+		t.Fatalf("neutral = %+v", got)
+	}
+}
+
+func TestResolveNodeSourceRejectsMismatch(t *testing.T) {
+	if _, err := ResolveNodeSource("part1", "c", []string{"u"}); err == nil {
+		t.Fatal("esperava erro de sigla incompatível")
+	}
+	got, err := ResolveNodeSource("part1", "c", []string{"neutral"})
+	if err != nil || got != "neutral" {
+		t.Fatalf("node neutral = %q, %v", got, err)
+	}
+	got, err = ResolveNodeSource("part1", "c", []string{"c"})
+	if err != nil || got != "c" {
+		t.Fatalf("node c = %q, %v", got, err)
+	}
+}
+
+func TestSourceVariantForPathUsesParentDirectory(t *testing.T) {
+	_, _ = setupInsertEnv(t)
+	if got := SourceVariantForPath("part1", filepath.Join(TranslatedTextRootVariant("part1", "c"), "x.json")); got != "c" {
+		t.Fatalf("source c = %q", got)
+	}
+	if got := SourceVariantForPath("part1", filepath.Join(TranslatedTextRootVariant("part1", "u"), "x.json")); got != "u" {
+		t.Fatalf("source u = %q", got)
+	}
+	if got := SourceVariantForPath("part1", filepath.Join(TranslatedTextRootVariant("part1", "neutral"), "x.json")); got != "neutral" {
+		t.Fatalf("source neutral = %q", got)
+	}
+}

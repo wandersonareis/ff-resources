@@ -84,6 +84,7 @@ func DiscoverPartWith(p parts.Part, loader filelistLoader) PartDiscovery {
 			Group:     common.GroupZone,
 			Zone:      common.ZoneIDOf(name),
 			Language:  p.LanguageOf(name),
+			Variant:   p.SiglaOf(name),
 			Kind:      common.KindEmbedded,
 		})
 	}
@@ -172,6 +173,7 @@ func ListDiskRoots(p parts.Part) []common.FilelistRoot {
 				WhiteBin:  PairOnDisk(p, clean),
 				Group:     group,
 				Language:  p.LanguageOf(d.Name()),
+				Variant:   p.SiglaOf(d.Name()),
 				Kind:      common.KindDisk,
 			}
 			if group == common.GroupZone {

@@ -1,5 +1,17 @@
 package dto
 
+// ImportSource é uma fonte detectada para o modal de import. Variant é
+// "neutral" ou a sigla real da part (u/c/a/v). Targets são os áudios que ela
+// efetivamente preenche depois da seleção (u/c).
+type ImportSource struct {
+	Variant string   `json:"variant"`
+	Root    string   `json:"root"`
+	Files   []string `json:"files,omitempty"`
+	Formats []string `json:"formats,omitempty"`
+	Count   int      `json:"count"`
+	Targets []string `json:"targets,omitempty"`
+}
+
 // TextImportOptions escolhe os DESTINOS da importação de texto. Os dois são
 // independentes:
 //
@@ -13,6 +25,16 @@ package dto
 type TextImportOptions struct {
 	WriteMods      bool `json:"write_mods"`
 	InsertFilelist bool `json:"insert_filelist"`
+	// Sources são as fontes detectadas que o usuário marcou: "neutral" e/ou
+	// siglas reais da part (u/c/a/v). nil = chamada antiga (neutro legado);
+	// [] não-nil = nenhuma fonte selecionada (erro).
+	Sources []string `json:"sources"`
+	// Variant é o ALVO de áudio desta execução (u/c/a/v). Vazio = neutro.
+	// As APIs de alto nível preenchem uma execução por alvo.
+	Variant string `json:"variant,omitempty"`
+	// SourceVariant é a FONTE de onde ler (neutral/u/c/a/v). Uso interno das
+	// APIs de alto nível; não é escolhido diretamente pelo usuário.
+	SourceVariant string `json:"-"`
 	// SkipIdentical vale SÓ para artefatos de TEXTO: linhas cujo value é igual
 	// ao texto atual do ZTR ou ao original/pristine não são aplicadas (o texto
 	// atual permanece). Import de binário pronto ignora esta opção; as chaves

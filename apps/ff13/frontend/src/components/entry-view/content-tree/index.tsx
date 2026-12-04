@@ -209,6 +209,7 @@ export function ContentTree({ view }: { view: EntryView }) {
             kind: ctxTarget.kind,
             id: ctxTarget.id,
             label: ctxTarget.label,
+            variant: ctxTarget.variant,
             image: ctxTarget.kind === 'images',
           });
         }}

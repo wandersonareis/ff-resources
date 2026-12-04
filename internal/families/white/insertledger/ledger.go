@@ -64,6 +64,7 @@ type FilelistRecord struct {
 // BlobRecord é um conteúdo já anexado ao white bin.
 type BlobRecord struct {
 	Bin             string
+	Variant         string // alvo de áudio (u/c/a/v); vazio = legado/neutro
 	PosSectors      uint64
 	UncmpSize       uint32
 	CmpSize         uint32
@@ -78,6 +79,7 @@ type BlobRecord struct {
 // PatchRecord guarda a linha exata antes/depois de uma ocorrência do filelist.
 type PatchRecord struct {
 	Filelist     string
+	Variant      string // alvo de áudio (u/c/a/v); vazio = legado/neutro
 	IndexVirtual []string
 	Level        int
 	RelPath      string
@@ -114,12 +116,19 @@ type Pending struct {
 
 // FindBlob procura um blob reutilizável por bin/compressão/hash de conteúdo.
 func (l *Ledger) FindBlob(bin string, compressed bool, contentSHA256 string) (BlobRecord, bool) {
+	return l.FindBlobVariant(bin, "", compressed, contentSHA256)
+}
+
+// FindBlobVariant restringe o dedup ao alvo de áudio. Variant vazio mantém o
+// comportamento legado (blobs antigos sem variante).
+func (l *Ledger) FindBlobVariant(bin, variant string, compressed bool, contentSHA256 string) (BlobRecord, bool) {
 	if l == nil {
 		return BlobRecord{}, false
 	}
 	for _, b := range l.Blobs {
 		if b.Compressed == compressed &&
 			strings.EqualFold(b.Bin, bin) &&
+			strings.EqualFold(b.Variant, variant) &&
 			strings.EqualFold(b.ContentSHA256, contentSHA256) {
 			return b, true
 		}
@@ -136,6 +145,9 @@ func (l *Ledger) Sort() {
 		a, b := l.Blobs[i], l.Blobs[j]
 		if !strings.EqualFold(a.Bin, b.Bin) {
 			return strings.ToLower(a.Bin) < strings.ToLower(b.Bin)
+		}
+		if !strings.EqualFold(a.Variant, b.Variant) {
+			return strings.ToLower(a.Variant) < strings.ToLower(b.Variant)
 		}
 		if a.ContentSHA256 != b.ContentSHA256 {
 			return a.ContentSHA256 < b.ContentSHA256

@@ -78,3 +78,10 @@ Cobrem:
   filelists estão no último estado do app; com mod externo, restaura apenas as
   linhas registradas e preserva as demais. Inserir conteúdo idêntico não reanexa
   e o hash do ledger permite dedup entre caminhos/execuções.
+- O import separa o **áudio** do filelist da **língua do texto** no nome. Fonte
+  neutra (`partN`) pode preencher os dois áudios; fonte com sigla
+  (`partN_u`/`partN_c` ou `partN_a`/`partN_v`) aplica só ao filelist daquela
+  sigla. A precedência é por fonte inteira e por alvo (sigla vence; neutro só
+  entra no alvo sem sigla); não há merge de unidade. Deltas ficam em
+  `mods/partN_<sigla>`/`translated/text/partN_<sigla>`, com `RelPath` interno
+  intacto.

@@ -13,12 +13,14 @@ import { BulkImportDialog } from './bulk-import-dialog';
 const mocks = vi.hoisted(() => ({
   previewBulkImport: vi.fn(),
   importBulk: vi.fn(),
+  listImportSources: vi.fn(),
   toastError: vi.fn(),
 }));
 
 vi.mock('@/lib/ffx/tree-data', () => ({
   previewBulkImport: mocks.previewBulkImport,
   importBulk: mocks.importBulk,
+  listImportSources: mocks.listImportSources,
 }));
 
 vi.mock('@/lib/ffx/use-insert-availability', () => ({
@@ -81,6 +83,8 @@ describe('BulkImportDialog — formato do texto', () => {
   beforeEach(() => {
     mocks.previewBulkImport.mockReset();
     mocks.importBulk.mockReset();
+    mocks.listImportSources.mockReset();
+    mocks.listImportSources.mockResolvedValue(null);
     mocks.toastError.mockReset();
     localStorage.removeItem('ff13.skipIdenticalText');
   });
@@ -112,6 +116,25 @@ describe('BulkImportDialog — formato do texto', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: /JSON/ })).not.toBeChecked());
     expect(screen.getByRole('radio', { name: /PO/ })).not.toBeChecked();
     expect(screen.getByText(/Nenhum formato selecionado/)).toBeTruthy();
+  });
+
+  it('lista fontes detectadas, não pré-marca 2+ e recalcula o neutro', async () => {
+    mocks.listImportSources.mockResolvedValue([
+      { variant: 'neutral', root: 'translated/text/part1', count: 2, targets: ['u', 'c'] },
+      { variant: 'u', root: 'translated/text/part1_u', count: 1, targets: ['u'] },
+    ]);
+    mocks.previewBulkImport.mockResolvedValue(previewOf([JSON_FORMAT]));
+
+    renderDialog();
+
+    expect(await screen.findByText('Fontes detectadas')).toBeTruthy();
+    const neutral = await screen.findByLabelText(/Neutro/);
+    const english = await screen.findByLabelText(/Inglês \(u\)/);
+    expect(neutral).not.toBeChecked();
+    expect(english).not.toBeChecked();
+
+    fireEvent.click(english);
+    await waitFor(() => expect(screen.getByText('Japonês')).toBeTruthy());
   });
 
   it('sincroniza Pular linhas com a preferência do Config', async () => {

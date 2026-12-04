@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
+	"ffresources/internal/families/white/profile/common"
 )
 
 // Part descreve as particularidades de UM jogo da trilogia. O servico Wails
@@ -57,6 +58,15 @@ type Part interface {
 	// convencao: part1/part2 usam o sufixo "u"/"c", o part3 usa o par "a"/"v"
 	// (a chave do par carrega o idioma).
 	LanguageOf(fileName string) string
+	// Siglas devolve as siglas REAIS dos dois filelists de áudio, na ordem
+	// [inglês, japonês]: [u,c] no part1/2 e [a,v] no part3.
+	Siglas() []string
+	// SiglaOf devolve a sigla real do índice pelo nome do arquivo (u/c/a/v).
+	SiglaOf(fileName string) string
+	// SiglaLanguage mapeia a sigla real para o idioma canônico (u/c).
+	SiglaLanguage(sigla string) string
+	// VariantSuffix devolve "_<sigla>" para uma sigla válida da part.
+	VariantSuffix(sigla string) string
 }
 
 // Get resolve a Part pelo id estavel (part1/part2/part3). Ids desconhecidos
@@ -156,6 +166,69 @@ func stemName(name string) string {
 func cutPrefix(s, prefix string) string {
 	s = strings.TrimPrefix(s, prefix)
 	return strings.TrimPrefix(s, "_")
+}
+
+// ---- siglas de áudio (u/c no part1/2, a/v no part3) ----
+
+func (part1) Siglas() []string { return []string{common.LangU, common.LangC} }
+func (part2) Siglas() []string { return []string{common.LangU, common.LangC} }
+func (part3) Siglas() []string { return []string{"a", "v"} }
+
+func (part1) SiglaOf(fileName string) string { return common.LanguageOf(fileName) }
+func (part2) SiglaOf(fileName string) string { return common.LanguageOf(fileName) }
+
+// SiglaOf do part3 devolve a SIGLA REAL (a/v), não o idioma canônico.
+func (part3) SiglaOf(fileName string) string {
+	key, ok := part3{}.PairKey(fileName)
+	if !ok || key == "" {
+		return ""
+	}
+	switch key[len(key)-1] {
+	case 'a':
+		return "a"
+	case 'v':
+		return "v"
+	}
+	return ""
+}
+
+func (part1) SiglaLanguage(sigla string) string { return uCSiglaLanguage(sigla) }
+func (part2) SiglaLanguage(sigla string) string { return uCSiglaLanguage(sigla) }
+
+func (part3) SiglaLanguage(sigla string) string {
+	switch strings.ToLower(strings.TrimSpace(sigla)) {
+	case "a":
+		return common.LangU
+	case "v":
+		return common.LangC
+	}
+	return ""
+}
+
+func (part1) VariantSuffix(sigla string) string { return uCSiglaSuffix(sigla) }
+func (part2) VariantSuffix(sigla string) string { return uCSiglaSuffix(sigla) }
+
+func (part3) VariantSuffix(sigla string) string {
+	switch strings.ToLower(strings.TrimSpace(sigla)) {
+	case "a", "v":
+		return "_" + strings.ToLower(strings.TrimSpace(sigla))
+	}
+	return ""
+}
+
+func uCSiglaLanguage(sigla string) string {
+	switch strings.ToLower(strings.TrimSpace(sigla)) {
+	case common.LangU, common.LangC:
+		return strings.ToLower(strings.TrimSpace(sigla))
+	}
+	return ""
+}
+
+func uCSiglaSuffix(sigla string) string {
+	if uCSiglaLanguage(sigla) == "" {
+		return ""
+	}
+	return "_" + strings.ToLower(strings.TrimSpace(sigla))
 }
 
 // entryTypeByPath e a regua comum; cada Part pode ter a sua.

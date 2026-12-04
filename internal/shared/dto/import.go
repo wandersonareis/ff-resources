@@ -64,6 +64,8 @@ type ImportSummary struct {
 	Version      string   `json:"version"`
 	SourceLang   string   `json:"source_lang,omitempty"`
 	TargetLang   string   `json:"target_lang,omitempty"`
+	Sources      []string `json:"sources,omitempty"`
+	Variant      string   `json:"variant,omitempty"`
 	Languages    []string `json:"languages"`
 	EntryCount   int      `json:"entry_count"`
 	TotalIndices int      `json:"total_indices"`
@@ -140,9 +142,10 @@ type BulkTextFormat struct {
 // Um _all aparece como uma linha; arquivos por unidade aparecem como N linhas.
 type BulkPreviewArtifact struct {
 	// Path é o caminho exibido (relativo a mods/, quando possível).
-	Path  string `json:"path"`
-	Units int    `json:"units"`
-	Rows  int    `json:"rows"`
+	Path    string `json:"path"`
+	Variant string `json:"variant,omitempty"`
+	Units   int    `json:"units"`
+	Rows    int    `json:"rows"`
 	// Changed é a soma das linhas que o artefato mudaria (respeita
 	// SkipIdentical). Pode incluir unidades que perdem para binário/duplicadas.
 	Changed int `json:"changed"`
@@ -164,15 +167,17 @@ type BulkImportPreview struct {
 	// ativas. O seletor do bulk usa esta lista e começa sem seleção.
 	AvailableFormats []BulkTextFormat `json:"available_formats"`
 	// Root é a pasta mods/<part> varrida para os binários.
-	Root             string `json:"root"`
-	SourceLang       string `json:"source_lang,omitempty"`
-	TargetLang       string `json:"target_lang,omitempty"`
-	Binaries         int    `json:"binaries"`
-	Texts            int    `json:"texts"`
-	Images           int    `json:"images"`
-	SelectedBinaries int    `json:"selected_binaries"`
-	SelectedTexts    int    `json:"selected_texts"`
-	SelectedImages   int    `json:"selected_images"`
+	Root             string         `json:"root"`
+	Sources          []string       `json:"sources,omitempty"`
+	DetectedSources  []ImportSource `json:"detected_sources,omitempty"`
+	SourceLang       string         `json:"source_lang,omitempty"`
+	TargetLang       string         `json:"target_lang,omitempty"`
+	Binaries         int            `json:"binaries"`
+	Texts            int            `json:"texts"`
+	Images           int            `json:"images"`
+	SelectedBinaries int            `json:"selected_binaries"`
+	SelectedTexts    int            `json:"selected_texts"`
+	SelectedImages   int            `json:"selected_images"`
 	// Ignored* foram encontrados mas perdem para uma fonte de maior prioridade.
 	IgnoredTexts  int `json:"ignored_texts"`
 	IgnoredImages int `json:"ignored_images"`
@@ -223,7 +228,9 @@ type ImportBatch struct {
 	Root string `json:"root"`
 	// Format é o formato ESCOLHIDO pelo usuário; vazio = nenhum selecionado.
 	// A detecção de formatos não parseia nem valida texto.
-	Format string `json:"format"`
+	Format  string   `json:"format"`
+	Sources []string `json:"sources,omitempty"`
+	Variant string   `json:"variant,omitempty"`
 	// AvailableFormats são os formatos de texto encontrados na raiz.
 	AvailableFormats []BulkTextFormat `json:"available_formats"`
 	// Kinds são os kinds pedidos que de fato tiveram arquivo encontrado.

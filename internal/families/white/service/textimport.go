@@ -153,6 +153,7 @@ type textImportPlan struct {
 	summary dto.ImportSummary
 	format  string
 	source  string
+	variant string
 }
 
 // textArtifactOptions é o MESMO perfil do export do FF13: identidade por
@@ -182,12 +183,19 @@ func TargetLanguageName() string {
 // translatedTextBatchFiles devolve a raiz da part e os artefatos de texto
 // DIRETAMENTE nela. A varredura é rasa: subpastas são ignoradas.
 func translatedTextBatchFiles(part string) (root string, files []string, err error) {
-	root = TranslatedTextRoot(part)
+	return translatedTextBatchFilesVariant(part, sourceNeutral)
+}
+
+func translatedTextBatchFilesVariant(part, variant string) (root string, files []string, err error) {
+	root = TranslatedTextRootVariant(part, variant)
 	if root == "" {
 		return "", nil, nil
 	}
 	artifacts, err := formatters.ListTextArtifacts(root)
 	if err != nil {
+		if os.IsNotExist(err) {
+			return root, nil, nil
+		}
 		return "", nil, err
 	}
 	files = make([]string, 0, len(artifacts))
@@ -365,7 +373,15 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 // white bin) e só cai em data/ quando ela não está indexada (jogo não
 // configurado ou arquivo só extraído).
 func resolveValidatedTextUnit(part, id string) (*TextUnit, error) {
-	if u, err := resolveFilelistTextUnitStrict(part, id); err == nil {
+	return resolveValidatedTextUnitVariant(part, id, "")
+}
+
+func resolveValidatedTextUnitVariant(part, id, variant string) (*TextUnit, error) {
+	if variant != "" {
+		if u, err := resolveFilelistTextUnitFrom(part, id, PartSources(parts.Get(part)), variant); err == nil {
+			return u, nil
+		}
+	} else if u, err := resolveFilelistTextUnitStrict(part, id); err == nil {
 		return u, nil
 	}
 	dataDir, err := config.PartRoot("data", part)
@@ -391,12 +407,22 @@ func ReadUnitPrimaryContent(part string, unit *TextUnit) (*UnitContent, error) {
 // source decide o baseline: data/partN (bulk) ou o filelist (nó do editor).
 func buildTextImportPlan(part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts dto.TextImportOptions) (*textImportPlan, error) {
 	p := parts.Get(part)
+	variant := strings.ToLower(strings.TrimSpace(opts.Variant))
+	if variant != "" && p.SiglaLanguage(variant) == "" {
+		return nil, fmt.Errorf("variante de áudio inválida para %s: %q", part, opts.Variant)
+	}
 	acc := &textImportAccumulator{
 		units: map[string]*textImportUnit{},
 		files: map[string]bool{},
 	}
+	batchSources := append([]string(nil), opts.Sources...)
+	if len(batchSources) == 0 && opts.SourceVariant != "" {
+		batchSources = []string{opts.SourceVariant}
+	}
 	batch := dto.ImportBatch{
 		Root:       root,
+		Sources:    batchSources,
+		Variant:    variant,
 		Kinds:      []string{},
 		Files:      []string{},
 		SourceLang: config.DefaultLanguage(),
@@ -416,6 +442,11 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		Warnings:    []string{},
 		Skipped:     []dto.ImportRowIssue{},
 		Errors:      []string{},
+	}
+	summary.Variant = variant
+	summary.Sources = append([]string(nil), opts.Sources...)
+	if len(summary.Sources) == 0 && opts.SourceVariant != "" {
+		summary.Sources = []string{opts.SourceVariant}
 	}
 	langs := map[string]bool{}
 	format := ""
@@ -505,6 +536,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		summary: summary,
 		format:  format,
 		source:  source,
+		variant: variant,
 	}
 	langList := make([]string, 0, len(langs))
 	for lang := range langs {
@@ -520,7 +552,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	for _, unitID := range unitIDs {
 		u := acc.units[unitID]
 		kindCounts[u.Kind]++
-		unit, err := resolveTextUnitSource(part, unitID, source)
+		unit, err := resolveTextUnitSource(part, unitID, source, variant)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Errors = append(plan.batch.Errors, msg)
@@ -532,7 +564,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			})
 			continue
 		}
-		if c := ConflictForUnit(part, unit); c.Changed {
+		if c := ConflictForUnitVariant(part, unit, variant); c.Changed {
 			if plan.summary.Conflict == nil {
 				plan.summary.Conflict = &dto.FilelistConflict{}
 			}
@@ -545,7 +577,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		if skip != nil && skip[bulkKey(unit.Primary)] {
 			continue
 		}
-		content, err := loadTextContent(part, unit, textOverlayMods(source, unit))
+		content, err := loadTextContentVariant(part, unit, textOverlayMods(source, unit), variant)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Warnings = append(plan.batch.Warnings, msg)
@@ -788,16 +820,55 @@ func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string
 	if len(wants) == 0 {
 		return dto.ImportBatch{}, fmt.Errorf("nenhum tipo de texto selecionado")
 	}
-	root, files, err := translatedTextBatchFiles(part)
+	if opts.Sources == nil {
+		root, files, err := translatedTextBatchFiles(part)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		return plan.batch, nil
+	}
+	targets, err := ResolveTargetSources(part, opts.Sources)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
-	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
-	if err != nil {
-		return dto.ImportBatch{}, err
+	var out dto.ImportBatch
+	first := true
+	for _, target := range parts.Get(part).Siglas() {
+		srcVariant, ok := targets[target]
+		if !ok {
+			continue
+		}
+		root, files, err := translatedTextBatchFilesVariant(part, srcVariant)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		if len(files) == 0 {
+			continue
+		}
+		o := opts
+		o.Variant = target
+		o.SourceVariant = target
+		if o.SourceVariant == "" {
+			o.SourceVariant = sourceNeutral
+		}
+		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		if first {
+			out = plan.batch
+			first = false
+		} else {
+			mergeImportBatch(&out, plan.batch)
+		}
 	}
-	return plan.batch, nil
+	return out, nil
 }
 
 // ImportTranslated aplica o lote de texto com os destinos escolhidos.
@@ -810,19 +881,61 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 	if len(wants) == 0 {
 		return dto.ImportBatch{}, fmt.Errorf("nenhum tipo de texto selecionado")
 	}
-	root, files, err := translatedTextBatchFiles(part)
+	if opts.Sources == nil {
+		root, files, err := translatedTextBatchFiles(part)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		if err := s.applyTextImportPlan(part, plan, opts); err != nil {
+			return plan.batch, err
+		}
+		return plan.batch, nil
+	}
+	targets, err := ResolveTargetSources(part, opts.Sources)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
-	plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
-	if err != nil {
-		return dto.ImportBatch{}, err
+	var out dto.ImportBatch
+	first := true
+	for _, target := range parts.Get(part).Siglas() {
+		srcVariant, ok := targets[target]
+		if !ok {
+			continue
+		}
+		root, files, err := translatedTextBatchFilesVariant(part, srcVariant)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		if len(files) == 0 {
+			continue
+		}
+		o := opts
+		o.Variant = target
+		o.SourceVariant = target
+		if o.SourceVariant == "" {
+			o.SourceVariant = sourceNeutral
+		}
+		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+		if err != nil {
+			return dto.ImportBatch{}, err
+		}
+		if err := s.applyTextImportPlan(part, plan, o); err != nil {
+			return plan.batch, err
+		}
+		if first {
+			out = plan.batch
+			first = false
+		} else {
+			mergeImportBatch(&out, plan.batch)
+		}
 	}
-	if err := s.applyTextImportPlan(part, plan, opts); err != nil {
-		return plan.batch, err
-	}
-	return plan.batch, nil
+	return out, nil
 }
 
 // PreviewImport lê UM arquivo e devolve o resumo do modal "Importar de…".
@@ -832,12 +945,26 @@ func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (
 	op := logging.StartLongOperation("text.import.preview", textOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
 	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
-	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, opts)
-	if err != nil {
-		return dto.ImportSummary{}, err
+	var out dto.ImportSummary
+	for i, target := range targetRunVariants(part, path) {
+		o := opts
+		o.Variant = target
+		o.SourceVariant = target
+		if o.SourceVariant == "" {
+			o.SourceVariant = sourceNeutral
+		}
+		plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, o)
+		if err != nil {
+			return dto.ImportSummary{}, err
+		}
+		if i == 0 {
+			out = plan.summary
+			continue
+		}
+		mergeImportSummary(&out, plan.summary)
 	}
-	op.SetFields(textOperationFields(part, plan.summary.Kind, plan.summary.Format, "single", plan.summary.Languages))
-	return plan.summary, nil
+	op.SetFields(textOperationFields(part, out.Kind, out.Format, "single", out.Languages))
+	return out, nil
 }
 
 // ImportFile aplica UM arquivo e devolve quantos textos mudaram.
@@ -853,18 +980,104 @@ func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (cha
 		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Failed: failed, ChangedTexts: changed})
 	}()
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
-	plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, opts)
-	if err != nil {
-		return 0, err
+	total := 0
+	for _, target := range targetRunVariants(part, path) {
+		o := opts
+		o.Variant = target
+		o.SourceVariant = target
+		if o.SourceVariant == "" {
+			o.SourceVariant = sourceNeutral
+		}
+		plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, o)
+		if err != nil {
+			return total, err
+		}
+		op.SetFields(textOperationFields(part, plan.summary.Kind, plan.summary.Format, "single", plan.summary.Languages))
+		if err := s.applyTextImportPlan(part, plan, o); err != nil {
+			return total, err
+		}
+		if plan.summary.ChangedTexts == 0 && len(plan.batch.Errors) > 0 {
+			return total, fmt.Errorf("%s", plan.batch.Errors[0])
+		}
+		total += plan.summary.ChangedTexts
 	}
-	op.SetFields(textOperationFields(part, plan.summary.Kind, plan.summary.Format, "single", plan.summary.Languages))
-	if err := s.applyTextImportPlan(part, plan, opts); err != nil {
-		return plan.summary.ChangedTexts, err
+	return total, nil
+}
+
+func mergeImportBatch(dst *dto.ImportBatch, src dto.ImportBatch) {
+	if dst == nil {
+		return
 	}
-	if plan.summary.ChangedTexts == 0 && len(plan.batch.Errors) > 0 {
-		return 0, fmt.Errorf("%s", plan.batch.Errors[0])
+	if dst.Root == "" {
+		dst.Root = src.Root
 	}
-	return plan.summary.ChangedTexts, nil
+	if dst.Format == "" {
+		dst.Format = src.Format
+	}
+	dst.Sources = mergeStrings(dst.Sources, src.Sources...)
+	if src.Variant != "" {
+		dst.Variant = strings.Join(mergeStrings([]string{dst.Variant}, src.Variant), ",")
+	}
+	dst.AvailableFormats = append(dst.AvailableFormats, src.AvailableFormats...)
+	dst.Kinds = mergeStrings(dst.Kinds, src.Kinds...)
+	dst.Files = append(dst.Files, src.Files...)
+	dst.IgnoredLanguageFiles += src.IgnoredLanguageFiles
+	dst.EntryCount += src.EntryCount
+	dst.ChangedTexts += src.ChangedTexts
+	dst.Errors = append(dst.Errors, src.Errors...)
+	dst.Warnings = append(dst.Warnings, src.Warnings...)
+	if src.Conflict != nil && src.Conflict.Changed {
+		if dst.Conflict == nil {
+			dst.Conflict = &dto.FilelistConflict{}
+		}
+		MergeFilelistConflict(dst.Conflict, *src.Conflict)
+	}
+}
+
+func mergeImportSummary(dst *dto.ImportSummary, src dto.ImportSummary) {
+	if dst == nil {
+		return
+	}
+	if dst.Path == "" {
+		dst.Path = src.Path
+	}
+	if dst.Format == "" {
+		dst.Format = src.Format
+	}
+	if dst.Kind == "" {
+		dst.Kind = src.Kind
+	}
+	if dst.Version == "" {
+		dst.Version = src.Version
+	}
+	dst.Compatible = dst.Compatible && src.Compatible
+	dst.Binary = dst.Binary || src.Binary
+	dst.SavesBinary = dst.SavesBinary || src.SavesBinary
+	dst.EntryCount += src.EntryCount
+	dst.TotalIndices += src.TotalIndices
+	dst.ChangedTexts += src.ChangedTexts
+	dst.Rows += src.Rows
+	dst.UnitKeys += src.UnitKeys
+	dst.KeysPresent += src.KeysPresent
+	dst.KeysMissing += src.KeysMissing
+	dst.KeysExtra += src.KeysExtra
+	dst.MissingKeys = append(dst.MissingKeys, src.MissingKeys...)
+	dst.Entries = append(dst.Entries, src.Entries...)
+	dst.Usages = append(dst.Usages, src.Usages...)
+	dst.Warnings = append(dst.Warnings, src.Warnings...)
+	dst.Errors = append(dst.Errors, src.Errors...)
+	dst.Skipped = append(dst.Skipped, src.Skipped...)
+	dst.Languages = mergeStrings(dst.Languages, src.Languages...)
+	if src.Variant != "" {
+		dst.Variant = strings.Join(mergeStrings([]string{dst.Variant}, src.Variant), ",")
+	}
+	dst.Sources = mergeStrings(dst.Sources, src.Sources...)
+	if src.Conflict != nil && src.Conflict.Changed {
+		if dst.Conflict == nil {
+			dst.Conflict = &dto.FilelistConflict{}
+		}
+		MergeFilelistConflict(dst.Conflict, *src.Conflict)
+	}
 }
 
 // applyTextImportPlan reconstrói e entrega as unidades planejadas.
@@ -873,9 +1086,13 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 		return nil
 	}
 	// Inserir sozinho não toca em mods/: a raiz só é criada quando há escrita.
+	sourceVariant := opts.SourceVariant
+	if sourceVariant == "" {
+		sourceVariant = sourceNeutral
+	}
 	var modsDir string
 	if opts.WriteMods {
-		dir, derr := config.PartRoot("mods", part)
+		dir, derr := PartRootVariant("mods", part, sourceVariant)
 		if derr != nil {
 			return derr
 		}
@@ -953,7 +1170,7 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 		}
 		wroteMods := false
 		if opts.WriteMods {
-			if werr := writeModsFile(part, up.unit.Primary, blob); werr != nil {
+			if werr := writeModsFileVariant(part, sourceVariant, up.unit.Primary, blob); werr != nil {
 				msg := up.unitID + ": " + werr.Error()
 				modsWriteErrors = append(modsWriteErrors, msg)
 				if opts.InsertFilelist {
@@ -971,8 +1188,8 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 			}
 		}
 		if opts.InsertFilelist {
-			insertItems = append(insertItems, InsertItem{RelPath: up.unit.Primary, Data: blob})
-			byRel[up.unit.Primary] = up
+			insertItems = append(insertItems, InsertItem{RelPath: up.unit.Primary, Data: blob, Variant: opts.Variant})
+			byRel[variantRelKey(opts.Variant, up.unit.Primary)] = up
 		}
 		if !wroteMods && !opts.InsertFilelist {
 			subtract(up)
@@ -994,7 +1211,7 @@ func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dt
 				inserted++
 				continue
 			}
-			up := byRel[o.RelPath]
+			up := byRel[variantRelKey(o.Variant, o.RelPath)]
 			msg := o.RelPath + ": " + o.Reason
 			if opts.WriteMods {
 				plan.batch.Warnings = append(plan.batch.Warnings, msg)

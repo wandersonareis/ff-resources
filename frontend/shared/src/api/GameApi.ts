@@ -164,9 +164,21 @@ export interface GameApi {
   previewImportImageFile?(version: string, ref: string, path: string, options?: any): Promise<any>;
   importImageFile?(version: string, ref: string, path: string, options?: any): Promise<any>;
   selectImageNodeFile?(version: string, ref: string): Promise<string>;
-  previewImportImageNodeBinary?(version: string, ref: string, path: string, options?: any): Promise<any>;
+  previewImportImageNodeBinary?(
+    version: string,
+    ref: string,
+    path: string,
+    options?: any,
+  ): Promise<any>;
   importImageNodeBinary?(version: string, ref: string, path: string, options?: any): Promise<any>;
   /** FF13: import em lote (binário > texto > imagem). */
+  /** FF13: fontes detectadas (neutral/u/c/a/v) para o modal de import. */
+  listImportSources?(
+    version: string,
+    mode: string,
+    format: string,
+    includeEdits: boolean,
+  ): Promise<any[] | null>;
   previewBulkImport?(version: string, mode: string, format: string, options?: any): Promise<any>;
   importBulk?(version: string, mode: string, format: string, options?: any): Promise<any>;
   /** FF13: cria translated/text/<part> e translated/images/<part> no clique de import. */
@@ -228,8 +240,20 @@ export interface GameApi {
     scope: string,
     version: string,
   ): Promise<any>;
-  saveImage(kind: string, id: string, format: string, destPath: string, version: string): Promise<void>;
-  saveImageTo(kind: string, id: string, format: string, destRoot: string, version: string): Promise<string>;
+  saveImage(
+    kind: string,
+    id: string,
+    format: string,
+    destPath: string,
+    version: string,
+  ): Promise<void>;
+  saveImageTo(
+    kind: string,
+    id: string,
+    format: string,
+    destRoot: string,
+    version: string,
+  ): Promise<string>;
   selectImageExportDir(version?: string): Promise<string>;
   selectImageFile(id: string, version: string): Promise<string>;
   selectImageSavePath(

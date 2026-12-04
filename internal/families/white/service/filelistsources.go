@@ -31,6 +31,8 @@ type UnitSource struct {
 	Bin   string
 	Coll  *fl.Collection
 	VPath string
+	// Variant é a sigla real do filelist de áudio (u/c/a/v).
+	Variant string
 }
 
 // IsDisk diz se a fonte é um arquivo em disco (data/partN).
@@ -39,7 +41,12 @@ func (s UnitSource) IsDisk() bool { return s.Root != "" }
 // SourceIndex é o mapa unidade -> idioma -> fonte, montado a partir dos
 // índices da part.
 type SourceIndex struct {
+	// Units é a visão NEUTRA/PADRÃO (editor/busca): unidade -> idioma do texto
+	// -> fonte, com a precedência histórica u antes de c.
 	Units map[string]map[string]UnitSource
+	// ByVariant é a visão por ÁUDIO: unidade -> sigla -> idioma do texto ->
+	// fonte. Usada pelo import/insert quando a variante é explícita.
+	ByVariant map[string]map[string]map[string]UnitSource
 }
 
 var (
@@ -70,7 +77,10 @@ func PartSources(p parts.Part) *SourceIndex {
 // em ZoneNodes) e, dentro da zona, o índice "u" (inglês) vem antes do "c".
 func BuildSourceIndex(p parts.Part) *SourceIndex {
 	if config.GameRoot(p.ID()) == "" {
-		return &SourceIndex{Units: map[string]map[string]UnitSource{}}
+		return &SourceIndex{
+			Units:     map[string]map[string]UnitSource{},
+			ByVariant: map[string]map[string]map[string]UnitSource{},
+		}
 	}
 	return BuildSourceIndexFromIndexes(p, DiscoverPart(p).Indexes)
 }
@@ -92,11 +102,15 @@ func SortedSourceIndexes(p parts.Part, indexes []*FilelistIndex) []*FilelistInde
 // BuildSourceIndexFromIndexes monta o índice unidade→idioma→fonte a partir
 // dos índices já descobertos (vivo ou backup).
 func BuildSourceIndexFromIndexes(p parts.Part, indexes []*FilelistIndex) *SourceIndex {
-	idx := &SourceIndex{Units: map[string]map[string]UnitSource{}}
+	idx := &SourceIndex{
+		Units:     map[string]map[string]UnitSource{},
+		ByVariant: map[string]map[string]map[string]UnitSource{},
+	}
 	for _, ix := range SortedSourceIndexes(p, indexes) {
 		if ix.Container == "" {
 			continue
 		}
+		variant := IndexVariant(p, ix)
 		zone := ZoneOfIndex(ix)
 		for _, e := range IndexEntries(p, ix, nil) {
 			dataPath := FilelistDataPath(zone, e.Path)
@@ -104,19 +118,38 @@ func BuildSourceIndexFromIndexes(p parts.Part, indexes []*FilelistIndex) *Source
 			if !ok {
 				continue
 			}
+			src := UnitSource{
+				Rel:     dataPath,
+				Bin:     ix.Container,
+				Coll:    ix.Coll,
+				VPath:   e.Path,
+				Variant: variant,
+			}
 			langs := idx.Units[unitID]
 			if langs == nil {
 				langs = map[string]UnitSource{}
 				idx.Units[unitID] = langs
 			}
-			if _, exists := langs[lang]; exists {
+			// Units mantém a precedência histórica (u antes de c, zonas antes
+			// dos globais); não deixa a variante explícita mudar o editor.
+			if _, exists := langs[lang]; !exists {
+				langs[lang] = src
+			}
+			if variant == "" {
 				continue
 			}
-			langs[lang] = UnitSource{
-				Rel:   dataPath,
-				Bin:   ix.Container,
-				Coll:  ix.Coll,
-				VPath: e.Path,
+			byVar := idx.ByVariant[unitID]
+			if byVar == nil {
+				byVar = map[string]map[string]UnitSource{}
+				idx.ByVariant[unitID] = byVar
+			}
+			byLang := byVar[variant]
+			if byLang == nil {
+				byLang = map[string]UnitSource{}
+				byVar[variant] = byLang
+			}
+			if _, exists := byLang[lang]; !exists {
+				byLang[lang] = src
 			}
 		}
 	}
@@ -127,9 +160,22 @@ func BuildSourceIndexFromIndexes(p parts.Part, indexes []*FilelistIndex) *Source
 // fonte no white bin. Cobre TODOS os arquivos indexados, não só unidades de
 // texto — é o que imagens e binários prontos usam.
 func BuildFileSources(p parts.Part, indexes []*FilelistIndex) map[string]UnitSource {
+	return buildFileSources(p, indexes, "")
+}
+
+// BuildFileSourcesVariant mapeia o caminho interno para a fonte do filelist de
+// áudio indicado. variant vazio = visão neutra/padrão (todas as fontes).
+func BuildFileSourcesVariant(p parts.Part, indexes []*FilelistIndex, variant string) map[string]UnitSource {
+	return buildFileSources(p, indexes, variant)
+}
+
+func buildFileSources(p parts.Part, indexes []*FilelistIndex, variant string) map[string]UnitSource {
 	out := map[string]UnitSource{}
 	for _, ix := range SortedSourceIndexes(p, indexes) {
 		if ix.Container == "" {
+			continue
+		}
+		if variant != "" && !strings.EqualFold(IndexVariant(p, ix), variant) {
 			continue
 		}
 		zone := ZoneOfIndex(ix)
@@ -143,10 +189,11 @@ func BuildFileSources(p parts.Part, indexes []*FilelistIndex) map[string]UnitSou
 				continue
 			}
 			out[key] = UnitSource{
-				Rel:   dataPath,
-				Bin:   ix.Container,
-				Coll:  ix.Coll,
-				VPath: e.Path,
+				Rel:     dataPath,
+				Bin:     ix.Container,
+				Coll:    ix.Coll,
+				VPath:   e.Path,
+				Variant: IndexVariant(p, ix),
 			}
 		}
 	}
@@ -159,6 +206,23 @@ func (s *SourceIndex) UnitsOf(id string) map[string]UnitSource {
 		return nil
 	}
 	return s.Units[id]
+}
+
+// UnitsOfVariant devolve as fontes de uma unidade para um alvo de áudio.
+// variant vazio cai na visão neutra/padrão.
+func (s *SourceIndex) UnitsOfVariant(id, variant string) map[string]UnitSource {
+	if s == nil {
+		return nil
+	}
+	if variant == "" {
+		return s.Units[id]
+	}
+	if byVar := s.ByVariant[id]; byVar != nil {
+		if byLang := byVar[variant]; len(byLang) > 0 {
+			return byLang
+		}
+	}
+	return nil
 }
 
 // ZoneOfIndex devolve a zona de um índice (pelo nome do arquivo: "z000"),

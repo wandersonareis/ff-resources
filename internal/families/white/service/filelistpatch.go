@@ -117,13 +117,14 @@ func parseFileInfo(info string) (fl.FileLocation, bool) {
 }
 
 func patchKey(p insertledger.PatchRecord) string {
-	return strings.ToLower(p.Filelist) + "|" +
+	return strings.ToLower(p.Variant) + "|" + strings.ToLower(p.Filelist) + "|" +
 		strings.ToLower(strings.Join(p.IndexVirtual, "/")) + "|" +
 		strings.ToLower(p.EntryPath) + "|" + strconv.Itoa(p.Occurrence)
 }
 
 func blobKey(b insertledger.BlobRecord) string {
-	return strings.ToLower(b.Bin) + "|" + boolKey(b.Compressed) + "|" + strings.ToLower(b.ContentSHA256)
+	return strings.ToLower(b.Bin) + "|" + strings.ToLower(b.Variant) + "|" +
+		boolKey(b.Compressed) + "|" + strings.ToLower(b.ContentSHA256)
 }
 
 func boolKey(v bool) string {
@@ -133,12 +134,12 @@ func boolKey(v bool) string {
 	return "0"
 }
 
-func (m *insertManifest) FindBlob(bin string, compressed bool, contentSHA256 string) (insertledger.BlobRecord, bool) {
+func (m *insertManifest) FindBlob(bin, variant string, compressed bool, contentSHA256 string) (insertledger.BlobRecord, bool) {
 	if m == nil {
 		return insertledger.BlobRecord{}, false
 	}
 	l := insertledger.Ledger{Blobs: m.Blobs}
-	return l.FindBlob(bin, compressed, contentSHA256)
+	return l.FindBlobVariant(bin, variant, compressed, contentSHA256)
 }
 
 func findPatch(man *insertManifest, key string) (insertledger.PatchRecord, bool) {

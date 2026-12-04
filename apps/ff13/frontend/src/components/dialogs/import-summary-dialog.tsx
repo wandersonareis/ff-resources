@@ -135,6 +135,10 @@ export function ImportSummaryDialog({
                     {summary.source_lang.toUpperCase()} → {summary.target_lang.toUpperCase()}
                   </Badge>
                 ) : null}
+                {summary.sources?.length ? (
+                  <Badge variant="outline">fonte: {summary.sources.join(', ')}</Badge>
+                ) : null}
+                {summary.variant ? <Badge variant="outline">áudio: {summary.variant}</Badge> : null}
                 <span className="text-muted-foreground">{summary.entry_count} entrada(s)</span>
                 <span className="text-muted-foreground">{summary.total_indices} índice(s)</span>
                 <span className="text-muted-foreground">

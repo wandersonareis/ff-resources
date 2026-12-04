@@ -27,6 +27,12 @@ import {
  * aqui e no `filelist-common` (o backend não manda rótulo pronto).
  */
 
+/** Sigla real do áudio a partir do caminho do índice ("filelistu", "_z000c"). */
+function variantOfRoot(root: string): string | undefined {
+  const match = /(?:filelist|_z\d+)([ucav])(?:[.#/\\]|$)/i.exec(root);
+  return match?.[1]?.toLowerCase();
+}
+
 /** Nó de um índice (filelist) raiz: expansível, com a plataforma no tooltip. */
 function indexNode(root: FilelistRoot): SideNode {
   return {
@@ -35,6 +41,7 @@ function indexNode(root: FilelistRoot): SideNode {
     type: 'folder',
     filelist: true,
     filelistRoot: root.path,
+    variant: (root as { variant?: string }).variant ?? variantOfRoot(root.path),
     filelistPath: '',
     expandable: true,
     hint: rootHint(root),
@@ -142,6 +149,7 @@ export function buildFilelistChildren(
   version: string,
 ): SideNode[] {
   const out: SideNode[] = [];
+  const variant = variantOfRoot(root);
   for (const node of nodes) {
     // No part1 o diretório "zone" dentro de um índice some: o conteúdo da
     // zona vive só no nó "Zone".
@@ -153,6 +161,7 @@ export function buildFilelistChildren(
         type: 'folder',
         filelist: true,
         filelistRoot: root,
+        variant,
         filelistPath: node.path,
         expandable: true,
       });
@@ -192,6 +201,7 @@ export function buildFilelistChildren(
       kind: entry?.kind ?? (imageContainer || imageLeaf ? 'images' : undefined),
       filelist: true,
       filelistRoot: root,
+      variant,
       filelistPath: node.path,
       entry,
       unsupported: !nested && !entry && !imageContainer,

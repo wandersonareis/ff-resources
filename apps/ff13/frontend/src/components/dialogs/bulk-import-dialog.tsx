@@ -4,7 +4,7 @@ import { ImportFormatSelector, importFormatLabel, soleFormatToSelect } from '@ff
 import type * as dto from '@ff-resources/ui/dto';
 import { cn } from 'cn';
 import { CircleHelp } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -30,7 +30,7 @@ import { parseError } from '@/lib/ffx/error-handler';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { setSkipIdenticalText, useSkipIdenticalText } from '@/lib/ffx/import-preferences';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
-import { importBulk, previewBulkImport } from '@/lib/ffx/tree-data';
+import { importBulk, listImportSources, previewBulkImport } from '@/lib/ffx/tree-data';
 import { useInsertAvailability } from '@/lib/ffx/use-insert-availability';
 import { BulkImportLoadingDialog } from './bulk-import-loading-dialog';
 import { BulkImportReportDialog } from './bulk-import-report-dialog';
@@ -70,6 +70,23 @@ const ARTIFACT_STATE_LABELS: Record<string, string> = {
   duplicate: 'Duplicado',
   empty: 'Vazio',
 };
+
+function sourceLabel(variant: string): string {
+  if (variant === 'neutral') return 'Neutro';
+  if (variant === 'u' || variant === 'a') return `Inglês (${variant})`;
+  if (variant === 'c' || variant === 'v') return `Japonês (${variant})`;
+  return variant;
+}
+
+function neutralDestination(sources: string[]): string {
+  const selected = new Set(sources);
+  const hasEnglish = selected.has('u') || selected.has('a');
+  const hasJapanese = selected.has('c') || selected.has('v');
+  if (hasEnglish && hasJapanese) return 'Não usado';
+  if (hasEnglish) return 'Japonês';
+  if (hasJapanese) return 'Inglês';
+  return 'Inglês + Japonês';
+}
 
 function artifactStateClass(state: string): string {
   switch (state) {
@@ -126,7 +143,7 @@ function BulkCounts({
           side="bottom"
           align="start"
           sideOffset={6}
-          className="flex w-[32rem] max-w-[90vw] flex-col items-start gap-1.5 p-3 text-left text-xs leading-relaxed"
+          className="flex w-lg max-w-[90vw] flex-col items-start gap-1.5 p-3 text-left text-xs leading-relaxed"
         >
           <p className="font-medium">Import em lote</p>
           <ul className="list-disc space-y-1 pl-4">
@@ -176,6 +193,12 @@ export function BulkImportDialog({
   // Fontes do lote. edits é opt-in: a pasta de exportação não deve entrar por
   // engano no import de tradução.
   const [includeEdits, setIncludeEdits] = useState(false);
+  // null = binding antigo sem detector (fluxo legado, sem seletor).
+  const [detectedSources, setDetectedSources] = useState<dto.ImportSource[] | null>(null);
+  const [sources, setSources] = useState<string[] | null>(null);
+  // Binding antigo pode não ter ListImportSources; nesse caso o preview do
+  // bulk já devolve detected_sources e inicializa o seletor.
+  const sourcesInitialized = useRef(false);
   // Formato do texto: a lista vem de preview.available_formats. Sem escolha
   // manual só quando há mais de um formato — com um único detectado o lote
   // marca sozinho (não existe ambiguidade a resolver).
@@ -200,11 +223,54 @@ export function BulkImportDialog({
     if (!open) {
       setSelectedFormat('');
       setIncludeEdits(false);
+      setDetectedSources(null);
+      setSources(null);
+      sourcesInitialized.current = false;
     }
   }, [open]);
 
+  // Detector de fontes: só aparece se o binding existir. Com 1 fonte ela já vem
+  // marcada; com 2+ o usuário escolhe (nada marcado).
+  useEffect(() => {
+    if (!open) return;
+    if (typeof listImportSources !== 'function') {
+      setDetectedSources(null);
+      setSources(null);
+      sourcesInitialized.current = false;
+      return;
+    }
+    let cancelled = false;
+    void listImportSources(version, mode, selectedFormat, includeEdits)
+      .then((list) => {
+        if (cancelled) return;
+        setDetectedSources(list);
+        if (list === null) {
+          sourcesInitialized.current = false;
+          setSources(null);
+          return;
+        }
+        sourcesInitialized.current = true;
+        setSources((prev) => {
+          const valid = (prev ?? []).filter((v) => list.some((src) => src.variant === v));
+          if (valid.length > 0) return valid;
+          return list.length === 1 ? [list[0].variant] : [];
+        });
+      })
+      .catch((error) => {
+        if (!cancelled) toast.error(parseError(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, version, mode, selectedFormat, includeEdits]);
+
   useEffect(() => {
     if (!open || report !== null) return;
+    if (sources !== null && sources.length === 0) {
+      setPreview(null);
+      setBusy(false);
+      return;
+    }
     let cancelled = false;
     setBusyLabel({
       title: 'Lendo o lote…',
@@ -213,11 +279,18 @@ export function BulkImportDialog({
     setBusy(true);
     previewBulkImport(version, mode, selectedFormat, {
       ...options,
+      ...(sources !== null ? { sources } : {}),
       skip_identical: skipIdentical,
       include_edits: includeEdits,
     })
       .then((p) => {
-        if (!cancelled) setPreview(p);
+        if (cancelled) return;
+        setPreview(p);
+        if (!sourcesInitialized.current && Array.isArray(p?.detected_sources)) {
+          sourcesInitialized.current = true;
+          setDetectedSources(p.detected_sources);
+          setSources(p.detected_sources.length === 1 ? [p.detected_sources[0].variant] : []);
+        }
       })
       .catch((error) => {
         if (!cancelled) toast.error(parseError(error));
@@ -228,7 +301,7 @@ export function BulkImportDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, version, selectedFormat, options, report, includeEdits, skipIdentical]);
+  }, [open, mode, version, selectedFormat, options, report, includeEdits, skipIdentical, sources]);
 
   // Se o formato escolhido sumir da detecção (ex.: checkbox edits mudou),
   // limpa a seleção para o usuário escolher de novo.
@@ -265,6 +338,7 @@ export function BulkImportDialog({
   // Com texto disponível e modo que inclui texto, o formato é obrigatório.
   const needsTextFormat =
     mode !== 'binary' && availableFormats.length > 0 && selectedFormat.trim() === '';
+  const sourcesBlocked = sources !== null && sources.length === 0;
   const canApply =
     preview !== null &&
     total > 0 &&
@@ -272,6 +346,7 @@ export function BulkImportDialog({
     !binaryNeedsInsert &&
     !insertBlocked &&
     !needsTextFormat &&
+    !sourcesBlocked &&
     !busy;
 
   const conflict = preview?.conflict;
@@ -288,6 +363,7 @@ export function BulkImportDialog({
     try {
       const result = await importBulk(version, mode, selectedFormat, {
         ...options,
+        ...(sources !== null ? { sources } : {}),
         skip_identical: skipIdentical,
         include_edits: includeEdits,
         ...(resolution ? { filelist_conflict_resolution: resolution } : {}),
@@ -322,12 +398,7 @@ export function BulkImportDialog({
           if (!next && !busy) onOpenChange(false);
         }}
       >
-        <DialogContent
-          className={cn(
-            'flex max-h-[85vh] flex-col overflow-hidden',
-            expanded ? 'sm:max-w-5xl' : 'sm:max-w-2xl',
-          )}
-        >
+        <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Importar em lote</DialogTitle>
             <DialogDescription>
@@ -345,7 +416,7 @@ export function BulkImportDialog({
                   <label
                     key={m}
                     title={MODE_LABELS[m].hint}
-                    className="flex min-w-[7.5rem] flex-1 cursor-pointer items-center gap-2 rounded-md border p-2 text-sm has-checked:border-primary"
+                    className="flex min-w-30 flex-1 cursor-pointer items-center gap-2 rounded-md border p-2 text-sm has-checked:border-primary"
                   >
                     <input
                       type="radio"
@@ -396,12 +467,77 @@ export function BulkImportDialog({
               </label>
             </div>
 
-            <ImportFormatSelector
-              formats={availableFormats}
-              selected={selectedFormat}
-              onSelect={setSelectedFormat}
-              disabled={busy || mode === 'binary'}
-            />
+            {sourcesBlocked ? (
+              <p className="text-sm text-muted-foreground">
+                Selecione uma fonte acima para carregar os formatos de texto.
+              </p>
+            ) : (
+              <ImportFormatSelector
+                formats={availableFormats}
+                selected={selectedFormat}
+                onSelect={setSelectedFormat}
+                disabled={busy || mode === 'binary'}
+              />
+            )}
+
+            {detectedSources !== null ? (
+              <div className="space-y-2 rounded-md border p-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-medium">Fontes detectadas</p>
+                  <span className="text-xs text-muted-foreground">
+                    A sigla substitui o neutro no áudio dela.
+                  </span>
+                </div>
+                {detectedSources.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">Nenhuma fonte detectada.</p>
+                ) : (
+                  <>
+                    {detectedSources.map((src) => {
+                      const checked = (sources ?? []).includes(src.variant);
+                      const destination =
+                        src.variant === 'neutral'
+                          ? (sources ?? []).length > 0
+                            ? neutralDestination(sources ?? [])
+                            : '—'
+                          : `Somente ${sourceLabel(src.variant)}`;
+                      return (
+                        <label
+                          key={src.variant}
+                          className="flex items-start gap-2 rounded-md border p-2 text-sm"
+                        >
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 accent-primary"
+                            checked={checked}
+                            disabled={busy}
+                            onChange={(event) => {
+                              setSources((prev) => {
+                                const current = new Set(prev ?? []);
+                                if (event.target.checked) current.add(src.variant);
+                                else current.delete(src.variant);
+                                return [...current];
+                              });
+                            }}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="font-medium">{sourceLabel(src.variant)}</span>
+                            <span className="block truncate text-xs text-muted-foreground">
+                              {src.root} · {src.count} arquivo(s)
+                            </span>
+                          </span>
+                          <Badge variant="outline" className="shrink-0">
+                            {destination}
+                          </Badge>
+                        </label>
+                      );
+                    })}
+                    <p className="text-xs text-muted-foreground">
+                      Unidades ausentes na pasta da sigla não são preenchidas pelo neutro.
+                    </p>
+                  </>
+                )}
+              </div>
+            ) : null}
 
             <ImportDestinationOptions
               options={options}
@@ -428,6 +564,12 @@ export function BulkImportDialog({
 
             {needsTextFormat ? (
               <p className="text-sm text-warning">Selecione o formato do texto para continuar.</p>
+            ) : null}
+
+            {sourcesBlocked ? (
+              <p className="text-sm text-warning">
+                Selecione ao menos uma fonte detectada para continuar.
+              </p>
             ) : null}
 
             {preview && total === 0 && !busy && !needsTextFormat ? (
@@ -503,19 +645,19 @@ export function BulkImportDialog({
                 <div className="space-y-1 pt-1">
                   <p className="text-xs font-medium text-muted-foreground">Por artefato</p>
                   <Table containerClassName="max-h-48 overflow-auto rounded-md border">
-                    <TableHeader className="sticky top-0 z-[5]">
+                    <TableHeader className="sticky top-0 z-5">
                       <TableRow>
-                        <TableHead className="sticky top-0 z-[5] bg-popover">Artefato</TableHead>
-                        <TableHead className="sticky top-0 z-[5] bg-popover text-right">
+                        <TableHead className="sticky top-0 z-5 bg-popover">Artefato</TableHead>
+                        <TableHead className="sticky top-0 z-5 bg-popover text-right">
                           Unidades
                         </TableHead>
-                        <TableHead className="sticky top-0 z-[5] bg-popover text-right">
+                        <TableHead className="sticky top-0 z-5 bg-popover text-right">
                           Linhas
                         </TableHead>
-                        <TableHead className="sticky top-0 z-[5] bg-popover text-right">
+                        <TableHead className="sticky top-0 z-5 bg-popover text-right">
                           Modificadas
                         </TableHead>
-                        <TableHead className="sticky top-0 z-[5] bg-popover">Situação</TableHead>
+                        <TableHead className="sticky top-0 z-5 bg-popover">Situação</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>

@@ -194,9 +194,30 @@ export async function ImportEntry(..._args: any[]): Promise<string[]> {
 export async function PreviewImportTranslated(
   version: unknown,
   kinds: string[],
+  options?: any,
   ..._args: any[]
 ): Promise<any> {
+  const svc = ff13 as any;
+  if (options && typeof svc.PreviewImportTranslatedWithOptions === 'function') {
+    return svc.PreviewImportTranslatedWithOptions(partOf(version), kinds ?? [], options);
+  }
   return ff13.PreviewImportTranslated(partOf(version), kinds ?? []);
+}
+
+/**
+ * Lista fontes detectadas (neutral/u/c/a/v) para o modal de import.
+ * Devolve null quando o binding ainda não foi regenerado; a UI cai no fluxo
+ * legado sem seletor.
+ */
+export async function ListImportSources(
+  version: unknown,
+  mode: string,
+  format: string,
+  includeEdits: boolean,
+): Promise<any[] | null> {
+  const svc = ff13 as any;
+  if (typeof svc.ListImportSources !== 'function') return null;
+  return svc.ListImportSources(partOf(version), mode, format, includeEdits);
 }
 
 /** Sumário do bulk (binários em mods/<part> + texto + imagens). */

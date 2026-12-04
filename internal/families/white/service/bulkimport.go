@@ -115,7 +115,11 @@ func classifyBulkBinary(path string) (string, bool) {
 
 // scanBulkBinaries varre mods/<part> e devolve SÓ os arquivos conhecidos.
 func scanBulkBinaries(part string) ([]bulkBinaryFile, error) {
-	root, err := config.PartRoot("mods", part)
+	return scanBulkBinariesVariant(part, "")
+}
+
+func scanBulkBinariesVariant(part, variant string) ([]bulkBinaryFile, error) {
+	root, err := partRootVariantPath("mods", part, variant)
 	if err != nil {
 		return nil, err
 	}
@@ -151,8 +155,12 @@ type bulkTextArtifact struct {
 // lote, SEM parsear os artefatos. A varredura é RASA: só os arquivos
 // diretamente na raiz (translated/text/<part> e, com includeEdits, edits/).
 func detectBulkTextFormats(part string, includeEdits bool) ([]dto.BulkTextFormat, error) {
+	return detectBulkTextFormatsVariant(part, sourceNeutral, includeEdits)
+}
+
+func detectBulkTextFormatsVariant(part, variant string, includeEdits bool) ([]dto.BulkTextFormat, error) {
 	part = config.NormalizePart(part)
-	roots := []string{TranslatedTextRoot(part)}
+	roots := []string{TranslatedTextRootVariant(part, variant)}
 	if includeEdits {
 		if mods, err := config.DataRoot("mods"); err == nil {
 			roots = append(roots, filepath.Join(mods, "edits"))
@@ -164,6 +172,9 @@ func detectBulkTextFormats(part string, includeEdits bool) ([]dto.BulkTextFormat
 	}
 	by := map[string]*acc{}
 	for _, root := range roots {
+		if root == "" {
+			continue
+		}
 		formats, err := formatters.DetectTextFormats(root)
 		if err != nil {
 			return nil, err
@@ -194,11 +205,15 @@ func detectBulkTextFormats(part string, includeEdits bool) ([]dto.BulkTextFormat
 // A varredura é RASA em cada raiz: translated/text/<part> e, só com
 // includeEdits, mods/edits.
 func bulkTextFiles(part, format string, includeEdits bool) (files []bulkTextArtifact, other int, err error) {
+	return bulkTextFilesVariant(part, sourceNeutral, format, includeEdits)
+}
+
+func bulkTextFilesVariant(part, variant, format string, includeEdits bool) (files []bulkTextArtifact, other int, err error) {
 	if format == "" {
 		return nil, 0, nil
 	}
 	part = config.NormalizePart(part)
-	roots := []string{TranslatedTextRoot(part)}
+	roots := []string{TranslatedTextRootVariant(part, variant)}
 	if includeEdits {
 		if mods, err := config.DataRoot("mods"); err == nil {
 			roots = append(roots, filepath.Join(mods, "edits"))
@@ -206,6 +221,9 @@ func bulkTextFiles(part, format string, includeEdits bool) (files []bulkTextArti
 	}
 	mods, _ := config.DataRoot("mods")
 	for _, root := range roots {
+		if root == "" {
+			continue
+		}
 		artifacts, werr := formatters.ListTextArtifacts(root)
 		if werr != nil {
 			return nil, 0, werr
@@ -234,7 +252,7 @@ func bulkTextFiles(part, format string, includeEdits bool) (files []bulkTextArti
 // O Metadata.Key é a autoridade; uma entrada que declara outra part fica de
 // fora mesmo estando na pasta ativa.
 func (s *Service) bulkTextItems(part, format string, opts dto.TextImportOptions) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
-	files, other, err := bulkTextFiles(part, format, opts.IncludeEdits)
+	files, other, err := bulkTextFilesVariant(part, opts.SourceVariant, format, opts.IncludeEdits)
 	if err != nil {
 		return nil, 0, 0, nil, nil, err
 	}
@@ -270,7 +288,7 @@ func (s *Service) bulkTextItems(part, format string, opts dto.TextImportOptions)
 				continue
 			}
 			items = append(items, dto.TextValidateItem{
-				UnitID: id, Path: path,
+				UnitID: id, Path: path, Variant: opts.Variant,
 				// O skip do config precisa valer no PREVIEW e no apply; antes
 				// ele só chegava no buildTextImportPlan e o preview contava
 				// linhas que o import pularia.
@@ -339,9 +357,9 @@ func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImpo
 	return s.PreviewBulkImportWithOptions(part, mode, textFormat, dto.TextImportOptions{WriteMods: true})
 }
 
-// PreviewBulkImportWithOptions monta o sumário SEM aplicar. Conta tudo o que
+// previewBulkImportOne monta o sumário SEM aplicar para UMA fonte/alvo. Conta tudo o que
 // foi encontrado e calcula o que o modo/destino escolhido realmente aplica.
-func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, opts dto.TextImportOptions) (preview dto.BulkImportPreview, retErr error) {
+func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts dto.TextImportOptions) (preview dto.BulkImportPreview, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("bulk.import.preview", textOperationFields(part, "bulk", textFormat, mode, nil))
 	defer func() { op.Finish(retErr, countsFromBulkPreview(preview)) }()
@@ -352,7 +370,7 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	}
 	mode = normalizeBulkMode(mode)
 	format := normalizeBulkTextFormat(textFormat)
-	formats, ferr := detectBulkTextFormats(part, opts.IncludeEdits)
+	formats, ferr := detectBulkTextFormatsVariant(part, opts.SourceVariant, opts.IncludeEdits)
 	if ferr != nil {
 		return dto.BulkImportPreview{}, ferr
 	}
@@ -370,7 +388,7 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 		Errors:           []string{},
 	}
 
-	binaries, err := scanBulkBinaries(part)
+	binaries, err := scanBulkBinariesVariant(part, opts.SourceVariant)
 	if err != nil {
 		return out, err
 	}
@@ -670,7 +688,7 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 			res.BinaryErrors++
 			continue
 		}
-		items = append(items, InsertItem{RelPath: f.Rel, Data: b})
+		items = append(items, InsertItem{RelPath: f.Rel, Data: b, Variant: opts.Variant})
 	}
 	if len(items) == 0 {
 		return
@@ -690,8 +708,8 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 	invalidateCollection(part)
 }
 
-// ImportBulk valida de novo e aplica o lote no modo escolhido.
-func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportOptions) (res dto.BulkImportResult, retErr error) {
+// importBulkOne valida de novo e aplica o lote para UMA fonte/alvo.
+func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImportOptions) (res dto.BulkImportResult, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("bulk.import.apply", textOperationFields(part, "bulk", textFormat, mode, nil))
 	defer func() { op.Finish(retErr, countsFromBulkResult(res)) }()
@@ -711,7 +729,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	}
 	// O formato é uma ESCOLHA explícita: sem seleção não há fallback. Se há
 	// texto disponível, o lote não adivinha qual formato o usuário quer.
-	formats, ferr := detectBulkTextFormats(part, opts.IncludeEdits)
+	formats, ferr := detectBulkTextFormatsVariant(part, opts.SourceVariant, opts.IncludeEdits)
 	if ferr != nil {
 		return res, ferr
 	}
@@ -719,7 +737,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 		return res, fmt.Errorf("selecione o formato do texto (detectado: %s)", bulkFormatList(formats))
 	}
 
-	binaries, err := scanBulkBinaries(part)
+	binaries, err := scanBulkBinariesVariant(part, opts.SourceVariant)
 	if err != nil {
 		return res, err
 	}
@@ -782,7 +800,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 				compatible[v.UnitID] = true
 			}
 		}
-		planArtifacts, _, ferr := bulkTextFiles(part, format, opts.IncludeEdits)
+		planArtifacts, _, ferr := bulkTextFilesVariant(part, opts.SourceVariant, format, opts.IncludeEdits)
 		if ferr != nil {
 			return res, ferr
 		}

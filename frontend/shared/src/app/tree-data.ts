@@ -1,6 +1,6 @@
-import type * as dto from '../dto';
 import type { EntrySummary } from '../api/GameApi';
 import { getCurrentApi } from '../api/registry';
+import type * as dto from '../dto';
 import { type EntryKind, resolveEntryLabel } from './display-names';
 import type { ExportFormat } from './export-selection';
 
@@ -123,10 +123,7 @@ export async function loadKindEntries(
   kind: EntryKind,
   version: GameVersionId,
 ): Promise<EntryRow[]> {
-  const summaries: EntrySummary[] = await api().listEntries(
-    kind,
-    version,
-  );
+  const summaries: EntrySummary[] = await api().listEntries(kind, version);
   return (summaries ?? [])
     .map((s) => ({
       kind,
@@ -154,10 +151,7 @@ export async function loadKindEntries(
 }
 
 /** Busca no texto decodificado de data/ e mods/ (idioma us), sem trazer DTOs. */
-export function searchTextEntries(
-  version: GameVersionId,
-  query: string,
-): Promise<any> {
+export function searchTextEntries(version: GameVersionId, query: string): Promise<any> {
   return api().searchTextEntries(version, query);
 }
 
@@ -252,14 +246,7 @@ export function importImageGroup(
   version: GameVersionId,
   options?: dto.ImageImportOptions,
 ): Promise<dto.ImageImportResult> {
-  return api().importImageGroup(
-    'images',
-    id,
-    ddsPath,
-    targets,
-    version,
-    options,
-  );
+  return api().importImageGroup('images', id, ddsPath, targets, version, options);
 }
 
 /**
@@ -337,12 +324,7 @@ export function extractImageGroup(
   targets: string[],
   version: GameVersionId,
 ): Promise<dto.BatchResult> {
-  return api().extractImageGroup(
-    'images',
-    id,
-    targets,
-    version,
-  );
+  return api().extractImageGroup('images', id, targets, version);
 }
 
 /** Extrai somente as imagens marcadas, sem incluir cópias não selecionadas. */
@@ -350,11 +332,7 @@ export function extractImageSelection(
   ids: string[],
   version: GameVersionId,
 ): Promise<dto.BatchResult> {
-  return api().extractImageSelection(
-    'images',
-    ids,
-    version,
-  );
+  return api().extractImageSelection('images', ids, version);
 }
 
 /**
@@ -389,13 +367,7 @@ export function deleteImageSelection(
   scope: 'data' | 'mods' | 'both',
   version: GameVersionId,
 ): Promise<dto.BatchResult> {
-  return api().deleteImageSelection(
-    'images',
-    ids,
-    withCopies,
-    scope,
-    version,
-  );
+  return api().deleteImageSelection('images', ids, withCopies, scope, version);
 }
 
 /**
@@ -435,12 +407,7 @@ export function selectImageSavePath(
   id: string,
   version: GameVersionId,
 ): Promise<string> {
-  return api().selectImageSavePath(
-    format,
-    suggestedName,
-    id,
-    version,
-  );
+  return api().selectImageSavePath(format, suggestedName, id, version);
 }
 
 /** Caminho padrão de exportação (.dds ou .png) em mods/images para export direto sem diálogo. */
@@ -536,6 +503,17 @@ export function selectImportFile(version?: GameVersionId): Promise<string> {
 }
 
 /** Import em lote (binários em mods/<part> + textos + imagens). */
+export function listImportSources(
+  version: GameVersionId,
+  mode: string,
+  format: string,
+  includeEdits: boolean,
+): Promise<dto.ImportSource[] | null> {
+  const call = api().listImportSources;
+  if (!call) return Promise.resolve(null);
+  return call(version, mode, format, includeEdits);
+}
+
 export function previewBulkImport(
   version: GameVersionId,
   mode: string,

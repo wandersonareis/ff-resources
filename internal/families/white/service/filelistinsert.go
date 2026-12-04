@@ -50,11 +50,14 @@ import (
 type InsertItem struct {
 	RelPath string `json:"rel_path"`
 	Data    []byte `json:"data"`
+	// Variant é o ALVO de áudio (u/c/a/v). Vazio = neutro/padrão legado.
+	Variant string `json:"variant,omitempty"`
 }
 
 // InsertOutcome descreve o que aconteceu com um InsertItem.
 type InsertOutcome struct {
 	RelPath    string   `json:"rel_path"`
+	Variant    string   `json:"variant,omitempty"`
 	Inserted   bool     `json:"inserted"`
 	Reason     string   `json:"reason,omitempty"`
 	Targets    int      `json:"targets"`
@@ -196,6 +199,12 @@ func normalizeInsertRel(rel string) string {
 // caminho pode aparecer em mais de um índice (global e de zona) e repetido
 // dentro do mesmo índice — o reapontamento cobre todas as ocorrências.
 func findInsertTargets(p parts.Part, rel string) []insertTargetRef {
+	return findInsertTargetsForVariant(p, rel, "")
+}
+
+// findInsertTargetsForVariant filtra pelo filelist de áudio. variant vazio
+// mantém o comportamento antigo (todos os índices) para chamadas legadas.
+func findInsertTargetsForVariant(p parts.Part, rel, variant string) []insertTargetRef {
 	norm := normalizeInsertRel(rel)
 	if norm == "" {
 		return nil
@@ -204,6 +213,9 @@ func findInsertTargets(p parts.Part, rel string) []insertTargetRef {
 	out := make([]insertTargetRef, 0, 2)
 	for _, idx := range disc.Indexes {
 		if idx == nil || idx.Coll == nil || idx.Container == "" {
+			continue
+		}
+		if variant != "" && !strings.EqualFold(IndexVariant(p, idx), variant) {
 			continue
 		}
 		// Índice embutido sem a cadeia do pai não tem como ser gravado.
@@ -256,6 +268,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 	out := make([]InsertOutcome, len(items))
 	for i := range out {
 		out[i].RelPath = items[i].RelPath
+		out[i].Variant = strings.ToLower(strings.TrimSpace(items[i].Variant))
 	}
 	if len(items) == 0 {
 		return out, nil
@@ -265,15 +278,27 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 	defer unlock()
 
 	// Conflito é por ALVO: um mod externo em outro caminho não interrompe.
-	rels := make([]string, 0, len(items))
+	// Quando o lote mistura áudios, o preflight cobre cada variante.
+	byVariant := map[string][]string{}
 	for _, it := range items {
-		rels = append(rels, it.RelPath)
+		v := strings.ToLower(strings.TrimSpace(it.Variant))
+		if v != "" && parts.Get(part).SiglaLanguage(v) == "" {
+			return out, fmt.Errorf("variante de áudio inválida para %s: %q", part, it.Variant)
+		}
+		byVariant[v] = append(byVariant[v], it.RelPath)
 	}
 	res := ""
 	if len(resolution) > 0 {
 		res = strings.ToLower(strings.TrimSpace(resolution[0]))
 	}
-	if conflict := CheckFilelistConflict(part, rels); conflict.Changed {
+	var conflict dto.FilelistConflict
+	for v, rels := range byVariant {
+		c := CheckFilelistConflictVariant(part, rels, v)
+		if c.Changed {
+			MergeFilelistConflict(&conflict, c)
+		}
+	}
+	if conflict.Changed {
 		if res == dto.FilelistConflictRebase {
 			if err := rebaseBaselineTargets(part, conflict.Targets); err != nil {
 				return out, err
@@ -323,9 +348,14 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 			out[i].Reason = "arquivo grande demais para o filelist"
 			continue
 		}
-		targets := findInsertTargets(p, it.RelPath)
+		variant := strings.ToLower(strings.TrimSpace(it.Variant))
+		targets := findInsertTargetsForVariant(p, it.RelPath, variant)
 		if len(targets) == 0 {
-			out[i].Reason = "não indexado em nenhum filelist"
+			if variant == "" {
+				out[i].Reason = "não indexado em nenhum filelist"
+			} else {
+				out[i].Reason = fmt.Sprintf("não indexado no filelist de áudio %s", variant)
+			}
 			continue
 		}
 		for _, t := range targets {
@@ -342,6 +372,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 	// 1) appends dos DADOS, por índice (cada índice tem o seu container).
 	for _, w := range works {
 		it := items[w.item]
+		variant := strings.ToLower(strings.TrimSpace(it.Variant))
 		idx := w.ref.idx
 		found, compressed := idx.Coll.PathCompressionFold(w.ref.origPath)
 		if !found {
@@ -374,6 +405,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 			if loc, ok := parseFileInfo(oldInfos[0]); ok {
 				plan.blobs = append(plan.blobs, insertledger.BlobRecord{
 					Bin:             binRel,
+					Variant:         variant,
 					PosSectors:      loc.PosSectors,
 					UncmpSize:       loc.UncmpSize,
 					CmpSize:         loc.CmpSize,
@@ -390,7 +422,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 		var pos uint64
 		var uncmp, cmp uint32
 		reused := false
-		if blob, ok := man.FindBlob(binRel, compressed, contentHash); ok {
+		if blob, ok := man.FindBlob(binRel, variant, compressed, contentHash); ok {
 			if raw, xerr := whitebin.ExtractAt(idx.Container, blob.PosSectors, blob.UncmpSize, blob.CmpSize); xerr == nil && sha256Hex(raw) == contentHash {
 				pos, uncmp, cmp = blob.PosSectors, blob.UncmpSize, blob.CmpSize
 				reused = true
@@ -406,6 +438,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 			if prep, ok := plan.prepared[preparedKey(idx.Container, it.Data, compressed)]; ok {
 				plan.blobs = append(plan.blobs, insertledger.BlobRecord{
 					Bin:             binRel,
+					Variant:         variant,
 					PosSectors:      prep.pos,
 					UncmpSize:       prep.uncmp,
 					CmpSize:         prep.cmp,
@@ -442,7 +475,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 			origInfo := oldInfos[occ]
 			origSource := "current"
 			if old, ok := findPatch(man, patchKey(insertledger.PatchRecord{
-				Filelist: filelistRel, IndexVirtual: chain,
+				Filelist: filelistRel, Variant: variant, IndexVirtual: chain,
 				EntryPath: w.ref.origPath, Occurrence: occ,
 			})); ok && old.OriginalFileInfo != "" {
 				origInfo = old.OriginalFileInfo
@@ -457,6 +490,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 			prevLoc, _ := parseFileInfo(oldInfos[occ])
 			plan.patches = append(plan.patches, insertledger.PatchRecord{
 				Filelist:         filelistRel,
+				Variant:          variant,
 				IndexVirtual:     chain,
 				Level:            idx.Level,
 				RelPath:          it.RelPath,

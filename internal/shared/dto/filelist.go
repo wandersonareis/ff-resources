@@ -15,6 +15,7 @@ type FilelistRestoreResult struct {
 // mudou fora do app. O conflito é por caminho, não pelo filelist inteiro.
 type FilelistConflictTarget struct {
 	RelPath string `json:"rel_path"`
+	Variant string `json:"variant,omitempty"`
 	Bin     string `json:"bin,omitempty"`
 	Backup  string `json:"backup,omitempty"`
 	Reason  string `json:"reason,omitempty"`

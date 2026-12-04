@@ -20,6 +20,10 @@
 - Com mods externos, o restore não restaura mais o filelist inteiro: ele devolve
   apenas as linhas inseridas pelo app e preserva as demais. Linha alterada por
   mod posterior é preservada com aviso; não há truncamento nesse caminho.
+- Import por áudio: fontes neutras (`partN`) preenchem os dois filelists;
+  fontes com sigla (`partN_u`/`partN_c` ou `partN_a`/`partN_v`) aplicam somente
+  ao áudio correspondente. O modal só mostra fontes detectadas e a sigla
+  substitui o neutro naquele alvo (sem fallback de unidade).
 - A extração para `data/` usa o backup pristine quando o filelist está limpo,
   evitando gravar a tradução já inserida em `data/`.
 - Avisos de 100% idêntico saem em uma linha agregada por operação de import, com

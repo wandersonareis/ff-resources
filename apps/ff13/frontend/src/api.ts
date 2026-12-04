@@ -101,6 +101,8 @@ export const ff13Api: GameApi = {
     text.PreviewImport(path, version, options) as Promise<any>,
   previewImportTranslated: (version, kinds, _format) =>
     text.PreviewImportTranslated(version, kinds) as Promise<any>,
+  listImportSources: (version, mode, format, includeEdits) =>
+    text.ListImportSources(version, mode, format, includeEdits),
   previewSavePrune: async () => [],
   countChangedTexts: async () => 0,
   searchTextEntries: (version, query) => text.SearchTextEntries(version, query) as Promise<any>,

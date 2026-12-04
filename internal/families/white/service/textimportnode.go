@@ -28,6 +28,25 @@ func isTextArtifactFormat(ext string) bool {
 }
 
 // PreviewImportNode valida UM arquivo contra a unidade alvo.
+func prepareNodeOptions(part, path string, opts *dto.TextImportOptions) error {
+	if opts == nil {
+		return nil
+	}
+	target, err := nodeTargetVariant(part, opts.Variant)
+	if err != nil {
+		return err
+	}
+	if err := ensureNodeSource(part, target, path); err != nil {
+		return err
+	}
+	opts.Variant = target
+	opts.SourceVariant = SourceVariantForPath(part, path)
+	if opts.SourceVariant == "" {
+		opts.SourceVariant = sourceNeutral
+	}
+	return nil
+}
+
 func (s *Service) PreviewImportNode(part, unitID, path string, opts dto.TextImportOptions) (summary dto.ImportSummary, retErr error) {
 	op := logging.StartLongOperation("text.import.node.preview", textOperationFields(part, "node", nodeImportFormat(path), "preview", nil))
 	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
@@ -35,6 +54,9 @@ func (s *Service) PreviewImportNode(part, unitID, path string, opts dto.TextImpo
 }
 
 func (s *Service) previewImportNode(part, unitID, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+	if err := prepareNodeOptions(part, path, &opts); err != nil {
+		return dto.ImportSummary{}, err
+	}
 	ext := nodeImportFormat(path)
 	if isTextArtifactFormat(ext) {
 		return s.previewImportNodeText(part, unitID, path, ext, opts)
@@ -50,6 +72,9 @@ func (s *Service) ImportNode(part, unitID, path string, opts dto.TextImportOptio
 	op := logging.StartLongOperation("text.import.node.apply", textOperationFields(part, "node", nodeImportFormat(path), "apply", nil))
 	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	opts = normalizedTextImportOptions(opts)
+	if err := prepareNodeOptions(part, path, &opts); err != nil {
+		return dto.ImportSummary{}, err
+	}
 	summary, err := s.previewImportNode(part, unitID, path, opts)
 	if err != nil {
 		return summary, err
@@ -92,7 +117,7 @@ func findArtifactEntry(part, unitID string, c dto.Collection) (dto.FileEntry, st
 func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
 	unitID = strings.TrimSpace(unitID)
 	summary := dto.ImportSummary{
-		Path: path, Format: ext, Version: part, Unit: unitID,
+		Path: path, Format: ext, Version: part, Unit: unitID, Variant: opts.Variant,
 		Languages: []string{}, Entries: []dto.ImportEntryInfo{},
 		Usages: []dto.ImportUsage{}, Warnings: []string{},
 		Skipped: []dto.ImportRowIssue{}, Errors: []string{},
@@ -101,7 +126,7 @@ func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts dto
 	opts = normalizedTextImportOptions(opts)
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	v, err := s.ValidateText(part, source, dto.TextValidateItem{
-		UnitID: unitID, Path: path, SkipIdentical: opts.SkipIdentical, OverlayMods: true,
+		UnitID: unitID, Path: path, Variant: opts.Variant, SkipIdentical: opts.SkipIdentical, OverlayMods: true,
 	})
 	if err != nil {
 		summary.Errors = append(summary.Errors, err.Error())
@@ -186,14 +211,14 @@ func textNodeRowName(row dto.TextRow) string {
 func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
 	opts = normalizedTextImportOptions(opts)
 	summary := dto.ImportSummary{
-		Path: path, Format: ext, Version: part, Unit: unitID,
+		Path: path, Format: ext, Version: part, Unit: unitID, Variant: opts.Variant,
 		Languages: []string{}, Entries: []dto.ImportEntryInfo{},
 		Usages: []dto.ImportUsage{}, Warnings: []string{},
 		Skipped: []dto.ImportRowIssue{}, Errors: []string{},
 		SavesBinary: opts.WriteMods, Binary: true, Compatible: true,
 	}
 	mode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
-	effective, unit, err := resolveBaselineTextUnit(part, unitID, mode)
+	effective, unit, err := resolveBaselineTextUnit(part, unitID, mode, opts.Variant)
 	if err != nil {
 		if effective == dto.ValidationSourceData {
 			summary.Warnings = append(summary.Warnings, missingInDataMessage(unitID))
@@ -204,7 +229,7 @@ func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts d
 		return summary, nil
 	}
 	summary.Kind = unit.Kind
-	if c := ConflictForUnit(part, unit); c.Changed {
+	if c := ConflictForUnitVariant(part, unit, opts.Variant); c.Changed {
 		summary.Conflict = &c
 	}
 	imp, err := os.ReadFile(path)
@@ -295,7 +320,7 @@ func applyTextReportToSummary(summary *dto.ImportSummary, report contentvalidati
 
 func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto.TextImportOptions) error {
 	mode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
-	_, unit, err := resolveBaselineTextUnit(part, unitID, mode)
+	_, unit, err := resolveBaselineTextUnit(part, unitID, mode, opts.Variant)
 	if err != nil {
 		return err
 	}
@@ -323,12 +348,12 @@ func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto
 		blob = imp
 	}
 	if opts.WriteMods {
-		if err := writeModsFile(part, unit.Primary, blob); err != nil {
+		if err := writeModsFileVariant(part, opts.SourceVariant, unit.Primary, blob); err != nil {
 			return err
 		}
 	}
 	if opts.InsertFilelist {
-		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: unit.Primary, Data: blob}}, opts.FilelistConflictResolution)
+		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: unit.Primary, Data: blob, Variant: opts.Variant}}, opts.FilelistConflictResolution)
 		if ierr != nil {
 			return ierr
 		}
@@ -349,11 +374,11 @@ func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.Imp
 	if !ok {
 		return summary, fmt.Errorf("unidade não encontrada no arquivo")
 	}
-	unit, effective, err := resolveValidationTextUnit(part, unitID, source)
+	unit, effective, err := resolveValidationTextUnit(part, unitID, source, opts.Variant)
 	if err != nil {
 		return summary, err
 	}
-	content, err := loadTextContent(part, unit, true)
+	content, err := loadTextContentVariant(part, unit, true, opts.Variant)
 	if err != nil {
 		return summary, err
 	}
@@ -382,10 +407,11 @@ func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.Imp
 		byKey[k] = v
 	}
 	plan := &textImportPlan{
-		batch:   dto.ImportBatch{Kinds: []string{}, Files: []string{}, Errors: []string{}, Warnings: []string{}},
+		batch:   dto.ImportBatch{Kinds: []string{}, Files: []string{}, Errors: []string{}, Warnings: []string{}, Variant: opts.Variant},
 		summary: summary,
 		format:  summary.Format,
 		source:  effective,
+		variant: opts.Variant,
 		units: []*textImportUnitPlan{{
 			unitID: unitID, kind: unit.Kind, unit: unit,
 			byKey: byKey, rows: len(entry.Rows), changed: m.changed,

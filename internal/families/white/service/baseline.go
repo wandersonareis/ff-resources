@@ -76,10 +76,14 @@ func readFilelistBytes(part, rel string) ([]byte, error) {
 // resolveBaseline chooses the target bytes for a rel path. A visão de baseline
 // já decide, POR CAMINHO, entre backup pristine e filelist atual; data/ é o
 // fallback quando o caminho não está no filelist.
-func resolveBaseline(part, rel string, _ baselineMode) (string, []byte, error) {
+func resolveBaseline(part, rel string, _ baselineMode, variant ...string) (string, []byte, error) {
 	part = config.NormalizePart(part)
+	v := ""
+	if len(variant) > 0 {
+		v = strings.ToLower(strings.TrimSpace(variant[0]))
+	}
 	var flErr error
-	if raw, err := ReadBaselineFilelistBytes(part, rel); err == nil {
+	if raw, err := ReadBaselineFilelistBytesVariant(part, rel, v); err == nil {
 		return dto.ValidationSourceFilelist, raw, nil
 	} else {
 		flErr = err
@@ -95,10 +99,14 @@ func resolveBaseline(part, rel string, _ baselineMode) (string, []byte, error) {
 // resolveBaselineTextUnit resolves a text unit for the chosen destination. A
 // visão de baseline escolhe o backup ou o estado atual por caminho; data/ só
 // entra quando a unidade não está no filelist.
-func resolveBaselineTextUnit(part, unitID string, _ baselineMode) (string, *TextUnit, error) {
+func resolveBaselineTextUnit(part, unitID string, _ baselineMode, variant ...string) (string, *TextUnit, error) {
 	part = config.NormalizePart(part)
+	v := ""
+	if len(variant) > 0 {
+		v = strings.ToLower(strings.TrimSpace(variant[0]))
+	}
 	var flErr error
-	if u, err := resolveFilelistTextUnitBaseline(part, unitID); err == nil {
+	if u, err := resolveFilelistTextUnitBaselineVariant(part, unitID, v); err == nil {
 		return dto.ValidationSourceFilelist, u, nil
 	} else {
 		flErr = err
@@ -119,16 +127,24 @@ func resolveFilelistTextUnitStrict(part, id string) (*TextUnit, error) {
 
 // resolveFilelistTextUnitBaseline usa a visão de baseline por caminho.
 func resolveFilelistTextUnitBaseline(part, id string) (*TextUnit, error) {
-	return resolveFilelistTextUnitFrom(part, id, BaselineSources(part))
+	return resolveFilelistTextUnitBaselineVariant(part, id, "")
 }
 
-func resolveFilelistTextUnitFrom(part, id string, sources *SourceIndex) (*TextUnit, error) {
+func resolveFilelistTextUnitBaselineVariant(part, id, variant string) (*TextUnit, error) {
+	return resolveFilelistTextUnitFrom(part, id, BaselineSourcesVariant(part, variant), variant)
+}
+
+func resolveFilelistTextUnitFrom(part, id string, sources *SourceIndex, variant ...string) (*TextUnit, error) {
 	p := parts.Get(part)
 	dir, base, err := UnitScope(id)
 	if err != nil {
 		return nil, err
 	}
-	src := sources.UnitsOf(id)
+	v := ""
+	if len(variant) > 0 {
+		v = variant[0]
+	}
+	src := sources.UnitsOfVariant(id, v)
 	if len(src) == 0 {
 		return nil, fmt.Errorf("filelist: unidade %s não encontrada", id)
 	}

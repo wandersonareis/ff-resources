@@ -84,8 +84,10 @@ type ImageDuplicate struct {
 // Sem nenhum dos dois a importação não tem destino: o backend assume
 // WriteMods (compatibilidade com chamadas antigas e com o import de antes).
 type ImageImportOptions struct {
-	WriteMods      bool `json:"write_mods"`
-	InsertFilelist bool `json:"insert_filelist"`
+	WriteMods      bool     `json:"write_mods"`
+	InsertFilelist bool     `json:"insert_filelist"`
+	Sources        []string `json:"sources,omitempty"`
+	Variant        string   `json:"variant,omitempty"`
 	// FilelistConflictResolution responde ao conflito de alvo alterado fora
 	// do app: "rebase" adota o estado atual; vazio/"abort" recusa o insert.
 	FilelistConflictResolution string `json:"filelist_conflict_resolution,omitempty"`

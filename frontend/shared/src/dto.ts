@@ -136,6 +136,13 @@ export interface ImportDestination {
   write_mods: boolean;
   insert_filelist: boolean;
   /**
+   * Fontes marcadas no modal: "neutral" e/ou siglas reais do áudio
+   * (u/c/a/v). Omitido = compatibilidade (neutro); [] = nenhuma fonte.
+   */
+  sources?: string[];
+  /** Alvo de uma execução interna por áudio (u/c/a/v). */
+  variant?: string;
+  /**
    * Só import de TEXTO: pula linhas cujo value é igual ao texto atual do ZTR
    * ou ao original/pristine. O import de binário pronto ignora.
    */
@@ -144,9 +151,20 @@ export interface ImportDestination {
   filelist_conflict_resolution?: string;
 }
 
+/** Fonte detectada para o modal de import (texto ou binários). */
+export interface ImportSource {
+  variant: string;
+  root: string;
+  files?: string[];
+  formats?: string[];
+  count: number;
+  targets?: string[];
+}
+
 /** Alvo do import cuja entrada no filelist mudou fora do app. */
 export interface FilelistConflictTarget {
   rel_path: string;
+  variant?: string;
   bin?: string;
   backup?: string;
   reason?: string;
@@ -289,6 +307,8 @@ export interface ImportSummary {
   version: string;
   source_lang?: string;
   target_lang?: string;
+  sources?: string[];
+  variant?: string;
   languages: string[];
   entry_count: number;
   total_indices: number;
@@ -334,6 +354,7 @@ export interface BulkTextFormat {
 /** Resumo de UM artefato de texto encontrado no bulk. */
 export interface BulkPreviewArtifact {
   path: string;
+  variant?: string;
   units: number;
   rows: number;
   /** Linhas que este artefato mudaria (respeita SkipIdentical). */
@@ -350,6 +371,8 @@ export interface BulkImportPreview {
   /** Formatos detectados nas fontes ativas (sem seleção padrão). */
   available_formats: BulkTextFormat[];
   root: string;
+  sources?: string[];
+  detected_sources?: ImportSource[];
   source_lang?: string;
   target_lang?: string;
   binaries: number;

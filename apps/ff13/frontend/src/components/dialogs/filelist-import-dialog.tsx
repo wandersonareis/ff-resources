@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FilelistConflictDialog } from '@/components/dialogs/filelist-conflict-dialog';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -37,6 +38,8 @@ export interface ImportNodeTarget {
   kind?: string;
   id: string;
   label: string;
+  /** Sigla real do filelist de áudio (u/c/a/v), quando conhecida. */
+  variant?: string;
   /** Imagem: a ref opaca é o próprio id. */
   image?: boolean;
 }
@@ -64,6 +67,7 @@ export function FilelistImportDialog({
   const [issuesOpen, setIssuesOpen] = useState<'warnings' | 'errors' | null>(null);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [imageMode, setImageMode] = useState<'image' | 'binary'>('image');
+  const [nodeVariant, setNodeVariant] = useState('');
   // Descarta o preview de uma seleção anterior quando o destino muda no meio.
   const validateSeq = useRef(0);
   const isImage = target?.image === true;
@@ -80,14 +84,32 @@ export function FilelistImportDialog({
     setIssuesOpen(null);
     setConflictOpen(false);
     setImageMode('image');
+    setNodeVariant('');
   }, [open]);
 
+  useEffect(() => {
+    setNodeVariant(target?.variant ?? '');
+  }, [target?.variant]);
+
   if (!target) return null;
+
+  const effectiveVariant = target.variant || nodeVariant;
+  const nodeVariants =
+    version === 'part3'
+      ? [
+          { code: 'a', label: 'Inglês (a)' },
+          { code: 'v', label: 'Japonês (v)' },
+        ]
+      : [
+          { code: 'u', label: 'Inglês (u)' },
+          { code: 'c', label: 'Japonês (c)' },
+        ];
 
   // Opções do import de TEXTO: a preferência global entra no payload (o
   // backend não vê o localStorage). Imagem/binário não usam o campo.
   const textOptions = (opts: dto.ImportDestination): dto.TextImportOptions => ({
     ...opts,
+    ...(effectiveVariant ? { variant: effectiveVariant } : {}),
     skip_identical: getSkipIdenticalText(),
   });
 
@@ -124,6 +146,14 @@ export function FilelistImportDialog({
       return;
     }
     if (path) void validate(path, next);
+  };
+
+  const changeVariant = (next: string): void => {
+    if (target.variant) return;
+    setNodeVariant(next);
+    setIssuesOpen(null);
+    setPath('');
+    setSummary(null);
   };
 
   const pick = async (): Promise<void> => {
@@ -237,6 +267,32 @@ export function FilelistImportDialog({
             ) : null}
 
             <ImportDestinationOptions options={options} onChange={changeOptions} disabled={busy} />
+
+            {!isImage ? (
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <span className="text-muted-foreground">Áudio:</span>
+                {target.variant ? (
+                  <Badge variant="outline">Somente {target.variant}</Badge>
+                ) : (
+                  <>
+                    {nodeVariants.map((v) => (
+                      <Button
+                        key={v.code}
+                        size="sm"
+                        variant={nodeVariant === v.code ? 'default' : 'outline'}
+                        disabled={busy}
+                        onClick={() => changeVariant(v.code)}
+                      >
+                        {v.label}
+                      </Button>
+                    ))}
+                    {!nodeVariant ? (
+                      <span className="text-muted-foreground">Automático (padrão da part)</span>
+                    ) : null}
+                  </>
+                )}
+              </div>
+            ) : null}
 
             {insertBlocked ? (
               <p className="rounded-md border border-warning/50 bg-warning/10 p-2 text-xs text-warning">

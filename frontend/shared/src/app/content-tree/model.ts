@@ -47,6 +47,8 @@ export interface SideNode {
   filelist?: boolean;
   /** Caminho absoluto do filelist que indexa este nó — só nas raízes. */
   filelistRoot?: string;
+  /** Sigla real do áudio do filelist (u/c/a/v), quando o nó é de um índice. */
+  variant?: string;
   /** Caminho interno indexado neste filelist ("" = raiz). */
   filelistPath?: string;
   /**
@@ -321,7 +323,8 @@ export function mergeLoadedChildren(
 
   const attach = (nodes: readonly SideNode[]): SideNode[] =>
     nodes.map((node) => {
-      const base = node.children && node.children.length > 0 ? node.children : (loaded.get(node.id) ?? []);
+      const base =
+        node.children && node.children.length > 0 ? node.children : (loaded.get(node.id) ?? []);
       if (base.length === 0) return node;
       return { ...node, children: attach(base) };
     });

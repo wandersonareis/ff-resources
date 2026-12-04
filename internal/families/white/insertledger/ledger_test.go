@@ -132,4 +132,11 @@ func TestFindBlob(t *testing.T) {
 	if _, ok := l.FindBlob("b", false, "aa"); ok {
 		t.Fatal("não deveria casar compressão diferente")
 	}
+	if _, ok := l.FindBlobVariant("b", "u", true, "aa"); ok {
+		t.Fatal("não deveria casar variante diferente")
+	}
+	l.Blobs[0].Variant = "u"
+	if _, ok := l.FindBlobVariant("b", "u", true, "aa"); !ok {
+		t.Fatal("deveria casar a variante u")
+	}
 }

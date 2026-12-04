@@ -184,6 +184,9 @@ func ListDirNodes(p parts.Part, root *TreeNode, dirPath string, zone string, roo
 			Kind:     kind,
 			Language: p.LanguageOf(child.Name),
 		}
+		if kind == common.KindIndex {
+			node.Variant = p.SiglaOf(child.Name)
+		}
 		if kind == common.KindFile {
 			// Arquivo de TEXTO (.ztr solto ou .bin container WPD): a folha
 			// abre a unidade de texto (a mesma da árvore /data). A

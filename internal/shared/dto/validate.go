@@ -21,6 +21,8 @@ type TextValidateItem struct {
 	// UnitID é a unidade alvo ("<dir>/<base>"). No bulk vem do metadata do
 	// artefato; no nó do filelist é a unidade do nó.
 	UnitID string `json:"unit_id"`
+	// Variant é o ALVO de áudio (u/c/a/v); vazio = neutro/padrão.
+	Variant string `json:"variant,omitempty"`
 	// Path é o artefato (json/strings/csv/xlsx/po).
 	Path string `json:"path"`
 	// SkipIdentical: no import por nó, pula linhas cujo value é igual ao texto
@@ -39,10 +41,11 @@ type TextValidateItem struct {
 // TextValidation é o resultado por item. Compatible=false bloqueia o item;
 // avisos permitem "importar mesmo assim".
 type TextValidation struct {
-	Path   string `json:"path"`
-	UnitID string `json:"unit_id"`
-	Kind   string `json:"kind"`
-	Source string `json:"source"`
+	Path    string `json:"path"`
+	UnitID  string `json:"unit_id"`
+	Variant string `json:"variant,omitempty"`
+	Kind    string `json:"kind"`
+	Source  string `json:"source"`
 	// Found=false: a unidade não existe no baseline (data/partN no bulk).
 	// É aviso, não erro — pode ser intencional e o usuário extrai depois.
 	Found bool `json:"found"`

@@ -71,6 +71,8 @@ type FilelistRoot struct {
 	Zone string `json:"zone,omitempty"`
 	// Language é o idioma do índice ("u"/"c"), quando o nome diz.
 	Language string `json:"language,omitempty"`
+	// Variant é a SIGLA REAL do índice ("u"/"c" no part1/2, "a"/"v" no part3).
+	Variant string `json:"variant,omitempty"`
 	// Source é a plataforma do índice ("win32"/"x360"/"ps3"), quando o
 	// nome diz. A plataforma é do ÍNDICE INTEIRO: as entradas herdam.
 	Source string `json:"source,omitempty"`
@@ -97,6 +99,8 @@ type FilelistNode struct {
 	Kind string `json:"kind,omitempty"`
 	// Language é o idioma do índice embutido ("u"/"c"), quando o nome diz.
 	Language string `json:"language,omitempty"`
+	// Variant é a sigla real do índice embutido (u/c/a/v), quando conhecida.
+	Variant string `json:"variant,omitempty"`
 	// UnitID é o id da UNIDADE DE TEXTO do arquivo ("<dir>/<base>"), quando
 	// o arquivo é texto (.ztr solto ou .bin container WPD). É o mesmo id da
 	// árvore /data: a folha do filelist abre a mesma unidade.
