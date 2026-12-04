@@ -15,9 +15,9 @@ import { LAYOUT_DEFAULTS_PX } from '@/lib/ffx/layout-storage';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import { usePersistedLayout } from '@/lib/ffx/use-persisted-layout';
 import { ImageInfoPanel } from './image-info-panel';
+import { ImportImagesDetailedDialog } from './import/import-images-detailed-dialog';
 import { ImageImportDialog } from './import-dialog';
-import { ImportImagesDetailedDialog } from './import-images-detailed-dialog';
-import { QuadsDialog } from './quads-dialog';
+import { QuadsDialog } from './quads/quads-dialog';
 import { ImageToolbar } from './toolbar';
 import { useImageActions } from './use-image-actions';
 

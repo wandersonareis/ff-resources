@@ -1,8 +1,8 @@
 'use client';
 
-import { LightningText } from '@/components/lightning-text';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { partUi } from '@/lib/parts';
+import { LightningText } from './lightning-text';
 
 const TITLE = 'FINAL FANTASY XIII Trilogy Resources Editor';
 const TITLE_CLASS = 'text-base sm:text-lg font-malva-medium text-gradient';

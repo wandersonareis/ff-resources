@@ -40,7 +40,7 @@ const BulkImportDialog = lazy(() =>
   })),
 );
 const ImportSummaryDialog = lazy(() =>
-  import('@/components/dialogs/import-summary-dialog').then((module) => ({
+  import('@/components/dialogs/import/summary/import-summary-dialog').then((module) => ({
     default: module.ImportSummaryDialog,
   })),
 );

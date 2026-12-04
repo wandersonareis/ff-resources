@@ -6,7 +6,6 @@ import { ScrollText } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { FilelistConflictDialog } from '@/components/dialogs/filelist-conflict-dialog';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
-import { ImportSummaryDetailsDialog } from '@/components/dialogs/import-summary-details-dialog';
 import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -18,17 +17,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import { type EntryKind, KIND_LABELS, resolveEntryLabel } from '@/lib/ffx/display-names';
+import { type EntryKind, KIND_LABELS } from '@/lib/ffx/display-names';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { useInsertAvailability } from '@/lib/ffx/use-insert-availability';
+import { ImportSummaryCounts } from './import-summary-counts';
+import { ImportSummaryDetailsDialog } from './import-summary-details-dialog';
+import { ImportSummaryTable } from './import-summary-table';
+import { ImportSummaryWarnings } from './import-summary-warnings';
 
 interface ImportSummaryDialogProps {
   summary: dto.ImportSummary | null;
@@ -99,8 +94,8 @@ export function ImportSummaryDialog({
     <>
       <Dialog
         open={open}
-        onOpenChange={(o) => {
-          if (!o || !importing) onOpenChange(o);
+        onOpenChange={(next) => {
+          if (!next || !importing) onOpenChange(next);
         }}
       >
         <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-3xl">
@@ -126,31 +121,7 @@ export function ImportSummaryDialog({
 
           {summary ? (
             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <Badge variant="outline">{summary.format.toUpperCase()}</Badge>
-                <Badge variant="outline">{kindLabel}</Badge>
-                <Badge variant="outline">{summary.version}</Badge>
-                {summary.source_lang && summary.target_lang ? (
-                  <Badge variant="outline">
-                    {summary.source_lang.toUpperCase()} → {summary.target_lang.toUpperCase()}
-                  </Badge>
-                ) : null}
-                {summary.sources?.length ? (
-                  <Badge variant="outline">fonte: {summary.sources.join(', ')}</Badge>
-                ) : null}
-                {summary.variant ? <Badge variant="outline">áudio: {summary.variant}</Badge> : null}
-                <span className="text-muted-foreground">{summary.entry_count} entrada(s)</span>
-                <span className="text-muted-foreground">{summary.total_indices} índice(s)</span>
-                <span className="text-muted-foreground">
-                  {summary.changed_texts} texto(s) alterado(s)
-                </span>
-                {summary.languages.length > 0 ? (
-                  <span className="text-muted-foreground">
-                    idiomas: {summary.languages.join(', ')}
-                  </span>
-                ) : null}
-              </div>
-              <p className="text-xs break-all text-muted-foreground">{summary.path}</p>
+              <ImportSummaryCounts summary={summary} kindLabel={kindLabel} />
 
               <Button
                 size="sm"
@@ -195,23 +166,11 @@ export function ImportSummaryDialog({
                 </div>
               ) : null}
 
-              {warnings.length > 0 ? (
-                <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
-                  <p className="font-semibold">Entradas ignoradas ({warnings.length})</p>
-                  <p className="mt-0.5">
-                    Estas entradas têm erro e serão <strong>ignoradas</strong> se você continuar —
-                    as demais importam normalmente.
-                  </p>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="mt-2 border-warning/50 text-warning hover:text-warning"
-                    onClick={() => setWarningsOpen(true)}
-                  >
-                    Ver entradas ignoradas
-                  </Button>
-                </div>
-              ) : null}
+              <ImportSummaryWarnings
+                warnings={warnings}
+                errors={errors}
+                onOpenWarnings={() => setWarningsOpen(true)}
+              />
 
               {conflictBlocked ? (
                 <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
@@ -224,62 +183,7 @@ export function ImportSummaryDialog({
                 </div>
               ) : null}
 
-              {blocked ? (
-                <div className="rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">
-                  <p className="font-semibold">Importação bloqueada ({errors.length}):</p>
-                  <ul className="list-disc pl-5">
-                    {errors.map((e) => (
-                      <li key={e}>{e}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-
-              {/* Mesma régua do modal de detalhes: container único rolando nos
-                dois eixos, header sticky (thead E th) para o topo travar
-                enquanto o corpo rola. */}
-              <Table containerClassName="max-h-64 overflow-auto rounded-md border">
-                <TableHeader className="sticky top-0 z-[5]">
-                  <TableRow>
-                    <TableHead className="sticky top-0 z-[5] bg-popover">Entrada</TableHead>
-                    <TableHead className="sticky top-0 z-[5] bg-popover">Índices</TableHead>
-                    <TableHead className="sticky top-0 z-[5] bg-popover">Store</TableHead>
-                    <TableHead className="sticky top-0 z-[5] bg-popover">Alterados</TableHead>
-                    <TableHead
-                      className={cn(
-                        'sticky top-0 z-[5] bg-popover',
-                        skipped.length > 0 && 'text-warning',
-                      )}
-                    >
-                      Ignoradas
-                    </TableHead>
-                    <TableHead className="sticky top-0 z-[5] bg-popover">Erro</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {entries.map((entry) => (
-                    <TableRow key={entry.id}>
-                      <TableCell className="font-medium">
-                        {resolveEntryLabel(kind, entry.id)}
-                      </TableCell>
-                      <TableCell>{entry.index_count}</TableCell>
-                      <TableCell>{entry.store_index_count}</TableCell>
-                      <TableCell>{entry.changed_texts}</TableCell>
-                      <TableCell
-                        className={cn(entry.skipped_rows > 0 && 'font-semibold text-warning')}
-                      >
-                        {entry.skipped_rows > 0 ? entry.skipped_rows : '—'}
-                      </TableCell>
-                      <TableCell
-                        className={entry.error ? 'text-destructive' : undefined}
-                        title={entry.error || undefined}
-                      >
-                        {entry.error || '—'}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <ImportSummaryTable entries={entries} kind={kind} skippedCount={skipped.length} />
             </div>
           ) : null}
 

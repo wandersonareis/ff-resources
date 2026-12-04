@@ -3,7 +3,7 @@
 import { useSelector } from '@tanstack/react-store';
 import { RefreshCw } from 'lucide-react';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ImportNodeTarget } from '@/components/dialogs/filelist-import-dialog';
+import type { ImportNodeTarget } from '@/components/dialogs/import/filelist/filelist-import-dialog';
 import { SearchControl } from '@/components/entry-view/content-tree/search-control';
 import {
   ContentTreeProvider,
@@ -27,7 +27,7 @@ import type { VbfExtractRequest } from './vbf-extract-dialog';
 
 /** Diálogos da árvore só entram no boot quando o fluxo é aberto. */
 const FilelistImportDialog = lazy(() =>
-  import('@/components/dialogs/filelist-import-dialog').then((module) => ({
+  import('@/components/dialogs/import/filelist/filelist-import-dialog').then((module) => ({
     default: module.FilelistImportDialog,
   })),
 );

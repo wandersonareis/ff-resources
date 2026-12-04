@@ -126,8 +126,8 @@ export function ImportSummaryDetailsDialog({
             <section className="space-y-2">
               <p className="text-sm font-medium">Entradas ignoradas ({warnings.length})</p>
               <ul className="list-disc space-y-1 pl-5 text-sm text-warning">
-                {warnings.map((w) => (
-                  <li key={w}>{w}</li>
+                {warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
                 ))}
               </ul>
             </section>
