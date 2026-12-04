@@ -4,7 +4,7 @@ import type * as dto from '@ff-resources/ui/dto';
 import { useHotkey } from '@tanstack/react-hotkeys';
 import { ChevronLeft, ChevronRight, Copy, ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { GameTextEditor } from '@/components/editor/game-text-editor';
+import { LazyGameTextEditor } from '@/components/editor/lazy-game-text-editor';
 import { getActiveTagSuggestionPopup } from '@/components/editor/tag-suggestion-popup';
 import { GameTextView } from '@/components/game-text-view';
 import { Button } from '@/components/ui/button';
@@ -318,7 +318,7 @@ export function TranslationCellDialog({
             <span className="text-xs font-semibold opacity-75">
               Tradução ({SOURCE_LANG}) — rascunho até salvar em binário
             </span>
-            <GameTextEditor
+            <LazyGameTextEditor
               value={text}
               onValueChange={(next) => {
                 setText(next);

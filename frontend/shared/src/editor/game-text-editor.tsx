@@ -3,112 +3,61 @@
 import { Editor } from '@tiptap/core';
 import { Color } from '@tiptap/extension-color';
 import StarterKit from '@tiptap/starter-kit';
-import { ChevronDown, DoorOpen, Eraser, Italic, Redo2, Trash2, Undo2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Button } from '../components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '../components/ui/dropdown-menu';
-import { Separator } from '../components/ui/separator';
-import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip';
-import { ColorPopover } from './color-popover';
-import { gameTextParser } from './game-text-parser';
-import { extractChipLabel, isLockedTagInner, type ColorDefinition } from './game-text-tags';
-import { splitLeadingPadding, summarizePadding } from './leading-padding';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApi } from '../api/ApiProvider';
+import { CleanMarksExtension } from './clean-marks.extension';
+import { createDoubleClickSelectionExtension } from './double-click-selection.extension';
+import type { IconTemplate, TemplateItem } from './editor-templates';
+import { GameTagExtension } from './game-tag.extension';
+import { gameTextParser } from './game-text-parser';
+import { GameTextStyle } from './game-text-style.extension';
+import { type ColorDefinition, extractChipLabel, isLockedTagInner } from './game-text-tags';
+import { LeadingEmptyBlockExtension } from './leading-empty-block.extension';
+import { splitLeadingPadding } from './leading-padding';
+import { LockedTagsExtension } from './locked-tags.extension';
+import { createPasteHandlerExtension } from './paste-handler.extension';
+import { createTagAutocompleteExtension } from './tag-autocomplete.extension';
 import {
   getChipValidator,
   loadTagCatalog,
   paletteFromCatalog,
   type TagCatalog,
 } from './tag-catalog';
-import { CleanMarksExtension } from './clean-marks.extension';
-import { createDoubleClickSelectionExtension } from './double-click-selection.extension';
-import { GameTagExtension } from './game-tag.extension';
-import { GameTextStyle } from './game-text-style.extension';
-import { LeadingEmptyBlockExtension } from './leading-empty-block.extension';
-import { LockedTagsExtension } from './locked-tags.extension';
-import { createPasteHandlerExtension } from './paste-handler.extension';
-import { createTagAutocompleteExtension } from './tag-autocomplete.extension';
 import { createTypedTagExtension } from './typed-tag.extension';
+import { EditorToolbar } from './ui/editor-toolbar';
+import { PaddingNotice } from './ui/padding-notice';
 
-interface TemplateItem {
-  /** Tag completa, ex: {BUTTON:31:X}. */
-  value: string;
-  /** Classes CSS dos tiles na sprite public/pad_icon.png (sequência). */
-  cls: string[];
+interface ToolbarSnapshot {
+  italic: boolean;
+  activeTag: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
 }
 
-/**
- * buttonMap completo exposto ao menu Botões — espelho do Go
- * (backend/core/encoding/encoding_players.go) na arte do Xbox do jogo:
- * 30 TRIANGLE→Y, 31 X→A, 32 CIRCLE→B, 33 SQUARE→X.
- * Dummy/Dummy2 (0x2D, 0x2E) ficam de fora: são dummies legados sem glifo
- * na sprite, e o chip deles continua textual.
- */
-const BUTTON_ITEMS: TemplateItem[] = [
-  { value: '{BUTTON:30:TRIANGLE}', cls: ['gb-y'] },
-  { value: '{BUTTON:31:X}', cls: ['gb-a'] },
-  { value: '{BUTTON:32:CIRCLE}', cls: ['gb-b'] },
-  { value: '{BUTTON:33:SQUARE}', cls: ['gb-x'] },
-  { value: '{BUTTON:34:L1}', cls: ['gb-lb'] },
-  { value: '{BUTTON:35:R1}', cls: ['gb-rb'] },
-  { value: '{BUTTON:36:L2}', cls: ['gb-lt'] },
-  { value: '{BUTTON:37:R2}', cls: ['gb-rt'] },
-  { value: '{BUTTON:38:START}', cls: ['gb-start'] },
-  { value: '{BUTTON:39:SELECT}', cls: ['gb-back'] },
-];
+const EMPTY_TOOLBAR: ToolbarSnapshot = {
+  italic: false,
+  activeTag: null,
+  canUndo: false,
+  canRedo: false,
+};
 
-/**
- * buttonMap dos direcionais (0x40–0x4F) completo — sequências de setas na
- * ordem do nome do código (como o jogo renderiza). "Direcional" (0x40) e
- * "All" (0x4F) usam o cursor ✛ do pad.
- */
-const DPAD_ITEMS: TemplateItem[] = [
-  { value: '{BUTTON:40:Direcional}', cls: ['gb-cursor'] },
-  { value: '{BUTTON:41:Direcional UP}', cls: ['gb-arrow-up'] },
-  { value: '{BUTTON:42:Direcional RIGHT}', cls: ['gb-arrow-right'] },
-  { value: '{BUTTON:43:Direcional Up+Right}', cls: ['gb-arrow-up', 'gb-arrow-right'] },
-  { value: '{BUTTON:44:Direcional DOWN}', cls: ['gb-arrow-down'] },
-  { value: '{BUTTON:45:Direcional Up+Down}', cls: ['gb-arrow-up', 'gb-arrow-down'] },
-  { value: '{BUTTON:46:Direcional Down+Right}', cls: ['gb-arrow-down', 'gb-arrow-right'] },
-  {
-    value: '{BUTTON:47:Direcional Up+Right+Down}',
-    cls: ['gb-arrow-up', 'gb-arrow-right', 'gb-arrow-down'],
-  },
-  { value: '{BUTTON:48:Direcional LEFT}', cls: ['gb-arrow-left'] },
-  { value: '{BUTTON:49:Direcional Up+Left}', cls: ['gb-arrow-up', 'gb-arrow-left'] },
-  { value: '{BUTTON:4A:Direcional Left+Right}', cls: ['gb-arrow-left', 'gb-arrow-right'] },
-  {
-    value: '{BUTTON:4B:Direcional Up+Left+Right}',
-    cls: ['gb-arrow-up', 'gb-arrow-left', 'gb-arrow-right'],
-  },
-  { value: '{BUTTON:4C:Direcional Left+Down}', cls: ['gb-arrow-left', 'gb-arrow-down'] },
-  {
-    value: '{BUTTON:4D:Direcional Up+Left+Down}',
-    cls: ['gb-arrow-up', 'gb-arrow-left', 'gb-arrow-down'],
-  },
-  {
-    value: '{BUTTON:4E:Direcional Left+Down+Right}',
-    cls: ['gb-arrow-left', 'gb-arrow-down', 'gb-arrow-right'],
-  },
-  { value: '{BUTTON:4F:Direcional All}', cls: ['gb-cursor'] },
-];
-
-interface IconTemplate {
-  label: string;
-  value: string;
+function readToolbarSnapshot(editor: Editor): ToolbarSnapshot {
+  return {
+    italic: editor.isActive('italic'),
+    activeTag: (editor.getAttributes('textStyle').gameColor as string | undefined) ?? null,
+    canUndo: editor.can().undo(),
+    canRedo: editor.can().redo(),
+  };
 }
 
-const ICON_TEMPLATES: IconTemplate[] = [
-  { label: 'Red Gate', value: '{ICON:80:Red Gate}' },
-  { label: 'Green Gate', value: '{ICON:81:Green Gate}' },
-  { label: 'Yellow Gate', value: '{ICON:82:Yellow Gate}' },
-  { label: 'Blue Gate', value: '{ICON:83:Blue Gate}' },
-];
+function sameToolbar(a: ToolbarSnapshot, b: ToolbarSnapshot): boolean {
+  return (
+    a.italic === b.italic &&
+    a.activeTag === b.activeTag &&
+    a.canUndo === b.canUndo &&
+    a.canRedo === b.canRedo
+  );
+}
 
 export interface GameTextEditorProps {
   /** Texto canônico com tags (ex: linha de TextRow.text[lang]). */
@@ -142,7 +91,7 @@ export function GameTextEditor({
   /** `value` atual sem depender do closure da criação do editor. */
   const valueRef = useRef(value);
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [, setTick] = useState(0);
+  const [toolbar, setToolbar] = useState<ToolbarSnapshot>(EMPTY_TOOLBAR);
   // undefined = catálogo ainda carregando (o editor só nasce com ele pronto:
   // parse, colagem e tags digitadas precisam do MESMO validador).
   const api = useApi();
@@ -233,13 +182,18 @@ export function GameTextEditor({
           queueMicrotask(() => (suppressUpdate.current = false));
         }
       },
-      onTransaction: () => setTick((t) => t + 1),
+      onTransaction: ({ editor: updated }) => {
+        const next = readToolbarSnapshot(updated);
+        setToolbar((prev) => (sameToolbar(prev, next) ? prev : next));
+      },
     });
     lastEmittedValue.current = value;
     setEditor(ed);
+    setToolbar(readToolbarSnapshot(ed));
     return () => {
       ed.destroy();
       setEditor(null);
+      setToolbar(EMPTY_TOOLBAR);
     };
   }, [catalog, palette, version]);
 
@@ -256,43 +210,47 @@ export function GameTextEditor({
     lastEmittedValue.current = value;
   }, [editor, value, catalog]);
 
-  const insertControlTag = (template: TemplateItem | IconTemplate) => {
-    if (!editor) return;
-    const inner = template.value.slice(1, -1);
-    editor
-      .chain()
-      .focus()
-      .insertContent({
-        type: 'gameTag',
-        attrs: {
-          value: template.value,
-          label: extractChipLabel(inner),
-          locked: isLockedTagInner(inner),
-          // Mesmo critério do parse: um template que não round-tripa
-          // aparece marcado, não "ok" na tela e errado no binário.
-          invalid: !getChipValidator(catalog ?? null)(inner),
-        },
-      })
-      .run();
-  };
+  const insertControlTag = useCallback(
+    (template: TemplateItem | IconTemplate) => {
+      if (!editor) return;
+      const inner = template.value.slice(1, -1);
+      editor
+        .chain()
+        .focus()
+        .insertContent({
+          type: 'gameTag',
+          attrs: {
+            value: template.value,
+            label: extractChipLabel(inner),
+            locked: isLockedTagInner(inner),
+            // Mesmo critério do parse: um template que não round-tripa
+            // aparece marcado, não "ok" na tela e errado no binário.
+            invalid: !getChipValidator(catalog ?? null)(inner),
+          },
+        })
+        .run();
+    },
+    [editor, catalog],
+  );
 
-  const activeTag =
-    (editor?.getAttributes('textStyle').gameColor as string | undefined) ?? null;
   const { padding } = splitLeadingPadding(value);
 
-  const selectColor = (color: ColorDefinition) => {
-    if (!editor) return;
-    const chain = editor.chain().focus();
-    if (color.tag) {
-      chain.setMark('textStyle', { color: color.hex, gameColor: color.tag }).run();
-    } else {
-      chain.setColor(color.hex).run();
-    }
-  };
+  const selectColor = useCallback(
+    (color: ColorDefinition) => {
+      if (!editor) return;
+      const chain = editor.chain().focus();
+      if (color.tag) {
+        chain.setMark('textStyle', { color: color.hex, gameColor: color.tag }).run();
+      } else {
+        chain.setColor(color.hex).run();
+      }
+    },
+    [editor],
+  );
 
-  const resetColor = () => {
+  const resetColor = useCallback(() => {
     editor?.chain().focus().unsetMark('textStyle').run();
-  };
+  }, [editor]);
 
   /**
    * Remove o padding de tela do rascunho. O prefixo fica FORA do documento
@@ -305,7 +263,7 @@ export function GameTextEditor({
    * vazios à frente (colar `{TEXT_NEWLINE}…`), deixá-los no ProseMirror faria
    * o próximo onUpdate serializar o prefixo de novo — o padding voltaria.
    */
-  const removePadding = () => {
+  const removePadding = useCallback(() => {
     const { body } = splitLeadingPadding(valueRef.current);
     if (body === valueRef.current) return;
     if (editor && catalog !== undefined) {
@@ -324,130 +282,25 @@ export function GameTextEditor({
     valueRef.current = body;
     lastEmittedValue.current = body;
     onValueChangeRef.current(body);
-  };
+  }, [editor, catalog, version, palette]);
 
   return (
     <div ref={popupContainerRef} className="relative flex min-h-0 flex-1 flex-col gap-2">
-      <div
-        className="flex shrink-0 flex-wrap items-center justify-between gap-1 rounded border border-border px-2 py-1"
-        role="toolbar"
-        aria-label="Formatação do texto do jogo"
-      >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="data-[active=true]:bg-accent data-[active=true]:text-accent-foreground"
-              data-active={editor?.isActive('italic') ?? false}
-              onClick={() => editor?.chain().focus().toggleItalic().run()}
-              aria-label="Itálico"
-            >
-              <Italic size={20} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Itálico ({'{TEXT_ITALIC}'})</TooltipContent>
-        </Tooltip>
+      <EditorToolbar
+        editor={editor}
+        palette={palette}
+        catalogError={catalogError}
+        lang={lang}
+        activeTag={toolbar.activeTag}
+        italic={toolbar.italic}
+        canUndo={toolbar.canUndo}
+        canRedo={toolbar.canRedo}
+        onInsert={insertControlTag}
+        onSelectColor={selectColor}
+        onResetColor={resetColor}
+      />
 
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => editor?.chain().focus().unsetItalic().run()}
-            >
-              <Eraser size={20} />
-              Normal
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Texto normal ({'{TEXT_NORMAL}'})</TooltipContent>
-        </Tooltip>
-
-        <Separator orientation="vertical" className="my-1 w-px" />
-
-        <SpriteTemplateDropdown
-          ariaLabel="Botões ({BUTTON:…})"
-          tooltip="Inserir botão ({BUTTON:…})"
-          items={BUTTON_ITEMS}
-          triggerCls={['gb-a']}
-          onSelect={insertControlTag}
-        />
-        <SpriteTemplateDropdown
-          ariaLabel="Direcionais ({BUTTON:…})"
-          tooltip="Inserir direcional ({BUTTON:…})"
-          items={DPAD_ITEMS}
-          triggerCls={['gb-cursor']}
-          onSelect={insertControlTag}
-        />
-        <TemplateDropdown
-          ariaLabel="Ícones ({ICON:…})"
-          tooltip="Inserir ícone ({ICON:…})"
-          icon={<DoorOpen size={20} />}
-          templates={ICON_TEMPLATES}
-          onSelect={insertControlTag}
-        />
-
-        <Separator orientation="vertical" className="my-1 w-px" />
-
-        <ColorPopover
-          colors={palette}
-          activeTag={activeTag}
-          error={catalogError}
-          lang={lang}
-          onSelect={selectColor}
-          onReset={resetColor}
-        />
-
-        <Separator orientation="vertical" className="my-1 w-px" />
-
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={!editor?.can().undo()}
-              aria-label="Desfazer"
-              onClick={() => editor?.chain().focus().undo().run()}
-            >
-              <Undo2 size={20} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Desfazer</TooltipContent>
-        </Tooltip>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={!editor?.can().redo()}
-              aria-label="Refazer"
-              onClick={() => editor?.chain().focus().redo().run()}
-            >
-              <Redo2 size={20} />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>Refazer</TooltipContent>
-        </Tooltip>
-      </div>
-
-      {padding !== '' && (
-        <div
-          className="group/padding flex w-fit shrink-0 items-center gap-1 text-xs text-muted-foreground"
-          title="Espaços/quebras intencionais do jogo, preservados automaticamente. Use a lixeira para removê-los."
-        >
-          <span>␍ padding de tela:</span>
-          <code className="rounded bg-muted px-1">{summarizePadding(padding)}</code>
-          <button
-            type="button"
-            aria-label="Remover padding de tela"
-            title="Remover o padding de tela (espaços/quebras iniciais) desta tradução"
-            className="pointer-events-none shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:pointer-events-auto focus-visible:opacity-100 group-focus-within/padding:pointer-events-auto group-focus-within/padding:opacity-100 group-hover/padding:pointer-events-auto group-hover/padding:opacity-100"
-            onClick={removePadding}
-          >
-            <Trash2 size={14} aria-hidden />
-          </button>
-        </div>
-      )}
+      <PaddingNotice padding={padding} onRemove={removePadding} />
       <div
         ref={hostRef}
         // Host é flex coluna + rolagem interna: o contenteditable (.tiptap)
@@ -468,90 +321,5 @@ export function GameTextEditor({
         className="flex min-h-40 flex-1 flex-col overflow-y-auto rounded border border-border p-3 outline-none transition-colors focus-within:border-ring [&_.tiptap]:flex-1 [&_.tiptap]:p-1 [&_.tiptap]:outline-none [&_.tiptap_p]:mb-2 [&_.tiptap_p:last-child]:mb-0"
       />
     </div>
-  );
-}
-
-/**
- * Menu de templates textuais (Ícones — gates não têm tile na sprite).
- */
-function TemplateDropdown({
-  ariaLabel,
-  icon,
-  templates,
-  tooltip,
-  onSelect,
-}: {
-  ariaLabel: string;
-  icon: React.ReactNode;
-  templates: IconTemplate[];
-  tooltip: string;
-  onSelect: (t: IconTemplate) => void;
-}) {
-  return (
-    <Tooltip>
-      <DropdownMenu>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" aria-label={ariaLabel}>
-              {icon}
-              <ChevronDown size={14} />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <DropdownMenuContent>
-          {templates.map((t) => (
-            <DropdownMenuItem key={t.value} onSelect={() => onSelect(t)}>
-              {t.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * Menu só-ícone de controles (Botões / Direcionais): trigger com glifo da
- * sprite e itens ícone + nome do buttonMap.
- */
-function SpriteTemplateDropdown({
-  ariaLabel,
-  tooltip,
-  items,
-  triggerCls,
-  onSelect,
-}: {
-  ariaLabel: string;
-  tooltip: string;
-  items: TemplateItem[];
-  triggerCls: string[];
-  onSelect: (t: TemplateItem) => void;
-}) {
-  return (
-    <Tooltip>
-      <DropdownMenu>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" aria-label={ariaLabel}>
-              {triggerCls.map((cls) => (
-                <span key={cls} className={`gb-sprite gb-trigger-ico ${cls}`} aria-hidden="true" />
-              ))}
-              <ChevronDown size={14} />
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <DropdownMenuContent align="start" className="max-h-85 overflow-y-auto">
-          {items.map((t) => (
-            <DropdownMenuItem key={t.value} onSelect={() => onSelect(t)}>
-              {t.cls.map((cls) => (
-                <span key={cls} className={`gb-sprite gb-menu-item ${cls}`} />
-              ))}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-      <TooltipContent>{tooltip}</TooltipContent>
-    </Tooltip>
   );
 }

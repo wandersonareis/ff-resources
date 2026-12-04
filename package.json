@@ -1,0 +1,14 @@
+{
+  "name": "ff-resources",
+  "private": true,
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "typecheck:tsrs": "bun run --cwd apps/ff13/frontend typecheck:tsrs && bun run --cwd apps/ffx/frontend typecheck:tsrs",
+    "typecheck:tsrs:ff13": "bun run --cwd apps/ff13/frontend typecheck:tsrs",
+    "typecheck:tsrs:ffx": "bun run --cwd apps/ffx/frontend typecheck:tsrs",
+    "typecheck": "bun run --cwd apps/ff13/frontend typecheck && bun run --cwd apps/ffx/frontend typecheck",
+    "check:all": "bun run --cwd apps/ff13/frontend check:all && bun run --cwd apps/ffx/frontend check:all",
+    "check:all:ff13": "bun run --cwd apps/ff13/frontend check:all",
+    "check:all:ffx": "bun run --cwd apps/ffx/frontend check:all"
+  }
+}

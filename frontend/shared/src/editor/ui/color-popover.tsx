@@ -1,5 +1,5 @@
 import { ChevronDown, Palette, RotateCcw } from 'lucide-react';
-import { Button } from '../components/ui/button';
+import { Button } from '../../components/ui/button';
 import {
   Popover,
   PopoverContent,
@@ -7,8 +7,8 @@ import {
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
-} from '../components/ui/popover';
-import type { ColorDefinition } from './game-text-tags';
+} from '../../components/ui/popover';
+import type { ColorDefinition } from '../game-text-tags';
 
 export interface ColorPopoverProps {
   /** Paleta do idioma; null = indisponível. */

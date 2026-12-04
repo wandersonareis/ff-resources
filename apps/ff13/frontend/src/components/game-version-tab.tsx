@@ -1,10 +1,8 @@
 'use client';
 
 import { useSelector } from '@tanstack/react-store';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { PreloadVersions, SetUnsavedEdits } from '@/adapters/ffxresources/app';
-import { ImageActionDialogs } from '@/components/dialogs/image-action-dialogs';
-import { TranslationDialog } from '@/components/dialogs/translation-dialog';
 import { ContentTree } from '@/components/entry-view/content-tree';
 import { EntryTable } from '@/components/entry-view/entry-table';
 import { TableBar } from '@/components/entry-view/entry-table/table-bar';
@@ -28,6 +26,18 @@ import { NARROW_QUERY, useMediaQuery } from '@/lib/ffx/use-media-query';
 import { usePersistedLayout } from '@/lib/ffx/use-persisted-layout';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
 
+/** Diálogos pesados da aba só entram quando abertos. */
+const TranslationDialog = lazy(() =>
+  import('@/components/dialogs/translation-dialog').then((module) => ({
+    default: module.TranslationDialog,
+  })),
+);
+const ImageActionDialogs = lazy(() =>
+  import('@/components/dialogs/image-action-dialogs').then((module) => ({
+    default: module.ImageActionDialogs,
+  })),
+);
+
 /**
  * Aba de uma versão do jogo: só orquestra. O estado compartilhado entre
  * árvore, tabela e diálogo vive no store da view (createEntryView) — um por
@@ -36,6 +46,8 @@ import { useWailsEvent } from '@/lib/ffx/use-wails-event';
 export function GameVersionTab({ version }: { version: GameVersionId }) {
   const view: EntryView = useMemo(() => createEntryView(version), [version]);
   const { store: drafts, snapshot } = useEditDraft();
+  const translationOpen = useSelector(view.store, (s) => s.dialogOpen);
+  const imageActionOpen = useSelector(view.store, (s) => s.imageAction !== null);
   const activeKind = useSelector(view.store, (s) => s.activeKind);
   const selectedEntry = useSelector(view.store, (s) => s.selectedEntry);
   const loading = useSelector(view.store, (s) => s.loading);
@@ -226,10 +238,18 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
         </div>
       ) : null}
 
-      <TranslationDialog view={view} />
+      {translationOpen ? (
+        <Suspense fallback={null}>
+          <TranslationDialog view={view} />
+        </Suspense>
+      ) : null}
       {/* Ações de imagem (extrair/replicar/deletar): um diálogo só, aberto
           pelo menu da árvore ou pelos botões do painel. */}
-      <ImageActionDialogs view={view} />
+      {imageActionOpen ? (
+        <Suspense fallback={null}>
+          <ImageActionDialogs view={view} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

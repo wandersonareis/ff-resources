@@ -1,9 +1,15 @@
 'use client';
 
-import { useEffect } from 'react';
-import { ConfigDialogContent } from '@/components/dialogs/config-dialog';
+import { lazy, Suspense, useEffect } from 'react';
 import { applyConfigSnapshot, loadConfigSnapshot } from '@/lib/ffx/config-store';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
+
+/** O corpo de Configurações só carrega quando esta janela abre. */
+const ConfigDialogContent = lazy(() =>
+  import('@/components/dialogs/config/config-dialog').then((module) => ({
+    default: module.ConfigDialogContent,
+  })),
+);
 
 /**
  * Conteúdo da janela filha de Configurações (/w/#config).
@@ -24,7 +30,9 @@ export function ConfigWindowContent() {
 
   return (
     <div className="grid gap-4 p-4 text-sm">
-      <ConfigDialogContent />
+      <Suspense fallback={null}>
+        <ConfigDialogContent />
+      </Suspense>
     </div>
   );
 }

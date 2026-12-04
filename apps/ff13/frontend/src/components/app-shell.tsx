@@ -2,16 +2,12 @@
 
 import { useHotkey, useHotkeys } from '@tanstack/react-hotkeys';
 import { useSelector } from '@tanstack/react-store';
-import { startTransition, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, startTransition, useCallback, useEffect, useState } from 'react';
 import { QuitApp } from '@/adapters/ffxresources/app';
 import { SetGameVersion } from '@/adapters/ffxresources/configservice';
-import { ConfigDialog } from '@/components/dialogs/config-dialog';
-import { DeleteOrphanDialog } from '@/components/dialogs/delete-orphan-dialog';
-import { PruneOrphansDialog } from '@/components/dialogs/prune-orphans-dialog';
 import { ExportImportControls } from '@/components/export-import-controls';
 import { GameVersionTab } from '@/components/game-version-tab';
 import { AppHeader } from '@/components/header';
-import { LogDrawer } from '@/components/log-drawer';
 import { ProgressModal } from '@/components/progress/progress-modal';
 import { ProgressNotifier } from '@/components/progress-notifier';
 import { StatusBar } from '@/components/status-bar/status-bar';
@@ -23,10 +19,13 @@ import {
   setConfigDialogOpen,
 } from '@/lib/ffx/config-dialog-store';
 import { applyConfigSnapshot, commitEnableMods, loadConfigSnapshot } from '@/lib/ffx/config-store';
+import { deleteOrphanStore } from '@/lib/ffx/delete-orphan-store';
 import { editDraft } from '@/lib/ffx/edit-draft';
 import { EXPORT_FORMAT_LABELS, exportSelection } from '@/lib/ffx/export-selection';
 import { openFileFind } from '@/lib/ffx/find-store';
 import { GAME_VERSIONS, type GameVersionId } from '@/lib/ffx/game-version';
+import { useLogWindowOpen } from '@/lib/ffx/log-window-store';
+import { pruneConfirmStore } from '@/lib/ffx/prune-confirm-store';
 import { saveAllDrafts } from '@/lib/ffx/save-all';
 import { openSearchDialog } from '@/lib/ffx/search-store';
 import { SHORTCUTS, shortcutTip, versionTabKeys } from '@/lib/ffx/shortcuts';
@@ -34,12 +33,35 @@ import { tabStorage } from '@/lib/ffx/tab-storage';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
 
+/** Configurações só entram no boot quando o usuário abre o diálogo. */
+const ConfigDialog = lazy(() =>
+  import('@/components/dialogs/config/config-dialog').then((module) => ({
+    default: module.ConfigDialog,
+  })),
+);
+const PruneOrphansDialog = lazy(() =>
+  import('@/components/dialogs/prune-orphans-dialog').then((module) => ({
+    default: module.PruneOrphansDialog,
+  })),
+);
+const DeleteOrphanDialog = lazy(() =>
+  import('@/components/dialogs/delete-orphan-dialog').then((module) => ({
+    default: module.DeleteOrphanDialog,
+  })),
+);
+const LogDrawer = lazy(() =>
+  import('@/components/log-drawer').then((module) => ({ default: module.LogDrawer })),
+);
+
 export function AppShell() {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [saving, setSaving] = useState(false);
   // Diálogo de Configurações: estado no store de módulo — a árvore de
   // containers também o abre (aviso "aponte o executável").
   const configOpen = useSelector(configDialogStore, (s) => s.open);
+  const pruneOpen = useSelector(pruneConfirmStore, (s) => s.open);
+  const deleteOrphanOpen = useSelector(deleteOrphanStore, (s) => s.request !== null);
+  const logOpen = useLogWindowOpen();
 
   const setVersion = useCallback(async (version: GameVersionId) => {
     await SetGameVersion(version);
@@ -212,10 +234,26 @@ export function AppShell() {
 
       <StatusBar />
 
-      <ConfigDialog open={configOpen} onOpenChange={setConfigDialogOpen} />
-      <PruneOrphansDialog />
-      <DeleteOrphanDialog />
-      <LogDrawer />
+      {configOpen ? (
+        <Suspense fallback={null}>
+          <ConfigDialog open onOpenChange={setConfigDialogOpen} />
+        </Suspense>
+      ) : null}
+      {pruneOpen ? (
+        <Suspense fallback={null}>
+          <PruneOrphansDialog />
+        </Suspense>
+      ) : null}
+      {deleteOrphanOpen ? (
+        <Suspense fallback={null}>
+          <DeleteOrphanDialog />
+        </Suspense>
+      ) : null}
+      {logOpen ? (
+        <Suspense fallback={null}>
+          <LogDrawer />
+        </Suspense>
+      ) : null}
       <ProgressNotifier />
       <ProgressModal />
     </div>

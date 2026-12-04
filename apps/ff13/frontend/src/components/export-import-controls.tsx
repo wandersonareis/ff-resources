@@ -3,9 +3,7 @@
 import type * as dto from '@ff-resources/ui/dto';
 import { Events } from '@wailsio/runtime';
 import { ChevronDown, Download, FileUp, FolderInput, ListChecks, Upload } from 'lucide-react';
-import { useCallback, useState } from 'react';
-import { BulkImportDialog } from '@/components/dialogs/bulk-import-dialog';
-import { ImportSummaryDialog } from '@/components/dialogs/import-summary-dialog';
+import { lazy, Suspense, useCallback, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -34,6 +32,18 @@ import {
   previewImport,
   selectImportFile,
 } from '@/lib/ffx/tree-data';
+
+/** Diálogos pesados só entram no boot quando o usuário abre o fluxo. */
+const BulkImportDialog = lazy(() =>
+  import('@/components/dialogs/import/bulk-import/bulk-import-dialog').then((module) => ({
+    default: module.BulkImportDialog,
+  })),
+);
+const ImportSummaryDialog = lazy(() =>
+  import('@/components/dialogs/import-summary-dialog').then((module) => ({
+    default: module.ImportSummaryDialog,
+  })),
+);
 
 /**
  * Opções do import de TEXTO: a preferência global entra no payload (o backend
@@ -291,23 +301,31 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <ImportSummaryDialog
-        summary={importSummary}
-        open={importSummary !== null}
-        importing={importing}
-        options={importOptions}
-        onOptionsChange={setImportOptions}
-        onOpenChange={(open) => {
-          if (!open && !importing) setImportSummary(null);
-        }}
-        onConfirm={(resolution) => void onConfirmImport(resolution)}
-      />
-      <BulkImportDialog
-        open={bulkOpen}
-        version={version}
-        onOpenChange={setBulkOpen}
-        onDone={() => afterTextImport({ write_mods: true, insert_filelist: true })}
-      />
+      {importSummary !== null ? (
+        <Suspense fallback={null}>
+          <ImportSummaryDialog
+            summary={importSummary}
+            open
+            importing={importing}
+            options={importOptions}
+            onOptionsChange={setImportOptions}
+            onOpenChange={(open) => {
+              if (!open && !importing) setImportSummary(null);
+            }}
+            onConfirm={(resolution) => void onConfirmImport(resolution)}
+          />
+        </Suspense>
+      ) : null}
+      {bulkOpen ? (
+        <Suspense fallback={null}>
+          <BulkImportDialog
+            open
+            version={version}
+            onOpenChange={setBulkOpen}
+            onDone={() => afterTextImport({ write_mods: true, insert_filelist: true })}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

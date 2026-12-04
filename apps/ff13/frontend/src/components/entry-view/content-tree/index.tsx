@@ -2,12 +2,8 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FilelistExportDialog } from '@/components/dialogs/filelist-export-dialog';
-import {
-  FilelistImportDialog,
-  type ImportNodeTarget,
-} from '@/components/dialogs/filelist-import-dialog';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { ImportNodeTarget } from '@/components/dialogs/filelist-import-dialog';
 import { SearchControl } from '@/components/entry-view/content-tree/search-control';
 import {
   ContentTreeProvider,
@@ -20,15 +16,32 @@ import { highlightedNodeId, type SideNode } from '@/lib/ffx/content-tree/model';
 import type { EntryKind } from '@/lib/ffx/display-names';
 import { useExportSelection } from '@/lib/ffx/export-selection';
 import { ALL_FF13_KINDS, entryKindsFor, imageKindsFor } from '@/lib/ffx/kinds';
-import { openSearchDialog } from '@/lib/ffx/search-store';
+import { openSearchDialog, searchStoreFor } from '@/lib/ffx/search-store';
 import { useVbfSelection } from '@/lib/ffx/vbf-selection';
 import { partUi } from '@/lib/parts';
 import { EntryActionsMenu } from '../entry-actions-menu';
 import type { EntryView } from '../entry-view-store';
-import { SearchDialog } from '../search/search-dialog';
 import { useContentTreeActions } from './use-content-tree-actions';
 import { useContentTreeHotkeys } from './use-content-tree-hotkeys';
-import { VbfExtractDialog, type VbfExtractRequest } from './vbf-extract-dialog';
+import type { VbfExtractRequest } from './vbf-extract-dialog';
+
+/** Diálogos da árvore só entram no boot quando o fluxo é aberto. */
+const FilelistImportDialog = lazy(() =>
+  import('@/components/dialogs/filelist-import-dialog').then((module) => ({
+    default: module.FilelistImportDialog,
+  })),
+);
+const FilelistExportDialog = lazy(() =>
+  import('@/components/dialogs/filelist-export-dialog').then((module) => ({
+    default: module.FilelistExportDialog,
+  })),
+);
+const VbfExtractDialog = lazy(() =>
+  import('./vbf-extract-dialog').then((module) => ({ default: module.VbfExtractDialog })),
+);
+const SearchDialog = lazy(() =>
+  import('../search/search-dialog').then((module) => ({ default: module.SearchDialog })),
+);
 
 /**
  * Sidebar da aba: árvore de kinds/grupos/arquivos com expandir, seleção de
@@ -44,6 +57,7 @@ import { VbfExtractDialog, type VbfExtractRequest } from './vbf-extract-dialog';
  */
 export function ContentTree({ view }: { view: EntryView }) {
   const { version, store, actions } = view;
+  const searchOpen = useSelector(searchStoreFor(version), (state) => state.open);
   // Particularidades de UI do jogo (rótulos, agrupamento de /data).
   const part = partUi(version);
   const roots = useSelector(store, (s) => s.roots);
@@ -242,34 +256,50 @@ export function ContentTree({ view }: { view: EntryView }) {
           </ContentTreeProvider>
         </div>
       </EntryActionsMenu>
-      <FilelistImportDialog
-        open={importTarget !== null}
-        target={importTarget}
-        version={version}
-        onOpenChange={(openNow) => {
-          if (!openNow) setImportTarget(null);
-        }}
-        onDone={() => void view.actions.reload()}
-      />
-      <FilelistExportDialog
-        open={exportOpen}
-        count={selectedFilelistCount}
-        onOpenChange={setExportOpen}
-        onConfirm={() => {
-          setExportOpen(false);
-          void treeActions.runFilelistExport();
-        }}
-      />
-      <VbfExtractDialog
-        key={extractRequest?.requestId ?? 'closed'}
-        request={extractRequest}
-        onClose={closeExtractDialog}
-        onDone={() => {
-          setExtractRequest(null);
-          void actions.coldReload();
-        }}
-      />
-      <SearchDialog view={view} />
+      {importTarget !== null ? (
+        <Suspense fallback={null}>
+          <FilelistImportDialog
+            open
+            target={importTarget}
+            version={version}
+            onOpenChange={(openNow) => {
+              if (!openNow) setImportTarget(null);
+            }}
+            onDone={() => void view.actions.reload()}
+          />
+        </Suspense>
+      ) : null}
+      {exportOpen ? (
+        <Suspense fallback={null}>
+          <FilelistExportDialog
+            open
+            count={selectedFilelistCount}
+            onOpenChange={setExportOpen}
+            onConfirm={() => {
+              setExportOpen(false);
+              void treeActions.runFilelistExport();
+            }}
+          />
+        </Suspense>
+      ) : null}
+      {extractRequest !== null ? (
+        <Suspense fallback={null}>
+          <VbfExtractDialog
+            key={extractRequest.requestId}
+            request={extractRequest}
+            onClose={closeExtractDialog}
+            onDone={() => {
+              setExtractRequest(null);
+              void actions.coldReload();
+            }}
+          />
+        </Suspense>
+      ) : null}
+      {searchOpen ? (
+        <Suspense fallback={null}>
+          <SearchDialog view={view} />
+        </Suspense>
+      ) : null}
     </aside>
   );
 }
