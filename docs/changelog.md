@@ -1,5 +1,22 @@
 # Não lançado
 
+## FFX / FF13 — detecção de instalação pela Steam
+
+- Novo pacote compartilhado `internal/platform/steam`: recebe o app ID e
+  devolve o diretório de instalação. A raiz do Steam é descoberta por sistema
+  (registry no Windows e caminhos padrão em Linux/macOS), as bibliotecas saem
+  de `libraryfolders.vdf` e o caminho final do `installdir` do `appmanifest`.
+- FFX e FF13 ganharam um `GameInstallService` que chama o detector e aplica a
+  validação da família. A detecção automática é silenciosa.
+- Startup: caminho vazio sempre detecta; inválido tenta um candidato válido e
+  troca sem aviso; sem candidato válido, mantém o caminho atual. No FF13 a aba
+  ativa é resolvida primeiro e as outras em background antes da carga dos
+  filelists.
+- FFX: validação de `FFX.exe`/`FFX-2.exe` + containers `.vbf`, com aviso de
+  versão ativa e botão de detecção no painel.
+- FF13: validação por part, aviso `GameRootMissing` para a part ativa quando
+  não há caminho válido nem detecção, e botão de detecção no painel.
+
 # 1.2.0
 
 ## Launcher — nova interface e abertura dos apps

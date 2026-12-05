@@ -107,7 +107,7 @@ export async function ExportEntry(
   langs?: string[],
   ..._args: any[]
 ): Promise<string[]> {
-  return (await ff13.ExportEntry(partOf(version), id, langs ?? null)) ?? [];
+  return (await ff13.ExportEntry(partOf(version), id, langs ?? [])) ?? [];
 }
 
 const defaultExportOptions = { decode: true, extract: false };
@@ -124,7 +124,7 @@ export async function ExportArtifactBatch(
     (await ff13.ExportArtifactBatch(
       items ?? null,
       partOf(version),
-      langs ?? null,
+      langs ?? [],
       String(format ?? ''),
       options ?? defaultExportOptions,
     )) ?? []

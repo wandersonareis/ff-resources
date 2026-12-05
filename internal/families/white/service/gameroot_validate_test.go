@@ -83,6 +83,25 @@ func TestValidateGameRootChecksTextPair(t *testing.T) {
 	}
 }
 
+// ValidateGameRootAt usa a raiz recebida, sem consultar a config — é a régua
+// usada para aprovar candidatos da detecção antes de gravá-los.
+func TestValidateGameRootAtUsesGivenRoot(t *testing.T) {
+	root := writePart1Install(t, 16)
+
+	got := Service{}.ValidateGameRootAt("part1", root)
+	if !got.Configured || !got.OK {
+		t.Fatalf("raiz explícita válida recusada: %+v", got)
+	}
+	if got.Root != root {
+		t.Fatalf("Root = %q, queria %q", got.Root, root)
+	}
+
+	got = Service{}.ValidateGameRootAt("part1", filepath.Join(root, "nao-existe"))
+	if got.OK {
+		t.Fatalf("raiz inexistente aceita: %+v", got)
+	}
+}
+
 // Pasta configurada mas inexistente falha (caminho preenchido precisa valer).
 func TestValidateGameRootMissingDir(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", filepath.Join(t.TempDir(), "nao-existe"))

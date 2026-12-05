@@ -178,6 +178,28 @@ núcleo. O `profile/metadata` monta as chaves canônicas dos artefatos (event/
 objects/help/macro/image) e o `artifactpaths` resolve os caminhos `edits/` —
 ambos exclusivos do FFX.
 
+### Detecção de instalação (FFX/FF13)
+
+- **`internal/platform/steam`** resolve **app ID → diretório de instalação**.
+  Não conhece jogo, executável nem conteúdo: a única entrada é o ID e a saída
+  é o caminho (ou lista de candidatos). A raiz do Steam é descoberta por
+  sistema, em arquivo com build tag (`root_windows.go` usa o registry;
+  `root_linux.go`/`root_darwin.go` usam os caminhos padrão), e as bibliotecas
+  saem de `libraryfolders.vdf`; o caminho final vem do `installdir` do
+  `appmanifest_<id>.acf`.
+- A **validação fica fora** do detector. O FFX valida `FFX.exe`/`FFX-2.exe` e
+  os containers `FFX_Data.vbf`/`FFX2_Data.vbf` (`ValidateGameInstallAt`); o
+  FF13 valida o par filelist + white bin da part (`ValidateGameRootAt`).
+- Cada app tem um **`GameInstallService`** que chama o detector e aplica a
+  validação. No startup: caminho vazio sempre detecta; caminho inválido tenta
+  um candidato válido e troca em silêncio; sem candidato, mantém o atual. A
+  detecção automática não emite erro — o input manual é a única fonte de erro
+  de validação.
+- No FF13 a **aba ativa** chama `EnsureGameRootResolved` primeiro; as outras
+  parts são resolvidas em background e o preload espera a resolução antes de
+  ler filelists. O aviso `GameRootMissing` só aparece depois da resolução e
+  quando não há caminho válido nem detecção válida.
+
 ### Import de texto do FFX
 
 - Fonte única: `<TranslateLocation>/text` (padrão `<game>/mods/translated/text`).

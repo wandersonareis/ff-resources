@@ -73,6 +73,7 @@ func main() {
 		},
 		Services: []application.Service{
 			application.NewService(ff13service.New()),
+			application.NewService(ff13service.NewGameInstallService()),
 			application.NewService(&ff13service.LogService{}),
 			application.NewService(&ff13service.WindowService{}),
 			application.NewService(&ff13service.UpdateService{}),

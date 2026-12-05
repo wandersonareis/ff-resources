@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyConfigSnapshot } from '@/lib/ffx/config-store';
 import { ConfigDialogContent } from './config-dialog';
@@ -13,9 +13,18 @@ import { ConfigDialogContent } from './config-dialog';
  * ValidateGameRoot.
  */
 
-const { ValidateGameRoot, SelectGameExeForPart, toastError, roots } = vi.hoisted(() => ({
+const {
+  ValidateGameRoot,
+  SelectGameExeForPart,
+  EnsureGameRootResolved,
+  DetectAndApplyGameRoot,
+  toastError,
+  roots,
+} = vi.hoisted(() => ({
   ValidateGameRoot: vi.fn(),
   SelectGameExeForPart: vi.fn(),
+  EnsureGameRootResolved: vi.fn(async () => undefined),
+  DetectAndApplyGameRoot: vi.fn(),
   toastError: vi.fn(),
   roots: {} as Record<string, string>,
 }));
@@ -24,6 +33,11 @@ vi.mock('@/adapters/ffxresources/configservice', () => ({
   ValidateGameRoot,
   SelectGameExeForPart,
   ResolveEnableModsChange: vi.fn(async () => undefined),
+}));
+
+vi.mock('@/adapters/ffxresources/gameinstall', () => ({
+  EnsureGameRootResolved,
+  DetectAndApplyGameRoot,
 }));
 
 vi.mock('@/adapters/ffxresources/app', () => ({
@@ -51,6 +65,9 @@ vi.mock('@/lib/parts/local-config', () => ({
 beforeEach(() => {
   ValidateGameRoot.mockReset();
   SelectGameExeForPart.mockReset();
+  EnsureGameRootResolved.mockReset();
+  EnsureGameRootResolved.mockResolvedValue(undefined);
+  DetectAndApplyGameRoot.mockReset();
   toastError.mockReset();
   for (const key of Object.keys(roots)) delete roots[key];
   localStorage.removeItem('ff13.skipIdenticalText');
@@ -71,8 +88,9 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     const input = screen.getByLabelText('Instalação do jogo (config local)');
     expect(input).toHaveAttribute('aria-invalid', 'false');
-    // Sem raiz a validação nem é chamada (config local vazia).
-    expect(ValidateGameRoot).not.toHaveBeenCalled();
+    // Vazio também passa pela resolução/detecção; a validação devolve
+    // configured=false e a UI continua neutra.
+    await waitFor(() => expect(ValidateGameRoot).toHaveBeenCalledWith('part1'));
     expect(toastError).not.toHaveBeenCalled();
   });
 

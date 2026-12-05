@@ -1,3 +1,4 @@
+import { EnsureGameInstallResolved } from '@/bindings/ffresources/apps/ffx/backend/service/gameinstallservice';
 import {
   ExportVbfSelection,
   ExtractVbfImagesSelection,
@@ -81,10 +82,14 @@ let rootsPromise: Promise<VbfRoot[]> | null = null;
  * lista e o backend só varre a pasta do executável uma vez).
  */
 export function loadVbfRoots(): Promise<VbfRoot[]> {
-  rootsPromise ??= ListVbfRoots().catch((error) => {
-    rootsPromise = null;
-    throw error;
-  });
+  // A lista só sai depois da resolução do executável: evita o aviso de
+  // "nenhum .vbf" aparecer e sumir quando a detecção encontra a instalação.
+  rootsPromise ??= EnsureGameInstallResolved()
+    .then(() => ListVbfRoots())
+    .catch((error) => {
+      rootsPromise = null;
+      throw error;
+    });
   return rootsPromise;
 }
 

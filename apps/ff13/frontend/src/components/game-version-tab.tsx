@@ -3,6 +3,11 @@
 import { useSelector } from '@tanstack/react-store';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { PreloadVersions, SetUnsavedEdits } from '@/adapters/ffxresources/app';
+import {
+  EnsureGameRootResolved,
+  GameRootStatus,
+  type PartRootStatus,
+} from '@/adapters/ffxresources/gameinstall';
 import { ContentTree } from '@/components/entry-view/content-tree';
 import { EntryTable } from '@/components/entry-view/entry-table';
 import { TableBar } from '@/components/entry-view/entry-table/table-bar';
@@ -11,6 +16,7 @@ import { FindBar } from '@/components/entry-view/find/find-bar';
 import { useEntryFind } from '@/components/entry-view/find/use-entry-find';
 import { ImagePanel } from '@/components/entry-view/image-panel';
 import { YkdPanel } from '@/components/entry-view/ykd-panel';
+import { GameRootMissing } from '@/components/game-root-missing';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { setActiveFile } from '@/lib/ffx/active-file-store';
 import { onEnableModsChanged, onSourceLanguageChanged } from '@/lib/ffx/config-store';
@@ -53,6 +59,9 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   const loading = useSelector(view.store, (s) => s.loading);
   const progress = useSelector(view.store, (s) => s.progress);
   const [saving, setSaving] = useState(false);
+  // Estado da instalação desta part: o aviso só aparece depois de a
+  // resolução terminar (resolved) e quando não há caminho válido.
+  const [rootStatus, setRootStatus] = useState<PartRootStatus | null>(null);
   // Busca & substituição local no arquivo aberto (Ctrl+F). O estado fica no
   // find-store por versão; os matches derivam das rows aqui montadas.
   const find = useEntryFind(view);
@@ -81,15 +90,32 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   }, [version, activeKind, selectedEntry, progress]);
 
   useEffect(() => {
-    // Sincroniza com o backend ao montar/trocar de versão. Ao concluir a
-    // carga da aba VISUALIZADA, pré-carrega as demais em background —
-    // trocar de aba depois cai no caminho rápido (cache do backend).
-    void view.actions.reload().then(() => {
-      // Índice de busca da aba aquecido em background: o primeiro Ctrl+K
-      // não paga a construção síncrona do índice.
-      warmTextSearch(version);
-      void PreloadVersions(GAME_VERSIONS.filter((t) => t.id !== version).map((t) => t.id));
-    });
+    // A aba ATIVA é resolvida primeiro. As demais parts são resolvidas em
+    // background, mas o preload espera a resolução de cada uma antes de ler
+    // filelists — sem estado transitório de "sem instalação".
+    let alive = true;
+    void EnsureGameRootResolved(version)
+      .then(() => GameRootStatus(version))
+      .then((status) => {
+        if (alive) setRootStatus(status);
+      })
+      .then(() => {
+        if (!alive) return;
+        return view.actions.reload();
+      })
+      .then(() => {
+        if (!alive) return;
+        // Índice de busca da aba aquecido em background: o primeiro Ctrl+K
+        // não paga a construção síncrona do índice.
+        warmTextSearch(version);
+        const others = GAME_VERSIONS.filter((t) => t.id !== version);
+        void Promise.all(others.map((t) => EnsureGameRootResolved(t.id))).then(() =>
+          PreloadVersions(others.map((t) => t.id)),
+        );
+      });
+    return () => {
+      alive = false;
+    };
   }, [view, version]);
 
   useEffect(
@@ -114,6 +140,7 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   useWailsEvent('GameRootChanged', (data) => {
     const payload = (data ?? {}) as { part?: unknown };
     if (payload.part !== version) return;
+    void GameRootStatus(version).then(setRootStatus);
     invalidateTextSearchResults(version);
     void view.actions.coldReload();
   });
@@ -156,7 +183,7 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   }, [drawerOpen]);
 
   const mainPanel = (
-    <main className="h-full min-w-0 flex flex-col p-2 px-4">
+    <main className="h-full min-w-0 flex-1 flex flex-col p-2 px-4">
       <TableBar
         kindLabel={KIND_LABELS[activeKind]}
         entryLabel={selectedEntry?.label ?? null}
@@ -197,31 +224,34 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   );
 
   return (
-    <div className="flex h-full min-h-0 border-t">
-      {narrow ? (
-        mainPanel
-      ) : (
-        <ResizablePanelGroup
-          orientation="horizontal"
-          className="min-w-0"
-          defaultLayout={defaultLayout}
-          onLayoutChanged={onLayoutChanged}
-        >
-          <ResizablePanel
-            id="tree"
-            defaultSize={LAYOUT_DEFAULTS_PX.sidebar}
-            minSize={200}
-            maxSize={600}
+    <div className="flex h-full min-h-0 flex-col border-t">
+      {rootStatus?.resolved && !rootStatus.ok ? <GameRootMissing part={version} /> : null}
+      <div className="flex min-h-0 flex-1">
+        {narrow ? (
+          mainPanel
+        ) : (
+          <ResizablePanelGroup
+            orientation="horizontal"
+            className="min-w-0 flex-1"
+            defaultLayout={defaultLayout}
+            onLayoutChanged={onLayoutChanged}
           >
-            <ContentTree view={view} />
-          </ResizablePanel>
-          <ResizableHandle withHandle />
+            <ResizablePanel
+              id="tree"
+              defaultSize={LAYOUT_DEFAULTS_PX.sidebar}
+              minSize={200}
+              maxSize={600}
+            >
+              <ContentTree view={view} />
+            </ResizablePanel>
+            <ResizableHandle withHandle />
 
-          <ResizablePanel id="main" minSize={300}>
-            {mainPanel}
-          </ResizablePanel>
-        </ResizablePanelGroup>
-      )}
+            <ResizablePanel id="main" minSize={300}>
+              {mainPanel}
+            </ResizablePanel>
+          </ResizablePanelGroup>
+        )}
+      </div>
 
       {/* Gaveta da sidebar (só no estreito): overlay + painel à esquerda. */}
       {narrow && drawerOpen ? (

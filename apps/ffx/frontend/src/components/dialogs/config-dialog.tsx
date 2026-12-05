@@ -1,13 +1,18 @@
 'use client';
 
-import { FolderOpen } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { FolderOpen, Search } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { HasUnsavedEdits } from '@/bindings/ffresources/apps/ffx/backend/service/app';
 import {
   ResolveEnableModsChange,
   SelectDirectory,
   SelectGameExeFile,
 } from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
+import {
+  DetectAndApplyGameInstall,
+  ValidateGameInstall,
+} from '@/bindings/ffresources/apps/ffx/backend/service/gameinstallservice';
+import type * as dto from '@/bindings/ffresources/internal/shared/dto/models';
 import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
@@ -129,6 +134,34 @@ export function ConfigDialog({
 export function ConfigDialogContent() {
   const config = useAppConfig();
 
+  // Validação da instalação configurada. O input é a ÚNICA fonte de erro
+  // natural: a troca automática do startup é silenciosa e a detecção manual
+  // só mostra um resultado neutro.
+  const [installValidation, setInstallValidation] = useState<dto.GameInstallValidation | null>(
+    null,
+  );
+  const [detectionNote, setDetectionNote] = useState('');
+
+  useEffect(() => {
+    let alive = true;
+    if (config.gameExeLocation === '') {
+      setInstallValidation(null);
+      return;
+    }
+    void ValidateGameInstall()
+      .then((result) => {
+        if (alive) setInstallValidation(result);
+      })
+      .catch(() => {
+        if (alive) setInstallValidation(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [config.gameExeLocation]);
+
+  const hasInstallError = Boolean(installValidation?.configured && !installValidation.ok);
+
   // Draft do campo em edição — só existe a partir da primeira tecla/colar
   // (o valor exibido é o draft quando há um, senão o valor do store).
   const [editing, setEditing] = useState<{ key: FieldKey; text: string } | null>(null);
@@ -233,6 +266,25 @@ export function ConfigDialogContent() {
   };
 
   /**
+   * Detecção manual: aplica o primeiro candidato válido em silêncio.
+   * "Não encontrado" é um resultado neutro, não um erro de input.
+   */
+  const detectInstall = async (): Promise<void> => {
+    try {
+      const result = await DetectAndApplyGameInstall();
+      setEditing(null);
+      const root = result.candidate.root || result.current.root;
+      setDetectionNote(
+        result.found
+          ? `Instalação detectada: ${root}`
+          : 'Nenhuma instalação do jogo encontrada na Steam.',
+      );
+    } catch {
+      setDetectionNote('Não foi possível detectar a instalação.');
+    }
+  };
+
+  /**
    * Alternar o checkbox de mods (#EnableMods — o "disable mods" do
    * config). Sem edições não salvas aplica direto (commit otimista + eco;
    * o eco invalida os caches do backend e as abas dão coldReload). Com
@@ -281,6 +333,7 @@ export function ConfigDialogContent() {
               id="GameExeLocation"
               value={shownValue('gameExe')}
               placeholder="FFX.exe ou FFX-2.exe"
+              aria-invalid={hasInstallError}
               onChange={(e) => setEditing({ key: 'gameExe', text: e.target.value })}
               onBlur={() => onFieldBlur('gameExe')}
               onKeyDown={(e) => {
@@ -294,6 +347,33 @@ export function ConfigDialogContent() {
               Dele saem as raízes dos containers <code>.vbf</code> (pasta do exe e pasta{' '}
               <code>data/</code>) exibidos no fim da árvore. Vazio desliga as raízes VBF.
             </p>
+            {hasInstallError ? (
+              <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">
+                {(installValidation?.errors ?? []).map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            ) : null}
+            {installValidation?.warnings?.length ? (
+              <ul className="grid gap-0.5 text-xs text-muted-foreground">
+                {installValidation.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            ) : null}
+            {installValidation?.containers?.length ? (
+              <p className="text-xs text-muted-foreground">
+                Containers:{' '}
+                {installValidation.containers
+                  .map((container) => `${container.name}${container.ok ? '' : ' (inválido)'}`)
+                  .join(', ')}
+              </p>
+            ) : null}
+            {detectionNote ? (
+              <p className="text-xs text-muted-foreground" aria-live="polite">
+                {detectionNote}
+              </p>
+            ) : null}
           </div>
           <Button
             variant="ghost"
@@ -304,6 +384,16 @@ export function ConfigDialogContent() {
             title="Procurar arquivo"
           >
             <FolderOpen size={20} />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => void detectInstall()}
+            aria-label="Detectar instalação automaticamente"
+            title="Detectar automaticamente"
+          >
+            <Search size={20} />
           </Button>
         </div>
         {DIRECTORY_FIELDS.map((field) => (

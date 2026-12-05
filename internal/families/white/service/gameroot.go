@@ -34,12 +34,19 @@ type GameRootValidation struct {
 	Errors     []string `json:"errors"`
 }
 
-// ValidateGameRoot valida a instalação da part. Nunca retorna erro de binding:
-// caminho ausente/inválido vira um resultado com OK=false e a lista de
-// problemas (o frontend pinta o campo de vermelho e notifica).
+// ValidateGameRoot valida a instalação configurada da part. Nunca retorna
+// erro de binding: caminho ausente/inválido vira um resultado com OK=false e
+// a lista de problemas (o frontend pinta o campo de vermelho e notifica).
 func (Service) ValidateGameRoot(part string) GameRootValidation {
 	p := parts.Get(part)
-	root := strings.TrimSpace(config.GameRoot(p.ID()))
+	return (Service{}).ValidateGameRootAt(p.ID(), strings.TrimSpace(config.GameRoot(p.ID())))
+}
+
+// ValidateGameRootAt valida uma raiz EXPLÍCITA (sem ler a config). É a régua
+// usada pelo serviço de detecção para aprovar candidatos antes de gravá-los.
+func (Service) ValidateGameRootAt(part, root string) GameRootValidation {
+	p := parts.Get(part)
+	root = strings.TrimSpace(root)
 	res := GameRootValidation{
 		Part:       p.ID(),
 		Root:       root,

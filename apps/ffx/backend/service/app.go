@@ -34,10 +34,11 @@ type App struct {
 	// Serviços por domínio, registrados em appServices(). O ctx do v2 saiu: no
 	// Wails v3 o app é alcançado por application.Get() e os serviços de ciclo
 	// de vida recebem um context.Context próprio em ServiceStartup.
-	config *ConfigService
-	vbf    *VbfService
-	text   *TextService
-	image  *ImageService
+	config  *ConfigService
+	install *GameInstallService
+	vbf     *VbfService
+	text    *TextService
+	image   *ImageService
 
 	unsavedMu    sync.Mutex
 	unsavedEdits bool
@@ -65,12 +66,14 @@ func NewApp() *App {
 	// domínio: ele carrega os caches de índice/imagens, e instâncias
 	// separadas serviriam caches diferentes para o mesmo dado.
 	meta := services.NewMetadataService(notifier, progressEmitter)
+	config := &ConfigService{notifier: notifier}
 
 	return &App{
 		noticationService: notifier,
 		statusBarService:  statusSvc,
 		MetadataService:   meta,
-		config:            &ConfigService{notifier: notifier},
+		config:            config,
+		install:           NewGameInstallService(config),
 		vbf:               &VbfService{meta: meta},
 		text:              &TextService{meta: meta},
 		image:             &ImageService{meta: meta},
@@ -88,6 +91,7 @@ func Services(a *App) []application.Service {
 	return []application.Service{
 		application.NewService(a),
 		application.NewService(a.config),
+		application.NewService(a.install),
 		application.NewService(a.vbf),
 		application.NewService(a.text),
 		application.NewService(a.image),

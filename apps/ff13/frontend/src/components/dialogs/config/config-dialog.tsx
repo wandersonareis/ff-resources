@@ -63,6 +63,7 @@ export function ConfigDialogContent() {
     pendingMods,
     setPendingMods,
     onPickExe,
+    onDetect,
     onToggleMods,
     resolveModsGuard,
   } = useConfigDialog();
@@ -75,6 +76,7 @@ export function ConfigDialogContent() {
         validation={validation}
         hasValidationError={hasValidationError}
         onPickExe={onPickExe}
+        onDetect={onDetect}
       />
 
       <ConfigLanguageSection

@@ -1,6 +1,9 @@
 package service
 
 import (
+	"os"
+	"path/filepath"
+
 	"ffresources/apps/ffx/backend/dialog"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
@@ -185,8 +188,16 @@ func (c *ConfigService) SetTranslateLocation(path string) error {
 // qualquer nome no campo de arquivo. Devolve "" no cancelamento e numa
 // escolha inválida.
 func (c *ConfigService) SelectGameExeFile() string {
+	// Abre na pasta do executável atual quando ela ainda existe.
+	defaultDir := ""
+	if current := c.GetGameExeLocation(); current != "" {
+		dir := filepath.Dir(current)
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			defaultDir = dir
+		}
+	}
 	selection := dialog.PickFile(
-		"Selecionar o executável do jogo (FFX.exe ou FFX-2.exe)", "",
+		"Selecionar o executável do jogo (FFX.exe ou FFX-2.exe)", defaultDir,
 		application.FileFilter{
 			DisplayName: "Executável do jogo (FFX.exe; FFX-2.exe)",
 			Pattern:     "FFX.exe;FFX-2.exe",

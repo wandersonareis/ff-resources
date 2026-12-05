@@ -6,6 +6,10 @@ import {
   SelectGameExeForPart,
   ValidateGameRoot,
 } from '@/adapters/ffxresources/configservice';
+import {
+  DetectAndApplyGameRoot,
+  EnsureGameRootResolved,
+} from '@/adapters/ffxresources/gameinstall';
 import type { ModsGuardDecision } from '@/components/dialogs/mods-toggle-guard-dialog';
 import { commitEnableMods, useAppConfig } from '@/lib/ffx/config-store';
 import { editDraft } from '@/lib/ffx/edit-draft';
@@ -79,17 +83,26 @@ export function useConfigDialog() {
   const [validationNonce, setValidationNonce] = useState(0);
 
   useEffect(() => {
-    // Sem part/raiz não há instalação configurada: vazio é válido (e evita
-    // chamar o backend antes de a config local chegar).
-    if (!part || !installedRoot) {
+    // Sem part não há o que resolver. Com part, a resolução roda mesmo quando
+    // a raiz está vazia: vazio sempre tenta detectar, e a UI só mostra o
+    // resultado depois que a config local foi relida.
+    if (!part) {
       setValidation(null);
       return;
     }
     const attempt = `${part}|${installedRoot}|${validationNonce}`;
     let alive = true;
-    void ValidateGameRoot(part)
+    // A validação espera a resolução da part: a detecção automática pode
+    // estar em andamento e o painel não deve mostrar um estado transitório.
+    void EnsureGameRootResolved(part)
+      .then(() => reloadLocalConfig())
+      .then((next) => {
+        if (!alive) return null;
+        if (localRoot(next, part) !== installedRoot) setLocal(next);
+        return ValidateGameRoot(part);
+      })
       .then((result) => {
-        if (!alive) return;
+        if (!alive || !result) return;
         setValidation(result);
         if (!result.configured || result.ok) return;
         if (lastNotified.current === attempt) return;
@@ -120,6 +133,26 @@ export function useConfigDialog() {
       setValidationNonce((n) => n + 1);
     } catch (error) {
       notify(error);
+    }
+  };
+
+  /**
+   * Detecção manual: aplica um caminho válido da Steam. O resultado é neutro
+   * (não é erro de input); o campo segue sendo a única fonte de erro.
+   */
+  const onDetect = async (): Promise<void> => {
+    try {
+      const status = await DetectAndApplyGameRoot(part);
+      setLocal(await reloadLocalConfig());
+      setValidationNonce((n) => n + 1);
+      toast(
+        status.ok
+          ? `Instalação detectada: ${status.root}`
+          : 'Nenhuma instalação válida do jogo encontrada.',
+        { duration: 4000 },
+      );
+    } catch {
+      toast('Não foi possível detectar a instalação.', { duration: 4000 });
     }
   };
 
@@ -182,6 +215,7 @@ export function useConfigDialog() {
     pendingMods,
     setPendingMods,
     onPickExe,
+    onDetect,
     onToggleMods,
     resolveModsGuard,
   };

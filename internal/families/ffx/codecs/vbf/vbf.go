@@ -311,6 +311,54 @@ func bufferedReader(r io.Reader) io.Reader {
 	return bufio.NewReaderSize(r, 64<<10)
 }
 
+// Probe é o retrato barato do cabeçalho de um .vbf.
+type Probe struct {
+	Size      int64  `json:"size"`
+	HeaderLen uint64 `json:"headerLen"`
+	NumFiles  uint64 `json:"numFiles"`
+}
+
+// ProbeFile valida assinatura e limites do cabeçalho sem montar o índice.
+// É a checagem usada para reconhecer uma instalação sem pagar a leitura do
+// índice inteiro a cada validação.
+func ProbeFile(filePath string) (Probe, error) {
+	f, err := os.Open(filePath)
+	if err != nil {
+		return Probe{}, err
+	}
+	defer f.Close()
+
+	st, err := f.Stat()
+	if err != nil {
+		return Probe{}, err
+	}
+	if st.IsDir() {
+		return Probe{}, fmt.Errorf("%s: o caminho é um diretório", filePath)
+	}
+	if st.Size() < 16+md5.Size {
+		return Probe{}, fmt.Errorf("%w: arquivo pequeno demais (%d bytes)", ErrCorrupt, st.Size())
+	}
+
+	var head [16]byte
+	if _, err := io.ReadFull(f, head[:]); err != nil {
+		return Probe{}, err
+	}
+	if binary.LittleEndian.Uint32(head[0:4]) != Magic {
+		return Probe{}, ErrNotVBF
+	}
+
+	headerLen := uint64(binary.LittleEndian.Uint32(head[4:8]))
+	numFiles := binary.LittleEndian.Uint64(head[8:16])
+	if headerLen < 16 || headerLen > uint64(st.Size())-md5.Size {
+		return Probe{}, fmt.Errorf("%w: headerLen=%d incompatível com arquivo de %d bytes", ErrCorrupt, headerLen, st.Size())
+	}
+	if numFiles > (headerLen-16)/48 {
+		return Probe{}, fmt.Errorf("%w: numFiles=%d não cabe no cabeçalho", ErrCorrupt, numFiles)
+	}
+
+	return Probe{Size: st.Size(), HeaderLen: headerLen, NumFiles: numFiles}, nil
+}
+
 // Close libera o handle do arquivo.
 func (a *Archive) Close() error {
 	if a == nil || a.file == nil {

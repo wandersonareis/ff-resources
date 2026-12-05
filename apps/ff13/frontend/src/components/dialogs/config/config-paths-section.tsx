@@ -1,4 +1,4 @@
-import { FolderOpen } from 'lucide-react';
+import { FolderOpen, Search } from 'lucide-react';
 import type { GameRootValidation } from '@/adapters/ffxresources/configservice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,12 +11,14 @@ export function ConfigPathsSection({
   validation,
   hasValidationError,
   onPickExe,
+  onDetect,
 }: {
   part: string;
   installedRoot: string;
   validation: GameRootValidation | null;
   hasValidationError: boolean;
   onPickExe: () => Promise<void>;
+  onDetect: () => Promise<void>;
 }) {
   return (
     <div className="flex flex-col gap-3 pt-2 min-w-0">
@@ -45,6 +47,19 @@ export function ConfigPathsSection({
               <FolderOpen size={20} />
             </Button>
           ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="shrink-0"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => void onDetect()}
+            disabled={!part}
+            aria-label="Detectar instalação automaticamente"
+            title="Detectar automaticamente"
+          >
+            <Search size={20} />
+          </Button>
         </div>
         {hasValidationError ? (
           <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">
