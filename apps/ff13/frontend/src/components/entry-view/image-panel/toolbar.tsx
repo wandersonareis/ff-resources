@@ -55,7 +55,7 @@ export function ImageToolbar({
   onImportTranslated: () => void;
   /** Desfaz as inserções no filelist (baixa o manifesto de rollback). */
   onRestoreInserts: () => void;
-  /** Extrair binário do filelist desabilitado (data/VBF). */
+  /** Extrair binário do filelist desabilitado (data/). */
   extractDisabled?: boolean;
   onReplicate: () => void;
   onToggleFlip: () => void;
@@ -96,7 +96,7 @@ export function ImageToolbar({
             disabled={busy !== null}
             title={
               readOnly
-                ? 'Reempacota a imagem aberta em mods/ das cópias do .vbf já identificadas'
+                ? 'Reempacota a imagem aberta em mods/ das cópias já identificadas'
                 : 'Reempacota a imagem aberta em mods/ de cada cópia idêntica — sem escolher arquivo'
             }
             onClick={onReplicate}

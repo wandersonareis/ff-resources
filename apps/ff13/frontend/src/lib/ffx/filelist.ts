@@ -6,9 +6,9 @@ import {
 import type { FilelistNode, FilelistRoot } from './filelist-common';
 
 /**
- * Acesso ao filelist do FF13 (SOMENTE LEITURA), no espírito do navegador de
- * .vbf do FFX: a árvore sai do índice e nada é decodificado. Nesta fase todo
- * arquivo é "formato incompatível" ao clicar (sem leitura de formato).
+ * Acesso ao filelist do FF13 (SOMENTE LEITURA): a árvore sai do índice e nada
+ * é decodificado. Nesta fase todo arquivo é "formato incompatível" ao
+ * clicar (sem leitura de formato).
  *
  * Este módulo é a camada de DADOS: ele só fala com o backend e guarda o
  * cache. A formatação dos rótulos é do `filelist-tree` e as primitivas de

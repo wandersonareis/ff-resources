@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, useCallback, useMemo, useRef } from 'react';
+import { type MouseEvent, useCallback, useRef } from 'react';
 import type { TreeCtxNode } from '@/lib/ffx/content-tree/menu-target';
 import {
   buildNodeIndex,
@@ -16,17 +16,8 @@ import { exportOptionsOf, exportOutput } from '@/lib/ffx/export-output';
 import { exportSelection } from '@/lib/ffx/export-selection';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
-import type { EntryRow } from '@/lib/ffx/tree-data';
 import { exportArtifactBatch, extractImageFiles, extractImageSelection } from '@/lib/ffx/tree-data';
-import {
-  exportVbfSelection,
-  extractVbfImagesSelection,
-  invalidateVbfImage,
-  selectVbfImageExtractDir,
-} from '@/lib/ffx/vbf';
-import { vbfSelection } from '@/lib/ffx/vbf-selection';
 import type { EntryView } from '../entry-view-store';
-import type { VbfExtractRequest } from './vbf-extract-dialog';
 
 /**
  * Operações da árvore: marcar (checkbox), exportar, extrair e apagar.
@@ -38,20 +29,15 @@ import type { VbfExtractRequest } from './vbf-extract-dialog';
 export function useContentTreeActions({
   view,
   ctxNode,
-  selectedEntry,
   selectedImageIds,
   setCtxNode,
-  openExtractRequest,
 }: {
   view: EntryView;
   ctxNode: TreeCtxNode | null;
-  selectedEntry: EntryRow | null;
   selectedImageIds: string[];
   setCtxNode: (node: TreeCtxNode | null) => void;
-  openExtractRequest: (request: VbfExtractRequest) => void;
 }) {
   const { version, actions } = view;
-  const extractRequestCounter = useRef(0);
   // O menu de contexto fecha quando o diálogo abre e o ctxNode vira null;
   // o plano do export do filelist é congelado AQUI para o confirmar do
   // diálogo não depender do estado do menu.
@@ -60,15 +46,6 @@ export function useContentTreeActions({
     ids: string[];
     complete: boolean;
   } | null>(null);
-
-  // O menu do .vbf opera somente sobre os caminhos marcados no container
-  // clicado — o nó sob o cursor apenas determina qual container recebe o
-  // menu, não troca a seleção por esse nó.
-  const vbfPathsForContext = useMemo(
-    () =>
-      ctxNode?.vbfRoot ? (ctxNode.selectedVbfPaths ?? vbfSelection.pathsOf(ctxNode.vbfRoot)) : [],
-    [ctxNode],
-  );
 
   /**
    * Checkbox da árvore. Folha = as entradas do próprio nó; grupo = todas as
@@ -81,31 +58,17 @@ export function useContentTreeActions({
    * compatíveis entram (folhas sem `entry` ficam de fora). Containers de
    * imagem fechados vão num LOTE ÚNICO antes de marcar, senão marcar uma
    * pasta deixaria de fora tudo o que está dentro dos WPD/TRB.
-   *
-   * Checkbox do .vbf: guarda o caminho (diretório = subárvore, expandida
-   * pelo backend); inclui imagens e formatos fora do escopo de texto para
-   * permitir a extração dos binários originais.
    */
   const checkNode = useCallback(
     async (node: SideNode, checked: boolean): Promise<void> => {
-      if (node.vbf) {
-        const root = node.vbfRoot ?? node.entry?.vbf?.root;
-        const path = node.vbfPath ?? node.entry?.vbf?.path ?? '';
-        if (root) vbfSelection.set(root, path, checked);
-        return;
-      }
       const whole = isKindRootNode(node) && checked;
       const nodeIndex = () =>
-        buildNodeIndex(
-          view.store.state.roots,
-          view.store.state.vbfRoots,
-          view.store.state.filelistRoots,
-        );
+        buildNodeIndex(view.store.state.roots, [], view.store.state.filelistRoots);
       if (checked) {
         const containers = unloadedImageContainers(node);
         if (containers.length > 0) await actions.loadImageContainers(containers);
-        // Grupo não-imagem sem folhas listadas (índice de filelist, diretório
-        // do .vbf): busca o próprio nó antes de marcar.
+        // Grupo não-imagem sem folhas listadas (índice de filelist):
+        // busca o próprio nó antes de marcar.
         const current = nodeIndex().get(node.id) ?? node;
         if (!current.imageContainer && current.expandable && nodeEntries(current).length === 0) {
           await actions.loadNodeChildren(current);
@@ -290,81 +253,9 @@ export function useContentTreeActions({
     }
   }, [ctxNode, idsForContext, version]);
 
-  const onVbfExtract = useCallback(
-    (mode: 'data' | 'choose') => {
-      if (!ctxNode?.vbfRoot || vbfPathsForContext.length === 0) return;
-      openExtractRequest({
-        requestId: ++extractRequestCounter.current,
-        root: ctxNode.vbfRoot,
-        paths: [...vbfPathsForContext],
-        mode,
-      });
-      setCtxNode(null);
-    },
-    [ctxNode, openExtractRequest, setCtxNode, vbfPathsForContext],
-  );
-
-  const onVbfExtractImages = useCallback(
-    (mode: 'default' | 'choose') => {
-      if (!ctxNode?.vbfRoot || vbfPathsForContext.length === 0) return;
-      const root = ctxNode.vbfRoot;
-      const paths = [...vbfPathsForContext];
-      setCtxNode(null);
-      void (async () => {
-        let destRoot = '';
-        if (mode === 'choose') {
-          destRoot = await selectVbfImageExtractDir();
-          if (!destRoot) return;
-        }
-        try {
-          const result = await extractVbfImagesSelection(root, paths, destRoot);
-          if (result.total === 0) {
-            toast.info('A seleção não contém imagens compatíveis para extrair.');
-          } else if (result.failed.length > 0) {
-            toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-              description: result.failed.slice(0, 3).join('; '),
-            });
-          } else {
-            toast.success(`Extraídas ${result.done.length} imagens do .vbf.`);
-          }
-          if (selectedEntry?.vbf && result.done?.includes(selectedEntry.vbf.path)) {
-            invalidateVbfImage(selectedEntry.vbf.root, selectedEntry.vbf.path);
-            await actions.selectEntry(selectedEntry);
-          }
-        } catch (error) {
-          toast.error(parseError(error));
-        }
-      })();
-    },
-    [actions, ctxNode, selectedEntry, setCtxNode, vbfPathsForContext],
-  );
-
-  const onVbfExport = useCallback(() => {
-    if (!ctxNode?.vbfRoot || vbfPathsForContext.length === 0) return;
-    const root = ctxNode.vbfRoot;
-    const paths = [...vbfPathsForContext];
-    setCtxNode(null);
-    void (async () => {
-      const format = exportSelection.formatOf();
-      try {
-        const exported = await exportVbfSelection(root, format, paths, exportLangs.langsOf());
-        if (exported.length === 0) {
-          toast.info('A seleção não contém textos compatíveis para extrair.');
-          return;
-        }
-        // O backend agrupa por tipo com um modal de progresso por ação —
-        // o resumo (arquivos + destino) aparece lá, sem toast paralelo.
-      } catch (error) {
-        if (!progressWasShown()) toast.error(parseError(error));
-      }
-    })();
-  }, [ctxNode, setCtxNode, vbfPathsForContext]);
-
   /**
    * Clique direito na árvore → estado do menu. O atributo `data-node-id`
-   * decide o alvo; no .vbf a seleção congelada no clique tem prioridade
-   * sobre a marcação atual, e sem marcação o menu opera só no arquivo
-   * clicado (uma pasta precisa ser marcada para expandir sua subárvore).
+   * decide o alvo.
    */
   const onNodeContextMenu = useCallback(
     (event: MouseEvent) => {
@@ -374,28 +265,9 @@ export function useContentTreeActions({
         return;
       }
       const kind = row.getAttribute('data-node-kind') as TreeCtxNode['kind'] | null;
-      const isVbf = row.getAttribute('data-node-vbf') === 'true';
       const id = row.getAttribute('data-node-id') ?? '';
       const label = row.getAttribute('data-node-label') ?? '';
       const readOnly = row.getAttribute('data-node-readonly') === 'true';
-      if (isVbf) {
-        const vbfRoot = row.getAttribute('data-node-vbf-root') ?? '';
-        const selectedVbfPaths = vbfSelection.pathsOf(vbfRoot);
-        const clickedPath = row.getAttribute('data-node-vbf-path') ?? '';
-        const isFile = row.getAttribute('data-node-vbf-file') === 'true';
-        const paths =
-          vbfSelection.countOf(vbfRoot) > 0
-            ? selectedVbfPaths
-            : isFile && clickedPath
-              ? [clickedPath]
-              : [];
-        setCtxNode(
-          vbfRoot && paths.length > 0
-            ? { id, label, vbfRoot, vbfPath: clickedPath, selectedVbfPaths: paths }
-            : null,
-        );
-        return;
-      }
       const entryId = row.getAttribute('data-node-entry-id') ?? undefined;
       const filelistRoot = row.getAttribute('data-node-filelist-root') ?? undefined;
       const filelistPath = row.getAttribute('data-node-filelist-path') ?? undefined;
@@ -425,9 +297,6 @@ export function useContentTreeActions({
     onCtxExport,
     onExtractSelectedImages,
     onDeleteSelectedImages,
-    onVbfExtract,
-    onVbfExtractImages,
-    onVbfExport,
     onNodeContextMenu,
   };
 }

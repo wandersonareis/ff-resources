@@ -70,7 +70,6 @@ export function sharedAliases(appDir) {
       shared,
       'components/entry-view/content-tree/tree-list.tsx',
     ),
-    '@/lib/ffx/vbf-selection': path.resolve(shared, 'app/vbf-selection.ts'),
     '@/lib/ffx/entry-progress': path.resolve(shared, 'app/entry-progress.ts'),
     '@/components/entry-view/entry-table/table-types': path.resolve(
       shared,

@@ -68,20 +68,19 @@ export function useImagePanel({ view }: { view: EntryView }) {
   const preview = useImagePreview({ entryId: entry?.id ?? '', enabled: panelIdle });
 
   /** Navega para uma cópia (a árvore já tem o entry — é só selecionar). */
-  const goToCopy = async (id: string, key: string, vbfPath?: string): Promise<void> => {
+  const goToCopy = async (id: string, key: string): Promise<void> => {
     if (!entry) return;
     const target: EntryRow = {
       kind: 'images',
       id,
       key,
       label: resolveEntryLabel('images', id),
-      ...(entry.vbf && vbfPath ? { vbf: { root: entry.vbf.root, path: vbfPath } } : {}),
     };
     await view.actions.selectEntry(target);
   };
 
   // Alvo do menu de contexto: o painel inteiro é a textura aberta. Textura
-  // vinda do .vbf não tem menu (as ações são sobre data/ + mods/).
+  // vinda do filelist não tem menu (as ações são sobre data/ + mods/).
   const panelTarget: EntryMenuTarget | null =
     !entry || imageActions.readOnly
       ? null

@@ -67,7 +67,6 @@ export function metadata(source: Partial<Metadata> = {}): Metadata {
 export interface ImageDuplicate {
   id: string;
   key: string;
-  vbfPath?: string;
   modded: boolean;
   identical: boolean;
 }

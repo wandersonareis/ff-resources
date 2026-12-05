@@ -1,11 +1,11 @@
 'use client';
 
 import type { MouseEvent, ReactNode, RefObject } from 'react';
-import { ScrollArea } from '../../ui/scroll-area';
 import type { SideNode } from '../../../app/content-tree/model';
+import { ScrollArea } from '../../ui/scroll-area';
 import { TreeItem } from './tree-item';
 
-/** Grupo de nós da árvore (ex.: containers .vbf, arquivos de data/). */
+/** Grupo de nós da árvore (ex.: fontes extras, arquivos de data/). */
 export interface TreeGroup {
   id: string;
   label?: string;

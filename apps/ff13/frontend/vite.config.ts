@@ -98,7 +98,8 @@ export default defineConfig({
         w: path.resolve(here, 'w/index.html'),
       },
       output: {
-        // Separa os vendors pesados: o app shell recarrega menos em update.
+        // Chunks por FEATURE vêm dos entries (main.tsx/window.tsx) e dos
+        // import() lazy. Aqui só ficam os vendors grandes e de baixo uso.
         manualChunks(id: string) {
           if (!id.includes('node_modules')) return undefined;
           if (id.includes('@tiptap') || id.includes('prosemirror')) return 'tiptap';

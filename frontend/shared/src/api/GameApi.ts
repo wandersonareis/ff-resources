@@ -133,8 +133,16 @@ export interface GameApi {
   ): Promise<FileEntry>;
   getCollection(kind: string, ids: string[], version: string): Promise<Collection>;
   applyCollection(kind: string, c: Collection, version: string): Promise<void>;
-  /** Aplica o lote de uma sessão .vbf (FFX; FF13 não usa). */
-  applyVbfCollection(vbfPath: string, kind: string, version: string, c: Collection): Promise<void>;
+  /**
+   * Salva uma coleção de uma FONTE extra (ex.: container do FFX). Opcional:
+   * apps de fonte única (FF13) não implementam.
+   */
+  applySourceCollection?(
+    source: string,
+    kind: string,
+    version: string,
+    c: Collection,
+  ): Promise<void>;
   exportEntry(kind: string, id: string, version: string, langs: string[]): Promise<string[]>;
   exportArtifact(
     items: ExportItem[],

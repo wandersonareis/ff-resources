@@ -17,7 +17,11 @@ import { useExportSelection } from '@/lib/ffx/export-selection';
 import { hasOwnVbfContainer } from '@/lib/ffx/game-version';
 import { entryKindsFor, imageKindsFor } from '@/lib/ffx/kinds';
 import { openSearchDialog } from '@/lib/ffx/search-store';
-import { useVbfSelection } from '@/lib/ffx/vbf-selection';
+import {
+  useVbfSelection,
+  type VbfSelectionTreeNode,
+  vbfNodeCheckState,
+} from '@/lib/ffx/vbf-selection';
 import { EntryActionsMenu } from '../entry-actions-menu';
 import type { EntryView } from '../entry-view-store';
 import { SearchDialog } from '../search/search-dialog';
@@ -98,6 +102,34 @@ export function ContentTree({ view }: { view: EntryView }) {
   });
 
   const onSelect = useCallback((node: SideNode) => void actions.selectNode(node), [actions]);
+  // Regras de checkbox/atributos do navegador de .vbf — o pacote compartilhado
+  // não conhece containers; o FFX injeta o comportamento pelo `nodeState`.
+  const nodeState = useCallback(
+    (node: SideNode) => {
+      if (!node.vbf) return undefined;
+      const vbfRoot = node.vbfRoot ?? node.entry?.vbf?.root;
+      const vbfPath = node.vbfPath ?? node.entry?.vbf?.path ?? '';
+      const isRoot = !node.entry && vbfPath === '';
+      const hasChildren = (node.children?.length ?? 0) > 0 || (node.expandable ?? false);
+      const paths = vbfRoot ? (vbfSelectionSnapshot.byRoot.get(vbfRoot) ?? []) : [];
+      const asSelectionNode = (child: SideNode): VbfSelectionTreeNode => ({
+        path: child.vbfPath ?? child.entry?.vbf?.path ?? '',
+        children: child.children?.map(asSelectionNode),
+      });
+      return {
+        hasCheckbox: !isRoot,
+        checked: vbfNodeCheckState(paths, vbfPath, node.children?.map(asSelectionNode)),
+        attributes: {
+          'data-node-vbf': 'true',
+          'data-node-vbf-file': !hasChildren && !isRoot ? 'true' : undefined,
+          'data-node-vbf-root': vbfRoot,
+          'data-node-vbf-path': vbfPath,
+        },
+      };
+    },
+    [vbfSelectionSnapshot.byRoot],
+  );
+
   // O valor do contexto é MEMOIZADO: sem isso todo item da árvore re-renderiza
   // a cada tecla de estado da view (o provider antigo era remontado a cada
   // render — known issue registrada no tree-context).
@@ -106,20 +138,12 @@ export function ContentTree({ view }: { view: EntryView }) {
       expanded,
       selectedId,
       selectedByKind,
-      vbfSelectionByRoot: vbfSelectionSnapshot.byRoot,
+      nodeState,
       onToggle: actions.toggleNode,
       onSelect,
       onCheck: treeActions.checkNode,
     }),
-    [
-      expanded,
-      selectedId,
-      selectedByKind,
-      vbfSelectionSnapshot.byRoot,
-      actions,
-      onSelect,
-      treeActions.checkNode,
-    ],
+    [expanded, selectedId, selectedByKind, nodeState, actions, onSelect, treeActions.checkNode],
   );
 
   // Reveal do modal: o caminho já entrou no `expanded` no mesmo patch, então

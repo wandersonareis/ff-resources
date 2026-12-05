@@ -109,7 +109,7 @@ export const EntryTable = memo(function EntryTable({
   // Arquivo sem NENHUMA linha servível: a tabela ficaria com o corpo vazio,
   // então o aviso explica. Note que as refs NÃO entram aqui — elas ficam
   // VISÍVEIS como link (nada é oculto: nem arquivo, nem linha repetida, em
-  // data/ ou no .vbf).
+  // data/ ou no filelist).
   if (DEDUP_VIEW_KINDS.has(activeKind) && selectedEntry && !loading && rows.length === 0) {
     return <EntryTableEmpty />;
   }
@@ -132,13 +132,7 @@ export const EntryTable = memo(function EntryTable({
           onFocusRow={setFocusedRowId}
           isRowHidden={(row) =>
             selectedEntry != null &&
-            editDraft.isRowDeleted(
-              version,
-              selectedEntry.kind,
-              selectedEntry.id,
-              row,
-              selectedEntry.vbf?.root ?? '',
-            )
+            editDraft.isRowDeleted(version, selectedEntry.kind, selectedEntry.id, row, '')
           }
         />
       </Table>

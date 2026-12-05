@@ -43,15 +43,11 @@ export function buildTranslatedColumn({
       // rascunho incluído) — o "$hash" entregue pelo backend é só o
       // ponteiro de collapse, nunca conteúdo exibível.
       const entry = selectedEntry;
-      // Rascunho por FONTE: data/ ("") e o .vbf (caminho do container)
-      // têm namespaces separados. Ler sem a fonte esconderia a edição
-      // feita pela ref (na def de outra entrada — inclusive de .vbf).
+      // A fonte do rascunho no FF13 é sempre data/ ("").
       const edited = entry
-        ? drafts.editOf(version, entry.kind, entry.id, row, SOURCE_LANG, entry.vbf?.root ?? '')
+        ? drafts.editOf(version, entry.kind, entry.id, row, SOURCE_LANG, '')
         : undefined;
-      const divergent = entry
-        ? drafts.isDivergent(version, entry.kind, entry.id, row, entry.vbf?.root ?? '')
-        : false;
+      const divergent = entry ? drafts.isDivergent(version, entry.kind, entry.id, row, '') : false;
       // Enquanto a escolha de divergência está no rascunho, a edição
       // local vence o link e a célula deixa de parecer azul.
       if (divergent && edited !== undefined) return edited;
@@ -68,28 +64,15 @@ export function buildTranslatedColumn({
         // marcação — nada a traduzir, então o diálogo não abre.
         const missing = row.missingInTranslated === true;
         const entry = selectedEntry;
-        // Somente leitura = .vbf de kind fora da lista de kinds
-        // editáveis (nenhum texto hoje: events, tabelas eventtable,
-        // help, macro, objects e lockit editam pelo .vbf, gravando
-        // sempre em mods/). O rascunho é da fonte do container.
-        // Também é somente-leitura a folha do filelist de OUTRO idioma:
-        // o jogo traduz o slot default ("us"), o resto é referência.
-        const readOnly = entry?.vbf != null || (entry?.lang != null && entry.lang !== SOURCE_LANG);
+        // Somente leitura é a folha do filelist de OUTRO idioma: o jogo
+        // traduz o slot default ("us"), o resto é referência.
+        const readOnly = entry?.lang != null && entry.lang !== SOURCE_LANG;
         const edited =
           !missing && entry
-            ? drafts.editOf(
-                version,
-                entry.kind,
-                entry.id,
-                row,
-                SOURCE_LANG,
-                entry.vbf?.root ?? '',
-              ) !== undefined
+            ? drafts.editOf(version, entry.kind, entry.id, row, SOURCE_LANG, '') !== undefined
             : false;
         const divergentDraft =
-          !missing && entry
-            ? drafts.isDivergent(version, entry.kind, entry.id, row, entry.vbf?.root ?? '')
-            : false;
+          !missing && entry ? drafts.isDivergent(version, entry.kind, entry.id, row, '') : false;
         if (missing) {
           return (
             <div
@@ -139,7 +122,7 @@ export function buildTranslatedColumn({
                   version,
                   kind: entry.kind,
                   id: entry.id,
-                  source: entry.vbf?.root ?? '',
+                  source: '',
                   row,
                 })
             : undefined;

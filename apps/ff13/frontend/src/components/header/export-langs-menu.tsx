@@ -19,7 +19,7 @@ import { exportLangs, useExportLangs } from '@/lib/ffx/export-langs';
  * artefatos; os extras (ListLanguages do backend, menos o default) têm
  * checkbox, marcados por padrão e persistidos no localStorage
  * (`ffx.export-langs`): sem storage = todos marcados. A escolha vale para
- * todas as exportações (topo, árvore, VBF).
+ * todas as exportações (topo e árvore).
  */
 export function ExportLangsMenu() {
   const { available, checked, defaultLang } = useExportLangs();

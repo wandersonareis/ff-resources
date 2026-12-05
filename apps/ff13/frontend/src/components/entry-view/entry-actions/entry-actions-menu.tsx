@@ -31,9 +31,6 @@ export function EntryActionsMenu({
   onExport,
   onFilelistImport,
   onFilelistExport,
-  onVbfExtract,
-  onVbfExtractImages,
-  onVbfExport,
   selectedImageCount = 0,
   onExtractImageSelection,
   onDeleteImageSelection,
@@ -51,12 +48,6 @@ export function EntryActionsMenu({
   onFilelistImport?: () => void;
   /** Exportar a seleção do filelist (diálogo com Converter). */
   onFilelistExport?: () => void;
-  /** Extrai os caminhos marcados do container em data/ ou pasta escolhida. */
-  onVbfExtract?: (mode: 'data' | 'choose') => void;
-  /** Extrai DDS/PNG das imagens VBF selecionadas. */
-  onVbfExtractImages?: (mode: 'default' | 'choose') => void;
-  /** Exporta em JSON/.strings os caminhos marcados no container. */
-  onVbfExport?: () => void;
   /** Operações em lote na seleção de imagens da árvore data/. */
   selectedImageCount?: number;
   onExtractImageSelection?: (source: 'filelist' | 'data') => void;
@@ -75,7 +66,6 @@ export function EntryActionsMenu({
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <EntryActionsItems
         target={target}
-        isVbf={actions.isVbf}
         isImage={actions.isImage}
         isYkd={actions.isYkd}
         canFile={actions.canFile}
@@ -90,9 +80,6 @@ export function EntryActionsMenu({
         onExport={onExport}
         onFilelistImport={onFilelistImport}
         onFilelistExport={onFilelistExport}
-        onVbfExtract={onVbfExtract}
-        onVbfExtractImages={onVbfExtractImages}
-        onVbfExport={onVbfExport}
         onExtractImageSelection={onExtractImageSelection}
         onDeleteImageSelection={onDeleteImageSelection}
       />

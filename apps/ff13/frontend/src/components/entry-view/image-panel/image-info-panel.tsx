@@ -28,7 +28,7 @@ export function ImageInfoPanel({
   image: dto.ImageEntry;
   duplicates: dto.ImageDuplicate[];
   /** Navega para uma cópia (a árvore já tem o entry — é só selecionar). */
-  onGoToCopy: (id: string, key: string, vbfPath?: string) => void;
+  onGoToCopy: (id: string, key: string) => void;
 }) {
   // Linha "Repetidas": o grupo de cópias de mesma imagem (otimização do
   // DVD) com atalho de navegação para cada uma delas.
@@ -52,7 +52,7 @@ export function ImageInfoPanel({
                     type="button"
                     className="flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left text-xs hover:bg-muted"
                     title={`${d.id} — abrir esta cópia`}
-                    onClick={() => void onGoToCopy(d.id, d.key, d.vbfPath)}
+                    onClick={() => void onGoToCopy(d.id, d.key)}
                   >
                     <span className="min-w-0 flex-1 truncate underline-offset-2 hover:underline">
                       {resolveEntryLabel('images', d.id)}

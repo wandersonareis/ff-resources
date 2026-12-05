@@ -1,11 +1,6 @@
 import { AppShell } from '@/components/app-shell';
-import { WindowHost } from '@/components/window/window-host';
 
-/**
- * Roteamento mínimo do app desktop: /w/* são as janelas filhas; qualquer outra
- * rota é a janela principal. Substitui as páginas do App Router do Next.
- */
+/** Janela principal. As janelas filhas têm entry próprio (`window.tsx`). */
 export function App() {
-  const isChildWindow = window.location.pathname.startsWith('/w');
-  return isChildWindow ? <WindowHost /> : <AppShell />;
+  return <AppShell />;
 }

@@ -12,11 +12,25 @@ import type { EntryKind } from '../../../app/display-names';
  * O dono MEMOIZA o valor (useMemo com deps estáveis) e o TreeItem é memo:
  * com contexto estável, nó intocado re-renderiza só quando o próprio nó muda.
  */
+/** Estado de checkbox/atributos que um app pode sobrepor para um nó. */
+export interface TreeItemState {
+  /** Sobrescreve a visibilidade do checkbox (ex.: raiz de container). */
+  hasCheckbox?: boolean;
+  /** Sobrescreve o estado do checkbox (inclui tri-state). */
+  checked?: boolean | 'indeterminate';
+  /** Atributos extras no DOM (ex.: `data-node-*` lidos pelo menu do app). */
+  attributes?: Record<string, string | undefined>;
+}
+
 export interface ContentTreeValue {
   expanded: ReadonlySet<string>;
   selectedId: string | null;
   selectedByKind: ReadonlyMap<EntryKind, ReadonlySet<string>>;
-  vbfSelectionByRoot: ReadonlyMap<string, readonly string[]>;
+  /**
+   * Regras de checkbox/atributos específicas do app para um nó (ex.: o
+   * navegador de containers do FFX). Apps sem fonte extra não passam.
+   */
+  nodeState?: (node: SideNode) => TreeItemState | undefined;
   /** Rótulos i18n por `node.type` (folder/file/system/mission/event/...). */
   typeLabels?: Readonly<Record<string, string>>;
   /** Ícones por `node.type`; o frontend decide (i18n/design). */

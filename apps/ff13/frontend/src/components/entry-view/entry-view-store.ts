@@ -11,7 +11,7 @@ import {
   type SideNode,
   TEXT_ROOT_NODE_ID,
 } from '@/lib/ffx/content-tree/model';
-import { type EntryKind, KIND_LABELS, resolveEntryLabel } from '@/lib/ffx/display-names';
+import { type EntryKind, KIND_LABELS } from '@/lib/ffx/display-names';
 import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
 import { type EntryProgress, entryProgress } from '@/lib/ffx/entry-progress';
 import { sendErrorNotification, sendErrorNotificationWithMessage } from '@/lib/ffx/error-handler';
@@ -37,17 +37,7 @@ import {
   loadImage,
   loadKindEntries,
   loadYkd,
-  locFromVbfPath,
 } from '@/lib/ffx/tree-data';
-import {
-  invalidateVbfCache,
-  loadVbfDir,
-  loadVbfEntry,
-  loadVbfImage,
-  loadVbfMacroChunks,
-  loadVbfRoots,
-  type VbfNode,
-} from '@/lib/ffx/vbf';
 import { partUi } from '@/lib/parts';
 import { buildUnitTree } from '@/lib/parts/unit-tree';
 
@@ -55,32 +45,13 @@ import { buildUnitTree } from '@/lib/parts/unit-tree';
 export type KindLoadStatus = 'loading' | 'ready' | 'error';
 
 /**
- * Kinds de TEXTO com fluxo de save/edição na sessão do .vbf (espelho do
- * backend): todos — o estado decodificado fica na sessão do container e a
- * gravação é sempre em mods/ (o .vbf é só fonte, nunca é escrito).
- */
-export const EDITABLE_VBF_KINDS: ReadonlySet<string> = new Set([
-  'events',
-  'battletext',
-  'cloud',
-  'tutorial',
-  'menumain',
-  'help',
-  'macro',
-  'objects',
-  'lockit',
-]);
-
-/**
  * Alvo da edição: a entrada onde o rascunho registra a tradução. A célula
  * linkada abre o editor na def — mesmo que a def viva em OUTRA entrada
- * (o link anota o arquivo e o rowKey dela). source = "" (data/) ou o
- * caminho do .vbf.
+ * (o link anota o arquivo e o rowKey dela).
  */
 export interface TranslationTarget {
   kind: EntryKind;
   id: string;
-  source: string;
 }
 
 /**
@@ -98,31 +69,16 @@ export type ImageActionState = {
   duplicates: dto.ImageDuplicate[] | null;
   /** Presente apenas em delete-selection: arquivos explicitamente marcados. */
   ids?: string[];
-  /** A origem veio de um container .vbf somente leitura. */
-  vbf?: { root: string; path: string };
 };
 
 export interface EntryViewState {
   roots: SideNode[];
   /**
-   * Raízes dos containers .vbf descobertos perto do executável do jogo
-   * (somente leitura). Vindas do backend, não dos kinds de data/ — por isso
-   * um campo próprio: os kinds são montados e unidos em `roots`, e o
-   * carregamento deles é independente desta lista.
-   */
-  vbfRoots: SideNode[];
-  /**
-   * Carga das raízes .vbf: 'loading' = a descoberta ainda não respondeu (a
-   * lista vazia NÃO significa nada — o aviso "aponte o executável" só vale
-   * depois de 'ready').
-   */
-  vbfStatus: 'loading' | 'ready';
-  /**
    * Raízes do navegador de filelist (FF13): cada filelist descoberto vira um
    * nó expansível. As folhas de TEXTO (.ztr/.bin WPD) abrem a unidade no
    * editor (como em data/); os demais formatos continuam "fora do escopo".
-   * Fica separado de `roots` (data/) e de `vbfRoots` porque a listagem é
-   * preguiçosa e independente dos kinds.
+   * Fica separado de `roots` (data/) porque a listagem é preguiçosa e
+   * independente dos kinds.
    */
   filelistRoots: SideNode[];
   /** Carga das raízes de filelist: 'loading' = descoberta em andamento. */
@@ -212,8 +168,8 @@ export interface EntryActions {
   selectEntry(entry: EntryRow, searchMatch?: services.TextSearchMatch): Promise<void>;
   /** Edita a caixa de um texto .ykd e grava o container em mods/. */
   applyYkdText(blockIndex: number, values: Omit<dto.YkdTextPatch, 'blockIndex'>): Promise<void>;
-  /** Clique/Enter num nó da árvore: folha abre; grupo/raiz expande (como
-   * no .vbf) e raiz de kind também troca o kind ativo. */
+  /** Clique/Enter num nó da árvore: folha abre; grupo/raiz expande e raiz
+   * de kind também troca o kind ativo. */
   selectNode(node: SideNode): Promise<void>;
   /** Alterna expandir/colapsar grupo ou raiz. */
   toggleNode(node: SideNode): void;
@@ -290,8 +246,6 @@ function createEntryStore(version: GameVersionId) {
   const kinds = allKindsFor(version);
   return createStore<EntryViewState>({
     roots: kinds.map((kind) => loadingRootNode(kind)),
-    vbfRoots: [],
-    vbfStatus: 'loading' as const,
     filelistRoots: [],
     filelistStatus: 'loading' as const,
     // Mantem os kinds de texto visiveis dentro do grupo de apresentacao.
@@ -332,77 +286,6 @@ function loadingStatuses(kinds: EntryKind[]): Record<EntryKind, KindLoadStatus> 
     EntryKind,
     KindLoadStatus
   >;
-}
-
-/**
- * Id de um nó do navegador de .vbf. Caminho interno identifica arquivo e
- * diretório dentro do container; `id` extra cobre os chunks virtuais do
- * macrodic (todos com o mesmo caminho do dicionário).
- */
-function vbfNodeId(root: string, node: Pick<VbfNode, 'path' | 'id'>): string {
-  return `vbf:${root}|${node.path}|${node.id ?? ''}`;
-}
-
-/**
- * Converte um nó do índice do .vbf em SideNode.
- *
- * - diretório → grupo expansível (filhos vão pro backend na expansão);
- * - macrodic.dcp → grupo com filhos chunk_XX (o app trata dicionário assim);
- * - arquivo com kind servível (evento, lockit, textura, …) → folha com
- *   `entry.vbf`, que é o que troca a carga para os bindings VBF;
- * - o resto (áudio, vídeo, .exe…) → folha sem entry: o clique avisa que o
- *   formato está fora do escopo do app, sem tentar decodificar.
- *
- * Nada aqui escreve no container: é só o espelho do índice.
- */
-function vbfSideNode(root: string, node: VbfNode): SideNode {
-  const id = vbfNodeId(root, node);
-  if (node.isDir) {
-    return {
-      id,
-      label: node.name,
-      vbf: true,
-      vbfRoot: root,
-      vbfPath: node.path,
-      expandable: true,
-    };
-  }
-  if (node.macro) {
-    return {
-      id,
-      label: node.name,
-      vbf: true,
-      vbfRoot: root,
-      vbfPath: node.path,
-      macro: true,
-      expandable: true,
-    };
-  }
-  if (!node.kind || !node.id) {
-    return {
-      id,
-      label: node.name,
-      vbf: true,
-      vbfRoot: root,
-      vbfPath: node.path,
-      unsupported: true,
-    };
-  }
-  const kind = node.kind as EntryKind;
-  const label = resolveEntryLabel(kind, node.id);
-  return {
-    id,
-    label,
-    kind,
-    vbf: true,
-    entry: {
-      kind,
-      id: node.id,
-      key: node.id,
-      label,
-      vbf: { root, path: node.path },
-    },
-  };
 }
 
 /** Estado "sem arquivo aberto" — limpa tabela, progresso e imagem juntos. */
@@ -675,10 +558,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     store.setState((prev) => ({ ...prev, ...partial }));
   };
 
-  /**
-   * Atualiza UM nó da árvore em qualquer profundidade (raízes de kind e
-   * raízes VBF são caminhos separados, por isso os dois no mesmo passe).
-   */
+  /** Atualiza UM nó da árvore em qualquer profundidade. */
   const patchNode = (id: string, partial: Partial<SideNode>): void => {
     const walk = (list: SideNode[]): SideNode[] =>
       list.map((node) =>
@@ -691,7 +571,6 @@ export function createEntryView(version: GameVersionId): EntryView {
     store.setState((prev) => ({
       ...prev,
       roots: walk(prev.roots),
-      vbfRoots: walk(prev.vbfRoots),
       filelistRoots: walk(prev.filelistRoots),
     }));
   };
@@ -713,43 +592,8 @@ export function createEntryView(version: GameVersionId): EntryView {
     store.setState((prev) => ({
       ...prev,
       roots: walk(prev.roots),
-      vbfRoots: walk(prev.vbfRoots),
       filelistRoots: walk(prev.filelistRoots),
     }));
-  };
-
-  /**
-   * Expansão preguiçosa de um nó do .vbf: o container nunca é indexado de
-   * uma vez — só o diretório clicado é consultado (e o macrodic quebra em
-   * chunk_XX). Guardado por id para um duplo clique não disparar duas buscas.
-   */
-  const loadingVbf = new Set<string>();
-  const loadVbfChildren = async (node: SideNode): Promise<void> => {
-    const root = node.vbfRoot ?? node.entry?.vbf?.root;
-    if (!root || loadingVbf.has(node.id)) return;
-    loadingVbf.add(node.id);
-    patchNode(node.id, { loading: true });
-    try {
-      const path = node.vbfPath ?? '';
-      const list = node.macro ? await loadVbfMacroChunks(root, path) : await loadVbfDir(root, path);
-      const children = list.map((child) => vbfSideNode(root, child));
-      patchNode(node.id, {
-        children,
-        loading: false,
-        expandable: children.length > 0,
-      });
-      if (children.length > 0) {
-        store.setState((prev) => ({
-          ...prev,
-          expanded: new Set(prev.expanded).add(node.id),
-        }));
-      }
-    } catch (error) {
-      patchNode(node.id, { loading: false, expandable: false });
-      sendErrorNotification(error);
-    } finally {
-      loadingVbf.delete(node.id);
-    }
   };
 
   const selectEntry = async (
@@ -765,9 +609,7 @@ export function createEntryView(version: GameVersionId): EntryView {
       patch({ activeKind: entry.kind, selectedEntry: entry });
       if (entry.kind === 'images') {
         // Textura: sem rows/progresso — só a imagem (data URL) + metadados.
-        const image = entry.vbf
-          ? await loadVbfImage(entry.vbf.root, entry.vbf.path)
-          : await loadImage(entry.id, version);
+        const image = await loadImage(entry.id, version);
         patch({ image, ykd: null, rows: [], progress: null });
         return;
       }
@@ -779,20 +621,10 @@ export function createEntryView(version: GameVersionId): EntryView {
         return;
       }
       patch({ image: null, ykd: null });
-      const full = entry.vbf
-        ? await loadVbfEntry(entry.vbf.root, entry.vbf.path, entry.id)
-        : await loadEntry(entry.kind, entry.id, version, entry.lang, entry.filelist);
-      // Rascunho por fonte: data/ e o .vbf têm namespaces separados (o
-      // mesmo id pode existir nos dois). A tabela aberta pelo .vbf alimenta
-      // o rascunho do container: o salvar roteia ao binding de .vbf.
-      editDraft.setBase(version, entry.kind, entry.id, full, entry.vbf?.root ?? '');
+      const full = await loadEntry(entry.kind, entry.id, version, entry.lang, entry.filelist);
+      editDraft.setBase(version, entry.kind, entry.id, full, '');
       // Progresso por row: FIXO na abertura (não acompanha rascunho).
-      // Entrada vbf de idioma não-us: contagem por 'us' não se aplica — o
-      // texto deste binário já está na coluna exibida.
-      const vbfLocProgress = entry.vbf ? locFromVbfPath(entry.vbf.path) : null;
-      patch({
-        progress: vbfLocProgress && vbfLocProgress !== SOURCE_LANG ? null : entryProgress(full),
-      });
+      patch({ progress: entryProgress(full) });
       // Anotações de link das refs dedupadas (texto da def + origem) —
       // alimenta o texto linkado na tabela (cor própria, tooltip).
       // O v3 gera `refs` como `{ [_ in string]?: RefLink }` (valor opcional),
@@ -800,17 +632,9 @@ export function createEntryView(version: GameVersionId): EntryView {
       // `map[string]RefLink` do Go, cujo valor nunca é nil — o cast devolve
       // exatamente a tipagem que os consumidores já assumem.
       patch({ refLinks: (full.refs ?? {}) as Record<string, dto.RefLink> });
-      // Filtro de linhas: para .vbf de idioma não-us, olha o idioma do
-      // binário clicado (o .vbf é só visualização — nada a traduzir). A
-      // folha do filelist segue a mesma regra: o `lang` da entry é o idioma
-      // do arquivo clicado.
-      const vbfLoc = entry.vbf ? locFromVbfPath(entry.vbf.path) : null;
-      const viewLoc =
-        entry.lang && entry.lang !== SOURCE_LANG
-          ? entry.lang
-          : vbfLoc && vbfLoc !== SOURCE_LANG
-            ? vbfLoc
-            : SOURCE_LANG;
+      // Filtro de linhas: a folha do filelist de idioma não-us mostra o
+      // texto DESTE binário; o `lang` da entry é o idioma do arquivo clicado.
+      const viewLoc = entry.lang && entry.lang !== SOURCE_LANG ? entry.lang : SOURCE_LANG;
       const searchRowKey = searchMatch ? `${searchMatch.index}:${searchMatch.name ?? ''}` : null;
       const rows = (full.rows ?? []).filter(
         (r) =>
@@ -865,7 +689,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     // Revalida a seleção no fim da carga: entrada removida por import/delete
     // limpa a tabela; imagem ainda servível continua aberta.
     const current = store.state.selectedEntry;
-    if (current && !current.vbf) {
+    if (current) {
       const found = all.find((e) => e.kind === current.kind && e.id === current.id);
       if (found) {
         await selectEntry({ ...found, lang: current.lang });
@@ -874,47 +698,6 @@ export function createEntryView(version: GameVersionId): EntryView {
       } else {
         patch({ ...NO_SELECTION });
       }
-    }
-  };
-
-  /**
-   * Raízes dos containers .vbf descobertos perto do executável do jogo. O
-   * backend varre a pasta uma vez (promessa compartilhada em vbf.ts) e cada
-   * aba só espelha a lista na própria árvore. Sem executível configurado ele
-   * devolve lista vazia — a árvore de data/ continua normal.
-   */
-  const loadVbfRootNodes = async (gen: number): Promise<void> => {
-    try {
-      const all = await loadVbfRoots();
-      if (gen !== generationCounter.current) return;
-      // UM container por versão: FFX_Data.vbf na aba FFX, FFX2_Data.vbf na
-      // FFX-2 e NENHUM na Last Mission (que reusa a árvore do FFX-2 sem
-      // container próprio). Nomes sem a extensão — a seção acima da árvore
-      // já diz que é .vbf.
-      const list = all.filter((root) => root.version === version);
-      const nextRoots: SideNode[] = list.map((root) => ({
-        // Mesmo formato de vbfNodeId com path/id vazios = a RAIZ do
-        // container (é o que a expansão usa como diretório inicial).
-        id: vbfNodeId(root.path, { path: '', id: '' }),
-        label: root.name.replace(/\.vbf$/i, ''),
-        vbf: true,
-        vbfRoot: root.path,
-        vbfPath: '',
-        expandable: true,
-      }));
-      store.setState((prev) => ({
-        ...prev,
-        vbfStatus: 'ready' as const,
-        // Reload remonta as raízes: reaproveita as subárvores já carregadas
-        // por id para a expansão preguiçosa não "fechar" a árvore.
-        vbfRoots: mergeLoadedChildren(nextRoots, prev.vbfRoots),
-      }));
-    } catch (error) {
-      if (gen !== generationCounter.current) return;
-      // A lista é final mesmo no erro (vazia): o aviso da árvore pode ser
-      // exibido — a falha em si já foi notificada ao usuário.
-      patch({ vbfStatus: 'ready', vbfRoots: [] });
-      sendErrorNotification(error);
     }
   };
 
@@ -1052,11 +835,7 @@ export function createEntryView(version: GameVersionId): EntryView {
       try {
         const listings = (await ListImageContainers(version, refs)) ?? [];
         const byRef = new Map(listings.map((item) => [item.ref, item]));
-        const index = buildNodeIndex(
-          store.state.roots,
-          store.state.vbfRoots,
-          store.state.filelistRoots,
-        );
+        const index = buildNodeIndex(store.state.roots, [], store.state.filelistRoots);
         const patches = new Map<string, Partial<SideNode>>();
         const expand: string[] = [];
         const failures: string[] = [];
@@ -1137,7 +916,6 @@ export function createEntryView(version: GameVersionId): EntryView {
     const gen = ++generationCounter.current;
     const kinds = allKindsFor(version);
     patch({ loading: true, kindStatus: loadingStatuses(kinds) });
-    void loadVbfRootNodes(gen);
     void loadFilelistRootNodes(gen);
     await loadAllKinds(gen);
     if (gen === generationCounter.current) {
@@ -1154,10 +932,6 @@ export function createEntryView(version: GameVersionId): EntryView {
   const coldReload = async (): Promise<void> => {
     const gen = ++generationCounter.current;
     const kinds = allKindsFor(version);
-    // Recomeça do zero também o lado do .vbf: cache de diretórios/entradas
-    // descartado e as raízes re-descobertas (executável do jogo pode ter
-    // mudado no diálogo de configuração).
-    invalidateVbfCache();
     invalidateFilelistCache();
     // A coleção de data/partN é o inventário cacheado no backend: o cold
     // reload descarta para a varredura refazer o que está no disco agora (o
@@ -1171,8 +945,6 @@ export function createEntryView(version: GameVersionId): EntryView {
         { id: TEXT_ROOT_NODE_ID, label: 'Texto', loading: true },
         { id: 'kind:images', label: 'Imagens', loading: true },
       ],
-      vbfRoots: [],
-      vbfStatus: 'loading' as const,
       filelistRoots: [],
       filelistStatus: 'loading' as const,
       // Mantem os kinds de texto visiveis apos reload frio.
@@ -1187,7 +959,6 @@ export function createEntryView(version: GameVersionId): EntryView {
       revealedNodeId: null,
       pendingReveal: null,
     });
-    void loadVbfRootNodes(gen);
     void loadFilelistRootNodes(gen);
     await loadAllKinds(gen);
     if (gen === generationCounter.current) {
@@ -1197,9 +968,8 @@ export function createEntryView(version: GameVersionId): EntryView {
   };
 
   /**
-   * Alterna expandir/colapsar. Um nó do .vbf ainda sem filhos busca no
-   * backend ANTES de abrir (expansão preguiçosa, com spinner no chevron) —
-   * o container nunca é indexado de uma vez.
+   * Alterna expandir/colapsar. Um nó ainda sem filhos busca no backend
+   * ANTES de abrir (expansão preguiçosa, com spinner no chevron).
    */
   const toggleNode = (node: SideNode): void => {
     if (node.imageContainer && node.expandable && !node.children) {
@@ -1208,10 +978,6 @@ export function createEntryView(version: GameVersionId): EntryView {
     }
     if (node.filelist && node.expandable && !node.children) {
       void loadFilelistChildren(node);
-      return;
-    }
-    if (node.vbf && node.expandable && !node.children) {
-      void loadVbfChildren(node);
       return;
     }
     store.setState((prev) => {
@@ -1238,9 +1004,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     }
     if (node.filelist) {
       await loadFilelistChildren(node);
-      return;
     }
-    if (node.vbf) await loadVbfChildren(node);
   };
 
   /**
@@ -1262,7 +1026,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     return true;
   };
 
-  const searchNodeIndex = () => buildNodeIndex(store.state.roots, store.state.filelistRoots);
+  const searchNodeIndex = () => buildNodeIndex(store.state.roots, [], store.state.filelistRoots);
 
   const isPathPrefix = (dir: string, filePath: string): boolean => {
     const d = dir.replace(/\\/g, '/').toLowerCase();
@@ -1342,31 +1106,12 @@ export function createEntryView(version: GameVersionId): EntryView {
     if (!pending) return;
     if (
       !pending.reveal &&
-      !buildNodeIndex(store.state.roots, store.state.filelistRoots).get(pending.leafId)
+      !buildNodeIndex(store.state.roots, [], store.state.filelistRoots).get(pending.leafId)
     ) {
       return;
     }
     patch({ pendingReveal: null });
     void openSearchResult(pending.leafId, pending.match ?? undefined, pending.reveal);
-  };
-
-  /**
-   * Caminho interno (no container) de um arquivo do .vbf pelo id — a folha
-   * só existe na árvore depois que o diretório foi aberto (carga
-   * preguiçosa). A def de uma ref está na sessão JUSTAMENTE porque já foi
-   * aberta alguma vez, então a folha costuma estar lá.
-   */
-  const vbfPathOf = (root: string, id: string): string | undefined => {
-    const walk = (nodes: SideNode[]): string | undefined => {
-      for (const node of nodes) {
-        const vbf = node.entry?.vbf;
-        if (vbf && vbf.root === root && node.entry?.id === id) return vbf.path;
-        const hit = node.children ? walk(node.children) : undefined;
-        if (hit !== undefined) return hit;
-      }
-      return undefined;
-    };
-    return walk(store.state.vbfRoots);
   };
 
   /**
@@ -1378,22 +1123,10 @@ export function createEntryView(version: GameVersionId): EntryView {
    * fabricaria um payload incompleto do arquivo da def.
    */
   const ensureDraftBase = async (t: TranslationTarget): Promise<boolean> => {
-    if (editDraft.hasBase(version, t.kind, t.id, t.source)) return true;
+    if (editDraft.hasBase(version, t.kind, t.id, '')) return true;
     try {
-      let full: dto.FileEntry;
-      if (t.source) {
-        const path = vbfPathOf(t.source, t.id);
-        if (path === undefined) {
-          sendErrorNotificationWithMessage(
-            `O arquivo da def (${t.id}) não está na árvore deste .vbf — abra-o na sidebar para editá-lo pela ref.`,
-          );
-          return false;
-        }
-        full = await loadVbfEntry(t.source, path, t.id);
-      } else {
-        full = await loadEntry(t.kind, t.id, version);
-      }
-      editDraft.setBase(version, t.kind, t.id, full, t.source);
+      const full = await loadEntry(t.kind, t.id, version);
+      editDraft.setBase(version, t.kind, t.id, full, '');
       return true;
     } catch (error) {
       sendErrorNotification(error);
@@ -1431,17 +1164,6 @@ export function createEntryView(version: GameVersionId): EntryView {
         sendErrorNotificationWithMessage(`Formato fora do escopo do app: ${node.label}`);
         return;
       }
-      if (node.vbf && node.unsupported) {
-        // Fora do escopo do app (áudio, vídeo, .exe…): avisa SEM tentar
-        // decodificar — só o caminho do arquivo aparece, nunca conteúdo.
-        sendErrorNotificationWithMessage(`Formato fora do escopo do app: ${node.label}`);
-        return;
-      }
-      if (node.vbf && !node.entry) {
-        // Raiz/diretório do .vbf: o clique alterna a expansão.
-        toggleNode(node);
-        return;
-      }
       if (node.unsupported) {
         // Arquivo que o app não decodifica (imgb, xgr, xfv…): aparece na
         // árvore, mas o clique avisa que o formato está fora do escopo.
@@ -1451,8 +1173,8 @@ export function createEntryView(version: GameVersionId): EntryView {
       if (node.entry && node.kind) {
         await selectEntry(node.entry);
       } else if (node.kind) {
-        // Grupo/raiz de kind de data/: igual ao .vbf, o clique no nome
-        // também expande/colapsa (além de ativar o kind da aba).
+        // Grupo/raiz de kind de data/: o clique no nome também
+        // expande/colapsa (além de ativar o kind da aba).
         toggleNode(node);
         patch({ activeKind: node.kind });
       } else if (node.children?.length || node.expandable) {
@@ -1469,16 +1191,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     openSearchResult,
     consumeRevealedNode: () => patch({ revealedNodeId: null }),
     openDialog: (row, target) => {
-      // Todo kind de TEXTO do .vbf é editável (o salvar roteia ao binding
-      // de .vbf com o estado da sessão, gravando em mods/). Só kind fora
-      // desta lista cai aqui — hoje nenhum texto; imagens têm fluxo próprio.
       const entry = store.state.selectedEntry;
-      if (entry?.vbf && !EDITABLE_VBF_KINDS.has(entry.kind)) {
-        sendErrorNotificationWithMessage(
-          `Edição de ${KIND_LABELS[entry.kind]} a partir do .vbf ainda não é suportada — abra pela árvore de data/.`,
-        );
-        return;
-      }
       // Folha de OUTRO idioma (filelist): somente leitura. O jogo traduz o
       // slot default ("us"); os demais idiomas são referência.
       if (entry?.lang != null && entry.lang !== SOURCE_LANG) {
@@ -1488,7 +1201,7 @@ export function createEntryView(version: GameVersionId): EntryView {
         return;
       }
       const current = entry
-        ? editDraft.editOf(version, entry.kind, entry.id, row, SOURCE_LANG, entry.vbf?.root ?? '')
+        ? editDraft.editOf(version, entry.kind, entry.id, row, SOURCE_LANG, '')
         : undefined;
       const dialogRow =
         current === undefined
@@ -1527,17 +1240,9 @@ export function createEntryView(version: GameVersionId): EntryView {
       const target: TranslationTarget = {
         kind: entry.kind,
         id: link.sourceId ?? entry.id,
-        source: entry.vbf?.root ?? '',
       };
       if (target.id !== entry.id && !(await ensureDraftBase(target))) return;
-      const live = editDraft.editTextOf(
-        version,
-        target.kind,
-        target.id,
-        rKey,
-        SOURCE_LANG,
-        target.source,
-      );
+      const live = editDraft.editTextOf(version, target.kind, target.id, rKey, SOURCE_LANG, '');
       const defRow =
         def ??
         dto.textRow({
@@ -1554,7 +1259,7 @@ export function createEntryView(version: GameVersionId): EntryView {
         });
       const defText =
         live ??
-        editDraft.editOf(version, entry.kind, target.id, defRow, SOURCE_LANG, target.source) ??
+        editDraft.editOf(version, entry.kind, target.id, defRow, SOURCE_LANG, '') ??
         link.text ??
         '';
       const dialogRow = dto.textRow({
@@ -1573,11 +1278,9 @@ export function createEntryView(version: GameVersionId): EntryView {
       const { translationRow: row, translationTarget: target, translationCopyRow } = store.state;
       if (translationCopyRow) return;
       const entry = store.state.selectedEntry;
-      const owner =
-        target ??
-        (entry ? { kind: entry.kind, id: entry.id, source: entry.vbf?.root ?? '' } : null);
+      const owner = target ?? (entry ? { kind: entry.kind, id: entry.id } : null);
       if (value !== undefined && row && owner) {
-        editDraft.setCell(version, owner.kind, owner.id, row, SOURCE_LANG, value, owner.source);
+        editDraft.setCell(version, owner.kind, owner.id, row, SOURCE_LANG, value, '');
         patch({ rows: [...store.state.rows] });
       }
       if (target) return; // alvo override: navegação desabilitada (row única)
@@ -1588,9 +1291,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     commitRow: (value, divergentChoice) => {
       const { translationRow: row, translationTarget: target, translationCopyRow } = store.state;
       const entry = store.state.selectedEntry;
-      const owner =
-        target ??
-        (entry ? { kind: entry.kind, id: entry.id, source: entry.vbf?.root ?? '' } : null);
+      const owner = target ?? (entry ? { kind: entry.kind, id: entry.id } : null);
       if (value !== undefined && row && owner) {
         if (divergentChoice && translationCopyRow && entry) {
           editDraft.setCell(
@@ -1600,11 +1301,11 @@ export function createEntryView(version: GameVersionId): EntryView {
             translationCopyRow,
             SOURCE_LANG,
             value,
-            entry.vbf?.root ?? '',
+            '',
             true,
           );
         } else {
-          editDraft.setCell(version, owner.kind, owner.id, row, SOURCE_LANG, value, owner.source);
+          editDraft.setCell(version, owner.kind, owner.id, row, SOURCE_LANG, value, '');
         }
         patch({ rows: [...store.state.rows] });
       }
@@ -1620,25 +1321,16 @@ export function createEntryView(version: GameVersionId): EntryView {
       const entry = store.state.selectedEntry;
       const original = row.original?.[SOURCE_LANG];
       if (!entry || original === undefined || original === '') return;
-      editDraft.setCell(
-        version,
-        entry.kind,
-        entry.id,
-        row,
-        SOURCE_LANG,
-        original,
-        entry.vbf?.root ?? '',
-        true,
-      );
+      editDraft.setCell(version, entry.kind, entry.id, row, SOURCE_LANG, original, '', true);
       patch({ rows: [...store.state.rows] });
     },
     ensureCellEditBase: async (target) => {
       const entry = store.state.selectedEntry;
       // Alvo da própria entrada aberta: a base já foi registrada na abertura.
-      if (!entry || (target.id === entry.id && target.source === (entry.vbf?.root ?? ''))) {
+      if (!entry || target.id === entry.id) {
         return !!entry;
       }
-      // Def em outra entrada (ou fonte diferente): prepara o rascunho dela.
+      // Def em outra entrada: prepara o rascunho dela.
       return ensureDraftBase(target);
     },
     applyCellEdit: (target, row, lang, text) => {
@@ -1646,7 +1338,7 @@ export function createEntryView(version: GameVersionId): EntryView {
       // coluna da tabela).
       const entry = store.state.selectedEntry;
       if (entry?.lang != null && entry.lang !== SOURCE_LANG) return;
-      editDraft.setCell(version, target.kind, target.id, row, lang, text, target.source);
+      editDraft.setCell(version, target.kind, target.id, row, lang, text, '');
       patch({ rows: [...store.state.rows] });
     },
     openImageAction: (action) => {

@@ -86,7 +86,6 @@ export const ff13Api: GameApi = {
   getCollection: async () => ({}),
   applyCollection: (kind, c, version) =>
     text.ApplyTextCollection(kind, version, c as never) as Promise<void>,
-  applyVbfCollection: async () => {},
   exportEntry: (kind, id, version, langs) =>
     text.ExportEntry(kind, id, version, langs) as Promise<string[]>,
   exportArtifact: (items, version, langs, format, options) =>

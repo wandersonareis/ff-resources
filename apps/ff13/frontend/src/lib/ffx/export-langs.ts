@@ -55,7 +55,7 @@ const langStore = createStore<LangsSnapshot>({
 
 /**
  * Seleção de idiomas para TODAS as exportações do frontend (Exportar do
- * topo, exportar da árvore, VBF). O array passado ao backend é
+ * topo e exportar da árvore). O array passado ao backend é
  * `[default, ...extras marcados]`; `[]` (pré-hidratação/falha de binding)
  * mantém o contrato do backend: vazilo = TODOS os idiomas.
  */

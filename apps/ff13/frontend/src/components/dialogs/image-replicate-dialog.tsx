@@ -15,7 +15,6 @@ import {
 import { parseError } from '@/lib/ffx/error-handler';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { replicateImage } from '@/lib/ffx/tree-data';
-import { invalidateVbfImage, replicateVbfImage } from '@/lib/ffx/vbf';
 import { type ActionProps, reportBatch, useActionDuplicates } from './image-action-shared';
 import { DuplicateList } from './image-duplicate-list';
 
@@ -36,27 +35,13 @@ export function ReplicateImageDialog({ view, action }: ActionProps) {
   const run = async () => {
     setBusy(true);
     try {
-      const res = action.vbf
-        ? await replicateVbfImage(
-            action.vbf.root,
-            action.vbf.path,
-            copies.map((d) => d.vbfPath ?? '').filter(Boolean),
-          )
-        : await replicateImage(
-            action.id,
-            copies.map((d) => d.id),
-            version,
-          );
+      const res = await replicateImage(
+        action.id,
+        copies.map((d) => d.id),
+        version,
+      );
       reportBatch(res, 'Replicada', 'Replicadas');
-      if (action.vbf) {
-        invalidateVbfImage(action.vbf.root, action.vbf.path);
-        const selected = view.store.state.selectedEntry;
-        if (selected?.vbf?.root === action.vbf.root && selected.id === action.id) {
-          await actions.selectEntry(selected);
-        }
-      } else {
-        await actions.reload();
-      }
+      await actions.reload();
       close();
     } catch (error) {
       toast.error(parseError(error));
@@ -82,9 +67,9 @@ export function ReplicateImageDialog({ view, action }: ActionProps) {
             ?
           </DialogTitle>
           <DialogDescription>
-            {action.vbf
-              ? 'A imagem lida do .vbf é reempacotada sobre o binário original de cada cópia e gravada em mods/. O container .vbf não é alterado.'
-              : 'O conteúdo já carregado é reempacotado sobre o container pristine de cada cópia e gravado em mods/. Nenhum arquivo é escolhido: a fonte é a própria imagem na tela, e a textura de origem não é tocada.'}
+            O conteúdo já carregado é reempacotado sobre o container pristine de cada cópia e
+            gravado em mods/. Nenhum arquivo é escolhido: a fonte é a própria imagem na tela, e a
+            textura de origem não é tocada.
           </DialogDescription>
         </DialogHeader>
 

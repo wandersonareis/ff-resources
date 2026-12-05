@@ -22,7 +22,7 @@ import {
  * "Exportar como" do painel: usa o formato selecionado no seletor de formato.
  *
  *  - `Exportar` → filelist: Converter marcado grava DDS/PNG em mods/;
- *    desmarcado extrai o binário real para data/. Em data/VBF não há
+ *    desmarcado extrai o binário real para data/. Em data/ não há
  *    binário, então sempre converte.
  *  - `Exportar para…` → abre seletor de pasta nativo e extrai no formato
  *    selecionado para destino customizado (sempre formatos, nunca binário).
@@ -37,7 +37,7 @@ export function ImageExportMenu({
   onExtractTo,
 }: {
   disabled: boolean;
-  /** Sem escolha de saída: data/VBF não têm binário de filelist. */
+  /** Sem escolha de saída: data/ não tem binário de filelist. */
   extractDisabled?: boolean;
   /** Exporta no formato selecionado para mods/images (ou extrai para data). */
   onExport: (format: ImageExportFormat) => void;

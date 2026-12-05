@@ -12,7 +12,6 @@ import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { linkedRowText } from '@/lib/ffx/hash-ref';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
-import { locFromVbfPath } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../entry-view-store';
 import { buildTranslatedColumn } from './columns/translated-column';
 
@@ -50,7 +49,7 @@ export function useEntryTableColumns({
       if (!link) return undefined;
       if (!entry) return link.text ?? '';
       return linkedRowText(entry.id, link, (defId, defKey) =>
-        drafts.editTextOf(version, entry.kind, defId, defKey, SOURCE_LANG, entry.vbf?.root ?? ''),
+        drafts.editTextOf(version, entry.kind, defId, defKey, SOURCE_LANG, ''),
       );
     },
     [refLinks, selectedEntry, drafts, version],
@@ -70,14 +69,10 @@ export function useEntryTableColumns({
     return map;
   }, [rows]);
 
-  // Entrada .vbf de idioma não-us: a coluna Original/Traduzido mostra o
-  // texto DESTE binário do idioma clicado (não o 'us'). A folha do filelist
-  // funciona do mesmo jeito: o `lang` da entry é o idioma do ARQUIVO clicado.
-  const textLoc =
-    selectedEntry?.lang ??
-    (selectedEntry?.vbf?.path
-      ? (locFromVbfPath(selectedEntry.vbf.path) ?? SOURCE_LANG)
-      : SOURCE_LANG);
+  // Folha do filelist de idioma não-us: a coluna Original/Traduzido mostra
+  // o texto DESTE binário do idioma clicado (não o 'us'). O `lang` da entry
+  // é o idioma do ARQUIVO clicado.
+  const textLoc = selectedEntry?.lang ?? SOURCE_LANG;
 
   const columns = useMemo(
     () =>

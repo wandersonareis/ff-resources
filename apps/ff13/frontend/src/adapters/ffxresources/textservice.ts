@@ -280,8 +280,6 @@ export async function CountChangedTexts(..._args: any[]): Promise<number> {
   return 0;
 }
 
-export async function ApplyVbfTextCollection(..._args: any[]): Promise<void> {}
-
 export async function GetMetadata(query: string, ..._args: any[]): Promise<any> {
   return { key: query };
 }

@@ -82,7 +82,7 @@ export function ImagePanel({ view }: { view: EntryView }) {
           infoHidden={panel.infoHidden}
           defaultLayout={panel.defaultLayout}
           onLayoutChanged={panel.onLayoutChanged}
-          onGoToCopy={(id, key, vbfPath) => void panel.goToCopy(id, key, vbfPath)}
+          onGoToCopy={(id, key) => void panel.goToCopy(id, key)}
         />
 
         <ImageImportDialog

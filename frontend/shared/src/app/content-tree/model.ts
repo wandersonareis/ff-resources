@@ -21,18 +21,9 @@ export interface SideNode {
   /** Raiz de kind em carga: spinner no lugar do chevron, filhos a caminho. */
   loading?: boolean;
 
-  // ---- Navegador do container .vbf (fonte somente leitura) ----
-  /** true = nó que pertence ao container .vbf. */
-  vbf?: boolean;
-  /** Caminho absoluto do container — só nas raízes. */
-  vbfRoot?: string;
-  /** Caminho interno dentro do container ("" = raiz do .vbf). */
-  vbfPath?: string;
-  /** É macrodic.dcp: os filhos saem de loadVbfMacroChunks (chunk_XX). */
-  macro?: boolean;
   /**
-   * Pode ser expandido mesmo sem filhos carregados (diretório do .vbf ainda
-   * não buscado). Vira false quando a listagem devolve vazio.
+   * Pode ser expandido mesmo sem filhos carregados (diretório/container
+   * ainda não buscado). Vira false quando a listagem devolve vazio.
    */
   expandable?: boolean;
   /** Arquivo que o app não serve (áudio, vídeo, .exe…): clique avisa. */
@@ -71,10 +62,7 @@ export interface SideNode {
   imageContainer?: boolean;
   /** Nó de imagem (ícone e painel). */
   image?: boolean;
-  /**
-   * Operação destrutiva (delete) indisponível neste nó. É uma capacidade da
-   * FONTE (o .vbf é estritamente somente-leitura); não existe para o filelist.
-   */
+  /** Operação destrutiva (delete) indisponível nesta fonte somente leitura. */
   readOnly?: boolean;
 }
 
@@ -224,14 +212,11 @@ export function unloadedImageContainers(node: SideNode): SideNode[] {
 }
 
 /**
- * Id estável de uma folha da árvore. Folhas de .vbf são identificadas pelo
- * CAMINHO no container (o mesmo id de data/ pode existir nos dois lados e
- * em dois containers diferentes).
+ * Id estável de uma folha da árvore. Apps com mais de uma FONTE para o mesmo
+ * id (ex.: FFX: data/ + container) preenchem `sourceKey` na EntryRow.
  */
 export function entryNodeId(entry: EntryRow): string {
-  return entry.vbf
-    ? `vbfleaf:${entry.vbf.root}|${entry.vbf.path}`
-    : `leaf:${entry.kind}:${entry.id}`;
+  return entry.sourceKey ?? `leaf:${entry.kind}:${entry.id}`;
 }
 
 export const EMPTY_IDS: ReadonlySet<string> = new Set<string>();
@@ -271,14 +256,14 @@ export function buildContentRoots(kindRoots: readonly SideNode[]): SideNode[] {
 }
 
 /**
- * Índice id → nó de TODOS os nós visíveis (containers .vbf e data/). O
- * callback dos hotkeys recebe só o evento, então o nó é resolvido pelo DOM
+ * Índice id → nó de TODOS os nós visíveis (fontes extras + data/). O callback
+ * dos hotkeys recebe só o evento, então o nó é resolvido pelo DOM
  * ([data-node-id]) e devolvido por este mapa — as teclas nunca carregam
  * referências de nó na closure.
  */
 export function buildNodeIndex(
   roots: readonly SideNode[],
-  vbfRoots: readonly SideNode[],
+  extraRoots: readonly SideNode[],
   filelistRoots?: readonly SideNode[],
 ): Map<string, SideNode> {
   const map = new Map<string, SideNode>();
@@ -288,7 +273,7 @@ export function buildNodeIndex(
   };
   // Ordem dos containers primeiro: só afeta a ordem de iteração do Map, que a
   // árvore não usa (consulta é sempre por id).
-  vbfRoots.forEach(walk);
+  extraRoots.forEach(walk);
   roots.forEach(walk);
   filelistRoots?.forEach(walk);
   return map;
@@ -296,7 +281,7 @@ export function buildNodeIndex(
 
 /**
  * Reaproveita por ID as subárvores JÁ CARREGADAS ao remontar uma lista de
- * raízes. A listagem do filelist/.vbf é preguiçosa: o reload reconstrói as
+ * raízes. A listagem de fontes preguiçosas é por nó: o reload reconstrói as
  * raízes sem filhos, e sem esta fusão tudo o que estava aberto "fecha" (os
  * ids continuam no `expanded`, mas os filhos somem).
  *
@@ -360,10 +345,10 @@ export function highlightedNodeId(
   image: dto.ImageEntry | null,
 ): string | null {
   if (!selectedEntry) return null;
-  // Folha de .vbf é identificada pelo caminho no container: o mesmo id de
-  // data/ pode existir dos dois lados (e em dois containers).
-  if (selectedEntry.vbf) return entryNodeId(selectedEntry);
-  const base = `leaf:${selectedEntry.kind}:${selectedEntry.id}`;
+  const base = entryNodeId(selectedEntry);
+  // Entrada com namespace de fonte próprio não participa do agrupamento de
+  // imagens: o id já identifica a folha (ex.: mesma imagem em dois containers).
+  if (selectedEntry.sourceKey) return base;
   if (selectedEntry.kind !== 'images' || !image) return base;
   if (image.metadata.id !== selectedEntry.id) return base;
   const group = [selectedEntry.id, ...(image.duplicates ?? []).map((d) => d.id)].sort();

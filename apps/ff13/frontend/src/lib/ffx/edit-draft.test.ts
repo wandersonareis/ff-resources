@@ -68,10 +68,4 @@ describe('editDraft: base é pré-requisito da edição', () => {
     editDraft.clear(VERSION, KIND, ID, '');
     expect(editDraft.isDivergent(VERSION, KIND, ID, defRow, '')).toBe(false);
   });
-
-  it('fontes têm namespaces separados (data/ e .vbf não colidem)', () => {
-    editDraft.setBase(VERSION, KIND, ID, defEntry(), '');
-    expect(editDraft.hasBase(VERSION, KIND, ID, 'C:\\game\\data.vbf')).toBe(false);
-    editDraft.clear(VERSION, KIND, ID, '');
-  });
 });

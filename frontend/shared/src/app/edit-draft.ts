@@ -3,7 +3,9 @@ import { createStore } from '@tanstack/store';
 import type { PrunedRowView } from '../api/appTypes';
 import * as dto from '../dto';
 import type { EntryKind } from './display-names';
+
 type GameVersionId = string;
+
 import {
   missingProtectedTags,
   newUnclosedFragment,
@@ -42,10 +44,9 @@ interface DraftState {
    */
   deleted: Set<string>;
   /**
-   * Origem do rascunho: "" = data/; caminho do .vbf = tabela aberta no
-   * navegador de container. O mesmo id pode existir nas duas fontes —
-   * a chave leva a origem para não colidir, e o destino do salvar muda:
-   * data/ → ApplyTextCollection; .vbf → ApplyVbfTextCollection.
+   * Origem do rascunho: "" = fonte padrão do app. Apps com mais de uma fonte
+   * (ex.: FFX: data/ + container) usam o caminho/identificador da fonte; a
+   * chave leva a origem para não colidir e o save roteia para o destino certo.
    */
   source: string;
 }
@@ -319,14 +320,14 @@ class EditDraftStore {
   /**
    * Monta a Collection do kind/version com as entradas editadas
    * (base + edições mescladas), pronta para ApplyTextCollection.
-   * Só rascunhos de data/ (source = ""): os de .vbf vão pelo
+   * Só a fonte padrão (source = ""): as demais fontes vão pelo
    * buildSourceCollection, com destino próprio.
    */
   buildCollection(version: GameVersionId, kind: EntryKind): Record<string, dto.FileEntry> {
     return this.buildSourceCollection(version, kind, '');
   }
 
-  /** Collection do kind/version para UMA fonte ('' = data/; .vbf = caminho). */
+  /** Collection do kind/version para UMA fonte ('' = fonte padrão). */
   buildSourceCollection(
     version: GameVersionId,
     kind: EntryKind,
@@ -425,10 +426,10 @@ class EditDraftStore {
   }
 
   /**
-   * Lotes de .vbf sujos: versão → container (caminho) → kind → ids. O
-   * destino do salvar muda: mesmo motor, escopo da sessão do container.
+   * Lotes de FONTES extras sujos: versão → fonte → kind → ids. O destino do
+   * save muda: mesmo motor, escopo próprio da fonte (ex.: container no FFX).
    */
-  dirtyVbfBatches(): Map<GameVersionId, Map<string, Map<EntryKind, string[]>>> {
+  dirtySourceBatches(): Map<GameVersionId, Map<string, Map<EntryKind, string[]>>> {
     const out = new Map<GameVersionId, Map<string, Map<EntryKind, string[]>>>();
     for (const state of this.states.values()) {
       if (state.edits.size === 0 && state.deleted.size === 0) continue;

@@ -7,5 +7,4 @@ export * as app from './app';
 export * as configservice from './configservice';
 export * as textservice from './textservice';
 export * as updateservice from './updateservice';
-export * as vbfservice from './vbfservice';
 export * as windowservice from './windowservice';

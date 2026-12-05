@@ -24,12 +24,10 @@ export interface EntryRow {
    */
   text?: boolean;
   /**
-   * Presente quando a entrada veio do navegador de .vbf (não da árvore
-   * data/): `root` é o container absoluto e `path` o caminho interno do
-   * arquivo. É o que muda a carga para os bindings VBF e mantém a entrada
-   * SOMENTE LEITURA (nada aqui escreve no .vbf).
+   * Identidade do nó quando o mesmo kind/id existe em mais de uma fonte
+   * (ex.: FFX: data/ + container). Apps de fonte única deixam vazio.
    */
-  vbf?: { root: string; path: string };
+  sourceKey?: string;
   /** Idiomas presentes na entrada (FF13: a unidade de texto). */
   langs?: string[];
   /**
@@ -67,16 +65,6 @@ export interface EntryRow {
    * `data/` global e no de zona (as duas são idênticas no original).
    */
   modded?: boolean;
-}
-
-/**
- * Extrai o código de idioma do caminho do arquivo dentro do container
- * (padrão `new_<code>pc`: "new_jppc" → "jp", "new_sppc" → "sp").
- * Null quando o caminho não tem raiz de localização.
- */
-export function locFromVbfPath(path: string): string | null {
-  const m = /\/new_([a-z]{2})pc\//.exec(path.replace(/\\/g, '/'));
-  return m ? m[1] : null;
 }
 
 // Kinds servidos por versão na sidebar. As expansões não têm dicionário

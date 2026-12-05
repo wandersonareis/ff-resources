@@ -23,7 +23,7 @@ export function ImagePanelPreview({
   infoHidden: boolean;
   defaultLayout: ReturnType<typeof usePersistedLayout>['defaultLayout'];
   onLayoutChanged: ReturnType<typeof usePersistedLayout>['onLayoutChanged'];
-  onGoToCopy: (id: string, key: string, vbfPath?: string) => void;
+  onGoToCopy: (id: string, key: string) => void;
 }) {
   return (
     // O grupo preenche a altura DISPONÍVEL da aba — não mede mais pelo

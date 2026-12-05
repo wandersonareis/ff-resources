@@ -337,13 +337,6 @@ describe('buildNodeIndex', () => {
     expect(index.get('leaf:b')?.entry?.id).toBe('b');
     expect(index.get('missing')).toBeUndefined();
   });
-
-  it('merges data/ roots with .vbf roots', () => {
-    const vbfRoot: SideNode = { id: 'vbf-root', label: 'mod.vbf', vbf: true, vbfRoot: '/mod.vbf' };
-    const index = buildNodeIndex([imageTree], [vbfRoot]);
-    expect(index.size).toBe(5);
-    expect(index.get('vbf-root')?.vbfRoot).toBe('/mod.vbf');
-  });
 });
 
 describe('buildContentRoots', () => {

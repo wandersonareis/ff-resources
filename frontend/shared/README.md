@@ -26,7 +26,6 @@ Cada app injeta um adapter (`GameApi`) e o pacote só conhece a interface.
 | `src/app/content-tree/model.ts` | `SideNode` (contrato da árvore) + `entryNodeId`/`highlightedNodeId` |
 | `src/components/entry-view/content-tree/*` | `TreeList` (recebe `TreeGroup[]` e só renderiza), `TreeItem`, `tree-context` |
 | `src/components/entry-view/entry-table/*` | `table-types`, `entry-table-header`, `entry-table-body`, `table-bar` e as colunas puras (`editable`, `index`, `linked`, `name`, `original`) |
-| `src/app/vbf-selection.ts` | seleção de exportação de nós .vbf (FFX) |
 | `vite-aliases.mjs` | mapa de aliases compartilhado entre Vite e Vitest |
 
 ## Como os apps consomem
@@ -84,5 +83,6 @@ O adapter de cada app fica em `src/api.ts` e é injetado no `main.tsx`:
 - A tabela já está no pacote (tipos, header/body e colunas puras). Falta levar
   `entry-view-store`, `translated-column` (ainda usam o store do app) e o
   `image-panel`/`dialogs`.
-- Manter por app só o que é específico de jogo: `vbf.ts` (FFX), `config-store`,
-  `search-store`, `event-group-names` e os adapters de `src/api.ts`.
+- Manter por app só o que é específico de jogo: `vbf.ts`, `vbf-selection.ts` e
+  `vbf-path.ts` (FFX), `config-store`, `search-store`, `event-group-names` e os
+  adapters de `src/api.ts`.

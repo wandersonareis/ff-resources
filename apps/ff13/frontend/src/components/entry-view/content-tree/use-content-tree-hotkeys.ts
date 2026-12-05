@@ -29,7 +29,6 @@ export function useContentTreeHotkeys({
   const { store, actions } = view;
   const roots = useSelector(store, (s) => s.roots);
   const contentRoots = useMemo(() => buildContentRoots(roots), [roots]);
-  const vbfRoots = useSelector(store, (s) => s.vbfRoots);
   const filelistRoots = useSelector(store, (s) => s.filelistRoots);
   const expanded = useSelector(store, (s) => s.expanded);
   const selectedEntry = useSelector(store, (s) => s.selectedEntry);
@@ -38,8 +37,8 @@ export function useContentTreeHotkeys({
 
   // Índice id → nó: devolvido pelo [data-node-id] do evento.
   const nodeById = useMemo(
-    () => buildNodeIndex(contentRoots, vbfRoots, filelistRoots),
-    [contentRoots, vbfRoots, filelistRoots],
+    () => buildNodeIndex(contentRoots, [], filelistRoots),
+    [contentRoots, filelistRoots],
   );
 
   /**
@@ -128,7 +127,7 @@ export function useContentTreeHotkeys({
         deleteSelectedImages();
         return;
       }
-      if (selectedEntry?.kind !== 'images' || selectedEntry.vbf) return;
+      if (selectedEntry?.kind !== 'images') return;
       actions.openImageAction({
         type: 'delete',
         id: selectedEntry.id,
@@ -137,9 +136,7 @@ export function useContentTreeHotkeys({
       });
     },
     {
-      enabled:
-        !imageAction &&
-        (selectedImageIds.length > 0 || (selectedEntry?.kind === 'images' && !selectedEntry.vbf)),
+      enabled: !imageAction && (selectedImageIds.length > 0 || selectedEntry?.kind === 'images'),
       ignoreInputs: true,
     },
   );

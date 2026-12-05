@@ -1,10 +1,10 @@
-import { getCurrentApi } from '../api/registry';
 import type { PrunedRowView } from '../api/appTypes';
-import { loggedToast as toast } from './toast-logged';
+import { getCurrentApi } from '../api/registry';
 import type { EntryKind } from './display-names';
 import { editDraft } from './edit-draft';
 import { sendErrorNotification } from './error-handler';
 import { askPruneConfirm } from './prune-confirm-store';
+import { loggedToast as toast } from './toast-logged';
 
 // A chave de versão é o id do app (string): o pacote é agnóstico de jogo.
 type GameVersionId = string;
@@ -31,7 +31,7 @@ export function getSourceLang(): string {
 
 let afterSaveHook: (() => void) | null = null;
 
-/** Hook pós-save do app (ex.: invalidar o cache de .vbf do FFX). */
+/** Hook pós-save do app (ex.: invalidar caches de fonte). */
 export function setAfterSaveHook(fn: (() => void) | null): void {
   afterSaveHook = fn;
 }
@@ -64,7 +64,7 @@ async function collectPruneRows(): Promise<PrunedRowView[]> {
       add(editDraft.orphanRows(version, kind));
     }
   }
-  for (const [version, byRoot] of editDraft.dirtyVbfBatches()) {
+  for (const [version, byRoot] of editDraft.dirtySourceBatches()) {
     for (const byKind of byRoot.values()) {
       for (const kind of byKind.keys()) add(editDraft.orphanRows(version, kind));
     }
@@ -116,8 +116,8 @@ export async function saveAllDrafts(
         await api.applyCollection(kind, collection as never, version);
       }
     }
-    // Tabelas abertas pelo .vbf: mesmo motor, escopo da sessão do container.
-    for (const [version, byRoot] of editDraft.dirtyVbfBatches()) {
+    // Fontes extras (ex.: container do FFX): mesmo motor, escopo próprio.
+    for (const [version, byRoot] of editDraft.dirtySourceBatches()) {
       for (const [root, byKind] of byRoot) {
         for (const kind of byKind.keys()) {
           const collection = editDraft.buildSourceCollection(
@@ -126,7 +126,7 @@ export async function saveAllDrafts(
             root,
           );
           if (Object.keys(collection).length === 0) continue;
-          await api.applyVbfCollection(root, kind, version, collection as never);
+          await api.applySourceCollection?.(root, kind, version, collection as never);
         }
       }
     }

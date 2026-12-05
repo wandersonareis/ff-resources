@@ -99,8 +99,7 @@ export function useEntryTableHotkeys({
     event.preventDefault();
     // Volta o foco para o nó selecionado na árvore. Se o nó estiver
     // desmontado (grupo colapsado), cai no primeiro botão visível da árvore.
-    // O id de uma folha do .vbf leva caminho absoluto de Windows (barra
-    // invertida), então a comparação é pelo atributo — nunca por seletor CSS.
+    // A comparação é pelo atributo `data-node-id` — nunca por seletor CSS.
     const tree = document.getElementById('entry-tree');
     const nodeId = selectedEntry ? entryNodeId(selectedEntry) : '';
     const buttons = Array.from(tree?.querySelectorAll<HTMLElement>('[data-node-button]') ?? []);

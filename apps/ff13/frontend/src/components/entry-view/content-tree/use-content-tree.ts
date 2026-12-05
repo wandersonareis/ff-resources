@@ -9,16 +9,14 @@ import type { EntryKind } from '@/lib/ffx/display-names';
 import { useExportSelection } from '@/lib/ffx/export-selection';
 import { ALL_FF13_KINDS, entryKindsFor, imageKindsFor } from '@/lib/ffx/kinds';
 import { searchStoreFor } from '@/lib/ffx/search-store';
-import { useVbfSelection } from '@/lib/ffx/vbf-selection';
 import { partUi } from '@/lib/parts';
 import type { EntryView } from '../entry-view-store';
 import { useContentTreeActions } from './use-content-tree-actions';
 import { useContentTreeHotkeys } from './use-content-tree-hotkeys';
-import type { VbfExtractRequest } from './vbf-extract-dialog';
 
 /**
  * Estado e projeções da árvore: roots/expansão/seleção da view, seleção de
- * exportação, menu de contexto, reveal e a requisição de extração VBF.
+ * exportação, menu de contexto e reveal.
  */
 export function useContentTree({ view }: { view: EntryView }) {
   const { version, store, actions } = view;
@@ -42,15 +40,12 @@ export function useContentTree({ view }: { view: EntryView }) {
   const contentRoots = useMemo(() => roots, [roots]);
 
   const [ctxNode, setCtxNode] = useState<TreeCtxNode | null>(null);
-  const [extractRequest, setExtractRequest] = useState<VbfExtractRequest | null>(null);
-  const closeExtractDialog = useCallback(() => setExtractRequest(null), []);
   // Container da árvore: consulta os nós visíveis para o foco por setas e é o
   // ALVO dos hotkeys — o listener só vê eventos que borbulham por aqui (foco
   // dentro da árvore), sem gate por `enabled` que ficaria obsoleto no foco.
   const treeRef = useRef<HTMLDivElement>(null);
 
   const selection = useExportSelection();
-  const vbfSelectionSnapshot = useVbfSelection();
   // Seleção de exportação por kind (checkbox tri-state + menu de contexto).
   // Depende de `byKind`, não do snapshot inteiro: o store preserva a
   // identidade do mapa quando só o formato muda, então trocar JSON/Strings
@@ -98,10 +93,8 @@ export function useContentTree({ view }: { view: EntryView }) {
   const treeActions = useContentTreeActions({
     view,
     ctxNode,
-    selectedEntry,
     selectedImageIds,
     setCtxNode,
-    openExtractRequest: setExtractRequest,
   });
 
   useContentTreeHotkeys({
@@ -120,7 +113,6 @@ export function useContentTree({ view }: { view: EntryView }) {
       expanded,
       selectedId,
       selectedByKind,
-      vbfSelectionByRoot: vbfSelectionSnapshot.byRoot,
       typeLabels: part.typeLabels,
       onToggle: actions.toggleNode,
       onSelect,
@@ -130,7 +122,6 @@ export function useContentTree({ view }: { view: EntryView }) {
       expanded,
       selectedId,
       selectedByKind,
-      vbfSelectionSnapshot.byRoot,
       actions,
       onSelect,
       treeActions.checkNode,
@@ -174,9 +165,6 @@ export function useContentTree({ view }: { view: EntryView }) {
     exportOpen,
     setExportOpen,
     selectedFilelistCount,
-    extractRequest,
-    setExtractRequest,
-    closeExtractDialog,
     selectedImageIds,
     treeActions,
     treeValue,

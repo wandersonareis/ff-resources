@@ -12,7 +12,7 @@ import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { linkedRowText } from '@/lib/ffx/hash-ref';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
-import { locFromVbfPath } from '@/lib/ffx/tree-data';
+import { locFromVbfPath } from '@/lib/ffx/vbf-path';
 import type { EntryView } from '../entry-view-store';
 import { buildTranslatedColumn } from './columns/translated-column';
 

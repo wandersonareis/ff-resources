@@ -2,8 +2,8 @@
 //
 // Os tipos de TEXTO/IMAGEM vivem no pacote compartilhado (frontend/shared/
 // src/dto.ts) — é de lá que a UI FFX e a FF13 tiram as formas. Aqui ficam
-// só os DTOs que o pacote compartilhado ainda não expõe (importação e
-// navegador .vbf), com os MESMOS nomes snake_case do Go.
+// só os DTOs que o pacote compartilhado ainda não expõe (importação), com os
+// MESMOS nomes snake_case do Go.
 //
 // O caminho é RELATIVO de propósito: o tsconfig do app_ff13 mapeia poucos
 // alias do pacote compartilhado, e o import relativo resolve igual no Vite
@@ -66,34 +66,4 @@ export interface ImportBatch {
   changed_texts: number;
   errors: string[];
   warnings: string[];
-}
-
-/** Raiz de árvore do navegador de container .vbf. */
-export interface VbfRoot {
-  name: string;
-  path: string;
-  version: string;
-  size: number;
-  entries: number;
-}
-
-/** Filho imediato de um diretório de container .vbf. */
-export interface VbfNode {
-  name: string;
-  path: string;
-  isDir: boolean;
-  size?: number;
-  kind?: string;
-  id?: string;
-  version?: string;
-  macro?: boolean;
-  image?: boolean;
-}
-
-/** Resumo antes de extrair a seleção do .vbf. */
-export interface VbfExtractPreview {
-  files: number;
-  bytes: number;
-  existing: number;
-  destRoot: string;
 }

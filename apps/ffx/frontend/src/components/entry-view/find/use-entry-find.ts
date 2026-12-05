@@ -25,7 +25,7 @@ import {
   type TranslatedTextDeps,
   translatedEditTarget,
 } from '@/lib/ffx/translated-text';
-import { locFromVbfPath } from '@/lib/ffx/tree-data';
+import { locFromVbfPath } from '@/lib/ffx/vbf-path';
 import type { EntryView } from '../entry-view-store';
 
 /** Um match da busca local: a linha da tabela + o intervalo no texto dela. */

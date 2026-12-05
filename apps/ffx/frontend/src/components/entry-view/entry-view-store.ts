@@ -28,7 +28,6 @@ import {
   loadEntry,
   loadImage,
   loadKindEntries,
-  locFromVbfPath,
 } from '@/lib/ffx/tree-data';
 import {
   invalidateVbfCache,
@@ -39,6 +38,7 @@ import {
   loadVbfRoots,
   type VbfNode,
 } from '@/lib/ffx/vbf';
+import { locFromVbfPath } from '@/lib/ffx/vbf-path';
 
 /** Estado de carga de um item principal da árvore. */
 export type KindLoadStatus = 'loading' | 'ready' | 'error';
@@ -409,6 +409,7 @@ function vbfSideNode(root: string, node: VbfNode): SideNode {
       id: node.id,
       key: node.id,
       label,
+      sourceKey: `vbfleaf:${root}|${node.path}`,
       vbf: { root, path: node.path },
     },
   };

@@ -288,8 +288,11 @@ entregam o `dto.Collection` pronto e um `formatters.Options` por chamada:
   unidade/entrada.
 
 Campos exclusivos de um jogo (`Character`/`Kind`, `Metadata.Files`,
-`ImageEntry.AssetPath/DDSData/...`, `Vbf*`) ficam **opcionais no DTO único**;
-os serializadores só os copiam quando existem.
+`ImageEntry.AssetPath/DDSData/...`) ficam **opcionais no DTO único**; os
+serializadores só os copiam quando existem. Campos do navegador de containers
+do FFX são declarados no próprio app
+(`apps/ffx/frontend/src/lib/ffx/vbf-extensions.d.ts`), fora do pacote
+compartilhado.
 
 ## Auto-update e release
 
@@ -791,11 +794,15 @@ frontend/shared/
   `public/fonts/` em cada app).
 - **Ícone do FF13**: `apps/ff13/build/appicon.png` + ícones gerados por
   `wails3 generate icons` (rodando em `apps/ff13/build`).
-- **Otimizações do Vite/React** (nos dois apps): React Compiler via
+- **Chunks por feature** (nos dois apps): React Compiler via
   `babel-plugin-react-compiler`, `resolve.dedupe` das deps do pacote,
-  `optimizeDeps.include`, `server.fs.allow` para o pacote compartilhado,
-  `build.target es2022` e chunks separados (`react`, `tiptap`) para o app shell
-  recarregar menos.
+  `optimizeDeps.include`, `server.fs.allow` para o pacote compartilhado e
+  `build.target` moderno. O boot fica em `boot.tsx`; cada fluxo pesado é um
+  `import()` lazy (editor, importação, configurações, busca, ações de imagem).
+  No FF13, a janela principal (`main.tsx`/`AppShell`) e as janelas filhas
+  (`window.tsx`/`WindowHost`) são entries separados. `manualChunks` separa só
+  os vendors grandes e de baixo uso (`react`, `tiptap`) — não há chunk manual
+  por componente ou pasta.
 
 ## Launcher (UI, build e modos)
 

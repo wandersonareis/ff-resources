@@ -111,7 +111,12 @@ export function ImagePanel({ view }: { view: EntryView }) {
       id,
       key,
       label: resolveEntryLabel('images', id),
-      ...(entry.vbf && vbfPath ? { vbf: { root: entry.vbf.root, path: vbfPath } } : {}),
+      ...(entry.vbf && vbfPath
+        ? {
+            sourceKey: `vbfleaf:${entry.vbf.root}|${vbfPath}`,
+            vbf: { root: entry.vbf.root, path: vbfPath },
+          }
+        : {}),
     };
     await view.actions.selectEntry(target);
   };

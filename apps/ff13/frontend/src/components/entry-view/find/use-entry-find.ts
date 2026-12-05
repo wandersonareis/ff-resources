@@ -25,7 +25,6 @@ import {
   type TranslatedTextDeps,
   translatedEditTarget,
 } from '@/lib/ffx/translated-text';
-import { locFromVbfPath } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../entry-view-store';
 
 /** Um match da busca local: a linha da tabela + o intervalo no texto dela. */
@@ -85,11 +84,7 @@ export function useEntryFind(view: EntryView): EntryFind {
   useEditDraft();
 
   // Idioma do binário exibido (mesmo cálculo das colunas).
-  const textLoc =
-    selectedEntry?.lang ??
-    (selectedEntry?.vbf?.path
-      ? (locFromVbfPath(selectedEntry.vbf.path) ?? SOURCE_LANG)
-      : SOURCE_LANG);
+  const textLoc = selectedEntry?.lang ?? SOURCE_LANG;
 
   const deps: TranslatedTextDeps = useMemo(
     () => ({ version, entry: selectedEntry, refLinks, textLoc }),
@@ -198,7 +193,7 @@ export function useEntryFind(view: EntryView): EntryFind {
       if (!target) continue;
       // Cópias linkadas da mesma DEF (e a própria DEF) caibam num ÚNICO
       // alvo: a def é editada uma vez só, com todos os seus matches.
-      const key = `${target.kind}|${target.id}|${target.source}|${target.row.index}:${target.row.name ?? ''}`;
+      const key = `${target.kind}|${target.id}|${target.row.index}:${target.row.name ?? ''}`;
       const group = groups.get(key);
       if (group) {
         // O link exibe o MESMO texto da def → ranges idênticos; deduplica.

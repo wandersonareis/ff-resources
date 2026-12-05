@@ -91,7 +91,6 @@
       "@/lib/ffx/content-tree/model": [
         "./node_modules/@ff-resources/ui/src/app/content-tree/model.ts"
       ],
-      "@/lib/ffx/vbf-selection": ["./node_modules/@ff-resources/ui/src/app/vbf-selection.ts"],
       "@/lib/ffx/tree-data": ["./node_modules/@ff-resources/ui/src/app/tree-data.ts"],
       "@/lib/ffx/export-selection": ["./node_modules/@ff-resources/ui/src/app/export-selection.ts"],
       "@/lib/ffx/toast-logged": ["./node_modules/@ff-resources/ui/src/app/toast-logged.ts"],

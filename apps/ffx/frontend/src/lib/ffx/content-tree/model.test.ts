@@ -5,6 +5,8 @@ import {
   buildNodeIndex,
   entryCheckState,
   entryIdsInNode,
+  entryNodeId,
+  highlightedNodeId,
   type SideNode,
 } from '@/lib/ffx/content-tree/model';
 
@@ -61,6 +63,38 @@ describe('buildNodeIndex', () => {
     const index = buildNodeIndex([imageTree], [vbfRoot]);
     expect(index.size).toBe(5);
     expect(index.get('vbf-root')?.vbfRoot).toBe('/mod.vbf');
+  });
+});
+
+describe('entryNodeId', () => {
+  it('keeps the source namespace when the entry has a sourceKey', () => {
+    expect(
+      entryNodeId({
+        kind: 'events',
+        id: 'ev1',
+        key: 'ev1',
+        label: 'Event',
+        sourceKey: 'vbfleaf:/mod.vbf|path',
+      }),
+    ).toBe('vbfleaf:/mod.vbf|path');
+  });
+
+  it('falls back to the kind/id for the default source', () => {
+    expect(entryNodeId({ kind: 'events', id: 'ev1', key: 'ev1', label: 'Event' })).toBe(
+      'leaf:events:ev1',
+    );
+  });
+
+  it('does not collapse an image entry with its own source namespace', () => {
+    const entry = {
+      kind: 'images' as const,
+      id: 'img',
+      key: 'img',
+      label: 'img',
+      sourceKey: 'vbfleaf:/mod.vbf|/img.dds',
+    };
+    const image = { metadata: { id: 'img' }, duplicates: [{ id: 'other' }] } as never;
+    expect(highlightedNodeId(entry, image)).toBe('vbfleaf:/mod.vbf|/img.dds');
   });
 });
 

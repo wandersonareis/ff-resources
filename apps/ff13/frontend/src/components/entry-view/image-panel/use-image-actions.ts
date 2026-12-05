@@ -24,14 +24,6 @@ import {
   selectImageExportDir,
   selectImageFile,
 } from '@/lib/ffx/tree-data';
-import {
-  extractVbfImagesSelection,
-  importVbfImage,
-  invalidateVbfImage,
-  saveVbfImage,
-  selectVbfImageExtractDir,
-  vbfImageExportPath,
-} from '@/lib/ffx/vbf';
 import { buildImageImportSelection, nextAllSelected } from './import-selection';
 
 export type ImageBusy =
@@ -106,13 +98,12 @@ export function useImageActions({
   };
 
   /**
-   * Textura aberta pelo navegador de .vbf: o container é somente leitura;
-   * extrair usa o caminho interno e importar/salvar grava fora dele. Delete e
-   * replicate de grupos continuam restritos à árvore data/.
+   * Textura do filelist é somente leitura; delete e replicate de grupos
+   * continuam restritos à árvore data/.
    */
-  const readOnly = Boolean(entry?.vbf) || entry?.source === 'filelist';
+  const readOnly = entry?.source === 'filelist';
 
-  const refuseVbf = (): boolean => {
+  const refuseReadOnly = (): boolean => {
     if (!readOnly) return false;
     toast.message(
       'Exclusão e replicação estão disponíveis apenas para imagens da árvore de data/.',
@@ -131,37 +122,7 @@ export function useImageActions({
     // não há ação a abrir.
     if (!entry) return;
     if (readOnly) {
-      if (type === 'extract' && entry.vbf) {
-        setBusy('extract');
-        void extractVbfImagesSelection(entry.vbf.root, [entry.vbf.path], '')
-          .then((result) => {
-            if (result.failed.length > 0) {
-              toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-                description: result.failed.slice(0, 3).join('; '),
-              });
-            } else if (result.total > 0) {
-              toast.success('Imagem extraída como .dds e .png.');
-            }
-            if (result.done.length > 0 && entry.vbf) {
-              invalidateVbfImage(entry.vbf.root, entry.vbf.path);
-              void actions.selectEntry(entry);
-            }
-          })
-          .catch((error) => toast.error(parseError(error)))
-          .finally(() => setBusy(null));
-        return;
-      }
-      if (type === 'replicate' && entry.vbf) {
-        actions.openImageAction({
-          type: 'replicate',
-          id: entry.id,
-          label: entry.label,
-          duplicates,
-          vbf: entry.vbf,
-        });
-        return;
-      }
-      refuseVbf();
+      refuseReadOnly();
       return;
     }
     actions.openImageAction({
@@ -174,8 +135,8 @@ export function useImageActions({
 
   const onExport = async (format: 'dds' | 'png' | 'dds+png') => {
     if (!entry) return;
-    // /data e .vbf não têm binário de filelist: sempre convertem. No filelist
-    // o checkbox Converter decide: marcado = mods; desmarcado = data.
+    // /data não tem binário de filelist: sempre converte. No filelist o
+    // checkbox Converter decide: marcado = mods; desmarcado = data.
     const fromFilelist = entry.source === 'filelist';
     const convert = !fromFilelist || exportOutput.convertOf();
     setBusy('export');
@@ -184,14 +145,8 @@ export function useImageActions({
         const formats = format === 'dds+png' ? (['dds', 'png'] as const) : [format];
         const dests: string[] = [];
         for (const fmt of formats) {
-          let dest: string;
-          if (entry.vbf) {
-            dest = await vbfImageExportPath(entry.vbf.root, entry.vbf.path, fmt);
-            await saveVbfImage(entry.vbf.root, entry.vbf.path, fmt, dest);
-          } else {
-            dest = await imageExportPath(entry.id, fmt, version);
-            await saveImage(entry.id, fmt, dest, version);
-          }
+          const dest = await imageExportPath(entry.id, fmt, version);
+          await saveImage(entry.id, fmt, dest, version);
           dests.push(dest);
         }
         toast.success(
@@ -227,24 +182,9 @@ export function useImageActions({
     try {
       // "Exportar para…" escolhe a pasta dos FORMATOS (DDS/PNG); é sempre
       // conversão. O binário (Converter desmarcado) vai para data/partN.
-      const destRoot = entry.vbf
-        ? await selectVbfImageExtractDir()
-        : await selectImageExportDir(version);
+      const destRoot = await selectImageExportDir(version);
       if (!destRoot) return; // usuário cancelou
       const fmtLabel = format === 'dds+png' ? '.dds e .png' : `.${format}`;
-      if (entry.vbf) {
-        // O extract do .vbf grava DDS e PNG juntos; o formato escolhido só
-        // rotula o resumo. Extrair binário do filelist não se aplica.
-        const result = await extractVbfImagesSelection(entry.vbf.root, [entry.vbf.path], destRoot);
-        if (result.failed.length > 0) {
-          toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-            description: result.failed.slice(0, 3).join('; '),
-          });
-        } else if (result.total > 0) {
-          toast.success(`Imagem extraída como ${fmtLabel} em ${destRoot}`);
-        }
-        return;
-      }
       const formats = format === 'dds+png' ? (['dds', 'png'] as const) : [format];
       const dests: string[] = [];
       for (const fmt of formats) {
@@ -266,13 +206,6 @@ export function useImageActions({
     if (!entry) return;
     setBusy('import');
     try {
-      if (entry.vbf) {
-        await importVbfImage(entry.vbf.root, entry.vbf.path, path);
-        invalidateVbfImage(entry.vbf.root, entry.vbf.path);
-        toast.success(`Textura importada em mods/: ${entry.label}`);
-        await actions.selectEntry(entry);
-        return;
-      }
       if (!all) {
         await importImage(entry.id, path, version, importOptions);
         toast.success(`Textura importada (${destinationLabel(importOptions)}): ${path}`);
@@ -316,7 +249,7 @@ export function useImageActions({
       await ensureTranslatedDirs(version);
       const path = await selectImageFile(entry.id, version);
       if (!path) return;
-      if (entry.vbf || readOnly) {
+      if (readOnly) {
         await runImport(path, false);
         return;
       }
@@ -330,7 +263,7 @@ export function useImageActions({
 
   /** Reconstrói o índice de duplicatas (edição externa no hex editor). */
   const onRefresh = async () => {
-    if (refuseVbf()) return;
+    if (refuseReadOnly()) return;
     setBusy('refresh');
     try {
       await refreshImageDuplicates(version);

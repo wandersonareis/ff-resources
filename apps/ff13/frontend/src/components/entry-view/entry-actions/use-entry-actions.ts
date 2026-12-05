@@ -29,7 +29,6 @@ export function useEntryActions({
   } | null>(null);
 
   const targetId = target?.id ?? null;
-  const isVbf = Boolean(target?.vbfRoot);
   const isImage = target?.kind === 'images';
   const isYkd = target?.kind === 'ykd';
 
@@ -94,7 +93,6 @@ export function useEntryActions({
 
   return {
     targetId,
-    isVbf,
     isImage,
     isYkd,
     canFile,

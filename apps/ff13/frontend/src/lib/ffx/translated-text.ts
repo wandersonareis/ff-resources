@@ -19,11 +19,9 @@ export interface TranslatedEditTarget {
   kind: EntryKind;
   /** Entrada dona do texto: a aberta ou a da def (possivelmente outra). */
   id: string;
-  /** "" (data/) ou caminho do .vbf — a fonte do rascunho. */
-  source: string;
   /** Row endereçada no rascunho (def sintetizada quando vive em outra entry). */
   row: dto.TextRow;
-  /** Idioma exibido/escrito ('us' no fluxo normal; textLoc no .vbf). */
+  /** Idioma exibido/escrito ('us' no fluxo normal; textLoc na folha do filelist). */
   lang: string;
 }
 
@@ -45,14 +43,7 @@ export function linkedValueOf(row: dto.TextRow, deps: TranslatedTextDeps): strin
   const entry = deps.entry;
   if (!entry) return link.text ?? '';
   return linkedRowText(entry.id, link, (defId, defKey) =>
-    editDraft.editTextOf(
-      deps.version,
-      entry.kind,
-      defId,
-      defKey,
-      SOURCE_LANG,
-      entry.vbf?.root ?? '',
-    ),
+    editDraft.editTextOf(deps.version, entry.kind, defId, defKey, SOURCE_LANG, ''),
   );
 }
 
@@ -64,10 +55,10 @@ export function linkedValueOf(row: dto.TextRow, deps: TranslatedTextDeps): strin
 export function displayedTranslatedText(row: dto.TextRow, deps: TranslatedTextDeps): string {
   const entry = deps.entry;
   const edited = entry
-    ? editDraft.editOf(deps.version, entry.kind, entry.id, row, SOURCE_LANG, entry.vbf?.root ?? '')
+    ? editDraft.editOf(deps.version, entry.kind, entry.id, row, SOURCE_LANG, '')
     : undefined;
   const divergent = entry
-    ? editDraft.isDivergent(deps.version, entry.kind, entry.id, row, entry.vbf?.root ?? '')
+    ? editDraft.isDivergent(deps.version, entry.kind, entry.id, row, '')
     : false;
   // Enquanto a escolha de divergência está no rascunho, a edição local
   // vence o link (mesma régua da coluna).
@@ -90,13 +81,7 @@ export function translatedEditTarget(
 ): TranslatedEditTarget | null {
   const entry = deps.entry;
   if (!entry) return null;
-  const divergent = editDraft.isDivergent(
-    deps.version,
-    entry.kind,
-    entry.id,
-    row,
-    entry.vbf?.root ?? '',
-  );
+  const divergent = editDraft.isDivergent(deps.version, entry.kind, entry.id, row, '');
   if (!divergent) {
     const link = deps.refLinks[rowKey(row)];
     if (link) {
@@ -105,7 +90,6 @@ export function translatedEditTarget(
       return {
         kind: entry.kind,
         id: link.sourceId ?? entry.id,
-        source: entry.vbf?.root ?? '',
         row: dto.textRow({
           index: link.sourceIndex,
           name: link.sourceName,
@@ -120,19 +104,11 @@ export function translatedEditTarget(
   // edição 'us', é nela que a substituição precisa cair para aparecer.
   const editedUs =
     deps.textLoc !== SOURCE_LANG
-      ? editDraft.editOf(
-          deps.version,
-          entry.kind,
-          entry.id,
-          row,
-          SOURCE_LANG,
-          entry.vbf?.root ?? '',
-        )
+      ? editDraft.editOf(deps.version, entry.kind, entry.id, row, SOURCE_LANG, '')
       : undefined;
   return {
     kind: entry.kind,
     id: entry.id,
-    source: entry.vbf?.root ?? '',
     row,
     lang: deps.textLoc !== SOURCE_LANG && editedUs === undefined ? deps.textLoc : SOURCE_LANG,
   };

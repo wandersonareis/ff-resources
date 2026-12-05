@@ -20,9 +20,6 @@ const FilelistExportDialog = lazy(() =>
     default: module.FilelistExportDialog,
   })),
 );
-const VbfExtractDialog = lazy(() =>
-  import('./vbf-extract-dialog').then((module) => ({ default: module.VbfExtractDialog })),
-);
 const SearchDialog = lazy(() =>
   import('../search/search-dialog').then((module) => ({ default: module.SearchDialog })),
 );
@@ -35,7 +32,7 @@ const SearchDialog = lazy(() =>
  * revela o arquivo aqui (revealNodePath + scroll).
  *
  * O estado da árvore vive no store da view; aqui ficam só o que é local
- * (nó do menu e requisição de extração) e a projeção desses dados para a
+ * (nó do menu e seleção de exportação) e a projeção desses dados para a
  * árvore. Operações => use-content-tree-actions, teclado =>
  * use-content-tree-hotkeys, render => tree-list.
  */
@@ -75,9 +72,6 @@ export function ContentTree({ view }: { view: EntryView }) {
         selectedImageCount={tree.selectedImageIds.length}
         onExtractImageSelection={(source) => void tree.treeActions.onExtractSelectedImages(source)}
         onDeleteImageSelection={tree.treeActions.onDeleteSelectedImages}
-        onVbfExtract={tree.treeActions.onVbfExtract}
-        onVbfExtractImages={tree.treeActions.onVbfExtractImages}
-        onVbfExport={tree.treeActions.onVbfExport}
       >
         {/* O filho direto do ContextMenuTrigger precisa ser ELEMENTO DOM: o
             `asChild` do Radix encaminha a ele o `onContextMenu` que grava a
@@ -120,19 +114,6 @@ export function ContentTree({ view }: { view: EntryView }) {
             onConfirm={() => {
               tree.setExportOpen(false);
               void tree.treeActions.runFilelistExport();
-            }}
-          />
-        </Suspense>
-      ) : null}
-      {tree.extractRequest !== null ? (
-        <Suspense fallback={null}>
-          <VbfExtractDialog
-            key={tree.extractRequest.requestId}
-            request={tree.extractRequest}
-            onClose={tree.closeExtractDialog}
-            onDone={() => {
-              tree.setExtractRequest(null);
-              void tree.actions.coldReload();
             }}
           />
         </Suspense>

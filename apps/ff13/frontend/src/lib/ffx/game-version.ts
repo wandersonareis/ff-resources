@@ -6,14 +6,6 @@ export const GAME_VERSIONS = [
 
 export type GameVersionId = (typeof GAME_VERSIONS)[number]['id'];
 
-/**
- * O FF13 não tem container .vbf; o filelist é lido pelo importador e as
- * árvores editáveis vivem em data/partN + mods/partN.
- */
-export function hasOwnVbfContainer(_version: GameVersionId): boolean {
-  return false;
-}
-
 export function isGameVersionId(value: unknown): value is GameVersionId {
   return (
     typeof value === 'string' &&

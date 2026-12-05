@@ -32,8 +32,8 @@ export const ffxApi: GameApi = {
   getCollection: (kind, ids, version) => text.GetTextCollection(kind, v(version), ids) as never,
   applyCollection: (kind, c, version) =>
     text.ApplyTextCollection(kind, v(version), c as never) as never,
-  applyVbfCollection: (vbfPath, kind, version, c) =>
-    text.ApplyVbfTextCollection(vbfPath, kind, v(version), c as never) as never,
+  applySourceCollection: (source, kind, version, c) =>
+    text.ApplyVbfTextCollection(source, kind, v(version), c as never) as never,
   exportEntry: (kind, id, version, langs) => text.ExportEntry(kind, id, v(version), langs) as never,
   exportArtifact: (items, version, langs, format) =>
     text.ExportArtifactBatch(items as never, v(version), langs, format) as never,

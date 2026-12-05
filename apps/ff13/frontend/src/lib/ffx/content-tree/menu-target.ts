@@ -9,9 +9,6 @@ export interface TreeCtxNode {
   id: string;
   kind?: EntryKind;
   label: string;
-  vbfRoot?: string;
-  vbfPath?: string;
-  selectedVbfPaths?: string[];
   /** Entry id (unit/ref) of the leaf, when present. */
   entryId?: string;
   /** Index root when the node belongs to the filelist browser. */
@@ -20,7 +17,7 @@ export interface TreeCtxNode {
   variant?: string;
   /** Node path inside the index. */
   filelistPath?: string;
-  /** Destructive operation unavailable (.vbf is read-only). */
+  /** Destructive operation unavailable (filelist is read-only). */
   readOnly?: boolean;
 }
 
@@ -29,29 +26,18 @@ export interface EntryMenuTarget {
   kind?: EntryKind;
   id?: string | null;
   label: string;
-  /** Present for a .vbf browser node. */
-  vbfRoot?: string;
-  vbfPath?: string;
   /** Filelist origin (filelist browser node). */
   filelistRoot?: string;
   /** Real audio sigla of the filelist (u/c/a/v), when known. */
   variant?: string;
   filelistPath?: string;
-  /** Destructive operation unavailable (.vbf). */
+  /** Destructive operation unavailable (filelist). */
   readOnly?: boolean;
 }
 
 /** Tree node -> menu target (leaf carries the id, group does not). */
 export function menuTargetOf(node: TreeCtxNode | null): EntryMenuTarget | null {
   if (!node) return null;
-  if (node.vbfRoot) {
-    return {
-      label: node.label,
-      vbfRoot: node.vbfRoot,
-      vbfPath: node.vbfPath ?? '',
-      readOnly: true,
-    };
-  }
   if (node.id.startsWith('imagecontainer:')) {
     return {
       kind: 'images',
