@@ -14,6 +14,7 @@ import {
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { BulkImportArtifacts } from './bulk-import-artifacts';
 import { BulkCounts } from './bulk-import-counts';
+import { BulkImportEmptyState } from './bulk-import-empty-state';
 import { BulkImportFooter } from './bulk-import-footer';
 import { BulkImportIssues } from './bulk-import-issues';
 import { BulkImportLoadingDialog } from './bulk-import-loading-dialog';
@@ -75,10 +76,20 @@ export function BulkImportDialog({
               busy={bulk.busy}
             />
 
+            {bulk.sourcesEmpty ? (
+              <BulkImportEmptyState
+                mode={bulk.mode}
+                version={version}
+                includeEdits={bulk.includeEdits}
+              />
+            ) : null}
+
             {bulk.sourcesBlocked ? (
-              <p className="text-sm text-muted-foreground">
-                Selecione uma fonte acima para carregar os formatos de texto.
-              </p>
+              bulk.needsSourceSelection ? (
+                <p className="text-sm text-muted-foreground">
+                  Selecione uma fonte acima para carregar os formatos de texto.
+                </p>
+              ) : null
             ) : (
               <ImportFormatSelector
                 formats={bulk.availableFormats}
@@ -122,13 +133,17 @@ export function BulkImportDialog({
               <p className="text-sm text-warning">Selecione o formato do texto para continuar.</p>
             ) : null}
 
-            {bulk.sourcesBlocked ? (
+            {bulk.needsSourceSelection ? (
               <p className="text-sm text-warning">
                 Selecione ao menos uma fonte detectada para continuar.
               </p>
             ) : null}
 
-            {bulk.preview && bulk.total === 0 && !bulk.busy && !bulk.needsTextFormat ? (
+            {bulk.preview &&
+            bulk.total === 0 &&
+            !bulk.busy &&
+            !bulk.needsTextFormat &&
+            !bulk.sourcesEmpty ? (
               <p className="text-sm text-muted-foreground">
                 Nada a importar neste modo com as fontes atuais.
               </p>

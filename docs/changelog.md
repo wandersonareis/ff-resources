@@ -14,6 +14,19 @@
   inclusive abertos direto pela pasta.
 - Fechar a janela do launcher encerra só o launcher; os apps continuam.
 
+## FINAL FANTASY XIII — estado vazio do import em lote
+
+- Abrir **Importar** numa pasta nova (sem `mods/` e sem `data/`) agora mostra
+  "Nada para importar", lista as pastas lidas pelo modo (binários em
+  `mods/<part>`, textos em `mods/translated/text/<part>` e imagens em
+  `mods/translated/images/<part>`) e explica que a instalação do jogo e
+  `data/` são apenas baseline do import e destino do **Inserir**.
+- As mensagens "Selecione uma fonte acima…" e "Selecione ao menos uma fonte
+  detectada…" ficam restritas ao caso de 2+ fontes detectadas sem seleção; com
+  zero fontes o modal não pede para selecionar o que não existe.
+- Se os artefatos estiverem em `mods/edits` ou `mods/edits/images`, o estado
+  vazio aponta o **Incluir exportados**.
+
 ## FINAL FANTASY XIII — imagens por variante de áudio
 
 - Exportar imagens do filelist agora grava em

@@ -71,6 +71,14 @@ function previewOf(formats: dto.BulkTextFormat[], format = ''): dto.BulkImportPr
   } as unknown as dto.BulkImportPreview;
 }
 
+function emptyPreview(): dto.BulkImportPreview {
+  return {
+    ...previewOf([]),
+    texts: 0,
+    selected_texts: 0,
+  } as dto.BulkImportPreview;
+}
+
 function renderDialog() {
   return render(
     <TooltipProvider>
@@ -79,16 +87,16 @@ function renderDialog() {
   );
 }
 
-describe('BulkImportDialog — formato do texto', () => {
-  beforeEach(() => {
-    mocks.previewBulkImport.mockReset();
-    mocks.importBulk.mockReset();
-    mocks.listImportSources.mockReset();
-    mocks.listImportSources.mockResolvedValue(null);
-    mocks.toastError.mockReset();
-    localStorage.removeItem('ff13.skipIdenticalText');
-  });
+beforeEach(() => {
+  mocks.previewBulkImport.mockReset();
+  mocks.importBulk.mockReset();
+  mocks.listImportSources.mockReset();
+  mocks.listImportSources.mockResolvedValue(null);
+  mocks.toastError.mockReset();
+  localStorage.removeItem('ff13.skipIdenticalText');
+});
 
+describe('BulkImportDialog — formato do texto', () => {
   it('marca sozinho quando existe um único formato', async () => {
     mocks.previewBulkImport.mockImplementation(async (_v, _m, format: string) =>
       previewOf([JSON_FORMAT], format),
@@ -158,5 +166,37 @@ describe('BulkImportDialog — formato do texto', () => {
         expect.objectContaining({ skip_identical: true }),
       ),
     );
+  });
+});
+
+describe('BulkImportDialog — fontes vazias', () => {
+  it('explica o vazio e não pede para selecionar fonte inexistente', async () => {
+    mocks.listImportSources.mockResolvedValue([]);
+    mocks.previewBulkImport.mockResolvedValue(emptyPreview());
+
+    renderDialog();
+
+    expect(await screen.findByText('Nada para importar')).toBeTruthy();
+    expect(screen.getByText('mods/part1/')).toBeTruthy();
+    expect(screen.getByText('mods/translated/text/part1/')).toBeTruthy();
+    expect(screen.getByText('mods/translated/images/part1/')).toBeTruthy();
+    expect(screen.getByText(/não são fontes do lote/)).toBeTruthy();
+    expect(screen.getByText('Incluir exportados')).toBeTruthy();
+    expect(screen.queryByText(/Selecione uma fonte acima/)).toBeNull();
+    expect(screen.queryByText(/Selecione ao menos uma fonte detectada/)).toBeNull();
+    expect(screen.queryByText('Fontes detectadas')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Importar' })).toBeDisabled();
+  });
+
+  it('no modo Binário aponta só os binários de mods/<part>', async () => {
+    mocks.listImportSources.mockResolvedValue([]);
+    mocks.previewBulkImport.mockResolvedValue(emptyPreview());
+
+    renderDialog();
+
+    fireEvent.click(await screen.findByRole('radio', { name: 'Binário' }));
+
+    expect(await screen.findByText(/Nenhum binário pronto em/)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText('mods/translated/text/part1/')).toBeNull());
   });
 });

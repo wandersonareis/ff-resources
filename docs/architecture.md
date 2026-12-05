@@ -396,6 +396,15 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   fallback quando a unidade não está no filelist. Ausência nas duas fontes é
   **erro**. Os destinos são os mesmos do import de imagens: **Comprimir** e/ou
   **Inserir**.
+- **Lote sem fontes**: o import em lote não cai para `data/` nem para o
+  filelist — as fontes são só `mods/<part>[_<sigla>]`,
+  `mods/translated/text/<part>[_<sigla>]` e
+  `mods/translated/images/<part>[_<sigla>]` (mais `mods/edits[/images]` com
+  **Incluir exportados**). Sem nenhum artefato, o modal mostra um estado vazio
+  por modo (Padrão/Binário/Texto-Imagem), explica que a instalação do jogo
+  (filelist/white bin) e `data/` entram apenas como baseline e destino do
+  **Inserir**, e mantém o Importar desabilitado. "Selecione uma fonte" só
+  aparece quando existem 2+ fontes detectadas sem seleção.
 - **Pastas de import**: `translated/text/<part>[_<sigla>]` e
   `translated/images/<part>[_<sigla>]` são criadas **somente no clique de
   import** (bulk, `Importar de…` e import por nó), se ainda não existirem; o

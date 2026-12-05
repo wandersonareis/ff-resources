@@ -178,6 +178,11 @@ export function useBulkImport({
   // Com texto disponível e modo que inclui texto, o formato é obrigatório.
   const needsTextFormat =
     mode !== 'binary' && availableFormats.length > 0 && selectedFormat.trim() === '';
+  // Nada detectado nas fontes do modo: o preview nem roda, então a UI precisa
+  // dizer que não há o que importar. "sourcesBlocked" também cobre 2+ fontes
+  // sem seleção; separar os dois evita pedir para selecionar o que não existe.
+  const sourcesEmpty = detectedSources !== null && detectedSources.length === 0;
+  const needsSourceSelection = !sourcesEmpty && sources !== null && sources.length === 0;
   const sourcesBlocked = sources !== null && sources.length === 0;
   const canApply =
     preview !== null &&
@@ -276,6 +281,8 @@ export function useBulkImport({
     showBinaryHint,
     binaryNeedsInsert,
     needsTextFormat,
+    sourcesEmpty,
+    needsSourceSelection,
     sourcesBlocked,
     canApply,
     conflict,
