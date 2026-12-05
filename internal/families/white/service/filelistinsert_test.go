@@ -307,7 +307,7 @@ func TestImageDeliverInsertOnly(t *testing.T) {
 	invalidateAfterFilelistWrite("part1")
 
 	acc := newImageImportBatch()
-	if err := acc.addDirect("gui/test.win32.imgb", []byte("novo"), "gui/test.win32.imgb.dds"); err != nil {
+	if err := acc.addDirect("", "gui/test.win32.imgb", []byte("novo"), "gui/test.win32.imgb.dds"); err != nil {
 		t.Fatal(err)
 	}
 	updated, failed, warnings := acc.deliver(&Service{}, "part1", dto.ImageImportOptions{

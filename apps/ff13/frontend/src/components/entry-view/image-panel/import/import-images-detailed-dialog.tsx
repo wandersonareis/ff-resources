@@ -21,6 +21,9 @@ import { ImportImagesIssues } from './import-images-issues';
 interface ImportImagesDetailedDialogProps {
   open: boolean;
   preview: dto.ImageImportPreview | null;
+  sources: dto.ImportSource[];
+  variant: string;
+  onVariantChange: (next: string) => void;
   busy: boolean;
   options: dto.ImageImportOptions;
   onOptionsChange: (next: dto.ImageImportOptions) => void;
@@ -40,6 +43,9 @@ interface ImportImagesDetailedDialogProps {
 export function ImportImagesDetailedDialog({
   open,
   preview,
+  sources,
+  variant,
+  onVariantChange,
   busy,
   options,
   onOptionsChange,
@@ -94,14 +100,17 @@ export function ImportImagesDetailedDialog({
           <DialogDescription>
             Confira o que será importado: só as imagens marcadas são convertidas. Escolha abaixo se
             o binário vai para mods/ (Converter) e/ou para o filelist (Inserir). Os caminhos são
-            relativos a mods/translated/images/&lt;part&gt; (pasta = caminho do container, arquivo =
-            nome do registro).
+            relativos a mods/translated/images/&lt;part&gt;[_&lt;sigla&gt;] (pasta = caminho do
+            container, arquivo = nome do registro).
           </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
           <ImportImagesFilters
             preview={preview}
+            sources={sources}
+            variant={variant}
+            onVariantChange={onVariantChange}
             busy={busy}
             options={options}
             onOptionsChange={onOptionsChange}

@@ -75,6 +75,10 @@ export function useFilelistImport({
 
   const effectiveVariant = target.variant || nodeVariant;
   const nodeVariantsForVersion = nodeVariants(version);
+  // Imagem não tem textOptions: a variante do nó vai nas opções para o
+  // backend gravar o binário em mods/<part>_<sigla>.
+  const imageOptions = (opts: dto.ImportDestination): dto.ImportDestination =>
+    effectiveVariant ? { ...opts, variant: effectiveVariant } : opts;
 
   const validate = async (file: string, opts: dto.ImportDestination = options): Promise<void> => {
     const seq = ++validateSeq.current;
@@ -85,8 +89,8 @@ export function useFilelistImport({
     try {
       const s = isImage
         ? imageMode === 'binary'
-          ? await previewImportImageNodeBinary(version, target.id, file, opts)
-          : await previewImportImageFile(version, target.id, file, opts)
+          ? await previewImportImageNodeBinary(version, target.id, file, imageOptions(opts))
+          : await previewImportImageFile(version, target.id, file, imageOptions(opts))
         : await previewImportNode(version, target.id, file, textOptions(opts, effectiveVariant));
       if (seq !== validateSeq.current) return;
       setSummary(s as FilelistImportSummary);
@@ -155,9 +159,9 @@ export function useFilelistImport({
     try {
       if (isImage) {
         if (imageMode === 'binary') {
-          await importImageNodeBinary(version, target.id, file, applyOptions);
+          await importImageNodeBinary(version, target.id, file, imageOptions(applyOptions));
         } else {
-          await importImageFile(version, target.id, file, applyOptions);
+          await importImageFile(version, target.id, file, imageOptions(applyOptions));
         }
         toast.success(`Importado em ${target.label}.`);
       } else {

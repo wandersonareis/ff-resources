@@ -52,6 +52,7 @@ func (s *Service) validateImagesPath(part, source string, items []dto.ImageValid
 
 	type group struct {
 		container string
+		variant   string
 		indexes   []int
 	}
 	groups := map[string]*group{}
@@ -69,22 +70,25 @@ func (s *Service) validateImagesPath(part, source string, items []dto.ImageValid
 				"arquivo solto: o .dds precisa estar na pasta do container (o export deixa esse rastro)")
 			continue
 		}
+		variant, _ := normalizeImageVariant(part, item.Variant)
 		base := filepath.Base(rel)
 		record := strings.TrimSuffix(base, filepath.Ext(base))
 		out[i].Container = normalizeTranslatedRel(dir)
 		out[i].ImageName = record
-		g := groups[dir]
+		key := variantRelKey(variant, dir)
+		g := groups[key]
 		if g == nil {
-			g = &group{container: dir}
-			groups[dir] = g
-			order = append(order, dir)
+			g = &group{container: dir, variant: variant}
+			groups[key] = g
+			order = append(order, key)
 		}
 		g.indexes = append(g.indexes, i)
 	}
 
 	runFileWorkers(len(order), func(gi int) {
-		dir := order[gi]
-		g := groups[dir]
+		key := order[gi]
+		g := groups[key]
+		dir, variant := g.container, g.variant
 		effective := source
 		var raw []byte
 		var err error
@@ -93,9 +97,9 @@ func (s *Service) validateImagesPath(part, source string, items []dto.ImageValid
 			effective = dto.ValidationSourceData
 			raw, err = readDataOnlyFile(part, dir)
 		case validationSourceInsertOnly:
-			effective, raw, err = resolveBaseline(part, dir, baselineInsertOnly)
+			effective, raw, err = resolveBaseline(part, dir, baselineInsertOnly, variant)
 		default:
-			effective, raw, err = resolveBaseline(part, dir, baselineCompress)
+			effective, raw, err = resolveBaseline(part, dir, baselineCompress, variant)
 		}
 		if err != nil {
 			for _, i := range g.indexes {
@@ -108,7 +112,7 @@ func (s *Service) validateImagesPath(part, source string, items []dto.ImageValid
 			}
 			return
 		}
-		ref := ImageRef{Source: effective, Path: dir, Platform: ImagePlatformOf(dir)}
+		ref := ImageRef{Source: effective, Path: dir, Platform: ImagePlatformOf(dir), Variant: variant}
 		nodes, nerr := listContainerNodes(part, ref, raw)
 		if nerr != nil {
 			for _, i := range g.indexes {
@@ -153,7 +157,7 @@ func (s *Service) validateImagesPath(part, source string, items []dto.ImageValid
 			v.Found = true
 			v.Container = dir
 			v.Payload = found.Pair
-			if c := CheckFilelistConflict(part, []string{dir, found.Pair}); c.Changed {
+			if c := CheckFilelistConflictVariant(part, []string{dir, found.Pair}, variant); c.Changed {
 				v.Conflict = &c
 			}
 			dds, rerr := os.ReadFile(filepath.Join(
@@ -381,6 +385,9 @@ func fillImageValidation(v *dto.ImageValidation, target *imageImportTarget, dds 
 func imageItemRoot(part string, item dto.ImageValidateItem) string {
 	if root := strings.TrimSpace(item.Root); root != "" {
 		return root
+	}
+	if v, err := normalizeImageVariant(part, item.Variant); err == nil && v != "" {
+		return TranslatedImagesRootVariant(part, v)
 	}
 	return TranslatedImagesRoot(part)
 }

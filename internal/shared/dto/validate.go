@@ -89,6 +89,8 @@ type ImageValidateItem struct {
 	// Ref é a imagem ABERTA (import pelo nó): quando preenchida, o alvo é a
 	// própria ref e o nome do arquivo não importa.
 	Ref string `json:"ref,omitempty"`
+	// Variant é a variante de áudio do alvo (u/c/a/v). Vazio = neutro.
+	Variant string `json:"variant,omitempty"`
 }
 
 // ImageValidation é o resultado por arquivo.

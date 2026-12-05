@@ -214,7 +214,7 @@ export interface GameApi {
     options?: any,
   ): Promise<any>;
   importImages(version: string, selection: any): Promise<any>;
-  previewImportImages(version: string): Promise<any>;
+  previewImportImages(version: string, variant?: string): Promise<any>;
   /** FF13: extrai o binário real de imagens do filelist para data/. */
   extractImageFiles?(
     version: string,

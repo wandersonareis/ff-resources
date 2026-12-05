@@ -15,6 +15,7 @@ import {
   importImage,
   importImageGroup,
   importImages,
+  listImportSources,
   previewImportImages,
   refreshImageDuplicates,
   restoreFilelistInserts,
@@ -75,6 +76,10 @@ export function useImageActions({
    * payload montado por buildImageImportSelection.
    */
   const [pendingPreview, setPendingPreview] = useState<dto.ImageImportPreview | null>(null);
+  // Fontes de imagem detectadas (neutral/u/c/a/v) e a selecionada no modal.
+  // O lote lê somente a variante escolhida, sem misturar com o neutro.
+  const [imageSources, setImageSources] = useState<dto.ImportSource[]>([]);
+  const [imageVariant, setImageVariant] = useState('');
 
   /**
    * Destinos do import (Converter/Inserir). Compartilhado entre o menu do
@@ -349,7 +354,32 @@ export function useImageActions({
       // Clique de import: cria as pastas translated/text e translated/images
       // da part se ainda não existirem; se existirem, são reaproveitadas.
       await ensureTranslatedDirs(version);
-      setPendingPreview(await previewImportImages(version));
+      let sources: dto.ImportSource[] = [];
+      try {
+        const all = await listImportSources(version, 'text_image', '', false);
+        sources = (all ?? []).filter((src) => (src.images ?? 0) > 0);
+      } catch {
+        // binding antigo/sem detector: varre o neutro como antes
+      }
+      const initial =
+        sources.length === 1
+          ? sources[0].variant
+          : (sources.find((src) => src.variant === 'neutral')?.variant ??
+            sources[0]?.variant ??
+            '');
+      setImageSources(sources);
+      setImageVariant(initial);
+      setPendingPreview(await previewImportImages(version, initial));
+    } catch (error) {
+      toast.error(parseError(error));
+    }
+  };
+
+  const changeImageVariant = async (next: string): Promise<void> => {
+    if (next === imageVariant) return;
+    setImageVariant(next);
+    try {
+      setPendingPreview(await previewImportImages(version, next));
     } catch (error) {
       toast.error(parseError(error));
     }
@@ -366,6 +396,7 @@ export function useImageActions({
     const options = importOptions;
     const selection = {
       ...buildImageImportSelection(pendingPreview, options),
+      variant: imageVariant,
       ...(resolution ? { filelist_conflict_resolution: resolution } : {}),
     };
     setBusy('importBatch');
@@ -496,11 +527,18 @@ export function useImageActions({
     pendingImport,
     setPendingImport,
     pendingPreview,
+    imageSources,
+    imageVariant,
+    changeImageVariant,
     importOptions,
     setImportOptions,
     openImportImages,
     confirmImportImages,
-    closeImportImages: () => setPendingPreview(null),
+    closeImportImages: () => {
+      setPendingPreview(null);
+      setImageSources([]);
+      setImageVariant('');
+    },
     openAction,
     onExport,
     onExtractTo,

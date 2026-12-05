@@ -147,6 +147,10 @@ export function PreviewImportImages(version: unknown): Promise<any> {
   return svc.PreviewImportImages(partOf(version));
 }
 
+export function PreviewImportImagesVariant(version: unknown, variant: string): Promise<any> {
+  return ff13.PreviewImportImagesVariant(partOf(version), variant);
+}
+
 export function ImportImages(version: unknown, selection: any): Promise<any> {
   return svc.ImportImages(partOf(version), selection);
 }

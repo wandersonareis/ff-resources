@@ -16,6 +16,7 @@ import (
 
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
 )
 
@@ -24,7 +25,7 @@ import (
 // mods/<part>.
 func (s *Service) ImageRefFromPath(part, path string) (string, error) {
 	part = config.NormalizePart(part)
-	rel, err := imageRelFromPath(part, path)
+	rel, variant, err := imageRelVariantFromPath(part, path)
 	if err != nil {
 		return "", err
 	}
@@ -33,6 +34,7 @@ func (s *Service) ImageRefFromPath(part, path string) (string, error) {
 			Source:   "data",
 			Path:     rel,
 			Platform: ImagePlatformOf(rel),
+			Variant:  variant,
 		}), nil
 	}
 	return "", fmt.Errorf("arquivo não é imagem nem container de imagem: %s", rel)
@@ -76,20 +78,16 @@ func (s *Service) ExportImages(part string, refs []string, format, destRoot stri
 		return dto.BatchResult{}, fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
 	}
 
-	dest := strings.TrimSpace(destRoot)
-	if dest == "" {
-		mods, err := config.DataRoot("mods")
-		if err != nil {
-			return dto.BatchResult{}, err
-		}
-		dest = filepath.Join(mods, "edits", "images", part)
-	}
-
 	res := dto.BatchResult{Done: []string{}, Failed: []string{}, Skipped: []string{}, Total: len(refs)}
 	for _, ref := range refs {
 		r, err := DecodeImageRef(ref)
 		if err != nil {
 			res.Failed = append(res.Failed, ref+": "+err.Error())
+			continue
+		}
+		dest, derr := imageExtractTarget(part, r, destRoot)
+		if derr != nil {
+			res.Failed = append(res.Failed, r.Path+": "+derr.Error())
 			continue
 		}
 		rel, err := imageExportRelative(part, r)
@@ -164,33 +162,53 @@ func (Service) imagePairRef(part, containerPath, ddsPath string) (string, error)
 }
 
 // imageRelFromPath devolve o caminho interno relativo a data/<part> ou
-// mods/<part>. Caminho fora das duas raízes é recusado.
+// mods/<part>[_<sigla>]. Caminho fora dessas raízes é recusado.
 func imageRelFromPath(part, path string) (string, error) {
+	rel, _, err := imageRelVariantFromPath(part, path)
+	return rel, err
+}
+
+// imageRelVariantFromPath é imageRelFromPath devolvendo também a variante
+// detectada pelo segmento de pasta ("" = neutro).
+func imageRelVariantFromPath(part, path string) (string, string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return "", fmt.Errorf("caminho vazio")
+		return "", "", fmt.Errorf("caminho vazio")
 	}
 	part = config.NormalizePart(part)
 	abs, err := filepath.Abs(path)
 	if err == nil {
 		path = abs
 	}
+	p := parts.Get(part)
 	for _, kind := range []string{"data", "mods"} {
 		root, err := config.DataRoot(kind)
 		if err != nil {
 			continue
 		}
-		base := filepath.Join(root, part)
-		rel, err := filepath.Rel(base, path)
-		if err != nil {
-			continue
+		variants := []string{sourceNeutral}
+		if kind == "mods" {
+			variants = append(variants, p.Siglas()...)
 		}
-		rel = filepath.ToSlash(rel)
-		if rel != "." && rel != ".." && !strings.HasPrefix(rel, "../") {
-			return rel, nil
+		for _, variant := range variants {
+			base := filepath.Join(root, part)
+			if variant != sourceNeutral {
+				base += p.VariantSuffix(variant)
+			}
+			rel, rerr := filepath.Rel(base, path)
+			if rerr != nil {
+				continue
+			}
+			rel = filepath.ToSlash(rel)
+			if rel != "." && rel != ".." && !strings.HasPrefix(rel, "../") {
+				if variant == sourceNeutral {
+					variant = ""
+				}
+				return rel, variant, nil
+			}
 		}
 	}
-	return "", fmt.Errorf("aponte um arquivo dentro de data/%s (ou mods/%s)", part, part)
+	return "", "", fmt.Errorf("aponte um arquivo dentro de data/%s (ou mods/%s[_sigla])", part, part)
 }
 
 // imageRecordNames lista os registros de imagem do container para a mensagem

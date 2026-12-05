@@ -246,7 +246,7 @@ func (Service) ImageQuads(part, ref string) (XfvDocument, error) {
 	if len(recs) == 0 {
 		return XfvDocument{}, fmt.Errorf("imagem: %s não é um container WPD", r.Path)
 	}
-	return buildXfvDocument(part, ref, raw, imageFileInMods(part, f.Rel)), nil
+	return buildXfvDocument(part, ref, raw, imageFileInMods(part, f.Rel, r.Variant)), nil
 }
 
 // ImageQuadCount devolve quantos quads editáveis existem na ref. É usado pela

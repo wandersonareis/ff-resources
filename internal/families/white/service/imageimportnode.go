@@ -119,6 +119,12 @@ func (s *Service) ImportImageNodeBinary(part, ref, path string, opts dto.ImageIm
 	if err != nil {
 		return summary, err
 	}
+	variant := imageVariantOfRef(part, refDecoded)
+	if variant == "" {
+		if v, verr := normalizeImageVariant(part, opts.Variant); verr == nil {
+			variant = v
+		}
+	}
 	candidate, err := os.ReadFile(path)
 	if err != nil {
 		return summary, err
@@ -137,12 +143,12 @@ func (s *Service) ImportImageNodeBinary(part, ref, path string, opts dto.ImageIm
 		return summary, fmt.Errorf("caminho do alvo vazio")
 	}
 	if opts.WriteMods {
-		if err := writeModsFile(part, rel, candidate); err != nil {
+		if err := writeModsFileVariant(part, variant, rel, candidate); err != nil {
 			return summary, err
 		}
 	}
 	if opts.InsertFilelist {
-		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: rel, Data: candidate}}, opts.FilelistConflictResolution)
+		out, ierr := s.InsertBlobs(part, []InsertItem{{RelPath: rel, Data: candidate, Variant: variant}}, opts.FilelistConflictResolution)
 		if ierr != nil {
 			return summary, ierr
 		}

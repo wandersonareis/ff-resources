@@ -326,10 +326,13 @@ concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
   `rebase`.
 - **Imagens**: sem `.dds.phyre` avulso, o menu aponta arquivos do jogo.
   `Exportar .dds/.png do container` expande os registros de imagem do
-  container/arquivo e grava em `mods/edits/images/<part>`. `Importar DDS em
-  imagem` pede o container e o `.dds`; o registro é o nome do DDS sem extensão,
-  o par tabela + `.imgb` é validado em `data/partN`/filelist antes de aplicar, e
-  o erro lista os registros disponíveis quando o nome não casa.
+  container/arquivo e grava em `mods/edits/images/<part>[_<sigla>]`; a sigla
+  (`u`/`c` no part1/2, `a`/`v` no part3) vem do filelist aberto e o `<part>`
+  sozinho continua neutro. `Importar DDS em imagem` pede o container e o
+  `.dds`; o registro é o nome do DDS sem extensão, o par tabela + `.imgb` é
+  validado em `data/partN`/filelist antes de aplicar, e o erro lista os
+  registros disponíveis quando o nome não casa. Com Converter, o binário vai
+  para `mods/<part>[_<sigla>]`.
 - **Dedupe/Dupe**: JSON, Strings, CSV e XLSX (PO não tem refs `$hash`). A saída
   é `dedupe_<nome>`/`dupe_<nome>` ao lado do artefato; o par source/target
   declarado é preservado.
@@ -393,11 +396,13 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   fallback quando a unidade não está no filelist. Ausência nas duas fontes é
   **erro**. Os destinos são os mesmos do import de imagens: **Comprimir** e/ou
   **Inserir**.
-- **Pastas de import**: `translated/text/<part>` e `translated/images/<part>`
-  são criadas **somente no clique de import** (bulk, `Importar de…` e import por
-  nó), se ainda não existirem; o startup e as demais operações não as criam. O
-  `Importar de…` de texto abre em `translated/text/<part>` e o de imagem em
-  `translated/images/<part>`.
+- **Pastas de import**: `translated/text/<part>[_<sigla>]` e
+  `translated/images/<part>[_<sigla>]` são criadas **somente no clique de
+  import** (bulk, `Importar de…` e import por nó), se ainda não existirem; o
+  startup e as demais operações não as criam. O `Importar de…` de texto abre em
+  `translated/text/<part>` e o de imagem permite escolher a variante detectada
+  em `translated/images/<part>[_<sigla>]`. `<part>` sozinho é o neutro legado;
+  não há fallback de uma variante para outra.
 - **Filtros nativos**: sem coringa `*.*`. O primeiro filtro é "todos os
   formatos compatíveis" (o padrão do diálogo) e cada formato aparece separado
   com a extensão (`*.po`, `*.strings`, `*.json`, `*.csv`, `*.xlsx`, `*.ztr`,
@@ -452,11 +457,13 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   com avisos**.
 - **Import em lote (bulk)**: uma tela única (sempre exibida) soma três fontes:
   **binários** de `mods/partN` (o que o import com "Comprimir" gravou),
-  **textos** de `mods/translated/text/<part>` (só a raiz; subpastas
-  ignoradas), e **imagens** de `mods/translated/images/<part>`.
+  **textos** de `mods/translated/text/<part>[_<sigla>]` (só a raiz; subpastas
+  ignoradas) e **imagens** de `mods/translated/images/<part>[_<sigla>]`.
   `mods/edits` (textos exportados/avulsos) e
-  `mods/edits/images/<part>` só entram com o checkbox **Incluir exportados**
-  (desmarcado por padrão). Os formatos de texto são **detectados** e mostrados
+  `mods/edits/images/<part>[_<sigla>]` só entram com o checkbox **Incluir
+  exportados** (desmarcado por padrão). Cada variante é uma fonte própria: `u`
+  lê `partN_u`, `c` lê `partN_c`, e o neutro lê `partN`; a gravação do binário
+  segue o alvo da variante (`mods/<part>[_<sigla>]`). Os formatos de texto são **detectados** e mostrados
   num seletor **sem seleção padrão**: o lote lê só o formato escolhido (sem
   fallback), evitando misturar um JSON antigo com um PO atualizado ou duplicar
   o mesmo conteúdo em dois formatos. Os textos de

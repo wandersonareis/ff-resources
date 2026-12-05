@@ -25,6 +25,10 @@ type ImageRef struct {
 	Entry    string `json:"e,omitempty"` // registro no container ("" = container/arquivo direto)
 	Payload  string `json:"b,omitempty"` // .imgb pareado, quando conhecido
 	Platform string `json:"f,omitempty"` // win32 | ps3 | x360
+	// Variant é a sigla real do filelist de áudio (u/c/a/v). Vazio = neutro
+	// (caminho legado <part>). A variante acompanha a ref para que export e
+	// import gravem no diretório certo sem o frontend reinterpretar a ref.
+	Variant string `json:"v,omitempty"`
 }
 
 func EncodeImageRef(r ImageRef) string {
@@ -48,6 +52,76 @@ func DecodeImageRef(s string) (ImageRef, error) {
 		r.Source = "data"
 	}
 	return r, nil
+}
+
+// normalizeImageVariant valida a sigla de áudio de uma imagem. Vazio/neutro é
+// o caminho legado; u/c (part1/2) e a/v (part3) são as siglas reais.
+func normalizeImageVariant(part, variant string) (string, error) {
+	part = config.NormalizePart(part)
+	v := strings.ToLower(strings.TrimSpace(variant))
+	if v == "" || v == sourceNeutral {
+		return "", nil
+	}
+	for _, sigla := range parts.Get(part).Siglas() {
+		if v == sigla {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
+}
+
+// imageVariantOfRef devolve a variante válida da ref ("" = neutro). Refs
+// antigas, sem o campo, continuam neutras.
+func imageVariantOfRef(part string, r ImageRef) string {
+	v, err := normalizeImageVariant(part, r.Variant)
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+// ImageExportRootVariant devolve a raiz do export de imagens (DDS/PNG):
+//
+//	neutro -> <mods>/edits/images/<part>
+//	sigla  -> <mods>/edits/images/<part>_<sigla>
+func ImageExportRootVariant(part, variant string) (string, error) {
+	part = config.NormalizePart(part)
+	v, err := normalizeImageVariant(part, variant)
+	if err != nil {
+		return "", err
+	}
+	base, err := config.DataRoot("mods")
+	if err != nil {
+		return "", err
+	}
+	name := part
+	if v != "" {
+		name += parts.Get(part).VariantSuffix(v)
+	}
+	return filepath.Join(base, "edits", "images", name), nil
+}
+
+// resolveDiskRelVariant resolve um caminho interno dentro da raiz da variante.
+// Para data/ a variante é ignorada (os originais não são separados por áudio).
+func resolveDiskRelVariant(part, scope, rel, variant string) (ImageFile, bool) {
+	part = config.NormalizePart(part)
+	v := ""
+	if scope != "data" {
+		var err error
+		v, err = normalizeImageVariant(part, variant)
+		if err != nil {
+			return ImageFile{}, false
+		}
+	}
+	dir, err := partRootVariantPath(scope, part, v)
+	if err != nil {
+		return ImageFile{}, false
+	}
+	disk := filepath.Join(dir, filepath.FromSlash(rel))
+	if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
+		return ImageFile{Part: part, Rel: rel, Disk: disk}, true
+	}
+	return ImageFile{}, false
 }
 
 var languageSuffix = regexp.MustCompile(`_(us|jp|uk|it|gr|fr|sp|ru|kr|ck|ch|cn|de|es)$`)
@@ -291,8 +365,12 @@ func ResolveImageFile(part string, r ImageRef) (ImageFile, error) {
 		idx, zone, err := ResolveFilelistIndex(p, r.Root)
 		if err == nil {
 			rel := FilelistDataPath(zone, r.Path)
-			// Mods continua sendo overlay opcional (a flag da config).
+			// Mods continua sendo overlay opcional (a flag da config). A
+			// variante da ref vence; o neutro é fallback para arquivos legados.
 			if config.EnableModsEnabled() {
+				if f, ok := resolveDiskRelVariant(part, "mods", rel, r.Variant); ok {
+					return f, nil
+				}
 				if f, ok := resolveDiskRel(part, "mods", rel); ok {
 					return f, nil
 				}
@@ -333,6 +411,9 @@ func ResolveImagePayload(part string, r ImageRef, tableRel string) (ImageFile, e
 	pairRel = normalizeImageRel(pairRel)
 	if r.Source == "filelist" && r.Root != "" {
 		if config.EnableModsEnabled() {
+			if f, ok := resolveDiskRelVariant(part, "mods", pairRel, r.Variant); ok {
+				return f, nil
+			}
 			if f, ok := resolveDiskRel(part, "mods", pairRel); ok {
 				return f, nil
 			}

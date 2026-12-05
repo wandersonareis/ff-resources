@@ -21,8 +21,8 @@ func (s *Service) ListImportSources(part, mode, format string, includeEdits bool
 	format = normalizeBulkTextFormat(format)
 	by := map[string]*dto.ImportSource{}
 
-	add := func(variant, root string, files int, formats []string) {
-		if files == 0 {
+	add := func(variant, root string, files int, formats []string, images int) {
+		if files == 0 && images == 0 {
 			return
 		}
 		src := by[variant]
@@ -35,7 +35,8 @@ func (s *Service) ListImportSources(part, mode, format string, includeEdits bool
 			}
 			by[variant] = src
 		}
-		src.Count += files
+		src.Count += files + images
+		src.Images += images
 		src.Formats = mergeStrings(src.Formats, formats...)
 	}
 
@@ -49,7 +50,7 @@ func (s *Service) ListImportSources(part, mode, format string, includeEdits bool
 			if err != nil {
 				return nil, err
 			}
-			add(variant, root, files, formats)
+			add(variant, root, files, formats, 0)
 		}
 		if includeEdits {
 			if mods, err := config.DataRoot("mods"); err == nil {
@@ -58,8 +59,27 @@ func (s *Service) ListImportSources(part, mode, format string, includeEdits bool
 				if err != nil {
 					return nil, err
 				}
-				add(sourceNeutral, TranslatedTextRootVariant(part, sourceNeutral), files, formats)
+				add(sourceNeutral, TranslatedTextRootVariant(part, sourceNeutral), files, formats, 0)
 			}
+		}
+
+		// Imagens: cada variante tem a sua raiz translated/images e, com
+		// IncludeEdits, também edits/images. Uma fonte só de imagens precisa
+		// aparecer para o lote poder selecioná-la.
+		for _, variant := range append([]string{sourceNeutral}, p.Siglas()...) {
+			root := TranslatedImagesRootVariant(part, variant)
+			images := 0
+			if rels, ierr := walkTranslatedDDS(root); ierr == nil {
+				images += len(rels)
+			}
+			if includeEdits {
+				if edits, eerr := ImageExportRootVariant(part, variant); eerr == nil {
+					if rels, ierr := walkTranslatedDDS(edits); ierr == nil {
+						images += len(rels)
+					}
+				}
+			}
+			add(variant, root, 0, nil, images)
 		}
 	}
 
@@ -74,7 +94,7 @@ func (s *Service) ListImportSources(part, mode, format string, includeEdits bool
 				return nil, err
 			}
 			if len(binaries) > 0 {
-				add(variant, root, len(binaries), nil)
+				add(variant, root, len(binaries), nil, 0)
 			}
 		}
 	}

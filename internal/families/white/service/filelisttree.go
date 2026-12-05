@@ -134,6 +134,13 @@ func BuildIndexTree(entries []IndexEntry) *TreeNode {
 // p é a part: o idioma do índice embutido ("u"/"c" no part1/2, "a"/"v" no
 // part3) é uma convenção de cada jogo.
 func ListDirNodes(p parts.Part, root *TreeNode, dirPath string, zone string, rootRefs ...string) []common.FilelistNode {
+	return ListDirNodesVariant(p, root, dirPath, zone, "", rootRefs...)
+}
+
+// ListDirNodesVariant é ListDirNodes com a variante real do índice. A variante
+// entra nas ImageRef das folhas de imagem para export/import gravarem no
+// diretório daquele áudio. Índices de zona/unificados usam "" (neutro).
+func ListDirNodesVariant(p parts.Part, root *TreeNode, dirPath string, zone, variant string, rootRefs ...string) []common.FilelistNode {
 	rootRef := ""
 	if len(rootRefs) > 0 {
 		rootRef = rootRefs[0]
@@ -208,6 +215,7 @@ func ListDirNodes(p parts.Part, root *TreeNode, dirPath string, zone string, roo
 						Root:     rootRef,
 						Path:     child.Path,
 						Platform: ImagePlatformOf(child.Name),
+						Variant:  variant,
 					})
 				}
 			} else {
@@ -223,6 +231,7 @@ func ListDirNodes(p parts.Part, root *TreeNode, dirPath string, zone string, roo
 						Root:     rootRef,
 						Path:     child.Path,
 						Platform: ImagePlatformOf(child.Name),
+						Variant:  variant,
 					})
 				case ".xgr", ".xfv", ".bin", ".trb", ".wpd", ".wdb", ".xwb", ".xwp", ".grs":
 					node.Image = true
@@ -239,6 +248,7 @@ func ListDirNodes(p parts.Part, root *TreeNode, dirPath string, zone string, roo
 						Path:     child.Path,
 						Payload:  ImagePairPath(FilelistDataPath(zone, child.Path)),
 						Platform: ImagePlatformOf(child.Name),
+						Variant:  variant,
 					})
 				}
 			}

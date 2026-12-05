@@ -57,7 +57,7 @@ func (Service) ListFilelistDir(part, root, dir string) ([]common.FilelistNode, e
 	}
 	entries := IndexEntries(p, idx, nil)
 	CheckSource(idx, common.SourceOf(IndexNameOf(idx)), entries)
-	return ListDirNodes(p, BuildIndexTree(entries), dir, ZoneOfIndex(idx), root), nil
+	return ListDirNodesVariant(p, BuildIndexTree(entries), dir, ZoneOfIndex(idx), IndexVariant(p, idx), root), nil
 }
 
 // ListFilelistZone devolve a UNIÃO do conteúdo de uma zona: o índice de zona

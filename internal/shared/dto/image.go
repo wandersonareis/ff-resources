@@ -215,6 +215,8 @@ type ImageImportPreviewEntry struct {
 type ImageImportPreview struct {
 	// Root é a varredura (ex.: "C:/.../mods/translated/images").
 	Root string `json:"root"`
+	// Variant é a variante da fonte varrida ("" = neutro).
+	Variant string `json:"variant,omitempty"`
 	// Entries são TODAS as imagens candidatas (uma por .dds encontrado).
 	Entries []ImageImportPreviewEntry `json:"entries"`
 	// Max é o total de candidatos.
@@ -250,6 +252,9 @@ type ImageImportSelection struct {
 	Entries        []ImageImportSelectionEntry `json:"entries"`
 	WriteMods      bool                        `json:"write_mods"`
 	InsertFilelist bool                        `json:"insert_filelist"`
+	// Variant é o alvo de áudio da gravação (u/c/a/v). Vazio = neutro.
+	// A fonte (Root) pode ser de outra variante; o destino binário usa esta.
+	Variant string `json:"variant,omitempty"`
 	// FilelistConflictResolution responde ao conflito de alvo alterado fora
 	// do app: "rebase" adota o estado atual; vazio/"abort" recusa o insert.
 	FilelistConflictResolution string `json:"filelist_conflict_resolution,omitempty"`

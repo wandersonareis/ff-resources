@@ -254,8 +254,11 @@ export function importImageGroup(
  * por .dds.phyre encontrado (novas, iguais ao binário e inválidas), com as
  * cópias ausentes do grupo anexadas à primeira entrada exibida de cada grupo.
  */
-export function previewImportImages(version: GameVersionId): Promise<dto.ImageImportPreview> {
-  return api().previewImportImages(version);
+export function previewImportImages(
+  version: GameVersionId,
+  variant = '',
+): Promise<dto.ImageImportPreview> {
+  return api().previewImportImages(version, variant);
 }
 
 /**

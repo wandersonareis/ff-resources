@@ -211,31 +211,36 @@ func resolveImageImportTarget(part, containerDir, recordName string) (*imageImpo
 
 // resolveImageImportTargetSource aceita o baseline "data" (bulk: somente
 // data/partN) ou "filelist" (nó do editor).
-func resolveImageImportTargetSource(part, containerDir, recordName, source string) (*imageImportTarget, error) {
+func resolveImageImportTargetSource(part, containerDir, recordName, source string, variants ...string) (*imageImportTarget, error) {
 	if source == dto.ValidationSourceData || source == "" {
 		target, err := resolveImageImportTargetData(part, containerDir, recordName)
 		if err == nil || source == dto.ValidationSourceData {
 			return target, err
 		}
 	}
-	return resolveImageImportTargetBaseline(part, containerDir, recordName)
+	return resolveImageImportTargetBaseline(part, containerDir, recordName, variants...)
 }
 
 // resolveImageImportTargetBaseline resolve o alvo pela visão de baseline
 // (backup pristine ou estado atual, por caminho). É o fluxo do lote por
-// caminho; o import por ref/nó continua usando a ref viva.
-func resolveImageImportTargetBaseline(part, containerDir, recordName string) (*imageImportTarget, error) {
-	containerRel, ok := BaselineImageContainerRel(part, containerDir)
+// caminho; o import por ref/nó continua usando a ref viva. A variante opcional
+// escolhe o filelist de áudio.
+func resolveImageImportTargetBaseline(part, containerDir, recordName string, variants ...string) (*imageImportTarget, error) {
+	variant := ""
+	if len(variants) > 0 {
+		variant, _ = normalizeImageVariant(part, variants[0])
+	}
+	containerRel, ok := BaselineImageContainerRelVariant(part, containerDir, variant)
 	if !ok {
 		return nil, fmt.Errorf(
 			"container %q não encontrado no filelist da part %s (o diretório precisa ser o caminho do container relativo a data/%s)",
 			containerDir, part, part)
 	}
-	raw, err := ReadBaselineFilelistBytes(part, containerRel)
+	raw, err := ReadBaselineFilelistBytesVariant(part, containerRel, variant)
 	if err != nil {
 		return nil, err
 	}
-	ref := ImageRef{Source: "filelist", Path: containerRel, Platform: ImagePlatformOf(containerRel)}
+	ref := ImageRef{Source: "filelist", Path: containerRel, Platform: ImagePlatformOf(containerRel), Variant: variant}
 	nodes, err := listContainerNodes(part, ref, raw)
 	if err != nil {
 		return nil, err
@@ -538,6 +543,7 @@ func normalizeImageImportOptions(opts dto.ImageImportOptions) dto.ImageImportOpt
 // precisa aplicar as duas no mesmo buffer antes de gravar).
 type pendingImage struct {
 	rel      string
+	variant  string
 	data     []byte
 	displays []string
 }
@@ -553,38 +559,45 @@ func newImageImportBatch() *imageImportBatch {
 	return &imageImportBatch{byRel: map[string]*pendingImage{}}
 }
 
+func imageBatchKey(variant, rel string) string {
+	return variantRelKey(variant, rel)
+}
+
 // addPatch aplica os mips de UM registro sobre o payload já acumulado do
-// arquivo (ou sobre o pristine, na primeira vez).
-func (b *imageImportBatch) addPatch(rel string, base []byte, mips []imgbcore.MipInfo, chunks [][]byte, display string) error {
+// arquivo (ou sobre o pristine, na primeira vez). O mesmo rel em variantes
+// diferentes é acumulado separadamente.
+func (b *imageImportBatch) addPatch(variant, rel string, base []byte, mips []imgbcore.MipInfo, chunks [][]byte, display string) error {
 	if rel == "" || strings.Contains(rel, "..") {
 		return fmt.Errorf("caminho do payload inválido: %s", rel)
 	}
-	if prev, ok := b.byRel[rel]; ok {
+	key := imageBatchKey(variant, rel)
+	if prev, ok := b.byRel[key]; ok {
 		base = prev.data
 	}
 	patched, err := patchPayload(base, mips, chunks)
 	if err != nil {
 		return err
 	}
-	b.put(rel, patched, display)
+	b.put(variant, rel, patched, display)
 	return nil
 }
 
 // addDirect registra um arquivo que já é o binário final (imagem direta).
-func (b *imageImportBatch) addDirect(rel string, blob []byte, display string) error {
+func (b *imageImportBatch) addDirect(variant, rel string, blob []byte, display string) error {
 	if rel == "" || strings.Contains(rel, "..") {
 		return fmt.Errorf("caminho da imagem inválido: %s", rel)
 	}
-	b.put(rel, blob, display)
+	b.put(variant, rel, blob, display)
 	return nil
 }
 
-func (b *imageImportBatch) put(rel string, data []byte, display string) {
-	p, ok := b.byRel[rel]
+func (b *imageImportBatch) put(variant, rel string, data []byte, display string) {
+	key := imageBatchKey(variant, rel)
+	p, ok := b.byRel[key]
 	if !ok {
-		p = &pendingImage{rel: rel}
-		b.order = append(b.order, rel)
-		b.byRel[rel] = p
+		p = &pendingImage{rel: rel, variant: strings.ToLower(strings.TrimSpace(variant))}
+		b.order = append(b.order, key)
+		b.byRel[key] = p
 	}
 	p.data = data
 	if display != "" && !containsString(p.displays, display) {
@@ -616,20 +629,21 @@ func (b *imageImportBatch) deliver(s *Service, part string, opts dto.ImageImport
 	okRels := map[string]bool{}
 	wroteMods := map[string]bool{}
 	var insertItems []InsertItem
-	for _, rel := range b.order {
-		p := b.byRel[rel]
+	for _, key := range b.order {
+		p := b.byRel[key]
+		rel := p.rel
 		if opts.WriteMods {
 			// Falha ao gravar em mods/ não impede o destino independente:
 			// o "Inserir" ainda é tentado para este arquivo.
-			if err := writeModsFile(part, rel, p.data); err != nil {
+			if err := writeModsFileVariant(part, p.variant, rel, p.data); err != nil {
 				failed = append(failed, rel+": "+err.Error())
 			} else {
-				okRels[rel] = true
-				wroteMods[rel] = true
+				okRels[variantRelKey(p.variant, rel)] = true
+				wroteMods[variantRelKey(p.variant, rel)] = true
 			}
 		}
 		if opts.InsertFilelist {
-			insertItems = append(insertItems, InsertItem{RelPath: rel, Data: p.data})
+			insertItems = append(insertItems, InsertItem{RelPath: rel, Data: p.data, Variant: p.variant})
 		}
 	}
 
@@ -639,12 +653,13 @@ func (b *imageImportBatch) deliver(s *Service, part string, opts dto.ImageImport
 			failed = append(failed, "filelist: "+err.Error())
 		}
 		for _, o := range outcomes {
+			key := variantRelKey(o.Variant, o.RelPath)
 			if o.Inserted {
-				okRels[o.RelPath] = true
+				okRels[key] = true
 				continue
 			}
 			msg := o.RelPath + ": " + o.Reason
-			if wroteMods[o.RelPath] {
+			if wroteMods[key] {
 				warnings = append(warnings, msg)
 			} else {
 				failed = append(failed, msg)
@@ -652,11 +667,11 @@ func (b *imageImportBatch) deliver(s *Service, part string, opts dto.ImageImport
 		}
 	}
 
-	for _, rel := range b.order {
-		if !okRels[rel] {
+	for _, key := range b.order {
+		if !okRels[key] {
 			continue
 		}
-		updated = append(updated, b.byRel[rel].displays...)
+		updated = append(updated, b.byRel[key].displays...)
 	}
 	return updated, failed, warnings
 }
@@ -702,7 +717,7 @@ func walkTranslatedDDS(root string) ([]string, error) {
 }
 
 // buildImportPreviewEntry valida UM arquivo .dds da pasta traduzida.
-func buildImportPreviewEntry(part, root, displayPath string) dto.ImageImportPreviewEntry {
+func buildImportPreviewEntry(part, root, displayPath, variant string) dto.ImageImportPreviewEntry {
 	displayPath = normalizeTranslatedRel(displayPath)
 	entry := dto.ImageImportPreviewEntry{ID: displayPath, DisplayPath: displayPath}
 	if displayPath == "" {
@@ -717,14 +732,14 @@ func buildImportPreviewEntry(part, root, displayPath string) dto.ImageImportPrev
 	// no apply (InsertBlobs), onde a inserção realmente acontece.
 	target, err := resolveImageImportTargetData(part, dir, record)
 	if err != nil {
-		target, err = resolveImageImportTargetBaseline(part, dir, record)
+		target, err = resolveImageImportTargetBaseline(part, dir, record, variant)
 		if err != nil {
 			entry.ValidationError = err.Error()
 			return entry
 		}
 	}
 	if man, _, _ := loadInsertManifest(part); man != nil {
-		if c := CheckFilelistConflict(part, []string{target.containerRel, target.payloadRel}); c.Changed {
+		if c := CheckFilelistConflictVariant(part, []string{target.containerRel, target.payloadRel}, variant); c.Changed {
 			entry.Conflict = &c
 		}
 	}
@@ -747,10 +762,21 @@ func buildImportPreviewEntry(part, root, displayPath string) dto.ImageImportPrev
 // resumo do import: uma entrada por .dds, com erro de validação (container
 // fora do filelist, registro inexistente, incompatibilidade) já embutido.
 func (s *Service) PreviewImportImages(part string) (dto.ImageImportPreview, error) {
+	return s.PreviewImportImagesVariant(part, "")
+}
+
+// PreviewImportImagesVariant varre a raiz de imagens de UMA variante de áudio
+// ("" = neutro). O lote por variante usa esta entrada.
+func (s *Service) PreviewImportImagesVariant(part, variant string) (dto.ImageImportPreview, error) {
 	part = config.NormalizePart(part)
-	root := TranslatedImagesRoot(part)
+	v, verr := normalizeImageVariant(part, variant)
+	if verr != nil {
+		return dto.ImageImportPreview{}, verr
+	}
+	root := TranslatedImagesRootVariant(part, v)
 	preview := dto.ImageImportPreview{
 		Root:    root,
+		Variant: v,
 		Entries: []dto.ImageImportPreviewEntry{},
 		Errors:  []string{},
 	}
@@ -760,7 +786,7 @@ func (s *Service) PreviewImportImages(part string) (dto.ImageImportPreview, erro
 	}
 	preview.Max = len(files)
 	for _, rel := range files {
-		entry := buildImportPreviewEntry(part, root, rel)
+		entry := buildImportPreviewEntry(part, root, rel, v)
 		if entry.Conflict != nil && entry.Conflict.Changed {
 			if preview.Conflict == nil {
 				preview.Conflict = &dto.FilelistConflict{}
@@ -787,13 +813,18 @@ func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) 
 	part = config.NormalizePart(part)
 	op := loggingService.StartLongOperation("image.import", textOperationFields(part, "images", "dds.phyre", "translated", nil))
 	defer func() { op.Finish(retErr, countsFromImageImportResult(res)) }()
-	root := TranslatedImagesRoot(part)
+	targetVariant, verr := normalizeImageVariant(part, selection.Variant)
+	if verr != nil {
+		return res, verr
+	}
+	root := TranslatedImagesRootVariant(part, targetVariant)
 	if strings.TrimSpace(selection.Root) != "" {
 		root = selection.Root
 	}
 	opts := normalizeImageImportOptions(dto.ImageImportOptions{
 		WriteMods:                  selection.WriteMods,
 		InsertFilelist:             selection.InsertFilelist,
+		Variant:                    targetVariant,
 		FilelistConflictResolution: selection.FilelistConflictResolution,
 	})
 	res = dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Warnings: []string{}}
@@ -840,7 +871,7 @@ func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) 
 		dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(display)))
 		base := filepath.Base(display)
 		record := strings.TrimSuffix(base, filepath.Ext(base))
-		target, err := resolveImageImportTargetSource(part, dir, record, selection.Source)
+		target, err := resolveImageImportTargetSource(part, dir, record, selection.Source, targetVariant)
 		if err != nil {
 			fail(err.Error())
 			continue
@@ -850,7 +881,7 @@ func (s *Service) ImportImages(part string, selection dto.ImageImportSelection) 
 			fail(err.Error())
 			continue
 		}
-		if err := acc.addPatch(target.payloadRel, target.payload, target.mips, chunks, display); err != nil {
+		if err := acc.addPatch(targetVariant, target.payloadRel, target.payload, target.mips, chunks, display); err != nil {
 			fail(err.Error())
 			continue
 		}
@@ -920,6 +951,7 @@ func (s *Service) ImportImageGroup(part, ref, ddsPath string, targets []string, 
 func (s *Service) importImageRefs(part string, refs []string, ddsPath string, opts dto.ImageImportOptions) (dto.ImageImportResult, error) {
 	part = config.NormalizePart(part)
 	opts = normalizeImageImportOptions(opts)
+	fallbackVariant, _ := normalizeImageVariant(part, opts.Variant)
 	res := dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Warnings: []string{}, Total: len(refs)}
 	if len(refs) == 0 {
 		return res, nil
@@ -939,13 +971,17 @@ func (s *Service) importImageRefs(part string, refs []string, ddsPath string, op
 			res.Failed = append(res.Failed, ref+": "+derr.Error())
 			continue
 		}
+		variant := imageVariantOfRef(part, r)
+		if variant == "" {
+			variant = fallbackVariant
+		}
 		if r.Entry == "" && !IsContainerExt(r.Path) {
 			rel, blob, perr := prepareDirectImage(part, r, dds)
 			if perr != nil {
 				res.Failed = append(res.Failed, ref+": "+perr.Error())
 				continue
 			}
-			if aerr := acc.addDirect(rel, blob, ref); aerr != nil {
+			if aerr := acc.addDirect(variant, rel, blob, ref); aerr != nil {
 				res.Failed = append(res.Failed, ref+": "+aerr.Error())
 			}
 			continue
@@ -964,7 +1000,7 @@ func (s *Service) importImageRefs(part string, refs []string, ddsPath string, op
 			res.Failed = append(res.Failed, ref+": "+cerr.Error())
 			continue
 		}
-		if aerr := acc.addPatch(target.payloadRel, target.payload, target.mips, chunks, ref); aerr != nil {
+		if aerr := acc.addPatch(variant, target.payloadRel, target.payload, target.mips, chunks, ref); aerr != nil {
 			res.Failed = append(res.Failed, ref+": "+aerr.Error())
 		}
 	}

@@ -152,7 +152,8 @@ export const ff13Api: GameApi = {
   importImageGroup: (_kind, id, ddsPath, targets, version, options) =>
     image.ImportImageGroup(version, id, ddsPath, targets, options),
   importImages: (version, selection) => image.ImportImages(version, selection),
-  previewImportImages: (version) => image.PreviewImportImages(version),
+  previewImportImages: (version, variant) =>
+    image.PreviewImportImagesVariant(version, variant ?? ''),
   extractImageFiles: (version, refs, destRoot, force) =>
     image.ExtractImageFiles(version, refs, destRoot, force),
   restoreFilelistInserts: (version) => image.RestoreFilelistInserts(version),
@@ -170,12 +171,16 @@ export const ff13Api: GameApi = {
       await image.SaveImage(version, id, format, path);
       return path;
     }
-    // O export já inclui <part>; o destino escolhido é a raiz DA PART.
-    // Removemos "…/edits/images/<part>/" e recompomos sob destRoot sem
-    // duplicar a part.
-    const inside = path.replace(/^.*[\\/]edits[\\/]images[\\/][^\\/]+[\\/]/, '');
+    // O export já inclui <part>[_<sigla>]; o destino escolhido é a raiz DA
+    // PART. Removemos "…/edits/images/<part>[_<sigla>]/" e recompomos sob
+    // destRoot; a sigla vira uma subpasta para não colidir com o neutro.
+    const match = path.match(/[\\/]edits[\\/]images[\\/]([^\\/]+)[\\/](.*)$/);
+    const partDir = match?.[1] ?? '';
+    const inside = match?.[2] ?? path.replace(/^.*[\\/]edits[\\/]images[\\/][^\\/]+[\\/]/, '');
+    const variant = /_([a-z])$/.exec(partDir)?.[1] ?? '';
     const sep = destRoot.includes('\\') ? '\\' : '/';
-    const target = `${destRoot.replace(/[\\/]+$/, '')}${sep}${inside.replace(/[\\/]/g, sep)}`;
+    const rel = variant ? `${variant}${sep}${inside}` : inside;
+    const target = `${destRoot.replace(/[\\/]+$/, '')}${sep}${rel.replace(/[\\/]/g, sep)}`;
     await image.SaveImage(version, id, format, target);
     return target;
   },

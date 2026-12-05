@@ -115,6 +115,9 @@ export function ImagePanel({ view }: { view: EntryView }) {
         <ImportImagesDetailedDialog
           open={panel.pendingPreview !== null}
           preview={panel.pendingPreview}
+          sources={panel.imageSources}
+          variant={panel.imageVariant}
+          onVariantChange={(next) => void panel.changeImageVariant(next)}
           busy={panel.busy === 'importBatch'}
           options={panel.importOptions}
           onOptionsChange={panel.setImportOptions}

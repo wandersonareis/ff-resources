@@ -475,12 +475,25 @@ func ReadBaselineFilelistBytesVariant(part, rel, variant string) ([]byte, error)
 // BaselineImageContainerRel resolve o caminho canônico de um container na
 // visão de baseline (usado pelo lote de imagens por caminho).
 func BaselineImageContainerRel(part, dir string) (string, bool) {
+	return BaselineImageContainerRelVariant(part, dir, "")
+}
+
+// BaselineImageContainerRelVariant resolve o container na visão do áudio
+// indicado. Variante vazia cai na visão neutra/padrão.
+func BaselineImageContainerRelVariant(part, dir, variant string) (string, bool) {
 	part = config.NormalizePart(part)
 	want := normalizeImageRel(dir)
 	if want == "" {
 		return "", false
 	}
-	for _, src := range baselineViewFor(part).paths {
+	view := baselineViewFor(part)
+	paths := view.paths
+	if variant != "" {
+		if byVariant := view.pathsByVariant[variant]; byVariant != nil {
+			paths = byVariant
+		}
+	}
+	for _, src := range paths {
 		rel := src.Rel
 		if rel == "" {
 			continue

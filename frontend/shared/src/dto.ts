@@ -119,6 +119,8 @@ export interface ImageImportPreviewEntry {
 
 export interface ImageImportPreview {
   root: string;
+  /** Variante de áudio da fonte varrida (""/ausente = neutro). */
+  variant?: string;
   entries: ImageImportPreviewEntry[];
   max: number;
   new_count: number;
@@ -158,6 +160,8 @@ export interface ImportSource {
   files?: string[];
   formats?: string[];
   count: number;
+  /** Quantos .dds de imagem essa variante tem (0 = só texto/binário). */
+  images?: number;
   targets?: string[];
 }
 
@@ -226,6 +230,8 @@ export interface ImageImportSelection {
   entries: ImageImportSelectionEntry[];
   write_mods?: boolean;
   insert_filelist?: boolean;
+  /** Alvo de áudio da gravação (""/ausente = neutro). */
+  variant?: string;
   /** Baseline do alvo: "data" no bulk, "filelist" no nó. */
   source?: string;
   /** Pasta de onde os DDS são lidos (bulk: edits/images ou translated/images). */

@@ -43,17 +43,17 @@ func imageOutputBase(r ImageRef) string {
 	return imageBaseName(r.Path)
 }
 
-// imageFileInMods diz se o arquivo interno existe em mods/partN.
-func imageFileInMods(part, rel string) bool {
+// imageFileInMods diz se o arquivo interno existe em mods/<part>[_<sigla>].
+// A variante vence; o neutro é fallback para arquivos legados.
+func imageFileInMods(part, rel, variant string) bool {
 	if rel == "" {
 		return false
 	}
-	mods, err := config.PartRoot("mods", part)
-	if err != nil {
-		return false
+	if _, ok := resolveDiskRelVariant(part, "mods", rel, variant); ok {
+		return true
 	}
-	_, err = os.Stat(filepath.Join(mods, filepath.FromSlash(rel)))
-	return err == nil
+	_, ok := resolveDiskRel(part, "mods", rel)
+	return ok
 }
 
 // imageRecordInMods diz se o REGISTRO da imagem já tem bytes diferentes em
@@ -73,11 +73,14 @@ func imageRecordInMods(part string, r ImageRef) bool {
 	if payloadRel == "" {
 		return false
 	}
-	mods, err := config.PartRoot("mods", part)
-	if err != nil {
+	moddedFile, ok := resolveDiskRelVariant(part, "mods", payloadRel, r.Variant)
+	if !ok {
+		moddedFile, ok = resolveDiskRel(part, "mods", payloadRel)
+	}
+	if !ok {
 		return false
 	}
-	modded, err := os.ReadFile(filepath.Join(mods, filepath.FromSlash(payloadRel)))
+	modded, err := moddedFile.Read()
 	if err != nil {
 		return false
 	}
@@ -218,7 +221,7 @@ func (Service) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				Height:    info.Height,
 				PNGData:   ImageDataURL("image/png", png),
 				Flipped:   false,
-				Modded:    imageFileInMods(part, f.Rel),
+				Modded:    imageFileInMods(part, f.Rel, r.Variant),
 			}, nil
 		}
 		ext := strings.ToLower(filepath.Ext(r.Path))
@@ -238,7 +241,7 @@ func (Service) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				Height:    info.Height,
 				PNGData:   ImageDataURL("image/png", png),
 				Flipped:   false,
-				Modded:    imageFileInMods(part, f.Rel),
+				Modded:    imageFileInMods(part, f.Rel, r.Variant),
 			}, nil
 		case ".png":
 			cfg, _, derr := image.DecodeConfig(bytes.NewReader(raw))
@@ -254,7 +257,7 @@ func (Service) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				Height:    uint32(cfg.Height),
 				PNGData:   ImageDataURL("image/png", raw),
 				Flipped:   false,
-				Modded:    imageFileInMods(part, f.Rel),
+				Modded:    imageFileInMods(part, f.Rel, r.Variant),
 			}, nil
 		}
 		return dto.ImageEntry{}, fmt.Errorf("imagem: extensão não suportada (%s)", ext)
@@ -517,7 +520,25 @@ func (Service) ImageExportPath(part, ref, format string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	variant := imageVariantOfRef(part, r)
+	if variant != "" {
+		return filepath.Join(root, "edits", "images", part+parts.Get(part).VariantSuffix(variant), rel+"."+format), nil
+	}
 	return filepath.Join(root, "edits", "images", part, rel+"."+format), nil
+}
+
+// imageExtractTarget resolve a raiz de UM DDS/PNG extraído. Sem destRoot usa a
+// raiz da variante; com destRoot explícito mantém o neutro no destino escolhido
+// e separa a variante em <destRoot>/<sigla>/ para não colidir.
+func imageExtractTarget(part string, r ImageRef, destRoot string) (string, error) {
+	if strings.TrimSpace(destRoot) == "" {
+		return ImageExportRootVariant(part, imageVariantOfRef(part, r))
+	}
+	target := destRoot
+	if v := imageVariantOfRef(part, r); v != "" {
+		target = filepath.Join(target, v)
+	}
+	return target, nil
 }
 
 // ExtractImageSelection grava DDS+PNG das refs em destRoot.
@@ -532,14 +553,10 @@ func (Service) ExtractImageSelection(part string, refs []string, destRoot string
 			res.Failed = append(res.Failed, ref+": "+err.Error())
 			continue
 		}
-		target := destRoot
-		if strings.TrimSpace(target) == "" {
-			root, rerr := config.DataRoot("mods")
-			if rerr != nil {
-				res.Failed = append(res.Failed, ref+": "+rerr.Error())
-				continue
-			}
-			target = filepath.Join(root, "edits", "images", part)
+		target, terr := imageExtractTarget(part, r, destRoot)
+		if terr != nil {
+			res.Failed = append(res.Failed, ref+": "+terr.Error())
+			continue
 		}
 		rel, rerr := imageExportRelative(part, r)
 		if rerr != nil {
@@ -727,7 +744,7 @@ func listContainerNodes(part string, r ImageRef, raw []byte) ([]common.ImageNode
 		for _, rec := range wf.Header.Records {
 			entry := fmt.Sprintf("rec:%s.%s", rec.Name, rec.Extension)
 			node := common.ImageNode{
-				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path)}),
+				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path), Variant: r.Variant}),
 				Name: rec.Name + "." + rec.Extension,
 				Path: entry,
 				Size: rec.Size,
@@ -765,7 +782,7 @@ func listContainerNodes(part string, r ImageRef, raw []byte) ([]common.ImageNode
 			}
 			entry := fmt.Sprintf("trb:%d", i)
 			node := common.ImageNode{
-				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path)}),
+				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path), Variant: r.Variant}),
 				Name: name,
 				Path: entry,
 				Size: e.Length,

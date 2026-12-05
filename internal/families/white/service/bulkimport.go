@@ -313,14 +313,20 @@ func (s *Service) bulkTextItems(part, format string, opts dto.TextImportOptions)
 	return items, other, ignoredLanguage, warnings, errs, nil
 }
 
-// bulkImageItems varre a pasta de tradução (mods/translated/images/<part>).
-// mods/edits/images/<part> (exports do app) só entra com includeEdits; nesse
-// caso translated tem precedência no dedupe.
-func (s *Service) bulkImageItems(part string, includeEdits bool) ([]dto.ImageValidateItem, error) {
-	roots := []string{TranslatedImagesRoot(part)}
+// bulkImageItems varre a pasta de tradução da variante
+// (mods/translated/images/<part>[_<sigla>]). mods/edits/images/<part>[_<sigla>]
+// (exports do app) só entra com includeEdits; nesse caso translated tem
+// precedência no dedupe.
+func (s *Service) bulkImageItems(part, variant string, includeEdits bool) ([]dto.ImageValidateItem, error) {
+	part = config.NormalizePart(part)
+	v, err := normalizeImageVariant(part, variant)
+	if err != nil {
+		return nil, err
+	}
+	roots := []string{TranslatedImagesRootVariant(part, v)}
 	if includeEdits {
-		if mods, err := config.DataRoot("mods"); err == nil {
-			roots = append(roots, filepath.Join(mods, "edits", "images", config.NormalizePart(part)))
+		if edits, eerr := ImageExportRootVariant(part, v); eerr == nil {
+			roots = append(roots, edits)
 		}
 	}
 	seen := map[string]bool{}
@@ -336,7 +342,7 @@ func (s *Service) bulkImageItems(part string, includeEdits bool) ([]dto.ImageVal
 				continue
 			}
 			seen[key] = true
-			items = append(items, dto.ImageValidateItem{Path: rel, Root: root})
+			items = append(items, dto.ImageValidateItem{Path: rel, Root: root, Variant: v})
 		}
 	}
 	return items, nil
@@ -466,7 +472,7 @@ func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts dto.T
 	out.Texts = len(allTextUnits)
 
 	// ---- IMAGEM: translated/images; edits/images só com IncludeEdits ----
-	imageItems, err := s.bulkImageItems(part, opts.IncludeEdits)
+	imageItems, err := s.bulkImageItems(part, opts.SourceVariant, opts.IncludeEdits)
 	if err != nil {
 		return out, err
 	}
@@ -853,7 +859,7 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 	}
 
 	// ---- IMAGEM ----
-	imageItems, err := s.bulkImageItems(part, opts.IncludeEdits)
+	imageItems, err := s.bulkImageItems(part, opts.SourceVariant, opts.IncludeEdits)
 	if err != nil {
 		return res, err
 	}
@@ -871,8 +877,9 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 		}
 	}
 	type imageGroup struct {
-		root   string
-		source string
+		root    string
+		source  string
+		variant string
 	}
 	byGroup := map[imageGroup][]dto.ImageImportSelectionEntry{}
 	for i, v := range imageVals {
@@ -893,13 +900,14 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 		if src == "" {
 			src = dto.ValidationSourceData
 		}
-		key := imageGroup{root: imageItemRoot(part, imageItems[i]), source: src}
+		key := imageGroup{root: imageItemRoot(part, imageItems[i]), source: src, variant: opts.Variant}
 		byGroup[key] = append(byGroup[key], dto.ImageImportSelectionEntry{ID: v.Path, Image: true})
 	}
 	for g, entries := range byGroup {
 		out, oerr := s.ImportImages(part, dto.ImageImportSelection{
 			WriteMods:      opts.WriteMods,
 			InsertFilelist: opts.InsertFilelist,
+			Variant:        g.variant,
 			Source:         g.source,
 			Root:           g.root,
 			Entries:        entries,

@@ -1,5 +1,24 @@
 # Não lançado
 
+## FINAL FANTASY XIII — imagens por variante de áudio
+
+- Exportar imagens do filelist agora grava em
+  `mods/edits/images/<part>_<sigla>` (`u`/`c` no part1/2, `a`/`v` no part3),
+  mantendo `mods/edits/images/<part>` como neutro. DDS e PNG da mesma imagem
+  em áudios diferentes não se sobrescrevem.
+- Importar DDS com Converter grava o binário em `mods/<part>_<sigla>`; o
+  neutro continua em `mods/<part>`. O import por nó usa a variante da própria
+  `ImageRef`, então não depende de o frontend reinterpretar o caminho.
+- O lote detecta fontes de imagem por variante em
+  `mods/translated/images/<part>_<sigla>` (e `mods/edits/images/...` com
+  **Incluir exportados**). Uma variante só de imagens passa a aparecer no
+  seletor de fontes sem precisar de texto/binário junto.
+- O modal de imagens traduzidas ganhou seletor de fonte (neutro/inglês/japonês)
+  e aplica no alvo da variante escolhida. O export de texto não mudou: o par
+  source/target continua no nome do artefato (`..._US_BR_...`).
+- Refs de imagem antigas (sem variante) continuam no caminho neutro; não há
+  migração automática de arquivos já gravados.
+
 ## FFX / FF13 — detecção de instalação pela Steam
 
 - Novo pacote compartilhado `internal/platform/steam`: recebe o app ID e

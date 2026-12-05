@@ -9,6 +9,9 @@ type ImportSource struct {
 	Files   []string `json:"files,omitempty"`
 	Formats []string `json:"formats,omitempty"`
 	Count   int      `json:"count"`
+	// Images conta os .dds da raiz de imagens dessa variante. Permite que uma
+	// fonte só de imagens seja detectada e escolhida no lote.
+	Images  int      `json:"images,omitempty"`
 	Targets []string `json:"targets,omitempty"`
 }
 
