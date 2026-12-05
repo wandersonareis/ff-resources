@@ -8,6 +8,7 @@ import (
 	"ffresources/internal/platform/appmenu"
 	"ffresources/internal/platform/appupdater"
 	"ffresources/internal/platform/appwindows"
+	"ffresources/internal/shared/apppresence"
 	logging "ffresources/internal/shared/logging"
 
 	ffxservice "ffresources/apps/ffx/backend/service"
@@ -91,11 +92,28 @@ func main() {
 		Logger:       logging.NewSlogLogger(),
 		LogLevel:     logging.SlogLevel(),
 		PanicHandler: logging.HandleWailsPanic,
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: apppresence.FFXInstanceID,
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				focusMainWindow()
+			},
+		},
 		Windows: application.WindowsOptions{
 			// v2: WebviewUserDataPath: "" (default %APPDATA%\<binário>).
 			WebviewUserDataPath: "",
 		},
 	})
+
+	// Presença consultada pelo launcher (inclusive após fechar/reabrir) e por
+	// outros processos. O single instance acima já garantiu que não há outra
+	// instância; uma falha aqui é erro de ambiente.
+	presence, err := apppresence.Acquire(apppresence.FFXInstanceID)
+	if err != nil {
+		logging.RecordError("app.startup", err, logging.Fields{"stage": "presence"})
+		logging.EndSession()
+		os.Exit(1)
+	}
+	defer presence.Close()
 
 	// Auto-update (backend/appupdater): provider de releases do GitHub +
 	// janela de update em pt-BR. Depois de application.New — é dentro dele
@@ -168,4 +186,18 @@ func main() {
 		logging.EndSession()
 		os.Exit(1)
 	}
+}
+
+// focusMainWindow é chamado quando uma segunda instância do app é aberta:
+// foca a janela existente em vez de criar outra.
+func focusMainWindow() {
+	application.InvokeSync(func() {
+		if app := application.Get(); app != nil {
+			if window, ok := app.Window.Get("main"); ok {
+				window.UnMinimise()
+				window.Show()
+				window.Focus()
+			}
+		}
+	})
 }

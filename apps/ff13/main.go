@@ -10,6 +10,7 @@ import (
 	ff13menu "ffresources/apps/ff13/backend/menu"
 	ff13service "ffresources/apps/ff13/backend/service"
 	"ffresources/internal/platform/appupdater"
+	"ffresources/internal/shared/apppresence"
 	logging "ffresources/internal/shared/logging"
 )
 
@@ -85,7 +86,24 @@ func main() {
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
 		},
+		SingleInstance: &application.SingleInstanceOptions{
+			UniqueID: apppresence.FF13InstanceID,
+			OnSecondInstanceLaunch: func(application.SecondInstanceData) {
+				focusMainWindow()
+			},
+		},
 	})
+
+	// Presença consultada pelo launcher (inclusive após fechar/reabrir) e por
+	// outros processos. O single instance acima já garantiu que não há outra
+	// instância; uma falha aqui é erro de ambiente.
+	presence, err := apppresence.Acquire(apppresence.FF13InstanceID)
+	if err != nil {
+		logging.RecordError("app.startup", err, logging.Fields{"stage": "presence"})
+		logging.EndSession()
+		os.Exit(1)
+	}
+	defer presence.Close()
 
 	// Auto-update: releases do repo do monorepo; o asset deste app é pulse-*.
 	if err := appupdater.Init(app, currentVersion, appVersion, appupdater.Config{
@@ -140,7 +158,7 @@ func main() {
 	appupdater.StartupCheck(app)
 
 	// Run the application. This blocks until the application has been exited.
-	err := app.Run()
+	err = app.Run()
 
 	// If an error occurred while running the application, log it and exit.
 	if err != nil {
@@ -148,4 +166,18 @@ func main() {
 		logging.EndSession()
 		os.Exit(1)
 	}
+}
+
+// focusMainWindow é chamado quando uma segunda instância do app é aberta:
+// foca a janela existente em vez de criar outra.
+func focusMainWindow() {
+	application.InvokeSync(func() {
+		if app := application.Get(); app != nil {
+			if window, ok := app.Window.Get("main"); ok {
+				window.UnMinimise()
+				window.Show()
+				window.Focus()
+			}
+		}
+	})
 }

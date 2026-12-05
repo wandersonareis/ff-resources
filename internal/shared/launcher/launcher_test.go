@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ffresources/internal/shared/apppresence"
 )
 
 // TestManifestRaizValido valida o manifest.json da raiz do repositorio: e ele
@@ -23,7 +25,22 @@ func TestManifestRaizValido(t *testing.T) {
 		"ffx":  "ffx/spira.exe",
 		"ff13": "ff13/pulse.exe",
 	}
+	wantInstanceID := map[string]string{
+		"ffx":  apppresence.FFXInstanceID,
+		"ff13": apppresence.FF13InstanceID,
+	}
+	instanceIDs := map[string]bool{}
 	for _, app := range m.Apps {
+		if app.InstanceID == "" {
+			t.Errorf("app %q: sem instance_id", app.ID)
+		} else if instanceIDs[app.InstanceID] {
+			t.Errorf("instance_id duplicado: %q", app.InstanceID)
+		}
+		instanceIDs[app.InstanceID] = true
+		if want, ok := wantInstanceID[app.ID]; ok && app.InstanceID != want {
+			t.Errorf("app %q: instance_id = %q, esperava %q", app.ID, app.InstanceID, want)
+		}
+
 		if want, ok := wantExe[app.ID]; ok {
 			if app.Exe != want {
 				t.Errorf("app %q: exe = %q, esperava %q (nome de distribuicao do build)", app.ID, app.Exe, want)

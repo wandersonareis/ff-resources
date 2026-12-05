@@ -1,4 +1,4 @@
-import { Application } from "@wailsio/runtime";
+import { Events } from "@wailsio/runtime";
 import { LauncherService } from "../bindings/ffresources/apps/launcher";
 import type { AppEntry } from "../bindings/ffresources/internal/shared/launcher/models";
 
@@ -7,6 +7,7 @@ import type { AppEntry } from "../bindings/ffresources/internal/shared/launcher/
 const FALLBACK_APPS: AppEntry[] = [
     {
         id: "ffx",
+        instance_id: "com.ffresources.ffx",
         title: "FFX Series",
         subtitle: "FINAL FANTASY X · X-2 HD Remaster",
         exe: "ffx/spira.exe",
@@ -20,6 +21,7 @@ const FALLBACK_APPS: AppEntry[] = [
     },
     {
         id: "ff13",
+        instance_id: "com.ffresources.ff13",
         title: "FFXIII Series",
         subtitle: "FINAL FANTASY XIII Trilogy",
         exe: "ff13/pulse.exe",
@@ -43,6 +45,8 @@ const SERIES_TAG: Record<string, string> = {
     ff13: "XIII",
 };
 
+const RUNNING_EVENT = "launcher:running";
+
 const ARROW_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" ' +
     'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
@@ -54,7 +58,11 @@ const toast = document.getElementById("toast")! as HTMLDivElement;
 const toastMessage = document.getElementById("toast-msg")! as HTMLSpanElement;
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
-let appMode = "dev";
+
+let currentApps: AppEntry[] = FALLBACK_APPS;
+let currentEnabled = false;
+let installedState = new Map<string, boolean>();
+let runningState = new Set<string>();
 
 function showToast(message: string) {
     toastMessage.textContent = message;
@@ -83,14 +91,23 @@ function coverUrl(cover: string | undefined): string {
     return `/${cover.replace(/^\/+/, "")}`;
 }
 
-function createCard(app: AppEntry, enabled: boolean, installed: boolean): HTMLButtonElement {
+function createCard(
+    app: AppEntry,
+    enabled: boolean,
+    installed: boolean,
+    running: boolean,
+): HTMLButtonElement {
     const label = app.title || app.id;
     const card = document.createElement("button");
     card.type = "button";
     card.className = "series-card";
     card.dataset.app = app.id;
     card.dataset.series = app.id === "ff13" ? "ff13" : "ffx";
-    card.setAttribute("aria-label", enabled && installed ? `Abrir ${label}` : `${label} indisponível`);
+    card.classList.toggle("is-running", running);
+    card.setAttribute(
+        "aria-label",
+        running ? `${label} em execução` : enabled && installed ? `Abrir ${label}` : `${label} indisponível`,
+    );
 
     const media = document.createElement("span");
     media.className = "card-media";
@@ -111,7 +128,12 @@ function createCard(app: AppEntry, enabled: boolean, installed: boolean): HTMLBu
 
     media.append(image, scrim, tag);
 
-    if (enabled && !installed) {
+    if (running) {
+        const state = document.createElement("span");
+        state.className = "card-state is-running";
+        state.textContent = "Em execução";
+        media.append(state);
+    } else if (enabled && !installed) {
         const state = document.createElement("span");
         state.className = "card-state";
         state.textContent = "Não instalado";
@@ -157,7 +179,9 @@ function createCard(app: AppEntry, enabled: boolean, installed: boolean): HTMLBu
 
     const cta = document.createElement("span");
     cta.className = "card-cta";
-    if (!enabled) {
+    if (running) {
+        cta.textContent = "Em execução";
+    } else if (!enabled) {
         cta.textContent = "Abertura desativada";
     } else if (!installed) {
         cta.textContent = "Instale o app para abrir";
@@ -168,18 +192,27 @@ function createCard(app: AppEntry, enabled: boolean, installed: boolean): HTMLBu
 
     card.append(media, body);
 
-    if (!enabled || !installed) {
+    if (running || !enabled || !installed) {
         card.disabled = true;
-        card.title = !enabled
-            ? "Disponível apenas no build de produção (task build:launcher)."
-            : `${label} não está instalado ao lado do launcher.`;
+        card.title = running
+            ? `${label} já está em execução.`
+            : !enabled
+              ? "Disponível apenas no build de produção (task build:launcher)."
+              : `${label} não está instalado ao lado do launcher.`;
     }
 
     return card;
 }
 
-function render(apps: AppEntry[], enabled: boolean, installed: Map<string, boolean>) {
-    const cards = apps.map((app) => createCard(app, enabled, installed.get(app.id) ?? !enabled));
+function render() {
+    const cards = currentApps.map((app) =>
+        createCard(
+            app,
+            currentEnabled,
+            installedState.get(app.id) ?? !currentEnabled,
+            runningState.has(app.id),
+        ),
+    );
     grid.replaceChildren(...cards);
 }
 
@@ -196,6 +229,18 @@ function updateChrome(mode: string) {
             : 'Modo dev: a abertura dos apps fica desativada para evitar conflito de porta do Wails. Use "task build:launcher" para gerar o launcher de produção.';
 }
 
+function setupRunningEvents() {
+    try {
+        Events.On(RUNNING_EVENT, (event) => {
+            const data = event.data as string[] | null | undefined;
+            runningState = new Set(Array.isArray(data) ? data : []);
+            render();
+        });
+    } catch {
+        // Sem runtime do Wails (Vite puro): não há evento para escutar.
+    }
+}
+
 async function boot() {
     let mode = "dev";
     try {
@@ -203,7 +248,6 @@ async function boot() {
     } catch {
         // Sem backend (Vite puro): mantém o modo dev e os cards desativados.
     }
-    appMode = mode;
 
     let apps = FALLBACK_APPS;
     try {
@@ -217,7 +261,6 @@ async function boot() {
 
     const enabled = mode === "production";
     const installed = new Map<string, boolean>();
-
     if (enabled) {
         await Promise.all(
             apps.map(async (app) => {
@@ -230,8 +273,21 @@ async function boot() {
         );
     }
 
+    let running: string[] = [];
+    try {
+        running = (await LauncherService.Running()) ?? [];
+    } catch {
+        // Backend ausente: começa sem apps rodando.
+    }
+
+    currentApps = apps;
+    currentEnabled = enabled;
+    installedState = installed;
+    runningState = new Set(running);
+
     updateChrome(mode);
-    render(apps, enabled, installed);
+    render();
+    setupRunningEvents();
 }
 
 grid.addEventListener("click", async (event) => {
@@ -255,9 +311,8 @@ grid.addEventListener("click", async (event) => {
 
     try {
         await LauncherService.Launch(appID);
-        if (appMode === "production") {
-            await Application.Quit();
-        }
+        runningState.add(appID);
+        render();
     } catch (error) {
         showToast(errorMessage(error));
         card.classList.remove("is-busy");

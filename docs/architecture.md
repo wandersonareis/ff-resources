@@ -802,8 +802,17 @@ ao lado do executável e abertura dos apps via `LauncherService.Launch`.
   desativados com aviso, porque dois processos Wails disputam porta.
 - `dev:launcher` usa `stage:launcher:dev` (manifest + assets, sem apps), então
   não exige os builds dos jogos.
-- Em produção o launcher fecha depois de abrir o app; app ausente mostra badge
-  "Não instalado" e toast de erro.
+- Em produção o launcher esconde a janela para a bandeja ao abrir um app e só
+  volta quando **todos** os apps monitorados fecham. O menu do tray tem
+  “Mostrar launcher” e “Sair”; X e “Sair” encerram só o launcher.
+- Os apps são descobertos por presença (`internal/shared/apppresence`):
+  `named mutex` no Windows e `flock` em `$XDG_RUNTIME_DIR`/cache no Linux/macOS.
+  O ID estável vem do `instance_id` do manifesto.
+- `SingleInstance` está nos três apps: uma segunda instância foca a janela
+  existente em vez de abrir outra.
+- No Linux o tray usa StatusNotifierItem; se o desktop não o suportar, a janela
+  também é minimizada para a barra de tarefas.
+- App ausente mostra badge "Não instalado" e toast de erro.
 
 ## Pendente (próximos passos)
 

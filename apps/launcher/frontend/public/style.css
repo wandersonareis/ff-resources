@@ -293,6 +293,12 @@ body {
     backdrop-filter: blur(6px);
 }
 
+.card-state.is-running {
+    color: #d9f7e0;
+    border-color: rgba(125, 220, 160, 0.4);
+    background: rgba(20, 64, 38, 0.82);
+}
+
 /* ----- Card body ---------------------------------------------------------- */
 .card-body {
     display: flex;
@@ -387,6 +393,14 @@ body {
 
 .series-card:disabled .card-cta {
     color: var(--muted);
+}
+
+.series-card.is-running:disabled .card-image {
+    filter: grayscale(0.15) saturate(0.85) brightness(0.9);
+}
+
+.series-card.is-running:disabled .card-cta {
+    color: var(--accent);
 }
 
 .series-card.is-busy {

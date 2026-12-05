@@ -6,6 +6,7 @@
  */
 export interface AppEntry {
     "id": string;
+    "instance_id"?: string;
     "title": string;
     "subtitle"?: string;
     "exe": string;

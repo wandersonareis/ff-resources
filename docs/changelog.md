@@ -1,5 +1,19 @@
 # Não lançado
 
+## Launcher — bandeja, presença e single instance
+
+- O launcher agora esconde a janela para a bandeja ao abrir um app e volta
+  somente quando todos os apps monitorados fecham.
+- A bandeja permite mostrar o launcher durante a execução (clique, duplo clique
+  ou menu) e sair sem encerrar os jogos.
+- Cards mostram **Em execução** por app; o outro card continua utilizável.
+- Apps são descobertos por presença nomeada (`named mutex` no Windows e `flock`
+  no Linux/macOS), o que funciona com apps abertos fora do launcher e depois de
+  fechar/reabrir o launcher.
+- Single instance nos três apps impede duas instâncias do launcher ou dos jogos,
+  inclusive abertos direto pela pasta.
+- Fechar a janela do launcher encerra só o launcher; os apps continuam.
+
 ## FINAL FANTASY XIII — imagens por variante de áudio
 
 - Exportar imagens do filelist agora grava em
