@@ -1,0 +1,201 @@
+package menu
+
+import (
+	"fmt"
+	"strings"
+
+	"ffresources/internal/families/white/profile/parts"
+	whiteservice "ffresources/internal/families/white/service"
+	"ffresources/internal/platform/nativedialog"
+	"ffresources/internal/shared/dto"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+// onExportText é Exportar ▸ <part> ▸ <kind> ▸ <formato>.
+func (c *Controller) onExportText(part, kind, format string) {
+	items := []whiteservice.ExportPlanItem{{Kind: kind, Source: "data"}}
+	c.exportItems(part, kindLabel(kind), items, format)
+}
+
+// onExportAllKinds é Exportar ▸ <part> ▸ Todos os tipos ▸ <formato>: um
+// arquivo por kind, como o "Exportar todos os tipos" do header.
+func (c *Controller) onExportAllKinds(part, format string) {
+	kinds := parts.Kinds(part)
+	items := make([]whiteservice.ExportPlanItem, 0, len(kinds))
+	for _, kind := range kinds {
+		items = append(items, whiteservice.ExportPlanItem{Kind: kind, Source: "data"})
+	}
+	c.exportItems(part, "todos os tipos", items, format)
+}
+
+func (c *Controller) exportItems(part, what string, items []whiteservice.ExportPlanItem, format string) {
+	title := "Exportar " + what + " (" + partLabel(part) + ") — " + formatLabel(format)
+
+	targets, err := c.svc.ExportArtifactTargets(part, items, format)
+	if err != nil {
+		fail(title, err)
+		return
+	}
+	if existing := existingTargets(targets); !confirmOverwriteTargets(existing) {
+		return
+	}
+
+	paths, err := c.svc.ExportArtifactBatch(items, part, nil, format, dto.ExportOptions{Decode: true})
+	if err != nil {
+		fail(title, err)
+		return
+	}
+	if len(paths) == 0 {
+		nativedialog.Info(title, "Nada para exportar.")
+		return
+	}
+	nativedialog.Info(title+" — concluído", fmt.Sprintf("%d arquivo(s):\n%s", len(paths), joinCapped(paths, 12)))
+}
+
+// onImportText é Importar ▸ <part> ▸ <kind> ▸ <formato>. O artefato é
+// filtrado pelo kind escolhido (TextImportOptions.Kinds).
+func (c *Controller) onImportText(part, kind, format string) {
+	title := "Importar " + kindLabel(kind) + " (" + partLabel(part) + ") — " + formatLabel(format)
+	path, ok := nativedialog.PickOpenSingle(title+" — selecione o artefato", textImportFilters(format))
+	if !ok {
+		return
+	}
+
+	writeMods, insertFilelist, ok := c.askDestination(part, title)
+	if !ok {
+		return
+	}
+	opts := dto.TextImportOptions{
+		Kinds:          []string{kind},
+		WriteMods:      writeMods,
+		InsertFilelist: insertFilelist,
+	}
+	summary, err := c.svc.PreviewImport(part, path, opts)
+	if err != nil {
+		fail(title, err)
+		return
+	}
+	if len(summary.Errors) > 0 {
+		nativedialog.Warn(title+" — bloqueado", joinCapped(summary.Errors, 8))
+		return
+	}
+
+	if idx, ok := nativedialog.Choose(title+" — prévia", importSummaryMessage(summary), "Continuar", "Cancelar"); !ok || idx != 0 {
+		return
+	}
+
+	changed, err := c.svc.ImportFile(part, path, opts)
+	if err != nil && isFilelistConflict(err) {
+		if idx, ok := nativedialog.Choose(
+			"Conflito de filelist",
+			err.Error()+"\n\nAdotar o estado atual do filelist e continuar?",
+			"Adotar estado atual",
+			"Cancelar",
+		); ok && idx == 0 {
+			opts.FilelistConflictResolution = dto.FilelistConflictRebase
+			changed, err = c.svc.ImportFile(part, path, opts)
+		} else {
+			return
+		}
+	}
+	if err != nil {
+		fail(title, err)
+		return
+	}
+
+	if changed == 0 {
+		nativedialog.Info(title, "Nada a importar — os values são iguais ao texto atual ou ao original.")
+		return
+	}
+	nativedialog.Info(title+" — concluído", fmt.Sprintf("%d texto(s) atualizado(s).", changed))
+}
+
+// onImportTranslatedBatch é Importar ▸ <part> ▸ Lote de translated/text.
+func (c *Controller) onImportTranslatedBatch(part string) {
+	title := "Importar lote de translated/text (" + partLabel(part) + ")"
+	kinds := parts.Kinds(part)
+	writeMods, insertFilelist, ok := c.askDestination(part, title)
+	if !ok {
+		return
+	}
+	opts := dto.TextImportOptions{WriteMods: writeMods, InsertFilelist: insertFilelist}
+
+	batch, err := c.svc.PreviewImportTranslatedWithOptions(part, kinds, opts)
+	if err != nil {
+		fail(title, err)
+		return
+	}
+	if batch.EntryCount == 0 && len(batch.Files) == 0 {
+		nativedialog.Info(title, "Nenhum artefato encontrado em translated/text/"+part+".")
+		return
+	}
+
+	if idx, ok := nativedialog.Choose(title+" — prévia", batchSummaryMessage(batch), "Continuar", "Cancelar"); !ok || idx != 0 {
+		return
+	}
+
+	res, err := c.svc.ImportTranslated(part, kinds, opts)
+	if err != nil && isFilelistConflict(err) {
+		if idx, ok := nativedialog.Choose(
+			"Conflito de filelist",
+			err.Error()+"\n\nAdotar o estado atual do filelist e continuar?",
+			"Adotar estado atual",
+			"Cancelar",
+		); ok && idx == 0 {
+			opts.FilelistConflictResolution = dto.FilelistConflictRebase
+			res, err = c.svc.ImportTranslated(part, kinds, opts)
+		} else {
+			return
+		}
+	}
+	if err != nil {
+		fail(title, err)
+		return
+	}
+
+	msg := fmt.Sprintf("%d texto(s) atualizado(s) em %d unidade(s).", res.ChangedTexts, res.EntryCount)
+	if len(res.Warnings) > 0 {
+		msg += "\n\nAvisos:\n" + joinCapped(res.Warnings, 6)
+	}
+	if len(res.Errors) > 0 {
+		msg += "\n\nErros:\n" + joinCapped(res.Errors, 6)
+	}
+	nativedialog.Info(title+" — concluído", strings.TrimSpace(msg))
+}
+
+// addTextExportMenu preenche Exportar ▸ <part>.
+func (c *Controller) addTextExportMenu(part string, exportMenu *application.Menu) {
+	partMenu := exportMenu.AddSubmenu(partLabel(part))
+	for _, kind := range parts.Kinds(part) {
+		kindMenu := partMenu.AddSubmenu(kindLabel(kind))
+		for _, f := range textFormats {
+			kindMenu.Add("Exportar " + f.label).OnClick(func(*application.Context) {
+				c.onExportText(part, kind, f.key)
+			})
+		}
+	}
+	allMenu := partMenu.AddSubmenu("Todos os tipos")
+	for _, f := range textFormats {
+		allMenu.Add("Exportar " + f.label).OnClick(func(*application.Context) {
+			c.onExportAllKinds(part, f.key)
+		})
+	}
+}
+
+// addTextImportMenu preenche Importar ▸ <part>.
+func (c *Controller) addTextImportMenu(part string, importMenu *application.Menu) {
+	partMenu := importMenu.AddSubmenu(partLabel(part))
+	for _, kind := range parts.Kinds(part) {
+		kindMenu := partMenu.AddSubmenu(kindLabel(kind))
+		for _, f := range textFormats {
+			kindMenu.Add("Importar " + f.label).OnClick(func(*application.Context) {
+				c.onImportText(part, kind, f.key)
+			})
+		}
+	}
+	partMenu.AddSeparator()
+	partMenu.Add("Lote de translated/text (todos os tipos)…").OnClick(func(*application.Context) {
+		c.onImportTranslatedBatch(part)
+	})
+}

@@ -249,8 +249,8 @@ func resolveImageImportTargetBaseline(part, containerDir, recordName string) (*i
 	}
 	if found == nil {
 		return nil, fmt.Errorf(
-			"a imagem %q não existe no container %s — o arquivo precisa ter o nome original do registro (nome.ext no WPD, N.tipo no TRB) seguido de .dds",
-			recordName, containerRel)
+			"a imagem %q não existe no container %s — o arquivo precisa ter o nome original do registro (nome.ext no WPD, N.tipo no TRB) seguido de .dds; registros: %s",
+			recordName, containerRel, imageRecordNames(nodes))
 	}
 	nodeRef, err := DecodeImageRef(found.ImageRef)
 	if err != nil {
@@ -299,7 +299,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 		}
 	}
 	if found == nil {
-		return nil, fmt.Errorf("%s", imageMissingMessage(recordName, containerRel))
+		return nil, fmt.Errorf("%s; registros: %s", imageMissingMessage(recordName, containerRel), imageRecordNames(nodes))
 	}
 	nodeRef, err := DecodeImageRef(found.ImageRef)
 	if err != nil {

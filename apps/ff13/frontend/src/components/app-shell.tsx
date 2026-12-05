@@ -147,6 +147,14 @@ export function AppShell() {
     });
   });
 
+  // Menu nativo ▸ Arquivo ▸ Sair: salva os rascunhos (se houver) e fecha
+  // também quando o app está limpo (saveAllDrafts devolve false sem dirty).
+  useWailsEvent('QuitRequested', () => {
+    void saveAllDrafts(() => saving, setSaving).then((saved) => {
+      if (saved || !editDraft.getSnapshot().hasDirty) void QuitApp();
+    });
+  });
+
   // Eco do config: cada setter do backend persiste e re-emite o snapshot
   // completo — o store espelha a verdade (caminho Abs, exe recusado em
   // silêncio, translated derivado) para todos os consumidores. fromEvent:

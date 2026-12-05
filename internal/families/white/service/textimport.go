@@ -400,8 +400,8 @@ func ReadUnitPrimaryContent(part string, unit *TextUnit) (*UnitContent, error) {
 }
 
 // buildTextImportPlan monta o plano sem aplicar. single=true é o fluxo de UM
-// arquivo ("Importar de…"): erro de parse volta como error e não há filtro de
-// kind. single=false é o lote de mods/translated/text/<part>.
+// arquivo ("Importar de…"): erro de parse volta como error; wants vazio = sem
+// filtro de kind. single=false é o lote de mods/translated/text/<part>.
 // skip contém caminhos (relativos, minúsculos) de unidades que o bulk deixou
 // de fora pela precedência binário > texto. nil = importa todas.
 // source decide o baseline: data/partN (bulk) ou o filelist (nó do editor).
@@ -945,6 +945,7 @@ func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (
 	op := logging.StartLongOperation("text.import.preview", textOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
 	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	wants := textKindSet(opts.Kinds)
 	var out dto.ImportSummary
 	for i, target := range targetRunVariants(part, path) {
 		o := opts
@@ -953,7 +954,7 @@ func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (
 		if o.SourceVariant == "" {
 			o.SourceVariant = sourceNeutral
 		}
-		plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, o)
+		plan, err := buildTextImportPlan(part, "", []string{path}, wants, true, nil, source, o)
 		if err != nil {
 			return dto.ImportSummary{}, err
 		}
@@ -980,6 +981,7 @@ func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (cha
 		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Failed: failed, ChangedTexts: changed})
 	}()
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
+	wants := textKindSet(opts.Kinds)
 	total := 0
 	for _, target := range targetRunVariants(part, path) {
 		o := opts
@@ -988,7 +990,7 @@ func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (cha
 		if o.SourceVariant == "" {
 			o.SourceVariant = sourceNeutral
 		}
-		plan, err := buildTextImportPlan(part, "", []string{path}, nil, true, nil, source, o)
+		plan, err := buildTextImportPlan(part, "", []string{path}, wants, true, nil, source, o)
 		if err != nil {
 			return total, err
 		}

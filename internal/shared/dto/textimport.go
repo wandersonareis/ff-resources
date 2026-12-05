@@ -40,6 +40,10 @@ type TextImportOptions struct {
 	// atual permanece). Import de binário pronto ignora esta opção; as chaves
 	// continuam sendo validadas.
 	SkipIdentical bool `json:"skip_identical,omitempty"`
+	// Kinds limita o import de UM artefato às unidades desses kinds. nil/vazio
+	// = sem filtro (comportamento da UI). O menu nativo usa para importar um
+	// kind específico sem aplicar as demais unidades do mesmo arquivo.
+	Kinds []string `json:"kinds,omitempty"`
 	// IncludeEdits inclui mods/edits (exportações/edições avulsas) nas fontes
 	// do IMPORT EM LOTE. Desligado por padrão: o lote lê apenas translated/.
 	// Só o bulk usa este campo; arquivo avulso e import por nó têm caminho

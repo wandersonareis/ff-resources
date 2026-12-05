@@ -304,6 +304,41 @@ release train com a própria `currentVersion` e só atualiza se existir um
 asset com o seu prefixo (`spira-`/`pulse-`/`launcher-`). Detalhes de
 versionamento, artefatos e tasks em [`docs/release.md`](release.md).
 
+## Menu nativo do FF13
+
+`apps/ff13/backend/menu` monta o menu Wails v3 do FF13 (`app.Menu.Set` +
+`UseApplicationMenu` na janela principal). As operações rodam no backend e não
+dependem da UI: texto e imagens usam o mesmo núcleo
+`internal/families/white/service` dos bindings. `internal/platform/nativedialog`
+concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
+
+- **Part explícita**: cada grupo tem `FFXIII`, `FFXIII-2` e `LRFFXIII`; a ação
+  usa a part escolhida no menu, não a aba visível.
+- **Exportar texto**: `part > kind > JSON/Strings/CSV/XLSX/PO` (ou “Todos os
+  tipos”, um arquivo por kind). Sai de `data/`, com todos os idiomas, e grava o
+  caminho canônico em `mods/edits` (v2; identidade por chave). Se o destino já
+  existe, o menu pergunta antes de sobrescrever.
+- **Importar texto**: `part > kind > formato` abre o artefato e aplica somente as
+  unidades daquele kind (`TextImportOptions.Kinds`; nil/vazio mantém o
+  comportamento da UI). `Lote de translated/text (todos os tipos)` usa
+  `ImportTranslated`. O destino (`Comprimir`/`Inserir`/`Ambos`) é perguntado no
+  diálogo; `Inserir` valida a raiz do jogo e conflito de filelist oferece
+  `rebase`.
+- **Imagens**: sem `.dds.phyre` avulso, o menu aponta arquivos do jogo.
+  `Exportar .dds/.png do container` expande os registros de imagem do
+  container/arquivo e grava em `mods/edits/images/<part>`. `Importar DDS em
+  imagem` pede o container e o `.dds`; o registro é o nome do DDS sem extensão,
+  o par tabela + `.imgb` é validado em `data/partN`/filelist antes de aplicar, e
+  o erro lista os registros disponíveis quando o nome não casa.
+- **Dedupe/Dupe**: JSON, Strings, CSV e XLSX (PO não tem refs `$hash`). A saída
+  é `dedupe_<nome>`/`dupe_<nome>` ao lado do artefato; o par source/target
+  declarado é preservado.
+- **Sair**: emite `QuitRequested`; o `AppShell` salva os rascunhos e fecha
+  também quando não há dirty (o `SaveRequested` antigo só fechava após um save
+  efetivo).
+- **Ajuda**: “Sobre” é um diálogo nativo com versões e URLs; “Procurar
+  atualizações” reusa o `appupdater`.
+
 ## UI do FF13
 
 A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) com:

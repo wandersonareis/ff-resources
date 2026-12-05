@@ -7,6 +7,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	ff13menu "ffresources/apps/ff13/backend/menu"
 	ff13service "ffresources/apps/ff13/backend/service"
 	"ffresources/internal/platform/appupdater"
 	logging "ffresources/internal/shared/logging"
@@ -51,11 +52,11 @@ func main() {
 		}
 	}()
 
-	// Create a new Wails application by providing the necessary options.
-	// Variables 'Name' and 'Description' are for application metadata.
-	// 'Assets' configures the asset server with the 'FS' variable pointing to the frontend files.
-	// 'Bind' is a list of Go struct instances. The frontend has access to the methods of these instances.
-	// 'Mac' options tailor the application when running an macOS.
+	// Uma única instância do serviço é compartilhada pelos bindings e pelo
+	// menu nativo (o menu opera no backend, sem depender da UI).
+	ff13Svc := ff13service.New()
+	gameInstallSvc := ff13service.NewGameInstallService()
+
 	app := application.New(application.Options{
 		Name:         "FF13 Resources Editor",
 		Description:  "FINAL FANTASY XIII Trilogy Resources Editor",
@@ -72,8 +73,8 @@ func main() {
 			IdleTimeout:  2 * time.Minute,
 		},
 		Services: []application.Service{
-			application.NewService(ff13service.New()),
-			application.NewService(ff13service.NewGameInstallService()),
+			application.NewService(ff13Svc),
+			application.NewService(gameInstallSvc),
 			application.NewService(&ff13service.LogService{}),
 			application.NewService(&ff13service.WindowService{}),
 			application.NewService(&ff13service.UpdateService{}),
@@ -97,6 +98,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	// Menu nativo do FF13 (backend puro): export/import de texto por part e
+	// kind, imagens por container + DDS, dedupe/dupe de artefatos e Ajuda.
+	menuController := ff13menu.NewController(ff13Svc.Service)
+	app.Menu.Set(ff13menu.Build(app, menuController))
+
 	// Create a new window with the necessary options.
 	// 'Title' is the title of the window.
 	// 'Mac' options tailor the window when running on macOS.
@@ -115,8 +121,9 @@ func main() {
 			Backdrop:                application.MacBackdropTranslucent,
 			TitleBar:                application.MacTitleBarHiddenInset,
 		},
-		BackgroundColour: application.NewRGB(6, 7, 15),
-		URL:              "/",
+		BackgroundColour:   application.NewRGB(6, 7, 15),
+		URL:                "/",
+		UseApplicationMenu: true,
 	})
 
 	// Create a goroutine that emits an event containing the current time every second.

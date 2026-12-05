@@ -152,6 +152,39 @@ func (s *Service) ExportArtifactBatch(items []ExportPlanItem, part string, langs
 	return all, nil
 }
 
+// ExportArtifactTargets devolve os caminhos que o lote gravaria, SEM escrever.
+// É o que o menu nativo usa para perguntar antes de sobrescrever um artefato
+// existente. A validação de part/kind/formato é a mesma do ExportArtifactBatch.
+func (s *Service) ExportArtifactTargets(part string, items []ExportPlanItem, format string) ([]string, error) {
+	format = strings.ToLower(strings.TrimSpace(format))
+	switch format {
+	case "json", "strings", "csv", "xlsx", "po":
+	default:
+		return nil, fmt.Errorf("formato de export desconhecido: %s", format)
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("nada para exportar: lote vazio")
+	}
+	f, ok := formatters.Get(format)
+	if !ok {
+		return nil, fmt.Errorf("formatter %s não registrado", format)
+	}
+	part = config.NormalizePart(part)
+	p := parts.Get(part)
+	out := make([]string, 0, len(items))
+	for _, it := range items {
+		if !validExportKind(p, it.Kind) {
+			return nil, fmt.Errorf("kind desconhecido: %s", it.Kind)
+		}
+		base, err := exportArtifactPath(part, it.Kind, it.IDs)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, formatters.SwapExt(f, base))
+	}
+	return out, nil
+}
+
 // exportStepSpecs devolve os steps do lote — um por item, na mesma ordem —
 // com o rótulo da família e o total JÁ contado. Contar antes do
 // ProgressStart é o que permite ao modal reservar a largura da contagem; a

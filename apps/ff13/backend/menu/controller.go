@@ -1,0 +1,35 @@
+// Package menu é o menu nativo do app FF13. Monta a árvore Wails v3 e
+// coreografa as operações do núcleo White (texto, imagens e artefatos) com
+// diálogos nativos, sem depender da UI para as operações.
+package menu
+
+import (
+	"github.com/wailsapp/wails/v3/pkg/application"
+
+	whiteservice "ffresources/internal/families/white/service"
+)
+
+// Controller liga o menu ao núcleo White. Os handlers rodam em goroutine (o
+// Wails despacha OnClick fora da thread de UI), então dialogs e I/O são
+// seguros.
+type Controller struct {
+	svc *whiteservice.Service
+}
+
+// NewController cria o controller do menu.
+func NewController(svc *whiteservice.Service) *Controller {
+	return &Controller{svc: svc}
+}
+
+// onQuit pede ao frontend que salve os rascunhos e feche; sem a janela
+// principal, encerra direto.
+func (c *Controller) onQuit(a *application.App) {
+	if a == nil {
+		return
+	}
+	if _, ok := a.Window.GetByName("main"); ok {
+		a.Event.Emit("QuitRequested")
+		return
+	}
+	a.Quit()
+}
