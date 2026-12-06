@@ -60,12 +60,15 @@ task --list
 | `bundle` | `build` + `scripts/bundle.ps1` → `dist/` — **distribuição** |
 | `compile` | Só `go build ./...`: confere erros de compilação, **não** gera app |
 | `test` | `go test ./...` (depende de `testdata/ffx` e do fixture em `apps/ff13/bin/data`) |
-| `install` | `bun install` nos três frontends (`ffx`, `ff13`, `launcher`) |
+| `install` | `bun install` nos três frontends + no pacote `frontend/shared` |
+| `install:shared` | `bun install` do pacote `frontend/shared` (suíte própria) |
 | `install:ffx` / `install:ff13` / `install:launcher` | `bun install` do frontend respectivo |
 | `check:ffx` / `check:ff13` | `bun run check:all` (Biome + Oxlint + tsrs) |
 | `typecheck:ffx` / `typecheck:ff13` | `bun run typecheck:tsrs` (tsrs lê o tsconfig) |
 | `lint:oxc:ffx` / `lint:oxc:ff13` | `bun run lint:oxc` (React Compiler + type-aware) |
 | `test:ffx` / `test:ff13` | `bun run test` (Vitest + coverage) |
+| `test:shared` | `bun run test` no `frontend/shared` (Vitest + coverage do pacote) |
+| `check:shared` | Biome + Oxlint + tsrs do `frontend/shared` |
 | `release:dry` | Monta zips/hashes do FF13 sem publicar |
 | `release:ffx` / `release:ff13` / `release:all` / `release:launcher` / `release:suite` | Publica release na tag `v<VERSION>` |
 
@@ -131,6 +134,20 @@ O pacote local `@ff-resources/ui` (`frontend/shared`) é consumido via
 `file:../../../frontend/shared`. Os apps usam `bunfig.toml` com
 `linker = "hoisted"` para manter o layout npm-like de `node_modules` esperado
 pelo `tsconfig` (`node_modules/@ff-resources/ui`).
+
+> O `file:` do Bun instala uma **cópia** do pacote (não um symlink). Depois de
+> criar/renomear arquivo em `frontend/shared/src`, rode `bun install` no app
+> (ou `task install`) para `tsc`/`tsrs` enxergarem o arquivo novo. O Vite dev
+> resolve pelo alias e não precisa do reinstall.
+
+O próprio `frontend/shared` tem suíte e gates: `bun install`, `bun run test`
+e `bun run check:all` dentro da pasta (ou `task install:shared`,
+`task test:shared`, `task check:shared`). Os testes usam `setCurrentApi()` com
+um `GameApi` fake — nunca bindings.
+
+**Fronteira do pacote:** só entra o que os **dois** apps usam. Código de um app
+só (`lib/ffx/vbf*`, `lib/parts/*`, `kinds`, `game-version`, `config-store`,
+`export-langs`, `image-action-*`) fica no app.
 
 ## Quando usar o quê
 

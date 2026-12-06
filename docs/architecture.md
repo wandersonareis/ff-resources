@@ -19,8 +19,11 @@ internal/shared/*  (dto, artifact, hash, family, launcher, logging, progress)
 ```
 
 - `internal/shared` **nunca** importa `internal/families/*`.
-- O launcher importa apenas `internal/shared/launcher`.
-- `internal/platform` (menus, janelas, updater) é infraestrutura de app.
+- O launcher importa `apps/launcher/launcher` (contrato do manifesto) e
+  `internal/shared/apppresence`; mais nada de `internal/shared`.
+- `internal/platform` (janelas, updater, uilog, steam) é infraestrutura de app
+  usada pelos **dois** apps. Menu nativo é por app: o do FFX vive em
+  `apps/ffx/backend/menu`, o do FF13 em `apps/ff13/backend/menu`.
 
 ## Módulos Go
 
@@ -48,7 +51,8 @@ cosmético fica para depois):
 | `backend/common` | `internal/families/ffx/profile/common` |
 | `backend/interactions` | `internal/families/ffx/profile/interactions` |
 | `backend/models`, `datastore`, `interfaces`, `data` | `internal/families/ffx/profile/*` |
-| `backend/uilog`, `appmenu`, `appwindows`, `appupdater` | `internal/platform/*` |
+| `backend/uilog`, `appwindows`, `appupdater` | `internal/platform/*` |
+| `backend/appmenu` | `apps/ffx/backend/menu` (só o FFX usa) |
 | raiz `package main` | `apps/ffx` |
 | `frontend/` | `apps/ffx/frontend` |
 | `testData/` | `testdata/ffx` (trazido manualmente) |
@@ -145,7 +149,10 @@ espelhando o FFX:
 - **`internal/families/white/profile/parts`** — particularidades de cada jogo
   (part1/part2/part3).
 - **`internal/families/white/profile/common`** — DTOs compartilhados do
-  navegador de filelist.
+  navegador de filelist + os DTOs que só o FF13 usa (YKD, busca textual,
+  import de texto/bulk, `FilelistRestoreResult`).
+- **`internal/families/white/textsearch`** — dobra case/acento e recorte de
+  snippet do índice de conteúdo (só o serviço do FF13 usa).
 - **`internal/families/white/service`** — orquestração: unidades de texto,
   filelists (descoberta, índice, árvore, zona e extração), imagens (WPD/TRB/
   faces), coleção cacheada de `data/partN`, export e catálogo de tags.
@@ -261,6 +268,20 @@ ambos exclusivos do FFX.
   remota nem agregação histórica entre sessões.
 
 ## Serialização compartilhada (DTO + Options)
+
+`internal/shared/dto` guarda **só o contrato usado pelos dois lados**
+(`TextRow`/`Collection`, `ImportBatch`/`ImportSummary`, `FilelistConflict*`,
+`BulkTextFormat`, imagens, config, metadata). O DTO de um jogo só vive na
+família dele:
+
+| DTO | Onde ficou |
+|---|---|
+| `YkdScreen*`, `YkdTextPatch`, `TextSearch*`, `FilelistRestoreResult`, `ImportSource`, `TextImportOptions`, `BulkImport{Issue,Preview,Result}`, `BulkPreviewArtifact` | `internal/families/white/profile/common` |
+| `VbfRoot`, `VbfNode`, `VbfExtractPreview`, `GameInstallContainer`, `GameInstallValidation`, `DetectedGameInstall` | `internal/families/ffx/profile/common` |
+
+`FilelistConflict`/`FilelistConflictTarget` continuam em `shared/dto` porque o
+`ImportSummary` (contrato dos dois apps) tem um campo `Conflict *FilelistConflict`;
+`BulkTextFormat` fica porque `internal/shared/artifact/scan.go` também o usa.
 
 `internal/shared` é **neutro**: não importa família nenhuma. Os apps/famílias
 entregam o `dto.Collection` pronto e um `formatters.Options` por chamada:
@@ -756,24 +777,40 @@ Pacote local `@ff-resources/ui`, Wails-agnostic:
 frontend/shared/
   package.json        @ff-resources/ui (exports . / ./theme / ./api/GameApi)
   vite-aliases.mjs   mapa de aliases comum (Vite + Vitest)
+  vitest.config.mjs  suíte própria do pacote (jsdom) + vitest.setup.ts
+  biome.jsonc        Biome do pacote (mesmas regras dos apps)
+  oxlint.config.ts   React Compiler + type-aware do pacote
+  tsconfig.json      typecheck do pacote (tsrs)
   src/index.ts        reexports
   src/theme.tsx       ThemeProvider/useTheme (API compatível com next-themes)
   src/api/GameApi.ts  contrato de UI + tipos de TagCatalog
   src/api/ApiProvider.tsx  ApiProvider/useApi (injeção do adapter)
   src/components/ui/  primitivas shadcn
+  src/app/            stores/helpers agnósticos de jogo (+ testes)
   src/editor/         editor de texto + helpers (parser, tags, catálogo...)
   src/lib/utils.ts    cn
 ```
 
+- **Fronteira:** entra no pacote só o que **os dois** apps usam. O que é de um
+  app (ex.: navegador `.vbf` do FFX, parts/kinds do FF13) fica no app; o que é
+  de uma família Go fica na família.
 - **FFX e FF13** são Vite + React puro (react@latest = 19.3.1) e consomem o
   pacote pelo mesmo mapa de aliases (`frontend/shared/vite-aliases.mjs`).
 - A árvore/tabela (`tree-data`) e o estado do editor usam o `GameApi` via `useApi()`/`getCurrentApi()` (registry): o pacote não importa bindings.
+- O `GameApi` cobre texto, imagens, log e **plataforma** (`openWindow`,
+  `closeWindow`, `setTheme`, `getUILog`, `clearUILog`): é o que permite o stack
+  de logs, o toggle de tema e o diálogo de config serem compartilhados sem
+  importar `bindings/*`.
 - O catálogo de tags deixou de importar bindings: o editor compartilhado pede
   o catálogo ao `GameApi` injetado (`ApiProvider`), e cada app monta o seu
   adapter em `src/api.ts` (FFX sobre os bindings Wails, FF13 sobre o adaptor
   local que fala com o `FF13Service`).
-- As cópias locais de `components/ui`, `components/editor` e dos helpers de
-  texto saíram dos dois apps — não há mais duplicação dessas peças.
+- As cópias locais de `components/ui`, `components/editor`, dos helpers de
+  texto e do stack de logs saíram dos dois apps — não há mais duplicação
+  dessas peças.
+- **Testes:** o pacote tem suíte própria (`bun run test`, task `test:shared`);
+  os testes usam `setCurrentApi()` com um `GameApi` fake. `task check:shared`
+  roda Biome + Oxlint + tsrs do pacote.
 - A **árvore é data-driven**: o shared define o contrato `SideNode`
   (`app/content-tree/model.ts`) e o componente de renderização; cada app monta
   os nós como fizer sentido — FFX agrupa por evento, FF13 usa a árvore de
@@ -809,6 +846,11 @@ frontend/shared/
 `apps/launcher` é a tela inicial da suíte: dois cards (**FFX Series** e
 **FFXIII Series**) com capas AVIF embutidas, manifesto lido de `manifest.json`
 ao lado do executável e abertura dos apps via `LauncherService.Launch`.
+
+- O contrato do manifesto (`AppEntry`, `ProfileRef`, `Manifest`,
+  `LoadManifest`) vive em `apps/launcher/launcher` — só o launcher o usa. A
+  presença dos apps continua em `internal/shared/apppresence` (os três apps
+  consultam).
 
 - `build:launcher` (e `build`) builda `spira.exe`/`pulse.exe`, compila o
   launcher e roda `stage:launcher`, deixando `apps/launcher/bin/{ffx,ff13}` ao

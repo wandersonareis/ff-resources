@@ -1,5 +1,26 @@
 # Não lançado
 
+## Refatoração — fronteira `shared` × apps
+
+- O que era de um único app saiu do código compartilhado: o navegador de
+  arquivos em carga (`entry-table-loading`) foi para o FFX; o menu nativo do
+  FFX (`internal/platform/appmenu`) virou `apps/ffx/backend/menu`; o contrato
+  do manifesto do launcher (`internal/shared/launcher`) virou
+  `apps/launcher/launcher`; `textsearch` e os DTOs de YKD/busca/import
+  passaram para `internal/families/white`, e os de `.vbf`/instalação para
+  `internal/families/ffx`.
+- O que era duplicado nos dois apps foi para `frontend/shared`: stack de logs
+  (painel, drawer, janela, controles, store e buffer), notificações de
+  progresso, stores de arquivo ativo/órfãos/imagem/busca/config, menus de
+  exportação e tema, e os diálogos de órfãos/mod-guard/duplicatas/prune.
+- O `GameApi` ganhou a superfície de plataforma (`openWindow`, `closeWindow`,
+  `setTheme`, `getUILog`, `clearUILog`) — é o que permite esses módulos serem
+  compartilhados sem importar `bindings/*`.
+- O pacote `frontend/shared` agora tem suíte própria (Vitest + jsdom), Biome,
+  Oxlint e tsrs: `task install:shared`, `task test:shared`,
+  `task check:shared`. Os testes dos módulos movidos foram junto e mockam
+  `setCurrentApi()` em vez dos bindings.
+
 ## Launcher — bandeja, presença e single instance
 
 - O launcher agora esconde a janela para a bandeja ao abrir um app e volta
