@@ -14,7 +14,7 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
-import * as launcher$0 from "../../internal/shared/launcher/models.js";
+import * as launcher$0 from "./launcher/models.js";
 
 /**
  * Installed informa se o executável do app existe ao lado do launcher.

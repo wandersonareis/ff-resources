@@ -68,6 +68,7 @@ func TestTextServiceSmoke(t *testing.T) {
 // texto editavel (mods quando existe, data pristine), e os OUTROS idiomas
 // da mesma unidade entram como referencia em Original[lang].
 func TestGetTextEntryWithReferences(t *testing.T) {
+	enableModsForTest(t)
 	root := t.TempDir()
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
@@ -116,6 +117,7 @@ func TestGetTextEntryWithReferences(t *testing.T) {
 // no formato LE do Pulse (dicionário não comprimido): o data/ continua BE e o
 // mods/ pode ser LE — o ztr.Read detecta e decodifica.
 func TestGetTextEntryWithLittleEndianTranslation(t *testing.T) {
+	enableModsForTest(t)
 	root := t.TempDir()
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))

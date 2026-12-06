@@ -84,12 +84,14 @@ export function useContentTreeActions({
     }
     try {
       const result = await extractImageSelection(selectedImageIds, version);
-      if (result.failed.length > 0) {
-        toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-          description: result.failed.slice(0, 3).join('; '),
+      const failed = result.failed ?? [];
+      const done = result.done ?? [];
+      if (failed.length > 0) {
+        toast.warning(`Extraídas ${done.length} de ${result.total} imagens.`, {
+          description: failed.slice(0, 3).join('; '),
         });
       } else {
-        toast.success(`Extraídas ${result.done.length} imagens selecionadas.`);
+        toast.success(`Extraídas ${done.length} imagens selecionadas.`);
       }
       await actions.reload();
     } catch (error) {
@@ -168,16 +170,18 @@ export function useContentTreeActions({
         }
         try {
           const result = await extractVbfImagesSelection(root, paths, destRoot);
+          const failed = result.failed ?? [];
+          const done = result.done ?? [];
           if (result.total === 0) {
             toast.info('A seleção não contém imagens compatíveis para extrair.');
-          } else if (result.failed.length > 0) {
-            toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-              description: result.failed.slice(0, 3).join('; '),
+          } else if (failed.length > 0) {
+            toast.warning(`Extraídas ${done.length} de ${result.total} imagens.`, {
+              description: failed.slice(0, 3).join('; '),
             });
           } else {
-            toast.success(`Extraídas ${result.done.length} imagens do .vbf.`);
+            toast.success(`Extraídas ${done.length} imagens do .vbf.`);
           }
-          if (selectedEntry?.vbf && result.done?.includes(selectedEntry.vbf.path)) {
+          if (selectedEntry?.vbf && done.includes(selectedEntry.vbf.path)) {
             invalidateVbfImage(selectedEntry.vbf.root, selectedEntry.vbf.path);
             await actions.selectEntry(selectedEntry);
           }

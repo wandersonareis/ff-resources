@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/fixtures"
 )
 
 // Absolutiza a raiz de gamefiles dos fixtures e devolve restaurador.
 func useTestDataRoot(t *testing.T) {
 	t.Helper()
-	abs, err := filepath.Abs(filepath.Join("..", "..", "..", "testData", "FFX", "binary"))
+	abs, err := filepath.Abs(fixtures.Path("FFX", "binary"))
 	if err != nil {
 		t.Fatalf("abs: %v", err)
 	}
@@ -25,7 +26,7 @@ func useTestDataRoot(t *testing.T) {
 
 func useFFX2Root(t *testing.T) {
 	t.Helper()
-	abs, err := filepath.Abs(filepath.Join("..", "..", "..", "testData", "FFX-2", "binary"))
+	abs, err := filepath.Abs(fixtures.Path("FFX-2", "binary"))
 	if err != nil {
 		t.Fatalf("abs: %v", err)
 	}

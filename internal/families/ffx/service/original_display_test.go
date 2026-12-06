@@ -5,10 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 )
 

@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/hash"
 	"ffresources/internal/shared/logging"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // diagnosticsRoot monta gamefiles temporários com a estrutura mínima de

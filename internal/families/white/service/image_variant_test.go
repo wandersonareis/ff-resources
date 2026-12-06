@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -212,7 +213,7 @@ func TestListImportSourcesDetectsImageVariant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var found *dto.ImportSource
+	var found *common.ImportSource
 	for i := range sources {
 		if sources[i].Variant == "u" {
 			found = &sources[i]

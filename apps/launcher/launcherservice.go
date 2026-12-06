@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"ffresources/apps/launcher/launcher"
 	"ffresources/internal/shared/apppresence"
-	"ffresources/internal/shared/launcher"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,7 +25,7 @@ func TestImportNodeTextKeys(t *testing.T) {
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"},
 	))
 	svc := &Service{}
-	got, err := svc.PreviewImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true})
+	got, err := svc.PreviewImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,7 +45,7 @@ func TestImportNodeBinaryNoKeysIsIncompatible(t *testing.T) {
 		testZtrBlob(t, []string{"real1"}, []string{"Hello"}))
 	imp := filepath.Join(root, "other.ztr")
 	writeFile(t, imp, testZtrBlob(t, []string{"other"}, []string{"World"}))
-	got, err := (&Service{}).PreviewImportNode("part1", unitID, imp, dto.TextImportOptions{WriteMods: true})
+	got, err := (&Service{}).PreviewImportNode("part1", unitID, imp, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,7 @@ func TestImportNodeBinarySizeWarning(t *testing.T) {
 		testZtrBlob(t, keys, texts))
 	small := filepath.Join(root, "tiny.ztr")
 	writeFile(t, small, testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-	got, err := (&Service{}).PreviewImportNode("part1", unitID, small, dto.TextImportOptions{})
+	got, err := (&Service{}).PreviewImportNode("part1", unitID, small, common.TextImportOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +94,7 @@ func TestImportNodeTextWritesModsCreatesDirs(t *testing.T) {
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"},
 	))
 
-	got, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true})
+	got, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportNode: %v", err)
 	}
@@ -128,7 +129,7 @@ func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
 			Target: "{CLR:F9:41:IceBlue}Ola"},
 	))
 
-	got, err := (&Service{}).PreviewImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true})
+	got, err := (&Service{}).PreviewImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,7 +142,7 @@ func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
 		t.Fatalf("errors = %v, queria motivo de tag/cor com chave e valor", got.Errors)
 	}
 
-	if _, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true}); err != nil {
+	if _, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true}); err != nil {
 		t.Fatal(err)
 	}
 	mods := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
@@ -167,7 +168,7 @@ func TestImportNodeTextAcceptsTextNormalAlias(t *testing.T) {
 			Target: "{TEXT_ITALIC}Ola{TEXT_NORMAL}"},
 	))
 
-	got, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true})
+	got, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestImportNodeTextModsWriteFailureSurfaces(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{WriteMods: true})
+	_, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
 	if err == nil {
 		t.Fatal("esperava erro de escrita em mods/, veio sucesso")
 	}

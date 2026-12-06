@@ -2,6 +2,7 @@ package service
 
 import (
 	"bytes"
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,7 +127,7 @@ func TestTextImportSystemUnitWritesMods(t *testing.T) {
 	))
 
 	svc := &Service{}
-	preview, err := svc.PreviewImport("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	preview, err := svc.PreviewImport("part1", artifact, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
@@ -152,7 +153,7 @@ func TestTextImportSystemUnitWritesMods(t *testing.T) {
 		t.Fatalf("entrada %s ausente do preview: %+v", unitID, preview.Entries)
 	}
 
-	changed, err := svc.ImportFile("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	changed, err := svc.ImportFile("part1", artifact, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
 	}

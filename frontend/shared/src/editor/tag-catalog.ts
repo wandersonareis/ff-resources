@@ -11,8 +11,8 @@
 
 import type { GameApi, TagCatalog } from '../api/GameApi';
 import {
-  colorsForVersion,
   type ColorDefinition,
+  colorsForVersion,
   extractChipLabel,
   isFf13Version,
   isLockedTagInner,
@@ -188,7 +188,8 @@ function matchesGrammar(inner: string): boolean {
 function semanticKey(inner: string): [tag: string, key: string] | null {
   // FF13 primeiro: o par de bytes (`ICON:F0:40:Clock`) também casa o padrão
   // do FFX (`ICON:01:Nome`) — e o par é a identidade que manda lá.
-  const pair = /^(CLR|ICON|BTN|VAR|CTR|KEY|PAGE|NL|SPACE):([0-9A-Fa-f]{2}:[0-9A-Fa-f]{2})(?::|$)/.exec(inner);
+  const pair =
+    /^(CLR|ICON|BTN|VAR|CTR|KEY|PAGE|NL|SPACE):([0-9A-Fa-f]{2}:[0-9A-Fa-f]{2})(?::|$)/.exec(inner);
   if (pair) return [pair[1], pair[2].toUpperCase()];
   const color = /^COLOR:(.+)$/.exec(inner);
   if (color) return ['COLOR', color[1].trim().toUpperCase()];
@@ -325,37 +326,36 @@ export function computeSuggestions(query: string, catalog: TagCatalog | null): T
     .toLowerCase();
   const validator = getChipValidator(catalog);
   const newline = name === 'NL';
-  return (entry.values ?? [])
-    // White é reset (botão do toolbar), não uma cor de paleta; Ex fica no
-    // grupo secundário do popover.
-    .filter(
-      (value) =>
-        name !== 'CLR' || (value.group !== 'ex' && value.reset !== true),
-    )
-    .filter(
-      (value) =>
-        !filter ||
-        value.key.toLowerCase().includes(filter) ||
-        value.label.toLowerCase().includes(filter),
-    )
-    .slice(0, MAX_VALUES)
-    .map((value) => {
-      const inner = value.tag.slice(1, -1);
-      return {
-        kind: 'value' as const,
-        insert: value.tag,
-        label: newline ? 'Nova linha' : value.label,
-        // MCR: a tag completa repete o texto; mostra só sXX:lYY como detalhe.
-        detail: name === 'MCR' ? value.key : value.tag,
-        hardBreak: newline,
-        chip: newline
-          ? undefined
-          : {
-              value: value.tag,
-              label: extractChipLabel(inner),
-              locked: isLockedTagInner(inner),
-              invalid: !validator(inner),
-            },
-      };
-    });
+  return (
+    (entry.values ?? [])
+      // White é reset (botão do toolbar), não uma cor de paleta; Ex fica no
+      // grupo secundário do popover.
+      .filter((value) => name !== 'CLR' || (value.group !== 'ex' && value.reset !== true))
+      .filter(
+        (value) =>
+          !filter ||
+          value.key.toLowerCase().includes(filter) ||
+          value.label.toLowerCase().includes(filter),
+      )
+      .slice(0, MAX_VALUES)
+      .map((value) => {
+        const inner = value.tag.slice(1, -1);
+        return {
+          kind: 'value' as const,
+          insert: value.tag,
+          label: newline ? 'Nova linha' : value.label,
+          // MCR: a tag completa repete o texto; mostra só sXX:lYY como detalhe.
+          detail: name === 'MCR' ? value.key : value.tag,
+          hardBreak: newline,
+          chip: newline
+            ? undefined
+            : {
+                value: value.tag,
+                label: extractChipLabel(inner),
+                locked: isLockedTagInner(inner),
+                invalid: !validator(inner),
+              },
+        };
+      })
+  );
 }

@@ -2,6 +2,7 @@ import { useSelector } from '@tanstack/react-store';
 import { createStore } from '@tanstack/store';
 import { useEffect } from 'react';
 import type { EntryKind } from './display-names';
+
 type GameVersionId = string;
 
 export type ExportFormat = 'json' | 'strings' | 'csv' | 'xlsx' | 'po';

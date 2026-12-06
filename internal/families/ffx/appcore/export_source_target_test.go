@@ -6,19 +6,20 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
-	jsonfmt "ffresources/internal/shared/artifact/json"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
+	jsonfmt "ffresources/internal/shared/artifact/json"
+	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // TestExportTextSourceTargetFromCounterparts: o export do menu projeta
 // `text`/`source` do binário de data/ e `target` do par em mods/ — o mesmo
 // artefato, apontando o binário original ou o traduzido.
 func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
-	fixtureRoot := abs(t, filepath.Join("..", "..", "testData", "FFX", "binary"))
+	fixtureRoot := abs(t, fixtures.Path("FFX", "binary"))
 	rel := filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/event/obj_ps3/az/azit0000/azit0000.bin")
 	macrodic := filepath.Join(fixtureRoot,
 		filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp"))

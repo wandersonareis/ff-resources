@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func TestImportNodeTextUntranslatedTargetDoesNotWrite(t *testing.T) {
 	)
 
 	for _, skip := range []bool{false, true} {
-		got, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{
+		got, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{
 			WriteMods: true, SkipIdentical: skip,
 		})
 		if err != nil {
@@ -94,7 +95,7 @@ func TestImportNodeTextUntranslatedTargetWithTranslation(t *testing.T) {
 	translated := testZtrBlob(t, []string{"id1", "id2"}, []string{"Ola", "Mundo"})
 	writeFile(t, mods, translated)
 
-	got, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{
+	got, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{
 		WriteMods: true, SkipIdentical: false,
 	})
 	if err != nil {
@@ -112,7 +113,7 @@ func TestImportNodeTextUntranslatedTargetWithTranslation(t *testing.T) {
 
 	// Restaura a tradução e repete com o skip ligado: precisa preservar.
 	writeFile(t, mods, translated)
-	got, err = (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{
+	got, err = (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{
 		WriteMods: true, SkipIdentical: true,
 	})
 	if err != nil {
@@ -138,7 +139,7 @@ func TestImportNodeTextCorrectPoApplies(t *testing.T) {
 	)
 
 	for _, skip := range []bool{false, true} {
-		got, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{
+		got, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{
 			WriteMods: true, SkipIdentical: skip,
 		})
 		if err != nil {
@@ -173,7 +174,7 @@ func TestImportNodeTextSkipIdenticalOnlySkipsIdenticalRows(t *testing.T) {
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo 2"},
 	)
 
-	got, err := (&Service{}).ImportNode("part1", unitID, art, dto.TextImportOptions{
+	got, err := (&Service{}).ImportNode("part1", unitID, art, common.TextImportOptions{
 		WriteMods: true, SkipIdentical: true,
 	})
 	if err != nil {
@@ -197,7 +198,7 @@ func TestPreviewImportNodeBinaryIgnoresSkipIdentical(t *testing.T) {
 	bin := filepath.Join(root, "ready.ztr")
 	writeFile(t, bin, testZtrBlob(t, []string{"id1", "id2"}, []string{"Ola", "Mundo"}))
 
-	got, err := (&Service{}).PreviewImportNode("part1", unitID, bin, dto.TextImportOptions{
+	got, err := (&Service{}).PreviewImportNode("part1", unitID, bin, common.TextImportOptions{
 		WriteMods: true, SkipIdentical: true,
 	})
 	if err != nil {

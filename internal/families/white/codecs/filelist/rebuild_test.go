@@ -140,7 +140,10 @@ func TestRebuildStructuralEquality(t *testing.T) {
 				}
 			}
 
-			if uncmpDiff != 0 || cmpDiff == 0 || decompDiff != 0 {
+			// A recompressão pode sair byte-idêntica (alguns bins saem
+			// exatamente como o original); o contrato é só o conteúdo:
+			// tamanho descomprimido e bytes descomprimidos iguais.
+			if uncmpDiff != 0 || decompDiff != 0 {
 				t.Fatalf("avaliação inesperada: uncmpDiff=%d cmpDiff=%d decompDiff=%d", uncmpDiff, cmpDiff, decompDiff)
 			}
 		})

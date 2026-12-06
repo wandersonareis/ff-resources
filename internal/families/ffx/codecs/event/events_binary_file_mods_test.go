@@ -5,10 +5,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // TestLoadFromBinaryModsPerFile valida o fluxo de carga com mods:
@@ -24,7 +25,7 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 	}()
 
 	// Copia a árvore de eventos do FFX-2 para um temp.
-	root := `F:\ffxWails\FFX_Resources\testData`
+	root := fixtures.Root()
 	game := tempdir.TempDir(t)
 	src := filepath.Join(root, "FFX-2", "binary", "ffx_ps2", "ffx2", "master", "new_uspc")
 	dst := filepath.Join(game, "ffx_ps2", "ffx2", "master", "new_uspc")

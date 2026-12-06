@@ -93,7 +93,12 @@ export function ColorPopover({
                   Ex — semitransparentes ({ex.length})
                 </summary>
                 <div className="mt-1.5">
-                  <ColorGrid colors={ex} activeTag={activeTag} onSelect={onSelect} maxHeight="15rem" />
+                  <ColorGrid
+                    colors={ex}
+                    activeTag={activeTag}
+                    onSelect={onSelect}
+                    maxHeight="15rem"
+                  />
                 </div>
               </details>
             )}
@@ -132,10 +137,7 @@ function ColorGrid({
   maxHeight?: string;
 }) {
   return (
-    <div
-      className="grid grid-cols-4 gap-1 overflow-y-auto p-0.5"
-      style={{ maxHeight }}
-    >
+    <div className="grid grid-cols-4 gap-1 overflow-y-auto p-0.5" style={{ maxHeight }}>
       {colors.map((color) => {
         const active = activeTag !== null && activeTag === color.tag;
         return (

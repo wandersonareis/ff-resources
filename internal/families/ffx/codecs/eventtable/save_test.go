@@ -5,19 +5,24 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/eventtable"
-	testcommon "ffresources/testdata/ffx"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // Cloud: Save sempre regrava bin+bin — mesmo quando só um foi editado. A
 // store lê os dois juntos (id 'cloud' único), edita e salva os dois.
 func TestCloudSaveWritesBothBins(t *testing.T) {
-	root := filepath.Dir(testcommon.GetTestDataRootDirectory())
-	dataRoot := filepath.Join(root, "build", "bin", "data")
-	if _, err := os.Stat(dataRoot); err != nil {
-		t.Skip("build/bin/data indisponível")
+	dataRoot := ""
+	for _, candidate := range fixtures.AppDataDirs() {
+		if _, err := os.Stat(candidate); err == nil {
+			dataRoot = candidate
+			break
+		}
+	}
+	if dataRoot == "" {
+		t.Skip("dados extraídos do FFX indisponíveis (build/bin/data)")
 	}
 	prev := common.GameFilesRoot
 	dataPath := dataRoot

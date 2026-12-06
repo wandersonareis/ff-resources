@@ -153,9 +153,9 @@ func TestKindStepLabels(t *testing.T) {
 	// kindStepLabels is used for export labels
 	// Verify it has entries for known kinds
 	expected := map[string]string{
-		KindHelp:       "Painel de ajuda",
-		KindMacro:      "Dicionário",
-		KindLockit:     "Loc Kit",
+		KindHelp:   "Painel de ajuda",
+		KindMacro:  "Dicionário",
+		KindLockit: "Loc Kit",
 	}
 
 	for kind, expectedLabel := range expected {

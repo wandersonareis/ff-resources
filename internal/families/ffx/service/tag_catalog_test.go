@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
 	testcommon "ffresources/testdata/ffx"
 )

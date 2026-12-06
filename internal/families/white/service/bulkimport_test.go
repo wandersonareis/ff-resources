@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -136,7 +137,7 @@ func TestBulkTextFromEdits(t *testing.T) {
 
 	// Sem opt-in: edits não entra (a fonte padrão é só translated/).
 	off, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport (sem edits): %v", err)
 	}
@@ -145,7 +146,7 @@ func TestBulkTextFromEdits(t *testing.T) {
 	}
 
 	got, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
-		dto.TextImportOptions{WriteMods: true, IncludeEdits: true})
+		common.TextImportOptions{WriteMods: true, IncludeEdits: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
@@ -395,7 +396,7 @@ func TestBulkTextItemsPropagatesSkipIdentical(t *testing.T) {
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
 
 	items, _, _, _, _, err := (&Service{}).bulkTextItems("part1", "json",
-		dto.TextImportOptions{WriteMods: true, SkipIdentical: true})
+		common.TextImportOptions{WriteMods: true, SkipIdentical: true})
 	if err != nil {
 		t.Fatalf("bulkTextItems: %v", err)
 	}
@@ -478,7 +479,7 @@ func TestBulkImportOtherLanguagePairIsNotApplied(t *testing.T) {
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"}), spOpts)
 
 	res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "json",
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
@@ -501,7 +502,7 @@ func TestBulkImportTextApplies(t *testing.T) {
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
 
 	res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "json",
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
@@ -531,7 +532,7 @@ func TestBulkImportResultSeparatesUnitsAndLines(t *testing.T) {
 			dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"}))
 
 	res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "json",
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
@@ -584,7 +585,7 @@ func TestBulkDetectsFormatsAndRequiresSelection(t *testing.T) {
 	}
 
 	svc := &Service{}
-	opts := dto.TextImportOptions{WriteMods: true}
+	opts := common.TextImportOptions{WriteMods: true}
 	preview, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "", opts)
 	if err != nil {
 		t.Fatalf("PreviewBulkImport sem formato: %v", err)
@@ -631,7 +632,7 @@ func TestBulkSelectedFormatIgnoresOthers(t *testing.T) {
 				textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola PO"}))
 
 			res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, tc.format,
-				dto.TextImportOptions{WriteMods: true})
+				common.TextImportOptions{WriteMods: true})
 			if err != nil {
 				t.Fatalf("ImportBulk(%s): %v", tc.format, err)
 			}
@@ -677,7 +678,7 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 		textUnitCollection(unitID, "part2", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "E"}))
 
 	preview, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
@@ -685,7 +686,7 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 		t.Fatalf("preview = %+v, esperado só a unidade do part1", preview)
 	}
 	if _, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "json",
-		dto.TextImportOptions{WriteMods: true}); err != nil {
+		common.TextImportOptions{WriteMods: true}); err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
 	blob, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
@@ -698,7 +699,7 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 	}
 
 	batch, err := (&Service{}).PreviewImportTranslatedWithOptions("part1", []string{"zone"},
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("PreviewImportTranslated: %v", err)
 	}
@@ -714,7 +715,7 @@ func TestBulkPreviewImageFromEditsOptIn(t *testing.T) {
 		[]byte("DDS falso"))
 
 	svc := &Service{}
-	off, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "", dto.TextImportOptions{WriteMods: true})
+	off, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "", common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport sem edits: %v", err)
 	}
@@ -722,7 +723,7 @@ func TestBulkPreviewImageFromEditsOptIn(t *testing.T) {
 		t.Fatalf("edits/images entrou sem opt-in: %+v", off)
 	}
 	on, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "",
-		dto.TextImportOptions{WriteMods: true, IncludeEdits: true})
+		common.TextImportOptions{WriteMods: true, IncludeEdits: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport com edits: %v", err)
 	}
@@ -736,7 +737,7 @@ func TestBulkPreviewImageFromEditsOptIn(t *testing.T) {
 func TestBulkNoTextFormatsDoesNotRequireSelection(t *testing.T) {
 	setupBulkRoot(t)
 	res, err := (&Service{}).ImportBulk("part1", BulkModeTextImage, "",
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportBulk sem texto: %v", err)
 	}
@@ -782,7 +783,7 @@ func TestEnsureTranslatedDirsCreatesOnlyOnClick(t *testing.T) {
 func TestBulkPreviewDoesNotCreateTranslatedDirs(t *testing.T) {
 	setupBulkRoot(t)
 	if _, err := (&Service{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "",
-		dto.TextImportOptions{WriteMods: true}); err != nil {
+		common.TextImportOptions{WriteMods: true}); err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
 	if _, err := os.Stat(TranslatedTextRoot("part1")); !os.IsNotExist(err) {

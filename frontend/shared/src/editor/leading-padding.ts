@@ -17,8 +17,7 @@ export interface LeadingPadding {
   body: string;
 }
 
-const NEWLINE_TAG_PATTERN =
-  String.raw`(?:\{TEXT_NEWLINE\}|\{NL:[0-9A-Fa-f]{1,2}:[0-9A-Fa-f]{1,2}\})`;
+const NEWLINE_TAG_PATTERN = String.raw`(?:\{TEXT_NEWLINE\}|\{NL:[0-9A-Fa-f]{1,2}:[0-9A-Fa-f]{1,2}\})`;
 const LEADING_PADDING_RE = new RegExp(`^(?:\\s|${NEWLINE_TAG_PATTERN})+`, 'i');
 
 export function splitLeadingPadding(raw: string): LeadingPadding {

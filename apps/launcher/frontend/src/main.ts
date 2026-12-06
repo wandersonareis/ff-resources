@@ -1,6 +1,6 @@
 import { Events } from "@wailsio/runtime";
 import { LauncherService } from "../bindings/ffresources/apps/launcher";
-import type { AppEntry } from "../bindings/ffresources/internal/shared/launcher/models";
+import type { AppEntry } from "../bindings/ffresources/apps/launcher/launcher/models";
 
 // Usado quando o manifesto não está disponível (ex.: `bun run dev` sem o
 // backend do Wails). Em produção o manifesto é a fonte da verdade.

@@ -2,11 +2,11 @@
 
 import { cn } from 'cn';
 import { PanelLeft, Save, Search } from 'lucide-react';
+import type { EntryProgress } from '../../../app/entry-progress';
+import { SHORTCUTS, shortcutTip } from '../../../app/shortcuts';
 import { Badge } from '../../ui/badge';
 import { Button } from '../../ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip';
-import type { EntryProgress } from '../../../app/entry-progress';
-import { SHORTCUTS, shortcutTip } from '../../../app/shortcuts';
 
 /**
  * Barra de título da tabela: tipo + entrada + badge de progresso, e o
@@ -61,12 +61,7 @@ export function TableBar({
       </h3>
       <div className="flex shrink-0 items-center gap-1">
         {onToggleSidebar ? (
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Abrir conteúdo"
-            onClick={onToggleSidebar}
-          >
+          <Button variant="ghost" size="icon" aria-label="Abrir conteúdo" onClick={onToggleSidebar}>
             <PanelLeft size={18} />
           </Button>
         ) : null}

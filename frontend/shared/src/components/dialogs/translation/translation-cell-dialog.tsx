@@ -5,7 +5,9 @@ import { ChevronLeft, ChevronRight, Copy, ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SOURCE_LANG } from '../../../app/save-all';
 import { loggedToast } from '../../../app/toast-logged';
+import type * as dto from '../../../dto';
 import { copyTextToClipboard } from '../../../editor/clipboard';
+import { LazyGameTextEditor } from '../../../editor/lazy-game-text-editor';
 import { formatReferencesForCopy } from '../../../editor/plain-text';
 import {
   missingProtectedTags,
@@ -13,7 +15,7 @@ import {
   removeUnclosedFragment,
   restoreProtectedTags,
 } from '../../../editor/protected-tags';
-import type * as dto from '../../../dto';
+import { getActiveTagSuggestionPopup } from '../../../editor/tag-suggestion-popup';
 import { GameTextView } from '../../game-text-view';
 import { Button } from '../../ui/button';
 import {
@@ -23,8 +25,6 @@ import {
   DialogFooter,
   DialogTitle,
 } from '../../ui/dialog';
-import { LazyGameTextEditor } from '../../../editor/lazy-game-text-editor';
-import { getActiveTagSuggestionPopup } from '../../../editor/tag-suggestion-popup';
 
 export interface TranslationCellDialogProps {
   open: boolean;

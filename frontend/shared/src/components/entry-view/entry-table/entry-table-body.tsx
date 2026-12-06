@@ -1,8 +1,8 @@
 import type { ReactTable } from '@tanstack/react-table';
 import type { RefObject } from 'react';
+import { rowKey } from '../../../app/edit-draft';
 import type * as dto from '../../../dto';
 import { TableBody, TableCell, TableRow } from '../../ui/table';
-import { rowKey } from '../../../app/edit-draft';
 import type { F } from './table-types';
 
 export function EntryTableBody({

@@ -28,6 +28,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -649,7 +650,7 @@ func (s *Service) InsertBlobs(part string, items []InsertItem, resolution ...str
 // RestoreFilelistInserts desfaz as inserções da part. Com todos os filelists
 // compatíveis, restaura o backup inteiro e trunca os bins; com mods externos,
 // restaura somente as linhas registradas no ledger e não trunca.
-func (s *Service) RestoreFilelistInserts(part string) (dto.FilelistRestoreResult, error) {
+func (s *Service) RestoreFilelistInserts(part string) (common.FilelistRestoreResult, error) {
 	return s.restoreFilelistInserts(part, false)
 }
 
@@ -685,9 +686,9 @@ func filelistsCompatible(man *insertManifest) bool {
 // restorePatches restaura somente as linhas registradas no ledger. É o caminho
 // usado quando o filelist tem mods externos: o backup inteiro não pode ser
 // restaurado sem apagar essas alterações.
-func (s *Service) restorePatches(part string, man *insertManifest, ledgerPath string) (dto.FilelistRestoreResult, error) {
+func (s *Service) restorePatches(part string, man *insertManifest, ledgerPath string) (common.FilelistRestoreResult, error) {
 	part = config.NormalizePart(part)
-	res := dto.FilelistRestoreResult{Warnings: []string{}}
+	res := common.FilelistRestoreResult{Warnings: []string{}}
 	p := parts.Get(part)
 	gameRoot := config.GameRoot(part)
 	if gameRoot == "" {
@@ -830,9 +831,9 @@ func (s *Service) restorePatches(part string, man *insertManifest, ledgerPath st
 // sobrescreve o snapshot original); com keepBackup o ciclo fica "restaura do
 // backup, aplica por cima e mantém o backup" — sem precisar adivinhar se o
 // estado atual é original.
-func (s *Service) restoreFilelistInserts(part string, keepBackup bool) (dto.FilelistRestoreResult, error) {
+func (s *Service) restoreFilelistInserts(part string, keepBackup bool) (common.FilelistRestoreResult, error) {
 	part = config.NormalizePart(part)
-	res := dto.FilelistRestoreResult{Warnings: []string{}}
+	res := common.FilelistRestoreResult{Warnings: []string{}}
 
 	unlock := lockPartWrite(part)
 	defer unlock()

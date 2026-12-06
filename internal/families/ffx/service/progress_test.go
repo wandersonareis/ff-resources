@@ -6,11 +6,11 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/logging"
 	"ffresources/internal/shared/progress"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // A carga de eventos é IMPLÍCITA (boot/carga de árvore) e não abre modal:

@@ -87,6 +87,7 @@ export function buildSearchItems(
   for (const result of results) {
     const kind = result.kind as EntryKind;
     const leafId = `leaf:${kind}:${result.id}`;
+    const rows = result.rows ?? [];
     covered.add(leafId);
     items.push({
       key: `${leafId}|file`,
@@ -94,9 +95,9 @@ export function buildSearchItems(
       kind,
       label: result.id,
       fileHeader: true,
-      rowCount: result.rows.length,
+      rowCount: rows.length,
     });
-    for (const [position, match] of result.rows.entries()) {
+    for (const [position, match] of rows.entries()) {
       items.push({
         key: `${leafId}|row|${match.index}|${match.name ?? ''}|${position}`,
         leafId,

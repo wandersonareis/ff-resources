@@ -15,14 +15,16 @@ import { splitLeadingPadding } from './leading-padding';
  */
 export function gameTextToPlainText(text?: string): string {
   const { body } = splitLeadingPadding(text ?? '');
-  return body
-    .replace(/\{TEXT_NEWLINE\}/gi, '\n')
-    .replace(/\{NL:[0-9A-Fa-f]{1,2}:[0-9A-Fa-f]{1,2}\}/gi, '\n')
-    // Espaços do FF13: preserva o espaço ao copiar referências.
-    .replace(/\{SPACE:[0-9A-Fa-f]{1,2}:[0-9A-Fa-f]{1,2}\}/gi, '\u00A0')
-    .replace(/\{TEXT_U3000\}/gi, '\u3000')
-    .replace(/\r\n?/g, '\n')
-    .replace(/\{[^{}]+\}/g, '');
+  return (
+    body
+      .replace(/\{TEXT_NEWLINE\}/gi, '\n')
+      .replace(/\{NL:[0-9A-Fa-f]{1,2}:[0-9A-Fa-f]{1,2}\}/gi, '\n')
+      // Espaços do FF13: preserva o espaço ao copiar referências.
+      .replace(/\{SPACE:[0-9A-Fa-f]{1,2}:[0-9A-Fa-f]{1,2}\}/gi, '\u00A0')
+      .replace(/\{TEXT_U3000\}/gi, '\u3000')
+      .replace(/\r\n?/g, '\n')
+      .replace(/\{[^{}]+\}/g, '')
+  );
 }
 
 /** Uma referência (idioma) do diálogo de tradução. */

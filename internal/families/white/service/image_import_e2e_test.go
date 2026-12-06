@@ -285,7 +285,7 @@ func TestPreviewImportImagesErrors(t *testing.T) {
 		{
 			name:     "registro inexistente",
 			rel:      containerRel + "/nao_existe.vtex.dds",
-			contains: "não existe no container",
+			contains: "não encontrada no container",
 		},
 		{
 			name:     "dimensões divergentes",

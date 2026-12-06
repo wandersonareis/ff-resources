@@ -11,10 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/profile/interactions"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 const realGameDir = `D:\Steam\steamapps\common\FINAL FANTASY FFX&FFX-2 HD Remaster`
@@ -55,7 +54,7 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 		}
 	}
 
-	byName := map[string]dto.VbfRoot{}
+	byName := map[string]common.VbfRoot{}
 	for _, r := range roots {
 		byName[r.Name] = r
 	}
@@ -179,7 +178,7 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListVbfRoots: %v", err)
 	}
-	var ffx dto.VbfRoot
+	var ffx common.VbfRoot
 	for _, r := range roots {
 		if r.Name == "FFX_Data.vbf" {
 			ffx = r
@@ -304,7 +303,7 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListVbfRoots: %v", err)
 	}
-	var ffx dto.VbfRoot
+	var ffx common.VbfRoot
 	for _, r := range roots {
 		if r.Name == "FFX_Data.vbf" {
 			ffx = r

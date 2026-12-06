@@ -12,6 +12,7 @@ import (
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // versionForKey deriva a versÃ£o do prefixo da key ("ffx2/..." â†’ FFX-2).
@@ -70,7 +71,7 @@ func TestDetectImportKindHelpVersionGuard(t *testing.T) {
 // GameFilesRoot para lÃ¡ (espelho do seedTempHelpRoot dos builders).
 func seedFFXHelpRoot(t *testing.T) {
 	t.Helper()
-	fixtureRoot, err := filepath.Abs(filepath.Join("..", "..", "testData", "FFX", "binary"))
+	fixtureRoot, err := filepath.Abs(fixtures.Path("FFX", "binary"))
 	if err != nil {
 		t.Fatalf("abs: %v", err)
 	}

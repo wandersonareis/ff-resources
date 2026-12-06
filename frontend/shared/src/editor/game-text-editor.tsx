@@ -1,8 +1,8 @@
 'use client';
 
-import { useGameTextEditor } from './use-game-text-editor';
 import { EditorToolbar } from './ui/editor-toolbar';
 import { PaddingNotice } from './ui/padding-notice';
+import { useGameTextEditor } from './use-game-text-editor';
 
 export interface GameTextEditorProps {
   /** Texto canônico com tags (ex: linha de TextRow.text[lang]). */
@@ -24,10 +24,7 @@ export function GameTextEditor({
   const editor = useGameTextEditor({ value, onValueChange, version, lang });
 
   return (
-    <div
-      ref={editor.popupContainerRef}
-      className="relative flex min-h-0 flex-1 flex-col gap-2"
-    >
+    <div ref={editor.popupContainerRef} className="relative flex min-h-0 flex-1 flex-col gap-2">
       <EditorToolbar
         editor={editor.editor}
         palette={editor.palette}

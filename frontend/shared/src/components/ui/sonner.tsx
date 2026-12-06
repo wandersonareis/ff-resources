@@ -7,8 +7,8 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from 'lucide-react';
-import { useTheme } from '../../theme';
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
+import { useTheme } from '../../theme';
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = 'system' } = useTheme();

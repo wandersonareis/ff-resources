@@ -6,11 +6,11 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 )
 

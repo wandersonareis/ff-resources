@@ -7,6 +7,7 @@
   "dependencies": {
     "@tanstack/react-hotkeys": "^0.27.1",
     "@tanstack/react-store": "^0.11.2",
+    "@tanstack/react-table": "^9.3.1",
     "@tanstack/store": "^0.11.2",
     "@tiptap/core": "^3.32.2",
     "@tiptap/extension-color": "^3.32.2",
@@ -31,5 +32,42 @@
   "peerDependencies": {
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "scripts": {
+    "test": "vitest run --coverage",
+    "test:watch": "vitest",
+    "lint": "biome lint .",
+    "lint:fix": "biome lint --write .",
+    "format": "biome format --write .",
+    "check": "biome check .",
+    "check:fix": "biome check --write .",
+    "check:all": "bun run check && bun run lint:oxc && bun run typecheck:tsrs",
+    "lint:oxc": "oxlint --type-aware src",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck:tsrs": "tsrs -p tsconfig.json --noEmit --fast"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.4",
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/node": "^26.6.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.2.1",
+    "@vitest/coverage-v8": "^5.1.0",
+    "jsdom": "^31.0.1",
+    "oxc-transform-react": "^0.156.0",
+    "oxlint": "1.96.0",
+    "tsrs": "7.1.0-beta.tsrs9",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.0"
   }
 }

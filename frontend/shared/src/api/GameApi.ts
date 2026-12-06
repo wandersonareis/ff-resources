@@ -10,6 +10,11 @@
 // ser tipada/movida; os métodos existem para a árvore e o painel compilarem e
 // o FF13 respondê-los com stubs.
 
+import type { LogEntry } from '../app/log-filters';
+
+/** Linha do buffer de logs de UI (espelha internal/platform/uilog). */
+export type UILogEntry = LogEntry;
+
 export interface TagSuggestion {
   tag: string;
   label: string;
@@ -273,4 +278,16 @@ export interface GameApi {
 
   /* ---- log ---- */
   writeLog(level: string, message: string, fields?: Record<string, unknown>): Promise<void>;
+
+  /* ---- plataforma (janelas, tema e buffer de log da UI) ---- */
+  /** Abre (ou foca) uma janela filha pelo nome lógico ("config" | "logs"). */
+  openWindow(name: string): Promise<void>;
+  /** Fecha a janela filha pelo nome lógico ("config" | "logs"). */
+  closeWindow(name: string): Promise<void>;
+  /** Persiste o tema escolhido (no-op nos apps sem tema no backend). */
+  setTheme(theme: string): Promise<void>;
+  /** Semente do buffer de logs de UI (LogService.History). */
+  getUILog(): Promise<UILogEntry[]>;
+  /** Esvazia o buffer de logs de UI (LogService.ClearLog). */
+  clearUILog(): Promise<void>;
 }

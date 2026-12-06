@@ -8,33 +8,44 @@ import (
 	"testing"
 	"time"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/lockit"
+	"ffresources/internal/families/ffx/profile/common"
 	jsonfmt "ffresources/internal/shared/artifact/json"
-	testcommon "ffresources/testdata/ffx"
+	"ffresources/internal/shared/dto"
+	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 func projectRoot() string {
-	return filepath.Dir(testcommon.GetTestDataRootDirectory())
+	return fixtures.RepoRoot()
 }
 
+// srcDataRoot devolve a pasta de dados extraídos do app FFX no monorepo
+// (apps/ffx/build/bin/data ou apps/ffx/bin/data).
 func srcDataRoot() string {
-	return filepath.Join(projectRoot(), "build", "bin", "data")
+	for _, candidate := range fixtures.AppDataDirs() {
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate
+		}
+	}
+	return ""
 }
 
 // setupTempData copia as árvores de lockit para um diretório temporário e
 // aponta o GameFilesRoot para lá (sem tocar nos originais).
 func setupTempData(t *testing.T) string {
 	t.Helper()
+	srcRoot := srcDataRoot()
+	if srcRoot == "" {
+		t.Skip("dados extraídos do FFX indisponíveis (build/bin/data): fixtures do jogo não versionadas")
+	}
 	tmp := tempdir.TempDir(t)
 	for _, rel := range []string{
 		"ffx_data/gamedata/ps3data/lockit",
 		"ffx-2_data/gamedata/ps3data/lockit",
 	} {
-		copyTree(t, filepath.Join(srcDataRoot(), filepath.FromSlash(rel)), filepath.Join(tmp, filepath.FromSlash(rel)))
+		copyTree(t, filepath.Join(srcRoot, filepath.FromSlash(rel)), filepath.Join(tmp, filepath.FromSlash(rel)))
 	}
 	prev := common.GameFilesRoot
 	common.SetGameFilesRoot(tmp)

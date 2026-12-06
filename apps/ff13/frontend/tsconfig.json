@@ -99,6 +99,66 @@
       ],
       "@/lib/ffx/edit-draft": ["./node_modules/@ff-resources/ui/src/app/edit-draft.ts"],
       "@/lib/ffx/save-all": ["./node_modules/@ff-resources/ui/src/app/save-all.ts"],
+      "@/lib/ffx/active-file-store": [
+        "./node_modules/@ff-resources/ui/src/app/active-file-store.ts"
+      ],
+      "@/lib/ffx/delete-orphan-store": [
+        "./node_modules/@ff-resources/ui/src/app/delete-orphan-store.ts"
+      ],
+      "@/lib/ffx/image-export-selection": [
+        "./node_modules/@ff-resources/ui/src/app/image-export-selection.ts"
+      ],
+      "@/lib/ffx/image-info-store": ["./node_modules/@ff-resources/ui/src/app/image-info-store.ts"],
+      "@/lib/ffx/update-banner-state": [
+        "./node_modules/@ff-resources/ui/src/app/update-banner-state.ts"
+      ],
+      "@/lib/ffx/updater-types": ["./node_modules/@ff-resources/ui/src/app/updater-types.ts"],
+      "@/lib/ffx/search-store": ["./node_modules/@ff-resources/ui/src/app/search-store.ts"],
+      "@/lib/ffx/config-dialog-store": [
+        "./node_modules/@ff-resources/ui/src/app/config-dialog-store.ts"
+      ],
+      "@/lib/ffx/find-types": ["./node_modules/@ff-resources/ui/src/app/find-types.ts"],
+      "@/lib/ffx/env": ["./node_modules/@ff-resources/ui/src/app/env.ts"],
+      "@/lib/ffx/log-window-store": ["./node_modules/@ff-resources/ui/src/app/log-window-store.ts"],
+      "@/lib/ffx/uilog-store": ["./node_modules/@ff-resources/ui/src/app/uilog-store.ts"],
+      "@/components/log-panel": ["./node_modules/@ff-resources/ui/src/components/log-panel.tsx"],
+      "@/components/log-panel-controls": [
+        "./node_modules/@ff-resources/ui/src/components/log-panel-controls.tsx"
+      ],
+      "@/components/log-drawer": ["./node_modules/@ff-resources/ui/src/components/log-drawer.tsx"],
+      "@/components/progress-notifier": [
+        "./node_modules/@ff-resources/ui/src/components/progress-notifier.tsx"
+      ],
+      "@/components/window/log-window": [
+        "./node_modules/@ff-resources/ui/src/components/window/log-window.tsx"
+      ],
+      "@/components/header/export-format-menu": [
+        "./node_modules/@ff-resources/ui/src/components/header/export-format-menu.tsx"
+      ],
+      "@/components/header/theme-toggle": [
+        "./node_modules/@ff-resources/ui/src/components/header/theme-toggle.tsx"
+      ],
+      "@/components/dialogs/delete-orphan-dialog": [
+        "./node_modules/@ff-resources/ui/src/components/dialogs/delete-orphan-dialog.tsx"
+      ],
+      "@/components/dialogs/mods-toggle-guard-dialog": [
+        "./node_modules/@ff-resources/ui/src/components/dialogs/mods-toggle-guard-dialog.tsx"
+      ],
+      "@/components/dialogs/image-duplicate-list": [
+        "./node_modules/@ff-resources/ui/src/components/dialogs/image-duplicate-list.tsx"
+      ],
+      "@/components/dialogs/prune-orphans-dialog": [
+        "./node_modules/@ff-resources/ui/src/components/dialogs/prune-orphans-dialog.tsx"
+      ],
+      "@/components/entry-view/image-panel/image-export-format-menu": [
+        "./node_modules/@ff-resources/ui/src/components/entry-view/image-panel/image-export-format-menu.tsx"
+      ],
+      "@/components/entry-view/find/find-bar": [
+        "./node_modules/@ff-resources/ui/src/components/entry-view/find/find-bar.tsx"
+      ],
+      "@/components/header/log-window-toggle": [
+        "./node_modules/@ff-resources/ui/src/components/header/log-window-toggle.tsx"
+      ],
       "@/lib/ffx/entry-progress": ["./node_modules/@ff-resources/ui/src/app/entry-progress.ts"],
       "@/components/entry-view/entry-table/table-types": [
         "./node_modules/@ff-resources/ui/src/components/entry-view/entry-table/table-types.ts"

@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/binary"
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"math"
 	"os"
@@ -15,7 +16,6 @@ import (
 	"ffresources/internal/families/white/imagery"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
-	"ffresources/internal/shared/dto"
 	logging "ffresources/internal/shared/logging"
 )
 
@@ -38,36 +38,36 @@ type ykdTextureLocation struct {
 var (
 	ykdTextureIndexMu    sync.Mutex
 	ykdTextureIndexCache sync.Map // part -> map[string]ykdTextureLocation
-	ykdTextureCache      sync.Map // ref -> dto.YkdTexture
+	ykdTextureCache      sync.Map // ref -> common.YkdTexture
 )
 
 // GetYkdScreen lê o registro .ykd da ref e devolve o preview da tela.
-func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
+func (Service) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 	part = config.NormalizePart(part)
 	r, err := DecodeImageRef(ref)
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	if strings.TrimSpace(r.Entry) == "" {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: a referência não aponta para um registro")
+		return common.YkdScreen{}, fmt.Errorf("ykd: a referência não aponta para um registro")
 	}
 
 	data, table, err := ImageSection(part, r)
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	file, err := ykd.Parse(data)
 	if err != nil {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: %w", err)
+		return common.YkdScreen{}, fmt.Errorf("ykd: %w", err)
 	}
 
 	raw, err := table.Read()
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	container, err := wpd.Read(raw)
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 
 	localTextures := make(map[string]wpd.Record)
@@ -83,11 +83,11 @@ func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
 	recordName, recordExt := SplitImageRecordKey(r.Entry)
 	pristineWidths := ykdPristineTextWidths(part, table.Rel, recordName, recordExt)
 
-	screen := dto.YkdScreen{
+	screen := common.YkdScreen{
 		CanvasWidth:  ykdCanvasWidth,
 		CanvasHeight: ykdCanvasHeight,
-		Textures:     make(map[string]dto.YkdTexture),
-		Header: dto.YkdHeader{
+		Textures:     make(map[string]common.YkdTexture),
+		Header: common.YkdHeader{
 			Unknown1: file.Header.Unknown1,
 			U2:       int(file.Header.U2),
 			U3:       int(file.Header.U3),
@@ -109,21 +109,21 @@ func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
 			Payload:  r.Payload,
 			Platform: r.Platform,
 		}
-		screen.Siblings = append(screen.Siblings, dto.YkdScreenRef{
+		screen.Siblings = append(screen.Siblings, common.YkdScreenRef{
 			Name: record.Name + "." + record.Extension,
 			Ref:  EncodeImageRef(siblingRef),
 		})
 	}
 	sort.Slice(screen.Siblings, func(i, j int) bool { return screen.Siblings[i].Name < screen.Siblings[j].Name })
 
-	resources := make(map[int32]*dto.YkdResource, len(file.Resources))
+	resources := make(map[int32]*common.YkdResource, len(file.Resources))
 	resourcePositions := make(map[int32]int, len(file.Resources))
 	globalTextures := textureIndexFor(part)
 	missing := make(map[string]bool)
 
 	for i := range file.Resources {
 		source := &file.Resources[i]
-		resource := dto.YkdResource{
+		resource := common.YkdResource{
 			Index:        source.Index,
 			Type:         source.Type,
 			TypeName:     ykdResourceTypeName(source.Type),
@@ -202,7 +202,7 @@ func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
 				if resource == nil || resource.Type == 1 {
 					continue
 				}
-				item := dto.YkdItem{
+				item := common.YkdItem{
 					Kind:          "sprite",
 					BlockIndex:    i,
 					BlockType:     block.Type,
@@ -240,7 +240,7 @@ func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
 				originalWidth = width
 			}
 			maxWidth := ykdMaxTextWidth(originalWidth, text.Width, world.X-block.Pivot[0])
-			screen.Items = append(screen.Items, dto.YkdItem{
+			screen.Items = append(screen.Items, common.YkdItem{
 				Kind:       "text",
 				BlockIndex: i,
 				BlockType:  block.Type,
@@ -252,7 +252,7 @@ func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
 				Rotation:   world.Rotation,
 				PivotX:     block.Pivot[0],
 				PivotY:     block.Pivot[1],
-				Text: &dto.YkdText{
+				Text: &common.YkdText{
 					Width:         text.Width,
 					Height:        text.Height,
 					FontSize:      text.FontSize,
@@ -296,7 +296,7 @@ func (Service) GetYkdScreen(part, ref string) (dto.YkdScreen, error) {
 //
 // Este é o ajuste "de tamanho onde o texto vai": aumentar Width permite mais
 // caracteres; Height/FontSize/Flags controlam a caixa e o modo de exibição.
-func (Service) ApplyYkdText(part, ref string, patch dto.YkdTextPatch) (screen dto.YkdScreen, retErr error) {
+func (Service) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (screen common.YkdScreen, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("image.quads.apply", textOperationFields(part, "ykd", "ykd", "text", nil))
 	defer func() {
@@ -308,23 +308,23 @@ func (Service) ApplyYkdText(part, ref string, patch dto.YkdTextPatch) (screen dt
 	}()
 	r, err := DecodeImageRef(ref)
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	if strings.TrimSpace(r.Entry) == "" {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: a referência não aponta para um registro")
+		return common.YkdScreen{}, fmt.Errorf("ykd: a referência não aponta para um registro")
 	}
 
 	_, table, err := ImageSection(part, r)
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	raw, err := table.Read()
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	container, err := wpd.Read(raw)
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 
 	name, ext := SplitImageRecordKey(r.Entry)
@@ -337,32 +337,32 @@ func (Service) ApplyYkdText(part, ref string, patch dto.YkdTextPatch) (screen dt
 		}
 	}
 	if recordIndex < 0 {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: registro %s não encontrado", r.Entry)
+		return common.YkdScreen{}, fmt.Errorf("ykd: registro %s não encontrado", r.Entry)
 	}
 
 	record := container.Header.Records[recordIndex]
 	start := int(record.Offset)
 	end := start + int(record.Size)
 	if start < 0 || end > len(raw) {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: registro fora do container")
+		return common.YkdScreen{}, fmt.Errorf("ykd: registro fora do container")
 	}
 	data := raw[start:end]
 
 	file, err := ykd.Parse(data)
 	if err != nil {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: %w", err)
+		return common.YkdScreen{}, fmt.Errorf("ykd: %w", err)
 	}
 	if patch.BlockIndex < 0 || patch.BlockIndex >= len(file.Blocks) {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: bloco %d inválido", patch.BlockIndex)
+		return common.YkdScreen{}, fmt.Errorf("ykd: bloco %d inválido", patch.BlockIndex)
 	}
 	block := &file.Blocks[patch.BlockIndex]
 	if block.Tail.Text == nil {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: o bloco %d não é um nó de texto", patch.BlockIndex)
+		return common.YkdScreen{}, fmt.Errorf("ykd: o bloco %d não é um nó de texto", patch.BlockIndex)
 	}
 	text := block.Tail.Text
 
 	if text.ByteOffset+16+4 > len(data) {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: campos fora do registro")
+		return common.YkdScreen{}, fmt.Errorf("ykd: campos fora do registro")
 	}
 
 	byIndex := make(map[uint32]*ykd.Block, len(file.Blocks))
@@ -378,26 +378,26 @@ func (Service) ApplyYkdText(part, ref string, patch dto.YkdTextPatch) (screen dt
 	}
 	maxWidth := ykdMaxTextWidth(originalWidth, text.Width, world.X-block.Pivot[0])
 	if patch.Width < 1 || patch.Width > maxWidth {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: largura %d fora do limite seguro (1..%d)", patch.Width, maxWidth)
+		return common.YkdScreen{}, fmt.Errorf("ykd: largura %d fora do limite seguro (1..%d)", patch.Width, maxWidth)
 	}
 
 	putI32(data, text.ByteOffset+16, patch.Width)
 
 	// Revalida o registro antes de gravar.
 	if _, err := ykd.Parse(data); err != nil {
-		return dto.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
+		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
 
 	modsRoot, err := config.PartRoot("mods", part)
 	if err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	target := filepath.Join(modsRoot, filepath.FromSlash(table.Rel))
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 	if err := os.WriteFile(target, raw, 0o644); err != nil {
-		return dto.YkdScreen{}, err
+		return common.YkdScreen{}, err
 	}
 
 	// A prévia recarrega do container recém-gravado (mods-first).
@@ -485,7 +485,7 @@ func ykdMaxTextWidth(original, current int32, left float32) int32 {
 // resolveYkdTexture procura a textura no MESMO container e, se não achar, no
 // índice global de containers de GUI da part. Devolve o PNG já decodificado.
 func resolveYkdTexture(part string, base ImageRef, name string, local map[string]wpd.Record,
-	global map[string]ykdTextureLocation) (dto.YkdTexture, bool) {
+	global map[string]ykdTextureLocation) (common.YkdTexture, bool) {
 	lower := strings.ToLower(strings.TrimSpace(name))
 
 	if record, ok := local[lower]; ok {
@@ -515,28 +515,28 @@ func resolveYkdTexture(part string, base ImageRef, name string, local map[string
 		}
 	}
 
-	return dto.YkdTexture{}, false
+	return common.YkdTexture{}, false
 }
 
 // decodeYkdTexture decodifica um registro WPD de textura para PNG (data URL),
 // com cache por ref. Diferente de GetImageEntry, não calcula duplicatas nem
 // o estado de mods: é só preview.
-func decodeYkdTexture(part string, ref ImageRef) (dto.YkdTexture, error) {
+func decodeYkdTexture(part string, ref ImageRef) (common.YkdTexture, error) {
 	key := EncodeImageRef(ref)
 	if cached, ok := ykdTextureCache.Load(key); ok {
-		return cached.(dto.YkdTexture), nil
+		return cached.(common.YkdTexture), nil
 	}
 
 	dds, info, err := DecodeImageDDS(part, ref, false)
 	if err != nil {
-		return dto.YkdTexture{}, err
+		return common.YkdTexture{}, err
 	}
 	png, err := imagery.DDSToPNG(dds)
 	if err != nil {
-		return dto.YkdTexture{}, err
+		return common.YkdTexture{}, err
 	}
 
-	texture := dto.YkdTexture{
+	texture := common.YkdTexture{
 		PNGData: ImageDataURL("image/png", png),
 		Width:   int(info.Width),
 		Height:  int(info.Height),
@@ -609,8 +609,8 @@ func InvalidateYkdCaches(part string) {
 	})
 }
 
-func ykdBlockDTO(block *ykd.Block) dto.YkdBlock {
-	result := dto.YkdBlock{
+func ykdBlockDTO(block *ykd.Block) common.YkdBlock {
+	result := common.YkdBlock{
 		Type:        block.Type,
 		Index:       block.Index,
 		ParentIndex: block.AssociatedIndex,
@@ -626,7 +626,7 @@ func ykdBlockDTO(block *ykd.Block) dto.YkdBlock {
 	}
 	if block.Tail.Text != nil {
 		text := block.Tail.Text
-		result.Text = &dto.YkdText{
+		result.Text = &common.YkdText{
 			Width:    text.Width,
 			Height:   text.Height,
 			FontSize: text.FontSize,

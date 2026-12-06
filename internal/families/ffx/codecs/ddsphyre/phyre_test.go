@@ -8,8 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // samplePhyre varre uma árvore em busca de um .dds.phyre real (prioridade:
@@ -18,7 +19,7 @@ func samplePhyre(t *testing.T) (string, []byte) {
 	t.Helper()
 	roots := []string{
 		filepath.Join("..", "..", "..", "build", "bin", "data"),
-		filepath.Join("..", "..", "testData", "FFX", "binary"),
+		fixtures.Path("FFX", "binary"),
 		filepath.Join("..", "..", "examples", "testData"),
 	}
 	var found string

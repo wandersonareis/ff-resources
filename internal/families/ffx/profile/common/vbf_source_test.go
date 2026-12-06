@@ -1,8 +1,8 @@
 package common
 
 import (
-	"ffresources/testdata/ffx/tempdir"
 	"errors"
+	"ffresources/testdata/ffx/tempdir"
 	"os"
 	"path/filepath"
 	"testing"

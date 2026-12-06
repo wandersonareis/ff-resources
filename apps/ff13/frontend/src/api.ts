@@ -3,9 +3,11 @@
 // fala com o FF13Service do Go.
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
+import * as config from '@/adapters/ffxresources/configservice';
 import * as image from '@/adapters/ffxresources/imageservice';
 import * as log from '@/adapters/ffxresources/logservice';
 import * as text from '@/adapters/ffxresources/textservice';
+import * as win from '@/adapters/ffxresources/windowservice';
 
 const emptyBatchResult = { ok: 0, failed: 0 };
 
@@ -191,4 +193,11 @@ export const ff13Api: GameApi = {
 
   /* ---- log ---- */
   writeLog: (level, message, fields) => log.WriteLog(level, message, fields),
+
+  /* ---- plataforma ---- */
+  openWindow: (name) => win.OpenWindow(name),
+  closeWindow: (name) => win.CloseWindow(name),
+  setTheme: (theme) => config.SetTheme(theme),
+  getUILog: () => log.History(),
+  clearUILog: () => log.ClearLog(),
 };

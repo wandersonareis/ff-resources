@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"strings"
 
 	"ffresources/internal/families/white/profile/config"
@@ -11,12 +12,12 @@ import (
 // PreviewBulkImportWithOptions é o wrapper por áudio. Sources nil mantém o
 // comportamento legado (um plano neutro); Sources não-nil resolve uma fonte por
 // alvo e chama o motor uma vez por filelist.
-func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, opts dto.TextImportOptions) (dto.BulkImportPreview, error) {
+func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, opts common.TextImportOptions) (common.BulkImportPreview, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
 	detected, derr := s.ListImportSources(part, mode, textFormat, opts.IncludeEdits)
 	if derr != nil {
-		return dto.BulkImportPreview{}, derr
+		return common.BulkImportPreview{}, derr
 	}
 	if opts.Sources == nil {
 		o := opts
@@ -31,9 +32,9 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 	}
 	targets, err := ResolveTargetSources(part, opts.Sources)
 	if err != nil {
-		return dto.BulkImportPreview{}, err
+		return common.BulkImportPreview{}, err
 	}
-	var out dto.BulkImportPreview
+	var out common.BulkImportPreview
 	first := true
 	for _, target := range parts.Get(part).Siglas() {
 		src, ok := targets[target]
@@ -45,7 +46,7 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 		o.SourceVariant = src
 		one, err := s.previewBulkImportOne(part, mode, textFormat, o)
 		if err != nil {
-			return dto.BulkImportPreview{}, err
+			return common.BulkImportPreview{}, err
 		}
 		if first {
 			out = one
@@ -60,7 +61,7 @@ func (s *Service) PreviewBulkImportWithOptions(part, mode, textFormat string, op
 }
 
 // ImportBulk é o wrapper por áudio do apply.
-func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportOptions) (dto.BulkImportResult, error) {
+func (s *Service) ImportBulk(part, mode, textFormat string, opts common.TextImportOptions) (common.BulkImportResult, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
 	if opts.Sources == nil {
@@ -71,9 +72,9 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	}
 	targets, err := ResolveTargetSources(part, opts.Sources)
 	if err != nil {
-		return dto.BulkImportResult{}, err
+		return common.BulkImportResult{}, err
 	}
-	var out dto.BulkImportResult
+	var out common.BulkImportResult
 	first := true
 	for _, target := range parts.Get(part).Siglas() {
 		src, ok := targets[target]
@@ -97,7 +98,7 @@ func (s *Service) ImportBulk(part, mode, textFormat string, opts dto.TextImportO
 	return out, nil
 }
 
-func mergeBulkPreview(dst *dto.BulkImportPreview, src dto.BulkImportPreview) {
+func mergeBulkPreview(dst *common.BulkImportPreview, src common.BulkImportPreview) {
 	if dst == nil {
 		return
 	}
@@ -134,7 +135,7 @@ func mergeBulkPreview(dst *dto.BulkImportPreview, src dto.BulkImportPreview) {
 	}
 }
 
-func mergeBulkResult(dst *dto.BulkImportResult, src dto.BulkImportResult) {
+func mergeBulkResult(dst *common.BulkImportResult, src common.BulkImportResult) {
 	if dst == nil {
 		return
 	}

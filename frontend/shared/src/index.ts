@@ -5,20 +5,8 @@ export type {
   GameApi,
   ImportSummary,
 } from './api/GameApi';
-export { ThemeProvider, useTheme } from './theme';
-export type { Theme, ThemeProviderProps } from './theme';
-export { cn } from './lib/utils';
-
 /* Import de texto compartilhado (FFX e FF13). */
 export { ImportFormatSelector } from './components/import/format-selector';
-export {
-  IMPORT_FORMAT_LABELS,
-  importFormatLabel,
-  importFormatUpdated,
-  importFormatUpdatedISO,
-  soleFormatToSelect,
-} from './lib/import-formats';
-
 /* Primitivas de UI (shadcn) compartilhadas por FFX e FF13. */
 export * from './components/ui/alert';
 export * from './components/ui/badge';
@@ -40,3 +28,13 @@ export * from './components/ui/sonner';
 export * from './components/ui/table';
 export * from './components/ui/tabs';
 export * from './components/ui/tooltip';
+export {
+  IMPORT_FORMAT_LABELS,
+  importFormatLabel,
+  importFormatUpdated,
+  importFormatUpdatedISO,
+  soleFormatToSelect,
+} from './lib/import-formats';
+export { cn } from './lib/utils';
+export type { Theme, ThemeProviderProps } from './theme';
+export { ThemeProvider, useTheme } from './theme';

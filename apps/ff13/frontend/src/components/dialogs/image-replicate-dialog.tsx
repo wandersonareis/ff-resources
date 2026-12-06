@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Info } from 'lucide-react';
 import { useState } from 'react';
+import { DuplicateList } from '@/components/dialogs/image-duplicate-list';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,7 +17,6 @@ import { parseError } from '@/lib/ffx/error-handler';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { replicateImage } from '@/lib/ffx/tree-data';
 import { type ActionProps, reportBatch, useActionDuplicates } from './image-action-shared';
-import { DuplicateList } from './image-duplicate-list';
 
 /**
  * Replicar: leva a IMAGEM ABERTA para as cópias em mods/ — o dupe que o app

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"sort"
@@ -9,17 +10,16 @@ import (
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	formatters "ffresources/internal/shared/artifact"
-	"ffresources/internal/shared/dto"
 )
 
 // ListImportSources devolve as fontes realmente detectadas no modo/formato.
 // É read-only: não cria diretórios.
-func (s *Service) ListImportSources(part, mode, format string, includeEdits bool) ([]dto.ImportSource, error) {
+func (s *Service) ListImportSources(part, mode, format string, includeEdits bool) ([]common.ImportSource, error) {
 	part = config.NormalizePart(part)
 	p := parts.Get(part)
 	mode = normalizeBulkMode(mode)
 	format = normalizeBulkTextFormat(format)
-	by := map[string]*dto.ImportSource{}
+	by := map[string]*common.ImportSource{}
 
 	add := func(variant, root string, files int, formats []string, images int) {
 		if files == 0 && images == 0 {
@@ -27,7 +27,7 @@ func (s *Service) ListImportSources(part, mode, format string, includeEdits bool
 		}
 		src := by[variant]
 		if src == nil {
-			src = &dto.ImportSource{
+			src = &common.ImportSource{
 				Variant: variant,
 				Root:    root,
 				Count:   0,
@@ -99,7 +99,7 @@ func (s *Service) ListImportSources(part, mode, format string, includeEdits bool
 		}
 	}
 
-	out := make([]dto.ImportSource, 0, len(by))
+	out := make([]common.ImportSource, 0, len(by))
 	order := map[string]int{sourceNeutral: 0}
 	for i, sigla := range p.Siglas() {
 		order[sigla] = i + 1

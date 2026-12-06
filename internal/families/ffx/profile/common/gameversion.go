@@ -25,8 +25,6 @@ var (
 	GameVersionLastMiss    = newGameVersion("lastmiss")
 )
 
-
-
 // ParseGameVersionStrict é o único ponto de validação de entrada externa.
 // Retorna GameVersion válido ou erro em inglês para versões desconhecidas.
 func ParseGameVersionStrict(s string) (GameVersion, error) {

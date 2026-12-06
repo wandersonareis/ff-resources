@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/lockit"
-	jsonfmt "ffresources/internal/shared/artifact/json"
-	strfmt "ffresources/internal/shared/artifact/strings"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/families/ffx/service"
+	jsonfmt "ffresources/internal/shared/artifact/json"
+	strfmt "ffresources/internal/shared/artifact/strings"
+	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx"
 
 	. "github.com/onsi/ginkgo/v2"

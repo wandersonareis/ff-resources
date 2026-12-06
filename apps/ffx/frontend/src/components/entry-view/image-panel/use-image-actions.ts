@@ -102,14 +102,16 @@ export function useImageActions({
         setBusy('extract');
         void extractVbfImagesSelection(entry.vbf.root, [entry.vbf.path], '')
           .then((result) => {
-            if (result.failed.length > 0) {
-              toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-                description: result.failed.slice(0, 3).join('; '),
+            const failed = result.failed ?? [];
+            const done = result.done ?? [];
+            if (failed.length > 0) {
+              toast.warning(`Extraídas ${done.length} de ${result.total} imagens.`, {
+                description: failed.slice(0, 3).join('; '),
               });
             } else if (result.total > 0) {
               toast.success('Imagem extraída como .dds e .png.');
             }
-            if (result.done.length > 0 && entry.vbf) {
+            if (done.length > 0 && entry.vbf) {
               invalidateVbfImage(entry.vbf.root, entry.vbf.path);
               void actions.selectEntry(entry);
             }
@@ -181,9 +183,11 @@ export function useImageActions({
         // O extract do .vbf grava DDS e PNG juntos; o formato escolhido só
         // rotula o resumo.
         const result = await extractVbfImagesSelection(entry.vbf.root, [entry.vbf.path], destRoot);
-        if (result.failed.length > 0) {
-          toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-            description: result.failed.slice(0, 3).join('; '),
+        const failed = result.failed ?? [];
+        const done = result.done ?? [];
+        if (failed.length > 0) {
+          toast.warning(`Extraídas ${done.length} de ${result.total} imagens.`, {
+            description: failed.slice(0, 3).join('; '),
           });
         } else if (result.total > 0) {
           toast.success(`Imagem extraída como ${fmtLabel} em ${destRoot}`);

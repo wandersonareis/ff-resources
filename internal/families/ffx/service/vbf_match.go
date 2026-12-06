@@ -4,10 +4,10 @@ import (
 	"path"
 	"strings"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
 	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/families/ffx/codecs/lockit"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // MAPEAMENTO DE CAMINHO DO .vbf PARA ENTRADA DO APP.

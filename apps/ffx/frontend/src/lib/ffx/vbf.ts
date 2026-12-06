@@ -1,3 +1,4 @@
+import type * as uiDto from '@ff-resources/ui/dto';
 import { EnsureGameInstallResolved } from '@/bindings/ffresources/apps/ffx/backend/service/gameinstallservice';
 import {
   ExportVbfSelection,
@@ -16,6 +17,7 @@ import {
   SelectVbfImageExtractDir,
   VbfImageExportPath,
 } from '@/bindings/ffresources/apps/ffx/backend/service/vbfservice';
+import type * as common from '@/bindings/ffresources/internal/families/ffx/profile/common/models';
 import type * as dto from '@/bindings/ffresources/internal/shared/dto/models';
 import type { ExportFormat } from '@/lib/ffx/export-selection';
 
@@ -30,10 +32,10 @@ import type { ExportFormat } from '@/lib/ffx/export-selection';
  */
 
 /** Raiz descoberta perto do executável do jogo. */
-export type VbfRoot = dto.VbfRoot;
+export type VbfRoot = common.VbfRoot;
 
 /** Filho de um diretório do .vbf — ou chunk virtual do macrodic. */
-export type VbfNode = dto.VbfNode;
+export type VbfNode = common.VbfNode;
 
 /**
  * Cache LRU por chave: mantém a ordem de acesso e derruba o mais antigo.
@@ -74,7 +76,7 @@ class Lru<T> {
 
 const dirCache = new Lru<VbfNode[]>(64);
 const entryCache = new Lru<dto.FileEntry>(24);
-const imageCache = new Lru<dto.ImageEntry>(12);
+const imageCache = new Lru<uiDto.ImageEntry>(12);
 let rootsPromise: Promise<VbfRoot[]> | null = null;
 
 /**
@@ -84,13 +86,17 @@ let rootsPromise: Promise<VbfRoot[]> | null = null;
 export function loadVbfRoots(): Promise<VbfRoot[]> {
   // A lista só sai depois da resolução do executável: evita o aviso de
   // "nenhum .vbf" aparecer e sumir quando a detecção encontra a instalação.
-  rootsPromise ??= EnsureGameInstallResolved()
-    .then(() => ListVbfRoots())
-    .catch((error) => {
-      rootsPromise = null;
-      throw error;
-    });
-  return rootsPromise;
+  let promise = rootsPromise;
+  if (!promise) {
+    promise = EnsureGameInstallResolved()
+      .then(async () => (await ListVbfRoots()) ?? [])
+      .catch((error) => {
+        rootsPromise = null;
+        throw error;
+      });
+    rootsPromise = promise;
+  }
+  return promise;
 }
 
 /** Filhos imediatos de um diretório do .vbf (diretórios primeiro). */
@@ -130,7 +136,7 @@ export function loadVbfEntry(root: string, path: string, id: string): Promise<dt
 }
 
 /** Decodifica uma textura (.dds.phyre) do .vbf (data URL + metadados). */
-export function loadVbfImage(root: string, path: string): Promise<dto.ImageEntry> {
+export function loadVbfImage(root: string, path: string): Promise<uiDto.ImageEntry> {
   const key = `${root}|${path.toLowerCase()}`;
   const cached = imageCache.get(key);
   if (cached) return Promise.resolve(cached);
@@ -139,8 +145,11 @@ export function loadVbfImage(root: string, path: string): Promise<dto.ImageEntry
   // de cópias obsoletas.
   imageCache.clear();
   return GetVbfImageEntry(root, path).then((image) => {
-    imageCache.set(key, image);
-    return image;
+    // O binding gera slices/ponteiros como `| null`; o contrato de UI usa a
+    // forma do espelho `dto.ts` — a conversão fica no adapter.
+    const entry = image as unknown as uiDto.ImageEntry;
+    imageCache.set(key, entry);
+    return entry;
   });
 }
 
@@ -190,7 +199,7 @@ export function previewVbfExtraction(
   root: string,
   paths: string[],
   destRoot: string,
-): Promise<dto.VbfExtractPreview> {
+): Promise<common.VbfExtractPreview> {
   return PreviewVbfExtraction(root, paths, destRoot);
 }
 
@@ -232,7 +241,7 @@ export function exportVbfSelection(
   paths: string[],
   langs: string[] = [],
 ): Promise<string[]> {
-  return ExportVbfSelection(root, format, paths, langs);
+  return ExportVbfSelection(root, format, paths, langs).then((out) => out ?? []);
 }
 
 /** Caminho padrão de exportação (.dds ou .png) em mods/images para textura do .vbf — export direto sem diálogo. */

@@ -23,12 +23,12 @@ import (
 	"sync"
 
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
 	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/families/ffx/codecs/lockit"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/shared/dto"
 )
 
 var (
@@ -73,7 +73,6 @@ type vbfEstado struct {
 	// propagação por arquivo: o artefato é um só, por localização).
 	macro dto.Collection
 }
-
 
 // save grava o binário do arquivo tocado em mods/ pelo estado da sessão —
 // o mesmo objeto decodificado no clique, já mutado pelo apply.
@@ -346,7 +345,6 @@ func vbfSessionLockitScope(vbfPath string) (builders.LockitApplyScope, bool) {
 		},
 	}, true
 }
-
 
 // vbfSessionMacro devolve o dicionário completo guardado no clique — a base
 // do rebuild (macro não tem propagação por arquivo: o artefato é um só por

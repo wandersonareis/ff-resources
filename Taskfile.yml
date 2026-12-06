@@ -38,11 +38,18 @@ tasks:
 
   # Frontend: Bun é o único gerenciador (bun.lock versionado).
   install:
-    desc: "bun install nos três frontends"
+    desc: "bun install nos três frontends + pacote compartilhado"
     cmds:
+      - task: install:shared
       - task: install:ffx
       - task: install:ff13
       - task: install:launcher
+
+  install:shared:
+    desc: "bun install do pacote frontend/shared (Vitest próprio)"
+    dir: frontend/shared
+    cmds:
+      - bun install
 
   install:ffx:
     desc: "bun install do frontend FFX"
@@ -103,6 +110,18 @@ tasks:
     dir: apps/ffx/frontend
     cmds:
       - bun run test
+
+  test:shared:
+    desc: "bun run test no pacote frontend/shared (Vitest + coverage)"
+    dir: frontend/shared
+    cmds:
+      - bun run test
+
+  check:shared:
+    desc: "Biome + Oxlint + tsrs no pacote frontend/shared"
+    dir: frontend/shared
+    cmds:
+      - bun run check:all
 
   test:ff13:
     desc: "bun run test no frontend FF13 (Vitest + coverage)"

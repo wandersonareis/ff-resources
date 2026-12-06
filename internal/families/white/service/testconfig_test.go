@@ -19,6 +19,28 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// enableModsForTest aponta a config para um arquivo temporário com mods
+// LIGADOS: o TestMain fixa apps/ff13/ff13.config.json, que deixa
+// enableMods=false (o padrão do produto é mods-first). As raízes/binários do
+// config do app são herdados para os testes que dependem do fallback entre
+// containers.
+func enableModsForTest(t *testing.T) {
+	t.Helper()
+	enabled := true
+	cfg := &appconfig.Config{EnableMods: &enabled}
+	if appCfg, _, err := appconfig.Load(); err == nil && appCfg != nil {
+		cfg.Roots = appCfg.Roots
+		cfg.Binaries = appCfg.Binaries
+		cfg.DefaultLanguage = appCfg.DefaultLanguage
+		cfg.TargetLanguage = appCfg.TargetLanguage
+	}
+	path := filepath.Join(t.TempDir(), appconfig.FileName)
+	if err := appconfig.Save(path, cfg); err != nil {
+		t.Fatalf("salvar config de teste: %v", err)
+	}
+	t.Setenv(appconfig.EnvPath, path)
+}
+
 // partDataRoot devolve a pasta data/partN do app (relativa ao package do
 // teste, que é a raiz do app ff13).
 func partDataRoot(t *testing.T, part string) string {

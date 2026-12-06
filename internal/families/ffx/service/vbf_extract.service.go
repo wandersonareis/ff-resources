@@ -209,29 +209,29 @@ func expandVbfSelection(a *vbf.Archive, paths []string) ([]vbf.Entry, error) {
 // PreviewVbfExtraction devolve o resumo da seleção ANTES de extrair:
 // quantos arquivos, quantos bytes e quantos já existem no destino (o
 // aviso de sobrescrita). destRoot vazio = data/ do jogo.
-func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, destRoot string) (dto.VbfExtractPreview, error) {
+func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, destRoot string) (common.VbfExtractPreview, error) {
 	a, err := vbfArchiveFor(vbfPath)
 	if err != nil {
-		return dto.VbfExtractPreview{}, err
+		return common.VbfExtractPreview{}, err
 	}
 	if strings.TrimSpace(destRoot) == "" {
 		destRoot = vbfDefaultExtractRoot()
 	}
 	entries, err := expandVbfSelection(a, paths)
 	if err != nil {
-		return dto.VbfExtractPreview{}, err
+		return common.VbfExtractPreview{}, err
 	}
-	out := dto.VbfExtractPreview{Files: len(entries), DestRoot: destRoot}
+	out := common.VbfExtractPreview{Files: len(entries), DestRoot: destRoot}
 	for _, e := range entries {
 		out.Bytes += e.Size
 		target, terr := vbfExtractTarget(destRoot, e.Path, false)
 		if terr != nil {
-			return dto.VbfExtractPreview{}, terr
+			return common.VbfExtractPreview{}, terr
 		}
 		if _, serr := os.Lstat(target); serr == nil {
 			out.Existing++
 		} else if !os.IsNotExist(serr) {
-			return dto.VbfExtractPreview{}, fmt.Errorf("verificando destino %s: %w", target, serr)
+			return common.VbfExtractPreview{}, fmt.Errorf("verificando destino %s: %w", target, serr)
 		}
 	}
 	return out, nil

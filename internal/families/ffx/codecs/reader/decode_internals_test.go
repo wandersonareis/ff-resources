@@ -11,15 +11,16 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/components"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
-	"ffresources/internal/shared/dto"
 	strfmt "ffresources/internal/shared/artifact/strings"
+	"ffresources/internal/shared/dto"
 	testcommon "ffresources/testdata/ffx"
+	"ffresources/testdata/fixtures"
 )
 
 // Testes de decode com o encoding REAL do jogo: carregam os charsets embutidos
@@ -221,7 +222,7 @@ func TestDecodeExtractedStringsCorpus(t *testing.T) {
 	}
 	setupGameInternals(t)
 
-	repoRoot := filepath.Dir(testcommon.GetTestDataRootDirectory())
+	repoRoot := fixtures.RepoRoot()
 	dir := filepath.Join(repoRoot, "build", "bin", "data", "mods", "edits", "all")
 	files, err := filepath.Glob(filepath.Join(dir, "*.strings"))
 	if err != nil || len(files) == 0 {
@@ -309,7 +310,7 @@ func TestOriginalsExtractImportExtractRoundTrip(t *testing.T) {
 	}
 	setupGameInternals(t)
 
-	repoRoot := filepath.Dir(testcommon.GetTestDataRootDirectory())
+	repoRoot := fixtures.RepoRoot()
 	dir := filepath.Join(repoRoot, "build", "bin", "data", "mods", "edits")
 	files, err := filepath.Glob(filepath.Join(dir, "*.strings"))
 	if err != nil || len(files) == 0 {

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"strings"
 
 	"ffresources/internal/shared/dto"
@@ -42,7 +43,7 @@ func countsFromImportBatch(batch dto.ImportBatch) logging.Counts {
 	}
 }
 
-func countsFromBulkPreview(preview dto.BulkImportPreview) logging.Counts {
+func countsFromBulkPreview(preview common.BulkImportPreview) logging.Counts {
 	return logging.Counts{
 		Total:        preview.SelectedBinaries + preview.SelectedTexts + preview.SelectedImages,
 		Processed:    preview.SelectedBinaries + preview.SelectedTexts + preview.SelectedImages,
@@ -52,7 +53,7 @@ func countsFromBulkPreview(preview dto.BulkImportPreview) logging.Counts {
 	}
 }
 
-func countsFromBulkResult(result dto.BulkImportResult) logging.Counts {
+func countsFromBulkResult(result common.BulkImportResult) logging.Counts {
 	failed := result.TextErrors + result.ImageErrors + result.BinaryErrors
 	return logging.Counts{
 		Total:        result.Applied + failed,
@@ -64,7 +65,7 @@ func countsFromBulkResult(result dto.BulkImportResult) logging.Counts {
 	}
 }
 
-func countsFromTextSearch(response dto.TextSearchResponse) logging.Counts {
+func countsFromTextSearch(response common.TextSearchResponse) logging.Counts {
 	return logging.Counts{Total: response.TotalRows, Processed: response.TotalRows}
 }
 

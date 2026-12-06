@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"testing"
@@ -143,7 +144,7 @@ func TestImportBulkSourcesWholeSourcePrecedence(t *testing.T) {
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ingles"}))
 
 	svc := &Service{}
-	if _, err := svc.ImportBulk("part1", BulkModeTextImage, "json", dto.TextImportOptions{
+	if _, err := svc.ImportBulk("part1", BulkModeTextImage, "json", common.TextImportOptions{
 		WriteMods: true,
 		Sources:   []string{"neutral", "u"},
 	}); err != nil {

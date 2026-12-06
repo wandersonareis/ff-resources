@@ -23,7 +23,7 @@ type VbfService struct {
 // ListVbfRoots devolve os .vbf encontrados ao lado do executável do jogo
 // (raízes da sidebar), com o total de arquivos do índice. Lista vazia =
 // executável não configurado.
-func (s *VbfService) ListVbfRoots() ([]dto.VbfRoot, error) {
+func (s *VbfService) ListVbfRoots() ([]common.VbfRoot, error) {
 	if s.meta == nil {
 		return nil, fmt.Errorf("metadata service not initialized")
 	}
@@ -32,7 +32,7 @@ func (s *VbfService) ListVbfRoots() ([]dto.VbfRoot, error) {
 
 // ListVbfDir devolve os filhos imediatos de um diretório do .vbf — diretórios
 // primeiro, depois arquivos, cada um com kind/id quando o app sabe servi-lo.
-func (s *VbfService) ListVbfDir(vbfPath, dir string) ([]dto.VbfNode, error) {
+func (s *VbfService) ListVbfDir(vbfPath, dir string) ([]common.VbfNode, error) {
 	if s.meta == nil {
 		return nil, fmt.Errorf("metadata service not initialized")
 	}
@@ -42,7 +42,7 @@ func (s *VbfService) ListVbfDir(vbfPath, dir string) ([]dto.VbfNode, error) {
 // ListVbfMacroChunks devolve os filhos virtuais de macrodic.dcp (chunk_00,
 // chunk_01, …): o dicionário é um arquivo por localização e o app o trata
 // como um grupo.
-func (s *VbfService) ListVbfMacroChunks(vbfPath, macroPath string) ([]dto.VbfNode, error) {
+func (s *VbfService) ListVbfMacroChunks(vbfPath, macroPath string) ([]common.VbfNode, error) {
 	if s.meta == nil {
 		return nil, fmt.Errorf("metadata service not initialized")
 	}
@@ -99,9 +99,9 @@ func (s *VbfService) ReplicateVbfImage(vbfPath, sourcePath string, targets []str
 // PreviewVbfExtraction devolve o resumo da seleção (arquivos, bytes e
 // quantos já existem no destino) para o diálogo de confirmação — destRoot
 // vazio significa data/ do jogo.
-func (s *VbfService) PreviewVbfExtraction(vbfPath string, paths []string, destRoot string) (dto.VbfExtractPreview, error) {
+func (s *VbfService) PreviewVbfExtraction(vbfPath string, paths []string, destRoot string) (common.VbfExtractPreview, error) {
 	if s.meta == nil {
-		return dto.VbfExtractPreview{}, fmt.Errorf("metadata service not initialized")
+		return common.VbfExtractPreview{}, fmt.Errorf("metadata service not initialized")
 	}
 	return s.meta.PreviewVbfExtraction(vbfPath, paths, destRoot)
 }

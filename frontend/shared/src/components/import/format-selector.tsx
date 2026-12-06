@@ -70,8 +70,8 @@ export function ImportFormatSelector({
       )}
       {formats.length > 0 && selected.trim() === '' ? (
         <p className="text-xs text-warning">
-          Nenhum formato selecionado. Escolha o formato que está atualizado — com mais de um
-          formato o import não escolhe por você.
+          Nenhum formato selecionado. Escolha o formato que está atualizado — com mais de um formato
+          o import não escolhe por você.
         </p>
       ) : null}
     </fieldset>

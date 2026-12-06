@@ -1,18 +1,19 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"ffresources/internal/families/white/profile/config"
-	"ffresources/internal/shared/dto"
 )
 
 // TestYkdScreenRealTitle0 valida o parser + resolução de texturas contra o
 // container title0 que o repositório usa nos testes de imagem. Sem dados,
 // vira skip.
 func TestYkdScreenRealTitle0(t *testing.T) {
+	enableModsForTest(t)
 	root, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data"))
 	if err != nil {
 		t.Fatal(err)
@@ -22,14 +23,6 @@ func TestYkdScreenRealTitle0(t *testing.T) {
 	}
 	t.Setenv("FF_RESOURCES_DATA", root)
 	t.Setenv("FF_RESOURCES_MODS", t.TempDir())
-	// A config do app (quando existe) permite o fallback entre containers
-	// (title0 referencia texturas de title1). Sem ela, o teste ainda vale:
-	// as texturas locais bastam para a prévia básica.
-	if configPath, cerr := filepath.Abs(filepath.Join("..", "..", "..", "..", "apps", "ff13", "ff13.config.json")); cerr == nil {
-		if _, serr := os.Stat(configPath); serr == nil {
-			t.Setenv("FF_RESOURCES_CONFIG", configPath)
-		}
-	}
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	InvalidateYkdCaches("part1")
 
@@ -81,7 +74,7 @@ func TestYkdScreenRealTitle0(t *testing.T) {
 		t.Fatal("nenhum nó de texto para editar")
 	}
 	original := *screen.Blocks[textIndex].Text
-	patch := dto.YkdTextPatch{BlockIndex: textIndex, Width: original.Width + 137}
+	patch := common.YkdTextPatch{BlockIndex: textIndex, Width: original.Width + 137}
 	updated, err := (Service{}).ApplyYkdText("part1", ref, patch)
 	if err != nil {
 		t.Fatalf("ApplyYkdText: %v", err)
@@ -96,7 +89,7 @@ func TestYkdScreenRealTitle0(t *testing.T) {
 	}
 
 	// Acima do teto (2× a largura original/limite da tela) é recusado.
-	if _, err := (Service{}).ApplyYkdText("part1", ref, dto.YkdTextPatch{
+	if _, err := (Service{}).ApplyYkdText("part1", ref, common.YkdTextPatch{
 		BlockIndex: textIndex,
 		Width:      original.Width*3 + 1,
 	}); err == nil {

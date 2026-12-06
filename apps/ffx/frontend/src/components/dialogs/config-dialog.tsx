@@ -12,7 +12,7 @@ import {
   DetectAndApplyGameInstall,
   ValidateGameInstall,
 } from '@/bindings/ffresources/apps/ffx/backend/service/gameinstallservice';
-import type * as dto from '@/bindings/ffresources/internal/shared/dto/models';
+import type * as common from '@/bindings/ffresources/internal/families/ffx/profile/common/models';
 import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
@@ -137,7 +137,7 @@ export function ConfigDialogContent() {
   // Validação da instalação configurada. O input é a ÚNICA fonte de erro
   // natural: a troca automática do startup é silenciosa e a detecção manual
   // só mostra um resultado neutro.
-  const [installValidation, setInstallValidation] = useState<dto.GameInstallValidation | null>(
+  const [installValidation, setInstallValidation] = useState<common.GameInstallValidation | null>(
     null,
   );
   const [detectionNote, setDetectionNote] = useState('');

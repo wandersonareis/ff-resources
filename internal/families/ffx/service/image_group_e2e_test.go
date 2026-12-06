@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // Fluxo real de propagação de import, de ponta a ponta:

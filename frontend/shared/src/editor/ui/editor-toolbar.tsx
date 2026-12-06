@@ -6,9 +6,15 @@ import { memo } from 'react';
 import { Button } from '../../components/ui/button';
 import { Separator } from '../../components/ui/separator';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../components/ui/tooltip';
-import { ColorPopover } from './color-popover';
-import { BUTTON_ITEMS, DPAD_ITEMS, ICON_TEMPLATES, type IconTemplate, type TemplateItem } from '../editor-templates';
+import {
+  BUTTON_ITEMS,
+  DPAD_ITEMS,
+  ICON_TEMPLATES,
+  type IconTemplate,
+  type TemplateItem,
+} from '../editor-templates';
 import type { ColorDefinition } from '../game-text-tags';
+import { ColorPopover } from './color-popover';
 import { SpriteTemplateDropdown } from './sprite-template-dropdown';
 import { TemplateDropdown } from './template-dropdown';
 

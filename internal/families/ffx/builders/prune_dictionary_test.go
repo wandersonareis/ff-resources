@@ -6,9 +6,10 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/builders"
+	"ffresources/internal/families/ffx/codecs/macrodic"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/families/ffx/codecs/macrodic"
+	"ffresources/testdata/fixtures"
 )
 
 // chave de identificação da row no relatório de teste (Index + Name).
@@ -21,7 +22,7 @@ func testRowKey(r dto.TextRow) string {
 // standard): o original (data/ shape: só rows "name") não tem essas linhas, a
 // poda as remove e o rebuild grava o ponteiro simplified = standard.
 func TestPruneDicionarioEliminaSimplifiedFantasma(t *testing.T) {
-	raw, err := os.ReadFile("../../testData/FFX-2/binary/ffx_ps2/ffx2/master/new_uspc/menu/macrodic.dcp")
+	raw, err := os.ReadFile(fixtures.Path("FFX-2", "binary", "ffx_ps2", "ffx2", "master", "new_uspc", "menu", "macrodic.dcp"))
 	if err != nil {
 		t.Skipf("fixture macrodic indisponível: %v", err)
 	}

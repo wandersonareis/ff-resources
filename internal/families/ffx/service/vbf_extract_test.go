@@ -19,11 +19,12 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
 	"ffresources/internal/families/ffx/codecs/vbf"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
+	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // montarVbfSintetico escreve um .vbf com os arquivos pedidos (blocos
@@ -589,7 +590,7 @@ func TestVbfExportSelecaoIgnoraForaDeEscopo(t *testing.T) {
 func TestVbfExportSelecaoCaminhoDeTexto(t *testing.T) {
 	// Integração real: exporta o arquivo de evento carregado DO CONTAINER
 	// (não de data/) para o mesmo mods/edits dos exports normais.
-	fixtureRoot, err := filepath.Abs(filepath.Join("..", "..", "testData", "FFX", "binary"))
+	fixtureRoot, err := filepath.Abs(fixtures.Path("FFX", "binary"))
 	if err != nil {
 		t.Fatal(err)
 	}

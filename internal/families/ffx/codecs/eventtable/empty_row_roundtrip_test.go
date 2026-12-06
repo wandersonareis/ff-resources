@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 	testcommon "ffresources/testdata/ffx"
 )
 
@@ -28,8 +28,7 @@ func montaBinario(rows []*event.FieldString, content []byte) []byte {
 // volta com o texto da PRIMEIRA linha - conteudo de outra linha aparecendo na
 // carga, sem ref e sem destaque.
 func TestRoundTripComLinhasVazias(t *testing.T) {
-	root := filepath.Dir(testcommon.GetTestDataRootDirectory())
-	bin := filepath.Join(root, "testData", "FFX", "binary", "ffx_ps2", "ffx", "master",
+	bin := filepath.Join(testcommon.GetTestDataRootDirectory(), "FFX", "binary", "ffx_ps2", "ffx", "master",
 		"new_uspc", "battle", "btl", "system_01", "system_01.bin")
 	raw, err := os.ReadFile(bin)
 	if err != nil {

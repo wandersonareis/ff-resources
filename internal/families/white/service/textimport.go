@@ -28,6 +28,7 @@ package service
 // Nada em data/ é alterado.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -253,7 +254,7 @@ func textImportCandidateWins(a, b textImportRow) bool {
 
 // normalizedTextImportOptions garante um destino: a UI manda os flags
 // explícitos; chamadas antigas continuam gravando em mods/.
-func normalizedTextImportOptions(opts dto.TextImportOptions) dto.TextImportOptions {
+func normalizedTextImportOptions(opts common.TextImportOptions) common.TextImportOptions {
 	if !opts.WriteMods && !opts.InsertFilelist {
 		opts.WriteMods = true
 	}
@@ -405,7 +406,7 @@ func ReadUnitPrimaryContent(part string, unit *TextUnit) (*UnitContent, error) {
 // skip contém caminhos (relativos, minúsculos) de unidades que o bulk deixou
 // de fora pela precedência binário > texto. nil = importa todas.
 // source decide o baseline: data/partN (bulk) ou o filelist (nó do editor).
-func buildTextImportPlan(part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts dto.TextImportOptions) (*textImportPlan, error) {
+func buildTextImportPlan(part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts common.TextImportOptions) (*textImportPlan, error) {
 	p := parts.Get(part)
 	variant := strings.ToLower(strings.TrimSpace(opts.Variant))
 	if variant != "" && p.SiglaLanguage(variant) == "" {
@@ -806,12 +807,12 @@ func truncateImportText(s string) string {
 // PreviewImportTranslated varre <mods>/translated/text/<part> e devolve o
 // resumo do lote SEM aplicar.
 func (s *Service) PreviewImportTranslated(part string, kinds []string) (dto.ImportBatch, error) {
-	return s.PreviewImportTranslatedWithOptions(part, kinds, dto.TextImportOptions{WriteMods: true})
+	return s.PreviewImportTranslatedWithOptions(part, kinds, common.TextImportOptions{WriteMods: true})
 }
 
 // PreviewImportTranslatedWithOptions é o preview do lote com o destino
 // explícito; a fonte do baseline segue o destino (Comprimir/Inserir).
-func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string, opts dto.TextImportOptions) (batch dto.ImportBatch, retErr error) {
+func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string, opts common.TextImportOptions) (batch dto.ImportBatch, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("text.import.batch.preview", textOperationFields(part, "batch", "translated", "preview", nil))
 	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
@@ -872,7 +873,7 @@ func (s *Service) PreviewImportTranslatedWithOptions(part string, kinds []string
 }
 
 // ImportTranslated aplica o lote de texto com os destinos escolhidos.
-func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImportOptions) (batch dto.ImportBatch, retErr error) {
+func (s *Service) ImportTranslated(part string, kinds []string, opts common.TextImportOptions) (batch dto.ImportBatch, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("text.import.batch.apply", textOperationFields(part, "batch", "translated", "apply", nil))
 	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
@@ -939,7 +940,7 @@ func (s *Service) ImportTranslated(part string, kinds []string, opts dto.TextImp
 }
 
 // PreviewImport lê UM arquivo e devolve o resumo do modal "Importar de…".
-func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (summary dto.ImportSummary, retErr error) {
+func (s *Service) PreviewImport(part, path string, opts common.TextImportOptions) (summary dto.ImportSummary, retErr error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
 	op := logging.StartLongOperation("text.import.preview", textOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
@@ -969,7 +970,7 @@ func (s *Service) PreviewImport(part, path string, opts dto.TextImportOptions) (
 }
 
 // ImportFile aplica UM arquivo e devolve quantos textos mudaram.
-func (s *Service) ImportFile(part, path string, opts dto.TextImportOptions) (changed int, retErr error) {
+func (s *Service) ImportFile(part, path string, opts common.TextImportOptions) (changed int, retErr error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
 	op := logging.StartLongOperation("text.import.apply", textOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
@@ -1083,7 +1084,7 @@ func mergeImportSummary(dst *dto.ImportSummary, src dto.ImportSummary) {
 }
 
 // applyTextImportPlan reconstrói e entrega as unidades planejadas.
-func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts dto.TextImportOptions) error {
+func (s *Service) applyTextImportPlan(part string, plan *textImportPlan, opts common.TextImportOptions) error {
 	if len(plan.units) == 0 {
 		return nil
 	}

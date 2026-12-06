@@ -11,13 +11,7 @@ import {
 } from '../../app/progress-store';
 import { useWailsEvent } from '../../app/use-wails-event';
 import { Button } from '../ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '../ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
 import { ProgressBatchResult } from './progress-batch-result';
 import { ProgressStepRow } from './progress-step-row';
 

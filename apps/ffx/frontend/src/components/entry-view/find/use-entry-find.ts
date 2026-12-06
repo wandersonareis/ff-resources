@@ -16,6 +16,7 @@ import {
   toggleFindReplace,
   toggleFindWholeWord,
 } from '@/lib/ffx/find-store';
+import type { EntryFind, EntryFindMatch } from '@/lib/ffx/find-types';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
@@ -29,42 +30,7 @@ import { locFromVbfPath } from '@/lib/ffx/vbf-path';
 import type { EntryView } from '../entry-view-store';
 
 /** Um match da busca local: a linha da tabela + o intervalo no texto dela. */
-export interface EntryFindMatch {
-  rowKey: string;
-  range: FindRange;
-}
-
-/** O que a barra de busca e a tabela consomem do find da aba. */
-export interface EntryFind {
-  open: boolean;
-  query: string;
-  replaceText: string;
-  showReplace: boolean;
-  matchCase: boolean;
-  wholeWord: boolean;
-  /** Matches na ordem das rows (e, dentro da row, do texto). */
-  matches: EntryFindMatch[];
-  /** Destaque por linha (o ativo leva current=find-current). */
-  matchesByRow: Map<string, GameTextMark[]>;
-  /** Match ativo (null = nenhum). */
-  activeMatch: EntryFindMatch | null;
-  activeIndex: number;
-  hasQuery: boolean;
-  // ações de estado
-  openFind: () => void;
-  closeFind: () => void;
-  setQuery: (query: string) => void;
-  setReplaceText: (text: string) => void;
-  toggleReplace: () => void;
-  toggleMatchCase: () => void;
-  toggleWholeWord: () => void;
-  // navegação
-  next: () => void;
-  prev: () => void;
-  // substituição
-  replaceCurrent: () => void;
-  replaceAll: () => Promise<void>;
-}
+export type { EntryFind, EntryFindMatch };
 
 /**
  * Busca & substituição local no arquivo ABERTO — deriva os matches das rows

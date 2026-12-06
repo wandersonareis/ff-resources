@@ -16,13 +16,12 @@ import (
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
-	"ffresources/internal/shared/dto"
 )
 
 var ffxGameExeNames = []string{"FFX.exe", "FFX-2.exe"}
 
 // ValidateGameInstall valida o caminho configurado no app.
-func ValidateGameInstall() dto.GameInstallValidation {
+func ValidateGameInstall() common.GameInstallValidation {
 	path := ""
 	if svc := interactions.NewInteractionService(); svc != nil {
 		if cfg := svc.FFXAppConfig(); cfg != nil {
@@ -34,10 +33,10 @@ func ValidateGameInstall() dto.GameInstallValidation {
 
 // ValidateGameInstallAt valida um caminho explícito (executável ou pasta).
 // Nunca retorna erro de binding: problemas vão em Errors/Warnings.
-func ValidateGameInstallAt(path string) dto.GameInstallValidation {
-	res := dto.GameInstallValidation{
+func ValidateGameInstallAt(path string) common.GameInstallValidation {
+	res := common.GameInstallValidation{
 		Exe:        strings.TrimSpace(path),
-		Containers: []dto.GameInstallContainer{},
+		Containers: []common.GameInstallContainer{},
 		Warnings:   []string{},
 		Errors:     []string{},
 		OK:         true,
@@ -122,8 +121,8 @@ func ValidateGameInstallAt(path string) dto.GameInstallValidation {
 	return res
 }
 
-func probeFFXContainer(path, name string) dto.GameInstallContainer {
-	container := dto.GameInstallContainer{
+func probeFFXContainer(path, name string) common.GameInstallContainer {
+	container := common.GameInstallContainer{
 		Name:    name,
 		Path:    path,
 		Version: vbfVersionOf(name, "").String(),
@@ -173,7 +172,7 @@ func expectedFFXContainer(version common.GameVersion) string {
 	}
 }
 
-func hasValidContainer(containers []dto.GameInstallContainer, name string) bool {
+func hasValidContainer(containers []common.GameInstallContainer, name string) bool {
 	for _, container := range containers {
 		if container.OK && strings.EqualFold(container.Name, name) {
 			return true

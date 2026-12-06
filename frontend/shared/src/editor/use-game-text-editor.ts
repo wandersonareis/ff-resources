@@ -122,10 +122,7 @@ export function useGameTextEditor({
 
   // Paleta do idioma: no FF13 vem do catálogo (bytes do arquivo); null
   // significa indisponível, nunca uma paleta de outro idioma.
-  const palette = useMemo(
-    () => paletteFromCatalog(catalog ?? null, version),
-    [catalog, version],
-  );
+  const palette = useMemo(() => paletteFromCatalog(catalog ?? null, version), [catalog, version]);
 
   // O editor nasce com o catálogo da versão e NUNCA é recriado depois:
   // `value` fica FORA das deps de propósito. Recriar o editor a cada tecla

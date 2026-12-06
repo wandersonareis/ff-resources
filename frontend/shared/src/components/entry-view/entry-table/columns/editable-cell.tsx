@@ -1,6 +1,6 @@
 import { RotateCcw, Trash2 } from 'lucide-react';
-import { GameTextView } from '../../../game-text-view';
 import type { GameTextMark } from '../../../../editor/game-text-parser';
+import { GameTextView } from '../../../game-text-view';
 
 /**
  * Célula traduzida comum: texto editável (clique abre o editor) e os botões

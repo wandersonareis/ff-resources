@@ -21,14 +21,14 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/families/ffx/codecs/lockit"
 	"ffresources/internal/families/ffx/codecs/objectsfile"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
+	"ffresources/internal/shared/dto"
 )
 
 // seedVbfEditRoot copia os fixtures FFX para um root temporário (o mesmo

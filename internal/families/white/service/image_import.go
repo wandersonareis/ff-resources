@@ -20,6 +20,7 @@ package service
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/png"
@@ -210,15 +211,37 @@ func resolveImageImportTarget(part, containerDir, recordName string) (*imageImpo
 }
 
 // resolveImageImportTargetSource aceita o baseline "data" (bulk: somente
-// data/partN) ou "filelist" (nó do editor).
+// data/partN) ou "filelist" (nó do editor). Sem fonte explícita tenta data e
+// cai no filelist (registro que só existe depois de um insert em mods).
 func resolveImageImportTargetSource(part, containerDir, recordName, source string, variants ...string) (*imageImportTarget, error) {
-	if source == dto.ValidationSourceData || source == "" {
-		target, err := resolveImageImportTargetData(part, containerDir, recordName)
-		if err == nil || source == dto.ValidationSourceData {
-			return target, err
-		}
+	if source == dto.ValidationSourceFilelist {
+		return resolveImageImportTargetBaseline(part, containerDir, recordName, variants...)
 	}
-	return resolveImageImportTargetBaseline(part, containerDir, recordName, variants...)
+	target, dataErr := resolveImageImportTargetData(part, containerDir, recordName)
+	if dataErr == nil || source == dto.ValidationSourceData {
+		return target, dataErr
+	}
+	baseline, baseErr := resolveImageImportTargetBaseline(part, containerDir, recordName, variants...)
+	if baseErr == nil {
+		return baseline, nil
+	}
+	// Os dois falharam: o erro mais específico é o de data, exceto quando o
+	// container nem existe em data/partN — aí o filelist é o caminho certo.
+	if isContainerOutsideData(dataErr) {
+		return nil, baseErr
+	}
+	return nil, dataErr
+}
+
+// containerOutsideData marca a falha em que o container não é legível em
+// data/partN. É o único caso em que o erro do filelist é o mais informativo.
+type containerOutsideData struct{ msg string }
+
+func (e containerOutsideData) Error() string { return e.msg }
+
+func isContainerOutsideData(err error) bool {
+	var target containerOutsideData
+	return errors.As(err, &target)
 }
 
 // resolveImageImportTargetBaseline resolve o alvo pela visão de baseline
@@ -289,7 +312,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 	}
 	raw, err := readDataOnlyFile(part, containerRel)
 	if err != nil {
-		return nil, fmt.Errorf("%s", containerMissingMessage(containerRel))
+		return nil, containerOutsideData{msg: containerMissingMessage(containerRel)}
 	}
 	ref := ImageRef{Source: "data", Path: containerRel, Platform: ImagePlatformOf(containerRel)}
 	nodes, err := listContainerNodes(part, ref, raw)
@@ -730,13 +753,10 @@ func buildImportPreviewEntry(part, root, displayPath, variant string) dto.ImageI
 	// Caminho rápido: se o container já está em data/, não precisa montar a
 	// visão do filelist só para o preview. O conflito de filelist é checado
 	// no apply (InsertBlobs), onde a inserção realmente acontece.
-	target, err := resolveImageImportTargetData(part, dir, record)
+	target, err := resolveImageImportTargetSource(part, dir, record, "", variant)
 	if err != nil {
-		target, err = resolveImageImportTargetBaseline(part, dir, record, variant)
-		if err != nil {
-			entry.ValidationError = err.Error()
-			return entry
-		}
+		entry.ValidationError = err.Error()
+		return entry
 	}
 	if man, _, _ := loadInsertManifest(part); man != nil {
 		if c := CheckFilelistConflictVariant(part, []string{target.containerRel, target.payloadRel}, variant); c.Changed {

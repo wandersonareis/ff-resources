@@ -1,12 +1,11 @@
 package service
 
 import (
+	"ffresources/internal/families/ffx/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"ffresources/internal/shared/dto"
 )
 
 type fakeGameExeStore struct {
@@ -18,13 +17,13 @@ func (f *fakeGameExeStore) SetGameExeLocation(path string) {
 	f.exe = path
 }
 
-func fakeValidate(root string) func(string) dto.GameInstallValidation {
-	return func(path string) dto.GameInstallValidation {
+func fakeValidate(root string) func(string) common.GameInstallValidation {
+	return func(path string) common.GameInstallValidation {
 		if path == "" {
-			return dto.GameInstallValidation{OK: true}
+			return common.GameInstallValidation{OK: true}
 		}
 		ok := strings.HasPrefix(path, root)
-		return dto.GameInstallValidation{
+		return common.GameInstallValidation{
 			Exe:        path,
 			Root:       root,
 			Configured: true,
@@ -85,8 +84,8 @@ func TestEnsureKeepsInvalidWithoutCandidate(t *testing.T) {
 	store := &fakeGameExeStore{exe: invalid}
 	svc := NewGameInstallService(store)
 	svc.locateAll = func(uint32) []string { return nil }
-	svc.validate = func(path string) dto.GameInstallValidation {
-		return dto.GameInstallValidation{Exe: path, Configured: true, OK: false, Errors: []string{"invalido"}}
+	svc.validate = func(path string) common.GameInstallValidation {
+		return common.GameInstallValidation{Exe: path, Configured: true, OK: false, Errors: []string{"invalido"}}
 	}
 
 	svc.EnsureGameInstallResolved()

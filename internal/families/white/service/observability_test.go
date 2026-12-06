@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,7 @@ func TestImageFilelistAndYkdOperationsEmitSafeUsageEvents(t *testing.T) {
 	_ = svc.ImportImage("part1", "invalid", "missing.dds", dto.ImageImportOptions{WriteMods: true})
 	_, _ = svc.ExtractFilelistEntries("part1", "missing", nil, false)
 	_, _ = svc.ExtractFilelistToData("part1", "missing", nil, false)
-	_, _ = svc.ApplyYkdText("part1", "invalid", dto.YkdTextPatch{})
+	_, _ = svc.ApplyYkdText("part1", "invalid", common.YkdTextPatch{})
 
 	for _, operation := range []string{"image.extract", "image.delete", "image.import", "filelist.extract", "image.quads.apply"} {
 		found := false
@@ -82,7 +83,7 @@ func TestTextOperationsEmitSafeUsageEvents(t *testing.T) {
 	defer remove()
 	svc := &Service{}
 	missing := filepath.Join(t.TempDir(), "nao-existe.json")
-	opts := dto.TextImportOptions{WriteMods: true}
+	opts := common.TextImportOptions{WriteMods: true}
 
 	_, _ = svc.PreviewImport("part1", missing, opts)
 	_, _ = svc.ExportArtifactBatch(nil, "part1", nil, "invalido", dto.ExportOptions{})

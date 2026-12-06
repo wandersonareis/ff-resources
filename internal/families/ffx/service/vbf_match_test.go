@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
 	"ffresources/internal/families/ffx/codecs/lockit"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // Caminhos reais tirados do índice de FFX_Data.vbf e FFX2_Data.vbf — se o

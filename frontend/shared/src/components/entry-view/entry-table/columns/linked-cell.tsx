@@ -1,7 +1,7 @@
 import { GitBranch } from 'lucide-react';
-import { GameTextView } from '../../../game-text-view';
-import type { GameTextMark } from '../../../../editor/game-text-parser';
 import { LINKED_SIDE } from '../../../../app/hash-ref';
+import type { GameTextMark } from '../../../../editor/game-text-parser';
+import { GameTextView } from '../../../game-text-view';
 
 /**
  * Célula de linha LINKADA (ref dedupada): o texto da def em cor própria, com

@@ -6,12 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	ffxstr "ffresources/internal/families/ffx/codecs/strings"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx2"
+	ffxstr "ffresources/internal/families/ffx/codecs/strings"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
+	"ffresources/testdata/fixtures"
 )
 
 // chunkmapProjectRoot sobe do diretório do teste até a raiz do módulo
@@ -52,20 +53,26 @@ func preparePointerGuardCharsets(t *testing.T) {
 func readPointerGuardBinary(t *testing.T, version common.GameVersion, pattern string) []byte {
 	t.Helper()
 	game := "ffx2"
+	arvore := "FFX-2"
 	if version == common.GameVersionFFX {
 		game = "ffx"
+		arvore = "FFX"
 	}
 	root := chunkmapProjectRoot()
-	suffix := filepath.Join("build", "bin", "data", "ffx_ps2", game, "master", "new_uspc", filepath.FromSlash(pattern))
-	candidates := []string{suffix}
-	if version == common.GameVersionFFX {
-		candidates = append(candidates, filepath.Join("testData", "FFX", "binary", "ffx_ps2", game, "master", "new_uspc", filepath.FromSlash(pattern)))
-	} else {
-		candidates = append(candidates, filepath.Join("testData", "FFX-2", "binary", "ffx_ps2", game, "master", "new_uspc", filepath.FromSlash(pattern)))
+	suffix := filepath.Join("ffx_ps2", game, "master", "new_uspc", filepath.FromSlash(pattern))
+	candidates := []string{
+		filepath.Join("build", "bin", "data", suffix),
+		filepath.Join("apps", "ffx", "build", "bin", "data", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", suffix),
+		fixtures.Path(arvore, "binary", suffix),
+		filepath.Join("examples", filepath.FromSlash(pattern)),
 	}
-	candidates = append(candidates, filepath.Join("examples", filepath.FromSlash(pattern)))
 	for _, candidate := range candidates {
-		data, err := os.ReadFile(filepath.Join(root, candidate))
+		path := candidate
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(root, path)
+		}
+		data, err := os.ReadFile(path)
 		if err == nil {
 			return data
 		}

@@ -138,10 +138,12 @@ export function isFf13Version(version: string): boolean {
 export function colorsForVersion(version: string): ColorDefinition[] {
   const ff13 = isFf13Version(version);
   const table = ff13 ? FF13_KNOWN_COLORS : KNOWN_COLORS;
-  return Object.values(table)
-    // Só `White` é reset; `PureWhite` (part2/3) é uma cor real.
-    .filter((c) => c.name.toUpperCase() !== 'WHITE')
-    .map((c) => (ff13 ? c : { ...c, tag: `{CLR:${c.name}}` }));
+  return (
+    Object.values(table)
+      // Só `White` é reset; `PureWhite` (part2/3) é uma cor real.
+      .filter((c) => c.name.toUpperCase() !== 'WHITE')
+      .map((c) => (ff13 ? c : { ...c, tag: `{CLR:${c.name}}` }))
+  );
 }
 
 export const COLOR_RESET_TAG = 'WHITE';
@@ -386,8 +388,7 @@ export function getResolvedColorFromTag(
   const normalized = tagName.trim().toUpperCase();
   if (!normalized) return null;
   if (normalized === COLOR_RESET_TAG) return { hex: null, isReset: true };
-  const known =
-    FF13_KNOWN_COLORS[normalized] ?? KNOWN_COLORS[normalized];
+  const known = FF13_KNOWN_COLORS[normalized] ?? KNOWN_COLORS[normalized];
   if (known) {
     if (known.name.toUpperCase() === COLOR_RESET_TAG) return { hex: null, isReset: true };
     return { hex: known.hex, isReset: false };
@@ -417,14 +418,7 @@ const LOCKED_ASIS_PREFIXES = ['CMD:', 'HEX:', 'UNKCHR:', 'UNKDBLCHR:', 'UNKTPLCH
 
 // Classes do FF13 cujo valor é calculado no jogo: o tradutor não escolhe o
 // byte, então o chip é bloqueado (VAR já era).
-const FF13_LOCKED_PREFIXES = [
-  'VAR:',
-  'CTR:',
-  'KEY:',
-  'RAW:',
-  'B:',
-  'PAGE:',
-];
+const FF13_LOCKED_PREFIXES = ['VAR:', 'CTR:', 'KEY:', 'RAW:', 'B:', 'PAGE:'];
 
 /**
  * Indica se a tag é bloqueada (CMD, HEX, UNK ou VAR).
@@ -460,7 +454,9 @@ export function extractChipLabel(inner: string): string {
   const head = segments[0].toUpperCase();
   // Espaços: um símbolo visível, nunca um tab.
   if (head === 'SPACE' || head === 'TEXT_U3000') return '⍽';
-  const pairClass = ['VAR', 'CTR', 'KEY', 'PAGE', 'NL', 'SPACE', 'RAW', 'ICON', 'BTN'].includes(head);
+  const pairClass = ['VAR', 'CTR', 'KEY', 'PAGE', 'NL', 'SPACE', 'RAW', 'ICON', 'BTN'].includes(
+    head,
+  );
   const namelessFf13 =
     (pairClass && segments.length === 3) || (head === 'B' && segments.length === 2);
   if (namelessFf13) return `{${trimmed}}`;

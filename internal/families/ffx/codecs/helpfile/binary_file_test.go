@@ -3,23 +3,23 @@ package helpfile
 import (
 	"bytes"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/fixtures"
 )
 
 // Fixtures dos painéis de ajuda em testData (mesma árvore new_uspc do jogo).
 var (
-	testNowHelpPath     = filepath.Join("..", "..", "..", "testData", "FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "now_help", "now_help.sps2")
-	testNowHelpPagePath = filepath.Join("..", "..", "..", "testData", "FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "now_help", "now_help_page.sps2")
-	testMonBokuPath     = filepath.Join("..", "..", "..", "testData", "FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "mon_boku", "mon_boku.sps2")
-	testSMonitorPath    = filepath.Join("..", "..", "..", "testData", "FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "s_monitor", "s_monitor.sps2")
-	testDvdcopyPath     = filepath.Join("..", "..", "..", "testData", "FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "dvdcopy", "dvdcopy.sps2")
-	testDvdcopyPagePath = filepath.Join("..", "..", "..", "testData", "FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "dvdcopy", "dvdcopy_page.sps2")
+	testNowHelpPath     = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "now_help", "now_help.sps2")
+	testNowHelpPagePath = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "now_help", "now_help_page.sps2")
+	testMonBokuPath     = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "mon_boku", "mon_boku.sps2")
+	testSMonitorPath    = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "s_monitor", "s_monitor.sps2")
+	testDvdcopyPath     = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "dvdcopy", "dvdcopy.sps2")
+	testDvdcopyPagePath = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "dvdcopy", "dvdcopy_page.sps2")
 )
 
 func loadFixture(t *testing.T, path, name string) ([]byte, *HelpBinaryFile) {

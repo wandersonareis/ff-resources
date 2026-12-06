@@ -39,9 +39,7 @@ export function ProgressBatchResult({ batch }: { batch: ProgressBatch }) {
         // o texto desce para a linha de baixo.
         <p className="text-center text-xs tabular-nums text-muted-foreground wrap-anywhere">
           {fmt(batch.written)} arquivo(s){batch.destination ? ':' : ''}
-          {batch.destination ? (
-            <span className="mt-0.5 block">{batch.destination}</span>
-          ) : null}
+          {batch.destination ? <span className="mt-0.5 block">{batch.destination}</span> : null}
         </p>
       ) : null}
     </div>

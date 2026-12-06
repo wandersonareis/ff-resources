@@ -5,7 +5,7 @@ import (
 	"os"
 	"time"
 
-	"ffresources/internal/platform/appmenu"
+	"ffresources/apps/ffx/backend/menu"
 	"ffresources/internal/platform/appupdater"
 	"ffresources/internal/platform/appwindows"
 	"ffresources/internal/shared/apppresence"
@@ -134,11 +134,11 @@ func main() {
 	}
 
 	// Menu nativo do app (backend puro, zero JS): os handlers moram em
-	// backend/appmenu e as operações em backend/appcore — o mesmo núcleo
-	// que um CLI futuro usaria. Instalado após o app existir e antes do
+	// backend/menu e as operações em internal/families/ffx/appcore — o mesmo
+	// núcleo que um CLI futuro usaria. Instalado após o app existir e antes do
 	// event loop.
-	menuController := appmenu.NewController()
-	app.Menu.Set(appmenu.Build(app, menuController))
+	menuController := menu.NewController()
+	app.Menu.Set(menu.Build(app, menuController))
 
 	// Logo da janela Sobre: o go:embed do appwindows não alcança docs/,
 	// então quem embute é o main e injeta aqui (o Sobre é HTML puro — o

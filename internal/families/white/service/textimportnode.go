@@ -4,6 +4,7 @@ package service
 //   .json/.strings/.csv/.xlsx/.po → artefato de texto (chaves/rows)
 //   .ztr/.bin                     → binário/container (só tamanho; TODO conteúdo)
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -28,7 +29,7 @@ func isTextArtifactFormat(ext string) bool {
 }
 
 // PreviewImportNode valida UM arquivo contra a unidade alvo.
-func prepareNodeOptions(part, path string, opts *dto.TextImportOptions) error {
+func prepareNodeOptions(part, path string, opts *common.TextImportOptions) error {
 	if opts == nil {
 		return nil
 	}
@@ -47,13 +48,13 @@ func prepareNodeOptions(part, path string, opts *dto.TextImportOptions) error {
 	return nil
 }
 
-func (s *Service) PreviewImportNode(part, unitID, path string, opts dto.TextImportOptions) (summary dto.ImportSummary, retErr error) {
+func (s *Service) PreviewImportNode(part, unitID, path string, opts common.TextImportOptions) (summary dto.ImportSummary, retErr error) {
 	op := logging.StartLongOperation("text.import.node.preview", textOperationFields(part, "node", nodeImportFormat(path), "preview", nil))
 	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	return s.previewImportNode(part, unitID, path, opts)
 }
 
-func (s *Service) previewImportNode(part, unitID, path string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) previewImportNode(part, unitID, path string, opts common.TextImportOptions) (dto.ImportSummary, error) {
 	if err := prepareNodeOptions(part, path, &opts); err != nil {
 		return dto.ImportSummary{}, err
 	}
@@ -68,7 +69,7 @@ func (s *Service) previewImportNode(part, unitID, path string, opts dto.TextImpo
 }
 
 // ImportNode revalida e aplica o arquivo na unidade.
-func (s *Service) ImportNode(part, unitID, path string, opts dto.TextImportOptions) (summary dto.ImportSummary, retErr error) {
+func (s *Service) ImportNode(part, unitID, path string, opts common.TextImportOptions) (summary dto.ImportSummary, retErr error) {
 	op := logging.StartLongOperation("text.import.node.apply", textOperationFields(part, "node", nodeImportFormat(path), "apply", nil))
 	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
 	opts = normalizedTextImportOptions(opts)
@@ -114,7 +115,7 @@ func findArtifactEntry(part, unitID string, c dto.Collection) (dto.FileEntry, st
 // previewImportNodeText valida chaves/rows contra o nó do filelist (sem
 // aplicar). O serviço compara por ocorrência de chave: 1+ casada = compatível;
 // nenhuma = incompatível.
-func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) previewImportNodeText(part, unitID, path, ext string, opts common.TextImportOptions) (dto.ImportSummary, error) {
 	unitID = strings.TrimSpace(unitID)
 	summary := dto.ImportSummary{
 		Path: path, Format: ext, Version: part, Unit: unitID, Variant: opts.Variant,
@@ -208,7 +209,7 @@ func textNodeRowName(row dto.TextRow) string {
 }
 
 // previewImportNodeBinary valida o conteúdo (chaves ZTR) além do tamanho.
-func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) previewImportNodeBinary(part, unitID, path, ext string, opts common.TextImportOptions) (dto.ImportSummary, error) {
 	opts = normalizedTextImportOptions(opts)
 	summary := dto.ImportSummary{
 		Path: path, Format: ext, Version: part, Unit: unitID, Variant: opts.Variant,
@@ -318,7 +319,7 @@ func applyTextReportToSummary(summary *dto.ImportSummary, report contentvalidati
 	summary.Errors = append(summary.Errors, errors...)
 }
 
-func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto.TextImportOptions) error {
+func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts common.TextImportOptions) error {
 	mode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
 	_, unit, err := resolveBaselineTextUnit(part, unitID, mode, opts.Variant)
 	if err != nil {
@@ -365,7 +366,7 @@ func (s *Service) applyImportNodeBinary(part, unitID, path, ext string, opts dto
 	return nil
 }
 
-func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.ImportSummary, source string, opts dto.TextImportOptions) (dto.ImportSummary, error) {
+func (s *Service) applyImportNodeText(part, unitID, path string, summary dto.ImportSummary, source string, opts common.TextImportOptions) (dto.ImportSummary, error) {
 	c, _, _, err := parseTextArtifact(path)
 	if err != nil {
 		return summary, err

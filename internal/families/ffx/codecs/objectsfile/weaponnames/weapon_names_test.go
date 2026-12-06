@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx"
 	"ffresources/internal/families/ffx/codecs/objectsfile/weaponnames"
-	testcommon "ffresources/testdata/ffx"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/fixtures"
 )
 
 /*
@@ -44,7 +44,7 @@ func TestMain(m *testing.M) {
 }
 
 func projectRoot() string {
-	return filepath.Dir(testcommon.GetTestDataRootDirectory())
+	return fixtures.RepoRoot()
 }
 
 // readReference lê o w_name.bin de referência (build/bin/data é a fonte
@@ -53,8 +53,8 @@ func readReference(t *testing.T) []byte {
 	t.Helper()
 	suffix := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", filepath.FromSlash(weaponnames.Pattern))
 	candidates := []string{
-		filepath.Join("build", "bin", "data", suffix),
-		filepath.Join("testData", "FFX", "binary", suffix),
+		filepath.Join("apps", "ffx", "build", "bin", "data", suffix),
+		fixtures.Path("FFX", "binary", suffix),
 		filepath.Join("examples", filepath.FromSlash(weaponnames.Pattern)),
 	}
 	for _, rel := range candidates {

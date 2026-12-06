@@ -17,13 +17,14 @@ import (
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // useFFXRoot aponta a raiz de gamefiles para os fixtures do FFX (macrodic,
 // lockit e afins são lidos da árvore pelo runtime de texto).
 func useFFXRoot(t *testing.T) string {
 	t.Helper()
-	root := abs(t, filepath.Join("..", "..", "testData", "FFX", "binary"))
+	root := abs(t, fixtures.Path("FFX", "binary"))
 	prev, prevMods := common.GameFilesRoot, common.DisableMods
 	common.GameFilesRoot = root
 	t.Cleanup(func() {
@@ -36,7 +37,7 @@ func useFFXRoot(t *testing.T) string {
 // useFFX2Root é o useFFXRoot da árvore do FFX-2.
 func useFFX2Root(t *testing.T) string {
 	t.Helper()
-	root := abs(t, filepath.Join("..", "..", "testData", "FFX-2", "binary"))
+	root := abs(t, fixtures.Path("FFX-2", "binary"))
 	prev, prevMods := common.GameFilesRoot, common.DisableMods
 	common.GameFilesRoot = root
 	t.Cleanup(func() {
@@ -602,10 +603,7 @@ func TestExportTextObjectsLockitMacroHelp(t *testing.T) {
 // escritores do frontend (common.WriteBytesToFile), não do appcore.
 func TestExportTextoLivreDentroDaArvore(t *testing.T) {
 	ctx := context.Background()
-	fxRoot, err := filepath.Abs(filepath.Join("..", "..", "testData", "FFX", "binary"))
-	if err != nil {
-		t.Fatalf("abs: %v", err)
-	}
+	fxRoot := fixtures.Path("FFX", "binary")
 	macrodic := filepath.Join(fxRoot, "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
 	src := filepath.Join(fxRoot, "ffx_ps2", "ffx", "master", "new_uspc", "event", "obj_ps3", "az", "azit0000", "azit0000.bin")
 

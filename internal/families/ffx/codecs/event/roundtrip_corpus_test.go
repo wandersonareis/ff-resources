@@ -32,11 +32,11 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/families/ffx/codecs/reader"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
 	testcommon "ffresources/testdata/ffx"
 )
 
@@ -55,7 +55,6 @@ type corpusArquivo struct {
 }
 
 func TestCodecRoundTripCorpusDisponivel(t *testing.T) {
-	repoRoot := filepath.Dir(testcommon.GetTestDataRootDirectory())
 	arvores := []struct {
 		version common.GameVersion
 		dir     string
@@ -66,7 +65,7 @@ func TestCodecRoundTripCorpusDisponivel(t *testing.T) {
 
 	testados := 0
 	for _, arvore := range arvores {
-		binRoot := filepath.Join(repoRoot, "testData", arvore.dir, "binary")
+		binRoot := filepath.Join(testcommon.GetTestDataRootDirectory(), arvore.dir, "binary")
 		if _, err := os.Stat(binRoot); err != nil {
 			continue // árvore ausente: o que estiver disponível, testa
 		}

@@ -16,6 +16,7 @@ package service
 // TODO(binarios): importar duplas de binário (tabela + payload) não existe.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"io/fs"
 	"os"
@@ -251,7 +252,7 @@ func bulkTextFilesVariant(part, variant, format string, includeEdits bool) (file
 // artefatos. É a entrada do serviço de validação: um job por unidade.
 // O Metadata.Key é a autoridade; uma entrada que declara outra part fica de
 // fora mesmo estando na pasta ativa.
-func (s *Service) bulkTextItems(part, format string, opts dto.TextImportOptions) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
+func (s *Service) bulkTextItems(part, format string, opts common.TextImportOptions) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
 	files, other, err := bulkTextFilesVariant(part, opts.SourceVariant, format, opts.IncludeEdits)
 	if err != nil {
 		return nil, 0, 0, nil, nil, err
@@ -359,37 +360,37 @@ func bulkFormatList(formats []dto.BulkTextFormat) string {
 
 // PreviewBulkImport monta o sumário SEM aplicar com o destino padrão
 // (Comprimir). Mantido para compatibilidade; a UI usa a variante com options.
-func (s *Service) PreviewBulkImport(part, mode, textFormat string) (dto.BulkImportPreview, error) {
-	return s.PreviewBulkImportWithOptions(part, mode, textFormat, dto.TextImportOptions{WriteMods: true})
+func (s *Service) PreviewBulkImport(part, mode, textFormat string) (common.BulkImportPreview, error) {
+	return s.PreviewBulkImportWithOptions(part, mode, textFormat, common.TextImportOptions{WriteMods: true})
 }
 
 // previewBulkImportOne monta o sumário SEM aplicar para UMA fonte/alvo. Conta tudo o que
 // foi encontrado e calcula o que o modo/destino escolhido realmente aplica.
-func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts dto.TextImportOptions) (preview dto.BulkImportPreview, retErr error) {
+func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts common.TextImportOptions) (preview common.BulkImportPreview, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("bulk.import.preview", textOperationFields(part, "bulk", textFormat, mode, nil))
 	defer func() { op.Finish(retErr, countsFromBulkPreview(preview)) }()
 	opts = normalizedTextImportOptions(opts)
 	if opts.InsertFilelist && !insertAvailable(part) {
-		return dto.BulkImportPreview{}, fmt.Errorf(
+		return common.BulkImportPreview{}, fmt.Errorf(
 			"inserir no filelist exige uma instalação válida do jogo para %s", part)
 	}
 	mode = normalizeBulkMode(mode)
 	format := normalizeBulkTextFormat(textFormat)
 	formats, ferr := detectBulkTextFormatsVariant(part, opts.SourceVariant, opts.IncludeEdits)
 	if ferr != nil {
-		return dto.BulkImportPreview{}, ferr
+		return common.BulkImportPreview{}, ferr
 	}
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	baseMode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
 	root, _ := config.PartRoot("mods", part)
-	out := dto.BulkImportPreview{
+	out := common.BulkImportPreview{
 		Mode: mode, Format: format, Root: root,
 		AvailableFormats: formats,
 		SourceLang:       config.DefaultLanguage(),
 		TargetLang:       config.TargetLanguage(),
-		Artifacts:        []dto.BulkPreviewArtifact{},
-		Issues:           []dto.BulkImportIssue{},
+		Artifacts:        []common.BulkPreviewArtifact{},
+		Issues:           []common.BulkImportIssue{},
 		Warnings:         []string{},
 		Errors:           []string{},
 	}
@@ -408,7 +409,7 @@ func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts dto.T
 			out.Warnings = append(out.Warnings, v.Warnings...)
 			for _, e := range v.Errors {
 				out.Errors = append(out.Errors, e)
-				out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "binary", Path: v.Rel, Reason: e})
+				out.Issues = append(out.Issues, common.BulkImportIssue{Kind: "binary", Path: v.Rel, Reason: e})
 			}
 			if v.Compatible {
 				validBinaries = append(validBinaries, binaries[i])
@@ -439,7 +440,7 @@ func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts dto.T
 		out.Warnings = append(out.Warnings, textWarn...)
 		for _, e := range textErrs {
 			out.Errors = append(out.Errors, e)
-			out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
+			out.Issues = append(out.Issues, common.BulkImportIssue{Kind: "text", Reason: e})
 		}
 		textVals, err = s.ValidateTexts(part, source, textItems)
 		if err != nil {
@@ -459,7 +460,7 @@ func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts dto.T
 			}
 			for _, e := range v.Errors {
 				out.Errors = append(out.Errors, e)
-				out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
+				out.Issues = append(out.Issues, common.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
 			}
 			if v.Found && v.Compatible {
 				if !seenText[v.UnitID] {
@@ -492,7 +493,7 @@ func (s *Service) previewBulkImportOne(part, mode, textFormat string, opts dto.T
 		}
 		for _, e := range v.Errors {
 			out.Errors = append(out.Errors, e)
-			out.Issues = append(out.Issues, dto.BulkImportIssue{Kind: "image", Path: v.Path, Reason: e})
+			out.Issues = append(out.Issues, common.BulkImportIssue{Kind: "image", Path: v.Path, Reason: e})
 		}
 		if v.Found && v.Compatible {
 			imageFound = append(imageFound, v)
@@ -570,7 +571,7 @@ type bulkArtifactAgg struct {
 // vira uma linha; um arquivo por unidade vira uma linha por arquivo. O total
 // de linhas do preview é deduplicado por unidade; aqui cada artefato mostra o
 // que ELE contém, inclusive unidades que perdem para binário ou duplicadas.
-func bulkPreviewArtifacts(root string, vals []dto.TextValidation, winners map[string]dto.TextValidation, selected, ignored, unchanged map[string]bool) []dto.BulkPreviewArtifact {
+func bulkPreviewArtifacts(root string, vals []dto.TextValidation, winners map[string]dto.TextValidation, selected, ignored, unchanged map[string]bool) []common.BulkPreviewArtifact {
 	byPath := map[string]*bulkArtifactAgg{}
 	for _, v := range vals {
 		path := bulkArtifactDisplayPath(root, v.Path)
@@ -602,10 +603,10 @@ func bulkPreviewArtifacts(root string, vals []dto.TextValidation, winners map[st
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
-	out := make([]dto.BulkPreviewArtifact, 0, len(paths))
+	out := make([]common.BulkPreviewArtifact, 0, len(paths))
 	for _, path := range paths {
 		a := byPath[path]
-		out = append(out, dto.BulkPreviewArtifact{
+		out = append(out, common.BulkPreviewArtifact{
 			Path:    path,
 			Units:   a.units,
 			Rows:    a.rows,
@@ -682,7 +683,7 @@ func bulkBinarySizeWarnings(part string, files []bulkBinaryFile, mode baselineMo
 
 // applyBulkBinaries insere no filelist os binários já comprimidos em mods/.
 // Caminho fora do filelist vira AVISO (não erro): o binário continua em mods/.
-func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dto.TextImportOptions, res *dto.BulkImportResult) {
+func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts common.TextImportOptions, res *common.BulkImportResult) {
 	if !opts.InsertFilelist || len(files) == 0 {
 		return
 	}
@@ -690,7 +691,7 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 	for _, f := range files {
 		b, err := os.ReadFile(f.Path)
 		if err != nil {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "binary", Path: f.Rel, Reason: err.Error()})
+			res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "binary", Path: f.Rel, Reason: err.Error()})
 			res.BinaryErrors++
 			continue
 		}
@@ -701,7 +702,7 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 	}
 	outcomes, err := s.InsertBlobs(part, items, opts.FilelistConflictResolution)
 	if err != nil {
-		res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "binary", Reason: "filelist: " + err.Error()})
+		res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "binary", Reason: "filelist: " + err.Error()})
 		res.BinaryErrors++
 	}
 	for _, o := range outcomes {
@@ -715,22 +716,22 @@ func (s *Service) applyBulkBinaries(part string, files []bulkBinaryFile, opts dt
 }
 
 // importBulkOne valida de novo e aplica o lote para UMA fonte/alvo.
-func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImportOptions) (res dto.BulkImportResult, retErr error) {
+func (s *Service) importBulkOne(part, mode, textFormat string, opts common.TextImportOptions) (res common.BulkImportResult, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("bulk.import.apply", textOperationFields(part, "bulk", textFormat, mode, nil))
 	defer func() { op.Finish(retErr, countsFromBulkResult(res)) }()
 	opts = normalizedTextImportOptions(opts)
 	if opts.InsertFilelist && !insertAvailable(part) {
-		return dto.BulkImportResult{}, fmt.Errorf(
+		return common.BulkImportResult{}, fmt.Errorf(
 			"inserir no filelist exige uma instalação válida do jogo para %s", part)
 	}
 	mode = normalizeBulkMode(mode)
 	format := normalizeBulkTextFormat(textFormat)
 	source := validationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	baseMode := baselineModeFor(opts.WriteMods, opts.InsertFilelist)
-	res = dto.BulkImportResult{
+	res = common.BulkImportResult{
 		Mode:     mode,
-		Issues:   []dto.BulkImportIssue{},
+		Issues:   []common.BulkImportIssue{},
 		Warnings: []string{},
 	}
 	// O formato é uma ESCOLHA explícita: sem seleção não há fallback. Se há
@@ -756,7 +757,7 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 				res.Warnings = append(res.Warnings, "binário: "+w)
 			}
 			for _, e := range v.Errors {
-				res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "binary", Path: v.Rel, Reason: e})
+				res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "binary", Path: v.Rel, Reason: e})
 				res.BinaryErrors++
 			}
 			if v.Compatible {
@@ -786,7 +787,7 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 			res.Warnings = append(res.Warnings, "texto: "+w)
 		}
 		for _, e := range textErrs {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
+			res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "text", Reason: e})
 			res.TextErrors++
 		}
 		textVals, err := s.ValidateTexts(part, source, textItems)
@@ -799,7 +800,7 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 				res.Warnings = append(res.Warnings, "texto: "+w)
 			}
 			for _, e := range v.Errors {
-				res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
+				res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "text", Path: v.Path, Reason: e})
 				res.TextErrors++
 			}
 			if v.Found && v.Compatible {
@@ -836,7 +837,7 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 		plan.units = kept
 		plan.summary.ChangedTexts = changed
 		for _, e := range plan.batch.Errors {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: e})
+			res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "text", Reason: e})
 			res.TextErrors++
 		}
 		for _, w := range plan.batch.Warnings {
@@ -844,7 +845,7 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 		}
 		if len(plan.units) > 0 {
 			if aerr := s.applyTextImportPlan(part, plan, opts); aerr != nil {
-				res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "text", Reason: aerr.Error()})
+				res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "text", Reason: aerr.Error()})
 				res.TextErrors++
 			} else {
 				// TextsApplied é UNIDADE; ChangedTexts é LINHA. São métricas
@@ -887,7 +888,7 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 			res.Warnings = append(res.Warnings, "imagem: "+w)
 		}
 		for _, e := range v.Errors {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "image", Path: v.Path, Reason: e})
+			res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "image", Path: v.Path, Reason: e})
 			res.ImageErrors++
 		}
 		if !v.Found || !v.Compatible {
@@ -913,13 +914,13 @@ func (s *Service) importBulkOne(part, mode, textFormat string, opts dto.TextImpo
 			Entries:        entries,
 		})
 		if oerr != nil {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "image", Reason: oerr.Error()})
+			res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "image", Reason: oerr.Error()})
 			res.ImageErrors++
 			continue
 		}
 		res.ImagesApplied += len(out.Updated)
 		for _, f := range out.Failed {
-			res.Issues = append(res.Issues, dto.BulkImportIssue{Kind: "image", Reason: f})
+			res.Issues = append(res.Issues, common.BulkImportIssue{Kind: "image", Reason: f})
 			res.ImageErrors++
 		}
 		for _, w := range out.Warnings {

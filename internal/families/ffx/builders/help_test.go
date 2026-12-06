@@ -11,20 +11,19 @@ import (
 	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/artifact"
+	_ "ffresources/internal/shared/artifact/json"
 	_ "ffresources/internal/shared/artifact/strings"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 	"ffresources/testdata/ffx/tempdir"
+	"ffresources/testdata/fixtures"
 )
 
 // Copia a árvore help/ dos fixtures para um GameFilesRoot temporário: o e2e
 // edita e regrava os binários sem tocar nos fixtures.
 func seedTempHelpRoot(t *testing.T) string {
 	t.Helper()
-	fixtureRoot, err := filepath.Abs(filepath.Join("..", "..", "testData", "FFX", "binary"))
-	if err != nil {
-		t.Fatalf("abs: %v", err)
-	}
+	fixtureRoot := fixtures.Path("FFX", "binary")
 	tempRoot := tempdir.TempDir(t)
 	if err := os.CopyFS(tempRoot, os.DirFS(fixtureRoot)); err != nil {
 		t.Fatalf("copy fixture: %v", err)

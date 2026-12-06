@@ -1,10 +1,10 @@
 'use client';
 
 import { Copy, FlipVertical, RefreshCw } from 'lucide-react';
+import { ImageExportFormatMenu } from '@/components/entry-view/image-panel/image-export-format-menu';
 import { Button } from '@/components/ui/button';
 import { SHORTCUTS, shortcutTip } from '@/lib/ffx/shortcuts';
 import { ImageExportMenu } from './export-menu';
-import { ImageExportFormatMenu } from './image-export-format-menu';
 import { ImageImportMenu } from './import-menu';
 import type { ImageBusy } from './use-image-actions';
 

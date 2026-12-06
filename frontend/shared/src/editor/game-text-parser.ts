@@ -9,8 +9,8 @@ import {
   isFf13Version,
   isLockedTagInner,
 } from './game-text-tags';
-import type { ChipValidator } from './tag-catalog';
 import { NEWLINE_SPLIT_RE, newlineTag } from './line-breaks';
+import type { ChipValidator } from './tag-catalog';
 
 /** Um destaque (intervalo) do texto em <mark> — busca. */
 export interface GameTextMark {
@@ -182,9 +182,7 @@ export const gameTextParser = {
         }
 
         if (colorInfo) {
-          currentColor = colorInfo.isReset
-            ? null
-            : { hex: colorInfo.hex, tag: colorInfo.tag };
+          currentColor = colorInfo.isReset ? null : { hex: colorInfo.hex, tag: colorInfo.tag };
         } else if (fontTag) {
           italicActive = fontTag === 'italic';
         } else {

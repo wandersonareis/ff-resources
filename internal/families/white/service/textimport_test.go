@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -87,7 +88,7 @@ func TestTextImportModsPartial(t *testing.T) {
 	}
 
 	batch, err := svc.ImportTranslated("part1", []string{"resident"},
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportTranslated: %v", err)
 	}
@@ -136,7 +137,7 @@ msgstr "{FOO}Ola"
 	}
 
 	svc := &Service{}
-	preview, err := svc.PreviewImport("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	preview, err := svc.PreviewImport("part1", artifact, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
@@ -147,7 +148,7 @@ msgstr "{FOO}Ola"
 		t.Fatalf("skipped = %+v, esperado row inválida com motivo de tag", preview.Skipped)
 	}
 
-	changed, err := svc.ImportFile("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	changed, err := svc.ImportFile("part1", artifact, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
 	}
@@ -197,7 +198,7 @@ func TestTextImportInsertOnlyValidatedSource(t *testing.T) {
 	))
 
 	svc := &Service{}
-	if _, err := svc.ImportTranslated("part1", []string{"resident"}, dto.TextImportOptions{
+	if _, err := svc.ImportTranslated("part1", []string{"resident"}, common.TextImportOptions{
 		WriteMods:      false,
 		InsertFilelist: true,
 	}); err != nil {
@@ -359,7 +360,7 @@ func TestTextImportConflictNewestFileWins(t *testing.T) {
 	}
 
 	batch, err := (&Service{}).ImportTranslated("part1", []string{"resident"},
-		dto.TextImportOptions{WriteMods: true})
+		common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportTranslated: %v", err)
 	}
@@ -395,7 +396,7 @@ func TestTextImportSingleFileWarnsOnOtherLanguagePair(t *testing.T) {
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"},
 	), spOpts)
 
-	summary, err := (&Service{}).PreviewImport("part1", artifact, dto.TextImportOptions{WriteMods: true})
+	summary, err := (&Service{}).PreviewImport("part1", artifact, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}

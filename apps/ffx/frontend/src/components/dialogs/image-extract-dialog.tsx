@@ -2,6 +2,7 @@
 
 import { Download } from 'lucide-react';
 import { useState } from 'react';
+import { DuplicateList } from '@/components/dialogs/image-duplicate-list';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,7 +16,6 @@ import { parseError } from '@/lib/ffx/error-handler';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { extractImageGroup } from '@/lib/ffx/tree-data';
 import { type ActionProps, reportBatch, useActionDuplicates } from './image-action-shared';
-import { DuplicateList } from './image-duplicate-list';
 
 /** "Extrair só esta ou todas as cópias" — a confirmação de duplicatas. */
 export function ExtractImageDialog({ view, action }: ActionProps) {

@@ -11,12 +11,17 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+
+	"ffresources/testdata/fixtures"
 )
 
 // GetTestDataRootDirectory devolve a pasta dos fixtures (testdata/ffx): é a
 // raiz onde os testes montam <raiz>/FFX/binary e <raiz>/FFX-2/binary.
+// A resolução (env FFX_TESTDATA_ROOT + pasta padrão) fica em
+// testdata/fixtures, que não importa serviços e pode ser usado por pacotes de
+// teste internos.
 func GetTestDataRootDirectory() string {
-	return filepath.Dir(currentFilePath())
+	return fixtures.Root()
 }
 
 // SetBuildBinPath aponta APP_BASE_PATH para o diretório de binários do app

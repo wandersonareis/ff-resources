@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/testdata/ffx/tempdir"
 )
 

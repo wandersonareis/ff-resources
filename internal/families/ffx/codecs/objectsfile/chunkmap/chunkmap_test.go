@@ -9,11 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx2"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/fixtures"
 )
 
 /*
@@ -77,25 +78,36 @@ func projectRoot() string {
 // arquivos; testData/ e examples/ são os bins já usados antes (gitignored).
 func binaryCandidates(version common.GameVersion, patternPath string) []string {
 	game := "ffx2"
+	arvore := "FFX-2"
 	if version == common.GameVersionFFX {
 		game = "ffx"
+		arvore = "FFX"
 	}
 	suffix := "ffx_ps2/" + game + "/master/new_uspc/" + patternPath
-	candidates := []string{"build/bin/data/" + suffix}
-	switch version {
-	case common.GameVersionFFX:
-		candidates = append(candidates, "testData/FFX/binary/"+suffix)
-	case common.GameVersionFFX2, common.GameVersionLastMiss:
-		candidates = append(candidates, "testData/FFX-2/binary/"+suffix)
+	candidates := []string{
+		filepath.Join("build", "bin", "data", suffix),
+		filepath.Join("apps", "ffx", "build", "bin", "data", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", suffix),
+		fixtures.Path(arvore, "binary", filepath.FromSlash(suffix)),
 	}
-	return append(candidates, "examples/"+patternPath)
+	return append(candidates, filepath.Join("examples", patternPath))
+}
+
+// resolveCandidate resolve candidatos relativos contra a raiz do projeto e
+// mantém candidatos absolutos (a raiz dos fixtures pode vir de
+// FFX_TESTDATA_ROOT fora do repositório).
+func resolveCandidate(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(projectRoot(), path)
 }
 
 func readBinary(t *testing.T, version common.GameVersion, patternPath string) (string, []byte) {
 	t.Helper()
 	candidates := binaryCandidates(version, patternPath)
 	for _, rel := range candidates {
-		data, err := os.ReadFile(filepath.Join(projectRoot(), rel))
+		data, err := os.ReadFile(resolveCandidate(rel))
 		if err == nil {
 			return rel, data
 		}

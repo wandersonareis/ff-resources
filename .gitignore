@@ -44,6 +44,10 @@ testdata/ffx/**/*.bin
 testdata/ffx/**/*.txt
 testdata/ffx/**/*.sps2
 testdata/ffx/**/*.dcp
+# Árvore completa dos fixtures (copiada do checkout antigo para rodar os
+# testes herdados do FFX); nunca versionar.
+testdata/ffx/FFX/
+testdata/ffx/FFX-2/
 
 # IDEs / agentes
 .idea/

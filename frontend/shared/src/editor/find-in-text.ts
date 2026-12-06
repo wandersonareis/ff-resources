@@ -69,8 +69,6 @@ export function visibleSegments(rawText: string): VisibleSegment[] {
   return segments;
 }
 
-
-
 /**
  * Todas as ocorrências de `query` no texto VISÍVEL (não sobrepostas, na
  * ordem do texto). `query` literal — busca local não aceita regex.

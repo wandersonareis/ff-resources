@@ -14,6 +14,7 @@ package service
 // invalidado em toda escrita do app.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"path"
 	"sort"
 	"strings"
@@ -21,9 +22,9 @@ import (
 
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/families/white/textsearch"
 	"ffresources/internal/shared/dto"
 	logging "ffresources/internal/shared/logging"
-	"ffresources/internal/shared/textsearch"
 )
 
 // TextSearchMinQueryRunes é o mínimo para consultar o índice de conteúdo.
@@ -129,12 +130,12 @@ func (s *Service) WarmTextSearch(part string) {
 }
 
 // SearchTextEntries busca conteúdo + nome/caminho do filelist.
-func (s *Service) SearchTextEntries(part, query string) (response dto.TextSearchResponse, retErr error) {
+func (s *Service) SearchTextEntries(part, query string) (response common.TextSearchResponse, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("text.search", textOperationFields(part, "text", "search", "query", nil))
 	defer func() { op.Finish(retErr, countsFromTextSearch(response)) }()
 	query = strings.TrimSpace(query)
-	out := dto.TextSearchResponse{Results: []dto.TextSearchResult{}}
+	out := common.TextSearchResponse{Results: []common.TextSearchResult{}}
 	if len([]rune(query)) < TextSearchMinQueryRunes {
 		return out, nil
 	}
@@ -155,14 +156,14 @@ func (s *Service) SearchTextEntries(part, query string) (response dto.TextSearch
 
 	covered := map[string]bool{}
 	for _, file := range slot.files {
-		result := dto.TextSearchResult{Kind: file.kind, ID: file.id}
+		result := common.TextSearchResult{Kind: file.kind, ID: file.id}
 		if entry, ok := byUnit[file.id]; ok {
 			result.Leaf = entry.Leaf
 			result.FilelistRoot = entry.Root
 			result.FilelistPath = entry.Path
 		}
 		for _, row := range file.rows {
-			match := dto.TextSearchMatch{Index: row.index, Name: row.name}
+			match := common.TextSearchMatch{Index: row.index, Name: row.name}
 			match.Data = strings.Contains(row.dataFold, foldQuery)
 			match.Mods = strings.Contains(row.modsFold, foldQuery)
 			if !match.Data && !match.Mods {
@@ -215,8 +216,8 @@ func (s *Service) SearchTextEntries(part, query string) (response dto.TextSearch
 			out.Truncated = true
 			continue
 		}
-		out.Results = append(out.Results, dto.TextSearchResult{
-			Kind: entry.Kind, ID: entry.ID, Rows: []dto.TextSearchMatch{},
+		out.Results = append(out.Results, common.TextSearchResult{
+			Kind: entry.Kind, ID: entry.ID, Rows: []common.TextSearchMatch{},
 			Leaf: entry.Leaf, Label: entry.Label, Filelist: true,
 			FilelistRoot: entry.Root, FilelistPath: entry.Path,
 		})

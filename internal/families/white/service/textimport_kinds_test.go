@@ -1,6 +1,7 @@
 package service
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"testing"
@@ -36,7 +37,7 @@ func TestPreviewAndImportFileFilterByKind(t *testing.T) {
 	writeTextArtifact(t, artifact, c)
 
 	svc := &Service{}
-	opts := dto.TextImportOptions{Kinds: []string{"resident"}, WriteMods: true}
+	opts := common.TextImportOptions{Kinds: []string{"resident"}, WriteMods: true}
 	summary, err := svc.PreviewImport("part1", artifact, opts)
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)

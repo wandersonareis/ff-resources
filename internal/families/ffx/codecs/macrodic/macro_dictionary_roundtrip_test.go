@@ -5,16 +5,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/macrodic"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/artifact/json"
+	"ffresources/testdata/fixtures"
 	"os"
 	"testing"
 )
 
-const (
-	testFFXDcpPath  = "../../../testData/FFX/binary/ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp"
-	testFFX2DcpPath = "../../../testData/FFX-2/binary/ffx_ps2/ffx2/master/new_uspc/menu/macrodic.dcp"
+var (
+	testFFXDcpPath  = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
+	testFFX2DcpPath = fixtures.Path("FFX-2", "binary", "ffx_ps2", "ffx2", "master", "new_uspc", "menu", "macrodic.dcp")
 )
 
 func mustLoadDcp(t *testing.T, path string) []byte {

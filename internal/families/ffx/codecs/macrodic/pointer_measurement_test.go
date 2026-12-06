@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
-	ffxstr "ffresources/internal/families/ffx/codecs/strings"
 	"ffresources/internal/families/ffx/codecs/macrodic"
+	ffxstr "ffresources/internal/families/ffx/codecs/strings"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 /*
@@ -34,6 +34,8 @@ func raizDados(t *testing.T) string {
 	for i := 0; i < 8; i++ {
 		for _, cand := range []string{
 			filepath.Join(dir, "build", "bin", "data"),
+			filepath.Join(dir, "apps", "ffx", "build", "bin", "data"),
+			filepath.Join(dir, "apps", "ffx", "bin", "data"),
 			filepath.Join(dir, "testData"),
 		} {
 			if _, err := os.Stat(cand); err == nil {

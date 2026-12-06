@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "lib": ["dom", "dom.iterable", "ESNext"],
+    "allowJs": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "esModuleInterop": true,
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "jsx": "react-jsx",
+    "types": ["node"],
+    "paths": {
+      "@ff-resources/ui": ["./src/index.ts"],
+      "@ff-resources/ui/*": ["./src/*"],
+      "next-themes": ["./src/theme.tsx"]
+    }
+  },
+  "include": ["src", "vitest.config.mjs", "vite-aliases.mjs"],
+  "exclude": ["node_modules", "coverage"]
+}

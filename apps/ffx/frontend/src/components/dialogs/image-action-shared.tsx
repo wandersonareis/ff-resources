@@ -53,20 +53,25 @@ export function useActionDuplicates(
 }
 
 /** Toast de uma operação em lote (extrair / replicar / deletar). */
-export function reportBatch(res: dto.BatchResult, singular: string, plural: string): void {
+export function reportBatch(
+  res: dto.BatchResult | { done: string[] | null; failed: string[] | null; total: number },
+  singular: string,
+  plural: string,
+): void {
   // Mensagem na ordem "4 texturas apagadas.": a contagem vem antes e o
   // participio concorda com ela (a ordem antiga, "Apagadas 4 texturas.",
   // ficava invertida).
-  const done = res.done.length;
+  const done = (res.done ?? []).length;
+  const failed = res.failed ?? [];
   const form = (n: number, one: string, many: string) => (n === 1 ? one : many);
-  if (res.failed.length > 0) {
+  if (failed.length > 0) {
     // Com falha parcial o substantivo é o total (quem falhou aparece na
     // descrição): "3 de 4 texturas apagadas."
     toast.warning(
       `${done} de ${res.total} ${form(res.total, 'textura', 'texturas')} ` +
         `${form(res.total, singular, plural).toLowerCase()}.`,
       {
-        description: res.failed.slice(0, 3).join('; '),
+        description: failed.slice(0, 3).join('; '),
       },
     );
     return;

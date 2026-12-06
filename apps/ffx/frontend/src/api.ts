@@ -3,8 +3,11 @@
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
 import * as app from '@/bindings/ffresources/apps/ffx/backend/service/app';
+import * as config from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
 import * as image from '@/bindings/ffresources/apps/ffx/backend/service/imageservice';
+import * as log from '@/bindings/ffresources/apps/ffx/backend/service/logservice';
 import * as text from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
+import * as win from '@/bindings/ffresources/apps/ffx/backend/service/windowservice';
 
 type V = Parameters<typeof text.ListTextEntries>[1];
 
@@ -93,4 +96,11 @@ export const ffxApi: GameApi = {
 
   /* ---- log ---- */
   writeLog: (level, message, fields) => app.WriteLog(level, message, fields ?? {}) as never,
+
+  /* ---- plataforma ---- */
+  openWindow: (name) => win.OpenWindow(name) as never,
+  closeWindow: (name) => win.CloseWindow(name) as never,
+  setTheme: (theme) => config.SetTheme(theme) as never,
+  getUILog: async () => ((await log.History()) ?? []) as never,
+  clearUILog: () => log.ClearLog() as never,
 };

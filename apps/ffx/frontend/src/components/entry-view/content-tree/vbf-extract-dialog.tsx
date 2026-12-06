@@ -2,7 +2,7 @@
 
 import { AlertTriangle, FolderOpen, HardDriveDownload, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type * as dto from '@/bindings/ffresources/internal/shared/dto/models';
+import type * as common from '@/bindings/ffresources/internal/families/ffx/profile/common/models';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -37,7 +37,7 @@ export function VbfExtractDialog({
   onDone: () => void;
 }) {
   const [destRoot, setDestRoot] = useState<string | null>(request?.mode === 'data' ? '' : null);
-  const [preview, setPreview] = useState<dto.VbfExtractPreview | null>(null);
+  const [preview, setPreview] = useState<common.VbfExtractPreview | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [extracting, setExtracting] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);

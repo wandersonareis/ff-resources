@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/shared/hash"
 )
 

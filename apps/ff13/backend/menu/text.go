@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"strings"
 
@@ -66,7 +67,7 @@ func (c *Controller) onImportText(part, kind, format string) {
 	if !ok {
 		return
 	}
-	opts := dto.TextImportOptions{
+	opts := common.TextImportOptions{
 		Kinds:          []string{kind},
 		WriteMods:      writeMods,
 		InsertFilelist: insertFilelist,
@@ -119,7 +120,7 @@ func (c *Controller) onImportTranslatedBatch(part string) {
 	if !ok {
 		return
 	}
-	opts := dto.TextImportOptions{WriteMods: writeMods, InsertFilelist: insertFilelist}
+	opts := common.TextImportOptions{WriteMods: writeMods, InsertFilelist: insertFilelist}
 
 	batch, err := c.svc.PreviewImportTranslatedWithOptions(part, kinds, opts)
 	if err != nil {

@@ -78,9 +78,9 @@ func vbfSearchDirs() []string {
 
 // discoverVbfRoots varre os diretórios de busca. Sem executável configurado
 // devolve vazio (não é erro: ainda não há o que navegar).
-func discoverVbfRoots() []dto.VbfRoot {
+func discoverVbfRoots() []common.VbfRoot {
 	seen := map[string]bool{}
-	roots := make([]dto.VbfRoot, 0, 2)
+	roots := make([]common.VbfRoot, 0, 2)
 
 	for _, dir := range vbfSearchDirs() {
 		entries, err := os.ReadDir(dir)
@@ -104,7 +104,7 @@ func discoverVbfRoots() []dto.VbfRoot {
 				continue
 			}
 			seen[key] = true
-			roots = append(roots, dto.VbfRoot{
+			roots = append(roots, common.VbfRoot{
 				Name:    e.Name(),
 				Path:    abs,
 				Version: vbfVersionOf(e.Name(), "").String(),
@@ -181,12 +181,12 @@ func CloseVbfArchives() {
 
 // ListVbfRoots devolve as raízes .vbf da sidebar, com o total de arquivos do
 // índice (informação de cabeçalho — a árvore em si nunca é pré-extraída).
-func (s *MetadataService) ListVbfRoots() ([]dto.VbfRoot, error) {
+func (s *MetadataService) ListVbfRoots() ([]common.VbfRoot, error) {
 	if gameExePath() == "" {
-		return []dto.VbfRoot{}, nil
+		return []common.VbfRoot{}, nil
 	}
 	found := discoverVbfRoots()
-	out := make([]dto.VbfRoot, 0, len(found))
+	out := make([]common.VbfRoot, 0, len(found))
 	for _, r := range found {
 		if !isContentVbf(r.Name) {
 			// A pasta do jogo tem outros .vbf (ex.: metamenu.vbf) que não
@@ -260,7 +260,7 @@ var (
 // Arquivo ausente em mods/ NÃO é problema (mods/ guarda só o que já foi
 // tocado). E o aviso não exibe conteúdo de arquivo: só caminhos e contagens
 // (toast curto no topo direito; lista completa no diagnóstico).
-func (s *MetadataService) checkVbfSync(roots []dto.VbfRoot) {
+func (s *MetadataService) checkVbfSync(roots []common.VbfRoot) {
 	if len(roots) == 0 {
 		return
 	}
@@ -371,7 +371,7 @@ func hasInAnyArchive(archives []*vbf.Archive, rel string) bool {
 // cada arquivo carrega kind/id/versão QUANDO o app sabe servi-lo (o caminho
 // bate com o que o próprio app resolveria em data/). Vazio = formato fora do
 // escopo (áudio, vídeo, executável…): o nó continua na árvore, mas abrir avisa.
-func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]dto.VbfNode, error) {
+func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]common.VbfNode, error) {
 	a, err := vbfArchiveFor(vbfPath)
 	if err != nil {
 		return nil, err
@@ -379,9 +379,9 @@ func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]dto.VbfNode, error)
 	base := filepath.Base(vbfPath)
 
 	nodes := a.List(dir)
-	out := make([]dto.VbfNode, 0, len(nodes))
+	out := make([]common.VbfNode, 0, len(nodes))
 	for _, n := range nodes {
-		dn := dto.VbfNode{Name: n.Name, Path: n.Path, IsDir: n.IsDir, Size: n.Size}
+		dn := common.VbfNode{Name: n.Name, Path: n.Path, IsDir: n.IsDir, Size: n.Size}
 		if !n.IsDir {
 			if t, ok := matchVbfPath(base, n.Path); ok {
 				dn.Kind = t.Kind
@@ -399,7 +399,7 @@ func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]dto.VbfNode, error)
 // ListVbfMacroChunks devolve os filhos VIRTUAIS de macrodic.dcp: o
 // dicionário é UM arquivo por localização e o app o trata como um grupo com
 // um filho por chunk (chunk_00, chunk_01, …) — o mesmo id da árvore data/.
-func (s *MetadataService) ListVbfMacroChunks(vbfPath, macroPath string) ([]dto.VbfNode, error) {
+func (s *MetadataService) ListVbfMacroChunks(vbfPath, macroPath string) ([]common.VbfNode, error) {
 	a, t, err := s.vbfTargetOf(vbfPath, macroPath)
 	if err != nil {
 		return nil, err
@@ -427,9 +427,9 @@ func (s *MetadataService) ListVbfMacroChunks(vbfPath, macroPath string) ([]dto.V
 	}
 	sort.Strings(keys)
 
-	out := make([]dto.VbfNode, 0, len(keys))
+	out := make([]common.VbfNode, 0, len(keys))
 	for _, k := range keys {
-		out = append(out, dto.VbfNode{
+		out = append(out, common.VbfNode{
 			Name:    k,
 			Path:    macroPath,
 			Kind:    KindMacro,

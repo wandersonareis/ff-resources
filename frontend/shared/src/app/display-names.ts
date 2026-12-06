@@ -191,10 +191,7 @@ export function imageLanguage(assetPath?: string | null, id?: string | null): st
  * `b00_us.white.win32.bin`). Sem `_XX`, devolve null — a linha "Idioma" não
  * aparece, mesmo que a pasta tenha um código.
  */
-export function imageFileLanguage(
-  assetPath?: string | null,
-  id?: string | null,
-): string | null {
+export function imageFileLanguage(assetPath?: string | null, id?: string | null): string | null {
   const codes = [...IMAGE_LANG_CODES];
   const suffix = new RegExp(`_(${codes.join('|')})(?:\\.|$)`, 'i');
   for (const source of [assetPath, id]) {

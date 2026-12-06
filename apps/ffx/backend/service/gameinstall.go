@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"ffresources/internal/families/ffx/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,6 @@ import (
 
 	ffxservices "ffresources/internal/families/ffx/service"
 	"ffresources/internal/platform/steam"
-	"ffresources/internal/shared/dto"
 )
 
 // ffxSteamAppID é o app da Steam do FFX/X-2 HD Remaster.
@@ -26,9 +26,9 @@ type gameExeStore interface {
 // DetectionResult é o retorno do botão de detecção: o app nunca transforma
 // "não encontrado" em erro.
 type DetectionResult struct {
-	Found     bool                      `json:"found"`
-	Candidate dto.DetectedGameInstall   `json:"candidate"`
-	Current   dto.GameInstallValidation `json:"current"`
+	Found     bool                         `json:"found"`
+	Candidate common.DetectedGameInstall   `json:"candidate"`
+	Current   common.GameInstallValidation `json:"current"`
 }
 
 // GameInstallService é o serviço do app que chama o detector compartilhado e
@@ -36,7 +36,7 @@ type DetectionResult struct {
 type GameInstallService struct {
 	store     gameExeStore
 	locateAll func(uint32) []string
-	validate  func(string) dto.GameInstallValidation
+	validate  func(string) common.GameInstallValidation
 
 	once sync.Once
 	done chan struct{}
@@ -69,15 +69,15 @@ func (s *GameInstallService) EnsureGameInstallResolved() {
 }
 
 // ValidateGameInstall valida o caminho configurado agora.
-func (s *GameInstallService) ValidateGameInstall() dto.GameInstallValidation {
+func (s *GameInstallService) ValidateGameInstall() common.GameInstallValidation {
 	return s.validate(s.store.GetGameExeLocation())
 }
 
 // DetectGameInstall devolve os candidatos encontrados na Steam, já validados.
 // Nenhum erro é emitido; lista vazia significa "não encontrado".
-func (s *GameInstallService) DetectGameInstall() []dto.DetectedGameInstall {
+func (s *GameInstallService) DetectGameInstall() []common.DetectedGameInstall {
 	roots := s.locateAll(ffxSteamAppID)
-	out := make([]dto.DetectedGameInstall, 0, len(roots))
+	out := make([]common.DetectedGameInstall, 0, len(roots))
 	seen := map[string]bool{}
 	for _, root := range roots {
 		key := strings.ToLower(strings.TrimSpace(root))
@@ -89,7 +89,7 @@ func (s *GameInstallService) DetectGameInstall() []dto.DetectedGameInstall {
 		if !ok {
 			continue
 		}
-		out = append(out, dto.DetectedGameInstall{
+		out = append(out, common.DetectedGameInstall{
 			Root:       root,
 			Exe:        exe,
 			Validation: s.validate(root),

@@ -13,6 +13,7 @@ import (
 // que a árvore de mods passou a usar o caminho canônico zone/<z>/...: o data
 // é BE e a tradução é LE; o serviço deve mostrar o texto de mods.
 func TestRealPart1TranslationLoads(t *testing.T) {
+	enableModsForTest(t)
 	data := filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data")
 	unit := "zone/z004/txtres/ac/ac_bodm_230/txtres"
 	if _, err := os.Stat(filepath.Join(data, "part1", filepath.FromSlash(unit)+"_us.ztr")); err != nil {
