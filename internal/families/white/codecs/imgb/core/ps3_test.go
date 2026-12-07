@@ -76,7 +76,7 @@ func TestProcessPS3ImageDataColorOnly(t *testing.T) {
 
 // Formatos comprimidos (ex.: DXT neste port) passam inalterados.
 func TestProcessPS3ImageDataCompressedUntouched(t *testing.T) {
-	g := &GTEX{Width: 1, Height: 1, Format: 0 /* DXT1 */, Type: GTEXTypeClassicConsole}
+	g := &GTEX{Width: 1, Height: 1, Format: GTEXFormatDXT1, Type: GTEXTypeClassicConsole}
 	in := []byte{1, 2, 3, 4}
 	if got := ProcessPS3ImageData(g, in); !bytes.Equal(got, in) {
 		t.Fatalf("formato comprimido não deve ser alterado, got %v", got)

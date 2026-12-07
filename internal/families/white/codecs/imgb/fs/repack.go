@@ -84,39 +84,7 @@ func parseDDSMipOffsets(data []byte, gtex *imgbcore.GTEX) ([]imgbcore.MipInfo, e
 
 	if hasMipMap && dwMipMapCount > 0 {
 		for i := uint32(0); i < dwMipMapCount; i++ {
-			// Calcular tamanho do mip baseado no formato
-			var mipSize uint32
-			if gtex.Format == 0 { // DXT1
-				w := (gtex.Width + 3) >> 2
-				h := (gtex.Height + 3) >> 2
-				if w == 0 {
-					w = 1
-				}
-				if h == 0 {
-					h = 1
-				}
-				mipSize = uint32(w) * uint32(h) * 8
-			} else if gtex.Format == 1 || gtex.Format == 2 { // DXT3/5
-				w := (gtex.Width + 3) >> 2
-				h := (gtex.Height + 3) >> 2
-				if w == 0 {
-					w = 1
-				}
-				if h == 0 {
-					h = 1
-				}
-				mipSize = uint32(w) * uint32(h) * 16
-			} else {
-				w := gtex.Width >> i
-				h := gtex.Height >> i
-				if w == 0 {
-					w = 1
-				}
-				if h == 0 {
-					h = 1
-				}
-				mipSize = uint32(w * h * 4)
-			}
+			mipSize := gtex.MipSize(int(i))
 
 			mips = append(mips, imgbcore.MipInfo{
 				Offset: uint32(dataOffset),

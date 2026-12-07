@@ -149,19 +149,14 @@ type GTEXFormat byte
 
 // Formatos GTEX relevantes para o processamento de imagem.
 //
-// O FF13 usa os valores reais do IMGBlibrary/Pulse: 3/4 = X8R8G8B8/A8R8G8B8
-// (não comprimido) e 24/25/26 = DXT1/DXT3/DXT5. Os valores 0/1/2 ficam como
-// aliases legados do primeiro port, aceitos na leitura.
+// Valores reais do IMGBlibrary/Pulse: 3/4 = X8R8G8B8/A8R8G8B8 (não comprimido)
+// e 24/25/26 = DXT1/DXT3/DXT5.
 const (
 	GTEXFormatRGB  GTEXFormat = 3  // X8R8G8B8 (com mipmaps)
 	GTEXFormatRGBA GTEXFormat = 4  // A8R8G8B8
 	GTEXFormatDXT1 GTEXFormat = 24 // DXT1
 	GTEXFormatDXT3 GTEXFormat = 25 // DXT3
 	GTEXFormatDXT5 GTEXFormat = 26 // DXT5
-
-	GTEXFormatLegacyDXT1 GTEXFormat = 0
-	GTEXFormatLegacyDXT3 GTEXFormat = 1
-	GTEXFormatLegacyDXT5 GTEXFormat = 2
 )
 
 // GTEX é o header de informação de textura encontrado nos arquivos de bloco de header
@@ -380,8 +375,7 @@ func (g *GTEX) IsValidGTEX() bool {
 		return false
 	}
 	switch g.Format {
-	case GTEXFormatRGB, GTEXFormatRGBA, GTEXFormatDXT1, GTEXFormatDXT3, GTEXFormatDXT5,
-		GTEXFormatLegacyDXT1, GTEXFormatLegacyDXT3, GTEXFormatLegacyDXT5:
+	case GTEXFormatRGB, GTEXFormatRGBA, GTEXFormatDXT1, GTEXFormatDXT3, GTEXFormatDXT5:
 		return true
 	}
 	return false
@@ -590,45 +584,60 @@ func (b ByteReaderAt) ReadAt(p []byte, off int64) (int, error) {
 
 // GTEXFormatToDDS mapeia formato GTEX para FourCC DDS.
 var GTEXFormatToDDS = map[GTEXFormat]uint32{
-	GTEXFormatDXT1:       0x31545844, // DXT1
-	GTEXFormatDXT3:       0x33545844, // DXT3
-	GTEXFormatDXT5:       0x35545844, // DXT5
-	GTEXFormatLegacyDXT1: 0x31545844,
-	GTEXFormatLegacyDXT3: 0x33545844,
-	GTEXFormatLegacyDXT5: 0x35545844,
-	GTEXFormatRGB:        0x00000000,
-	GTEXFormatRGBA:       0x00000000,
+	GTEXFormatDXT1: 0x31545844, // DXT1
+	GTEXFormatDXT3: 0x33545844, // DXT3
+	GTEXFormatDXT5: 0x35545844, // DXT5
+	GTEXFormatRGB:  0x00000000,
+	GTEXFormatRGBA: 0x00000000,
 }
 
 // IsCompressedFormat diz se o formato é DXT (FourCC).
 func (f GTEXFormat) IsCompressed() bool {
 	switch f {
-	case GTEXFormatDXT1, GTEXFormatDXT3, GTEXFormatDXT5,
-		GTEXFormatLegacyDXT1, GTEXFormatLegacyDXT3, GTEXFormatLegacyDXT5:
+	case GTEXFormatDXT1, GTEXFormatDXT3, GTEXFormatDXT5:
 		return true
 	}
 	return false
 }
 
-// ddsPitch devolve o pitch/linear size do mip 0.
+// ddsPitch devolve o pitch/linear size do mip 0: pitch (uma linha) nos
+// formatos não comprimidos e linear size (mip inteiro) nos DXT.
 func ddsPitch(g *GTEX) uint32 {
-	w, h := uint32(g.Width), uint32(g.Height)
-	bw := (w + 3) / 4
-	bh := (h + 3) / 4
-	if bw == 0 {
-		bw = 1
+	if g.Format.IsCompressed() {
+		return g.MipSize(0)
 	}
-	if bh == 0 {
-		bh = 1
+	return uint32(g.Width) * 4
+}
+
+// MipSize devolve o tamanho em bytes de um nível de mip no layout DDS:
+// blocos 4x4 (DXT1 = 8 bytes, DXT3/DXT5 = 16) ou 4 bytes por pixel.
+func (g *GTEX) MipSize(level int) uint32 {
+	if level < 0 {
+		level = 0
 	}
-	switch g.Format {
-	case GTEXFormatDXT1, GTEXFormatLegacyDXT1:
-		return bw * bh * 8
-	case GTEXFormatDXT3, GTEXFormatDXT5, GTEXFormatLegacyDXT3, GTEXFormatLegacyDXT5:
+	w := uint32(g.Width) >> uint(level)
+	h := uint32(g.Height) >> uint(level)
+	if w == 0 {
+		w = 1
+	}
+	if h == 0 {
+		h = 1
+	}
+	if g.Format.IsCompressed() {
+		bw := (w + 3) / 4
+		bh := (h + 3) / 4
+		if bw == 0 {
+			bw = 1
+		}
+		if bh == 0 {
+			bh = 1
+		}
+		if g.Format == GTEXFormatDXT1 {
+			return bw * bh * 8
+		}
 		return bw * bh * 16
-	default:
-		return w * 4
 	}
+	return w * h * 4
 }
 
 // DDSHeader representa o header de um arquivo DDS.

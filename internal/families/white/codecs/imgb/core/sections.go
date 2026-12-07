@@ -196,11 +196,11 @@ type ImageInfo struct {
 // FormatName devolve o nome legível do formato GTEX.
 func FormatName(f GTEXFormat) string {
 	switch f {
-	case GTEXFormatDXT1, GTEXFormatLegacyDXT1:
+	case GTEXFormatDXT1:
 		return "DXT1"
-	case GTEXFormatDXT3, GTEXFormatLegacyDXT3:
+	case GTEXFormatDXT3:
 		return "DXT3"
-	case GTEXFormatDXT5, GTEXFormatLegacyDXT5:
+	case GTEXFormatDXT5:
 		return "DXT5"
 	case GTEXFormatRGB:
 		return "X8R8G8B8"

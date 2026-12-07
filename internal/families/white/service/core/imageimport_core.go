@@ -25,11 +25,11 @@ func TranslatedImagesRoot(part string) string {
 // GTEXDDSFormat traduz o formato GTEX para o vocabulário do header DDS.
 func GTEXDDSFormat(f imgbcore.GTEXFormat) imagery.DDSFormat {
 	switch f {
-	case imgbcore.GTEXFormatDXT1, imgbcore.GTEXFormatLegacyDXT1:
+	case imgbcore.GTEXFormatDXT1:
 		return imagery.DDSFormatDXT1
-	case imgbcore.GTEXFormatDXT3, imgbcore.GTEXFormatLegacyDXT3:
+	case imgbcore.GTEXFormatDXT3:
 		return imagery.DDSFormatDXT3
-	case imgbcore.GTEXFormatDXT5, imgbcore.GTEXFormatLegacyDXT5:
+	case imgbcore.GTEXFormatDXT5:
 		return imagery.DDSFormatDXT5
 	case imgbcore.GTEXFormatRGB:
 		return imagery.DDSFormatRGB
