@@ -17,6 +17,7 @@ type IGetAppConfig interface {
 	GetEnableMods() bool
 	GetTheme() string
 	GetPlatform() common.Platform
+	GetPlatformLocation(platform common.Platform) string
 }
 
 type ISetAppConfig interface {
@@ -25,6 +26,7 @@ type ISetAppConfig interface {
 	SetEnableMods(enabled bool)
 	SetTheme(theme string)
 	SetPlatform(platform common.Platform)
+	SetPlatformLocation(platform common.Platform, path string)
 }
 
 type IAppConfig interface {
@@ -96,7 +98,14 @@ func defaultLocations() map[string]string {
 	gameDir := filepath.Join(execDir, common.DirData)
 	return map[string]string{
 		"GameFilesLocation": gameDir,
-		"TranslateLocation": common.DefaultTranslatedDir(gameDir),
+		// Um caminho por plataforma: o input da pasta do jogo muda com a
+		// plataforma e cada uma guarda o seu último caminho. O Steam herda o
+		// default histórico (<exec>/data); PS3/PS4 começam vazios — o usuário
+		// aponta a árvore extraída do PSARC / a instalação.
+		"SteamGameFilesLocation": gameDir,
+		"PS3GameFilesLocation":   "",
+		"PS4GameFilesLocation":   "",
+		"TranslateLocation":      common.DefaultTranslatedDir(gameDir),
 	}
 }
 
@@ -126,7 +135,15 @@ func (c *AppConfig) validateConfig() error {
 			if key == "TranslateLocation" {
 				continue
 			}
-			if strings.TrimSpace(c.locations[key]) == "" {
+			current, exists := c.locations[key]
+			if !exists {
+				c.locations[key] = defPath
+				changed = true
+				continue
+			}
+			// Default só preenche vazio quando existe: PS3/PS4 vazios são um
+			// estado válido ("o usuário ainda não apontou a pasta").
+			if defPath != "" && strings.TrimSpace(current) == "" {
 				c.locations[key] = defPath
 				changed = true
 			}
@@ -153,6 +170,11 @@ func (c *AppConfig) validateConfig() error {
 	// o header da primeira textura); fica persistida no próximo ToJson.
 	if c.platform == "" {
 		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+		changed = true
+	}
+	// O caminho ATIVO (legado GameFilesLocation) acompanha a plataforma.
+	if p := c.GetPlatformLocation(c.GetPlatform()); p != "" && c.locations["GameFilesLocation"] != p {
+		c.locations["GameFilesLocation"] = p
 		changed = true
 	}
 
@@ -231,6 +253,13 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	} else {
 		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
 	}
+	// Migração de config antigo: o GameFilesLocation legado vira o caminho da
+	// plataforma ativa quando ela ainda não tem um.
+	if c.platformLocation(c.platform) == "" {
+		if legacy := strings.TrimSpace(c.locations["GameFilesLocation"]); legacy != "" {
+			c.locations[common.PlatformLocationKey(c.platform)] = legacy
+		}
+	}
 	return nil
 }
 
@@ -300,6 +329,11 @@ func (c *AppConfig) GetLocations() map[string]string {
 }
 
 func (c *AppConfig) GetLocation(name string) string {
+	if name == "GameFilesLocation" {
+		if p := c.platformLocation(c.GetPlatform()); p != "" {
+			return p
+		}
+	}
 	return c.locations[name]
 }
 
@@ -308,6 +342,44 @@ func (c *AppConfig) SetLocation(name, path string) {
 		c.locations = make(map[string]string)
 	}
 	c.locations[name] = path
+	// GameFilesLocation é o caminho ATIVO: gravar nele também grava na
+	// plataforma corrente (o input da UI é sempre o da plataforma ativa).
+	if name == "GameFilesLocation" {
+		c.locations[common.PlatformLocationKey(c.GetPlatform())] = path
+	}
+	_ = c.ToJson()
+}
+
+// GetPlatformLocation devolve o último caminho apontado pelo usuário para a
+// plataforma ("" = ainda não apontado; o app não herda o caminho da outra).
+func (c *AppConfig) GetPlatformLocation(platform common.Platform) string {
+	return c.platformLocation(platform)
+}
+
+func (c *AppConfig) platformLocation(platform common.Platform) string {
+	if c.locations == nil {
+		return ""
+	}
+	if v := strings.TrimSpace(c.locations[common.PlatformLocationKey(platform)]); v != "" {
+		return v
+	}
+	// Compatibilidade: Steam herda o GameFilesLocation legado/default.
+	if platform == common.PlatformSteam {
+		return strings.TrimSpace(c.locations["GameFilesLocation"])
+	}
+	return ""
+}
+
+// SetPlatformLocation persiste o caminho da plataforma; quando ela é a ativa,
+// sincroniza o GameFilesLocation legado.
+func (c *AppConfig) SetPlatformLocation(platform common.Platform, path string) {
+	if c.locations == nil {
+		c.locations = make(map[string]string)
+	}
+	c.locations[common.PlatformLocationKey(platform)] = path
+	if c.GetPlatform() == platform {
+		c.locations["GameFilesLocation"] = path
+	}
 	_ = c.ToJson()
 }
 

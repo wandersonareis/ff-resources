@@ -28,12 +28,15 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 	service := interactions.NewInteractionService()
 	config := service.FFXAppConfig()
 	return dto.AppConfigSnapshot{
-		GameFilesLocation: service.GameLocation.GetTargetDirectory(),
-		TranslateLocation: service.TranslateLocation.GetTargetDirectory(),
-		GameExeLocation:   config.GetGameExeLocation(),
-		EnableMods:        config.GetEnableMods(),
-		GameVersion:       config.GetGameVersion().String(),
-		Platform:          common.CurrentPlatform().String(),
+		GameFilesLocation:      config.GetLocation("GameFilesLocation"),
+		TranslateLocation:      service.TranslateLocation.GetTargetDirectory(),
+		GameExeLocation:        config.GetGameExeLocation(),
+		EnableMods:             config.GetEnableMods(),
+		GameVersion:            config.GetGameVersion().String(),
+		Platform:               common.CurrentPlatform().String(),
+		SteamGameFilesLocation: config.GetPlatformLocation(common.PlatformSteam),
+		PS3GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS3),
+		PS4GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS4),
 	}
 }
 
@@ -57,11 +60,10 @@ func (c *ConfigService) SelectDirectory(title string) string {
 	return dialog.PickDirectory(title, common.GetExecDir())
 }
 
-// GetGameFilesLocation devolve o diretório dos arquivos do jogo
-// (config ou default <exec>/data). Consulta sob demanda para o
-// diálogo de config não depender do evento de startup.
+// GetGameFilesLocation devolve o diretório ATIVO dos arquivos do jogo
+// (o da plataforma corrente; vazio quando o usuário ainda não apontou).
 func (c *ConfigService) GetGameFilesLocation() string {
-	return interactions.NewInteractionService().GameLocation.GetTargetDirectory()
+	return interactions.NewInteractionService().FFXAppConfig().GetLocation("GameFilesLocation")
 }
 
 // GetTranslateLocation devolve o diretório de tradução usado no
@@ -148,29 +150,66 @@ func (c *ConfigService) SetGameVersion(version string) error {
 		return err
 	}
 	interactions.NewInteractionService().FFXAppConfig().SetGameVersion(v)
-	c.emitConfigChanged()
-	return nil
-}
-
-// SetPlatform persiste a plataforma (steam|ps3). A plataforma muda a
-// validação da instalação, o local/nome do lockit e o container de imagem
-// esperado; os caches de view são invalidados para a árvore de imagens ser
-// relida com o codec certo.
-func (c *ConfigService) SetPlatform(platform string) error {
-	interactions.NewInteractionService().FFXAppConfig().SetPlatform(common.ParsePlatform(platform))
+	// A versão escolhe o PSARC do overlay (FFX_Data × FFX-2_Data).
+	common.ReopenPsarcForRoot(common.GameFilesRoot, v)
 	services.InvalidateViewCaches()
 	c.emitConfigChanged()
 	return nil
 }
 
-// SetGameLocation persiste o diretório dos arquivos do jogo, invalida caches
-// e acompanha o translated se ele era derivado.
+// SetPlatform persiste a plataforma (steam|ps3|ps4) e troca o caminho ativo
+// para o ÚLTIMO caminho apontado naquela plataforma (o input da UI acompanha
+// pelo snapshot). A plataforma muda a validação da instalação, o local/nome
+// do lockit e o container de imagem esperado; os caches de view são
+// invalidados para a árvore ser relida com o codec certo.
+func (c *ConfigService) SetPlatform(platform string) error {
+	service := interactions.NewInteractionService()
+	cfg := service.FFXAppConfig()
+	p := common.ParsePlatform(platform)
+
+	oldPath := cfg.GetLocation("GameFilesLocation")
+	oldDefaultTranslate := common.DefaultTranslatedDir(oldPath)
+
+	cfg.SetPlatform(p) // persiste Platform e aplica SetCurrentPlatform
+	newPath := cfg.GetLocation("GameFilesLocation")
+
+	if newPath != "" {
+		if err := service.GameLocation.SetTargetDirectory(newPath); err != nil {
+			return err
+		}
+		common.ReopenPsarcForRoot(newPath, common.CurrentGameVersion())
+	} else {
+		// Plataforma sem caminho apontado: a árvore fica vazia até o usuário
+		// escolher a pasta (não herdamos o caminho da outra plataforma).
+		common.GameFilesRoot = ""
+		common.ClosePsarcArchive()
+	}
+	// O translated derivado acompanha a troca de pasta; um valor customizado
+	// do usuário nunca é sobrescrito.
+	if oldPath != "" && newPath != "" && service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
+		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(newPath))
+	}
+	services.InvalidateViewCaches()
+	c.emitConfigChanged()
+	return nil
+}
+
+// SetGameLocation persiste o diretório dos arquivos do jogo NA PLATAFORMA
+// ATIVA (o GameFilesLocation legado acompanha), invalida caches e acompanha
+// o translated se ele era derivado.
 func (c *ConfigService) SetGameLocation(path string) error {
 	service := interactions.NewInteractionService()
-	oldGameDir := service.GameLocation.GetTargetDirectory()
+	cfg := service.FFXAppConfig()
+	oldGameDir := cfg.GetLocation("GameFilesLocation")
 	oldDefaultTranslate := common.DefaultTranslatedDir(oldGameDir)
 
-	service.GameLocation.SetTargetDirectory(path)
+	// SetTargetDirectory grava GameFilesLocation (que, no AppConfig, também
+	// grava a chave da plataforma ativa) e sincroniza GameFilesRoot.
+	if err := service.GameLocation.SetTargetDirectory(path); err != nil {
+		return err
+	}
+	// PS3: (re)abre o FFX_Data.psarc da pasta apontada; Steam sem psarc fecha.
+	common.ReopenPsarcForRoot(path, common.CurrentGameVersion())
 	services.InvalidateViewCaches()
 
 	// Se o translated ainda apontava para o default derivado do gamefiles anterior,

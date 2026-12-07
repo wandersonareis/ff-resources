@@ -2,7 +2,6 @@ package ddsphyre
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -74,22 +73,15 @@ func treeRoot(version common.GameVersion, mods bool) string {
 }
 
 // walkIDs varre uma árvore coletando ids de textura (caminho relativo sem
-// o sufixo .dds.phyre, com "/"), em ordem canônica.
+// o sufixo .dds.phyre, com "/"), em ordem canônica. Mescla disco + overlay
+// do PSARC (a árvore do PS3 pode não estar extraída).
 func walkIDs(root string) []string {
 	var out []string
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d == nil || d.IsDir() {
-			return nil
-		}
-		if !strings.HasSuffix(d.Name(), Suffix) {
-			return nil
-		}
-		rel, rerr := filepath.Rel(root, path)
-		if rerr != nil {
-			return nil
+	common.WalkFilesMerged(root, func(rel string, _ int64) {
+		if !strings.HasSuffix(strings.ToLower(rel), Suffix) {
+			return
 		}
 		out = append(out, strings.ToLower(filepath.ToSlash(strings.TrimSuffix(rel, Suffix))))
-		return nil
 	})
 	sort.Strings(out)
 	return out

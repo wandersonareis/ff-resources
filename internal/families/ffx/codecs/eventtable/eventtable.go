@@ -18,14 +18,13 @@ package eventtable
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // Kinds servidos ao frontend (mesmos valores do DTO/entryKindsFor).
@@ -41,9 +40,9 @@ const (
 // fixedIDs são os artefatos estáticos por família (battletext é o único com
 // descoberta dinâmica em diretório).
 var fixedIDs = map[string][]string{
-	KindCloud:     {"cloud", "cloudv"},
-	KindTutorial:  {"tutorial", "tuto0000"},
-	KindMenuMain:  {"menumain", "menumain_btl"},
+	KindCloud:    {"cloud", "cloudv"},
+	KindTutorial: {"tutorial", "tuto0000"},
+	KindMenuMain: {"menumain", "menumain_btl"},
 }
 
 // RelPath devolve o caminho do binário de strings, relativo à raiz de
@@ -146,7 +145,7 @@ func IDs(kind string, version common.GameVersion) []string {
 	scanDir := filepath.Join(common.GameFilesRoot,
 		common.GetLocalizationRootForVersion(version, common.DefaultLocalization),
 		"battle", "btl")
-	entries, err := os.ReadDir(scanDir)
+	entries, err := common.ReadDirMerged(scanDir)
 	if err != nil {
 		return nil
 	}
@@ -156,7 +155,7 @@ func IDs(kind string, version common.GameVersion) []string {
 			continue
 		}
 		bin := filepath.Join(scanDir, e.Name(), e.Name()+".bin")
-		if _, err := os.Stat(bin); err == nil {
+		if _, err := common.StatMerged(bin); err == nil {
 			if common.IsSkippedFilePath(filepath.ToSlash(filepath.Join("battle", "btl", e.Name(), e.Name()+".bin")), version) {
 				continue
 			}

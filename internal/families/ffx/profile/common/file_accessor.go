@@ -172,6 +172,9 @@ type FileAccessor struct {
 	// o disco (ResolvedPath é um caminho-de-falsa-conta só para log).
 	mem []byte
 	vbf bool
+	// psarc marca conteúdo lido do FFX_Data.psarc (PS3): ResolvedPath é
+	// "psarc:<rel>" e a leitura vem de mem.
+	psarc bool
 }
 
 // NewFileAccessor creates a new FileAccessor instance for the given path
@@ -210,6 +213,30 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 			fileInfo, exists = getFileInfo(ci)
 		}
 	}
+	// Overlay do PSARC (PS3): arquivo ou diretório que só existe no archive.
+	if !exists && !src.IsVbfSource() && src != SourceMods {
+		if data, ok := psarcReadEntry(path); ok {
+			return FileAccessor{
+				RootPath:     path,
+				ResolvedPath: "psarc:" + filepath.ToSlash(path),
+				Size:         int64(len(data)),
+				Exists:       true,
+				mem:          data,
+				psarc:        true,
+				source:       src,
+			}, nil
+		}
+		if _, isDir, ok := psarcStat(path); ok && isDir {
+			return FileAccessor{
+				RootPath:     path,
+				ResolvedPath: resolvedPath,
+				Info:         psarcFileInfo{name: filepath.Base(path), dir: true},
+				Exists:       true,
+				psarc:        true,
+				source:       src,
+			}, nil
+		}
+	}
 
 	return FileAccessor{
 		RootPath:     path,
@@ -220,6 +247,9 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 		source:       src,
 	}, nil
 }
+
+// IsPsarc informa se o arquivo resolvido veio do FFX_Data.psarc.
+func (f *FileAccessor) IsPsarc() bool { return f.psarc }
 
 // resolvePathCIForSource tenta o caminho canônico com a CAIXA REAL do disco.
 // É o que faz a árvore do PS3 funcionar com o layout canônico minúsculo do
@@ -251,7 +281,7 @@ func (f *FileAccessor) IsVbf() bool { return f.vbf }
 func (f *FileAccessor) Source() FileSource { return f.source }
 
 func (f *FileAccessor) ReadBytes() ([]byte, error) {
-	if f.vbf {
+	if f.vbf || f.psarc {
 		if f.mem == nil {
 			return nil, ErrVbfMissing
 		}

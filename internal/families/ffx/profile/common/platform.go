@@ -22,14 +22,19 @@ type Platform string
 const (
 	PlatformSteam Platform = "steam"
 	PlatformPS3   Platform = "ps3"
+	PlatformPS4   Platform = "ps4"
 )
 
-// String devolve o rótulo canônico ("steam"|"ps3").
+// String devolve o rótulo canônico ("steam"|"ps3"|"ps4").
 func (p Platform) String() string {
-	if p == PlatformPS3 {
+	switch p {
+	case PlatformPS3:
 		return "ps3"
+	case PlatformPS4:
+		return "ps4"
+	default:
+		return "steam"
 	}
-	return "steam"
 }
 
 // ParsePlatform normaliza a string do config; desconhecida → Steam (default
@@ -38,9 +43,30 @@ func ParsePlatform(s string) Platform {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "ps3", "playstation3", "playstation-3", "playstation 3":
 		return PlatformPS3
+	case "ps4", "playstation4", "playstation-4", "playstation 4":
+		return PlatformPS4
 	default:
 		return PlatformSteam
 	}
+}
+
+// PlatformLocationKey devolve a chave de Locations que guarda a pasta do jogo
+// de cada plataforma (o input da UI muda com a plataforma e cada uma mantém
+// o seu último caminho).
+func PlatformLocationKey(p Platform) string {
+	switch p {
+	case PlatformPS3:
+		return "PS3GameFilesLocation"
+	case PlatformPS4:
+		return "PS4GameFilesLocation"
+	default:
+		return "SteamGameFilesLocation"
+	}
+}
+
+// ConfigurablePlatforms são as plataformas com pasta própria no config.
+func ConfigurablePlatforms() []Platform {
+	return []Platform{PlatformSteam, PlatformPS3, PlatformPS4}
 }
 
 var currentPlatform = PlatformSteam

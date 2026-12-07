@@ -22,17 +22,24 @@ import { invalidateVbfCache } from './vbf';
 
 export interface AppConfig {
   gameFilesLocation: string;
+  /** Último caminho apontado em cada plataforma (o input troca com a aba). */
+  steamGameFilesLocation: string;
+  ps3GameFilesLocation: string;
+  ps4GameFilesLocation: string;
   translateLocation: string;
   gameExeLocation: string;
   enableMods: boolean;
   gameVersion: string;
-  /** Plataforma ativa: "steam" | "ps3". */
+  /** Plataforma ativa: "steam" | "ps3" | "ps4". */
   platform: string;
 }
 
 /** Payload cru do evento/consulta - chaves snake_case do DTO Go. */
 interface AppConfigWire {
   game_files_location?: string;
+  steam_game_files_location?: string;
+  ps3_game_files_location?: string;
+  ps4_game_files_location?: string;
   translate_location?: string;
   game_exe_location?: string;
   enable_mods?: boolean;
@@ -70,6 +77,9 @@ export function onEnableModsChanged(listener: EnableModsListener): () => void {
 
 export const configStore = createStore<AppConfig>({
   gameFilesLocation: '',
+  steamGameFilesLocation: '',
+  ps3GameFilesLocation: '',
+  ps4GameFilesLocation: '',
   translateLocation: '',
   gameExeLocation: '',
   enableMods: true, // mods-first é o comportamento padrão do backend
@@ -96,6 +106,9 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
   const nextMods = Boolean(s.enable_mods);
   configStore.setState(() => ({
     gameFilesLocation: s.game_files_location ?? '',
+    steamGameFilesLocation: s.steam_game_files_location ?? '',
+    ps3GameFilesLocation: s.ps3_game_files_location ?? '',
+    ps4GameFilesLocation: s.ps4_game_files_location ?? '',
     translateLocation: s.translate_location ?? '',
     gameExeLocation: nextExe,
     enableMods: nextMods,
@@ -171,9 +184,17 @@ export function commitEnableMods(enabled: boolean): Promise<void> {
   return commit({ enableMods: enabled }, () => SetEnableMods(enabled));
 }
 
-/** Persiste a plataforma (steam|ps3); o backend reemite o snapshot. */
+/** Persiste a plataforma; o input da pasta do jogo troca para o último
+ * caminho apontado nela (otimista) e o backend confirma pelo snapshot. */
 export function commitPlatform(platform: string): Promise<void> {
-  return commit({ platform }, () => SetPlatform(platform));
+  const state = configStore.state;
+  const nextPath =
+    platform === 'ps3'
+      ? state.ps3GameFilesLocation
+      : platform === 'ps4'
+        ? state.ps4GameFilesLocation
+        : state.steamGameFilesLocation;
+  return commit({ platform, gameFilesLocation: nextPath }, () => SetPlatform(platform));
 }
 
 /** Hook de leitura reativa (componentes). */

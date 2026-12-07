@@ -348,8 +348,10 @@ export function ConfigDialogContent() {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            PS3: texturas GCM, LocKit solto e <code>FFX_Data.psarc</code>/árvore extraída (sem
-            FFX.exe). Steam: texturas DX11, <code>.vbf</code> e o executável do jogo.
+            A pasta do jogo é por plataforma: trocar a plataforma carrega o último caminho apontado
+            nela. PS3: aponte a pasta ORIGINAL do jogo (<code>PS3_GAME/USRDIR</code>, com o{' '}
+            <code>FFX_Data.psarc</code> e as pastas soltas) — o app lê o PSARC direto,{' '}
+            <strong>sem extrair</strong>. Steam: texturas DX11, <code>.vbf</code> e o executável.
           </p>
         </div>
         {config.platform !== 'ps3' ? (
@@ -431,6 +433,13 @@ export function ConfigDialogContent() {
               <Input
                 id={field.key}
                 value={shownValue(field.key)}
+                placeholder={
+                  field.key === 'gameFiles'
+                    ? config.platform === 'ps3'
+                      ? 'Ex.: D:\\…\\PS3_GAME\\USRDIR'
+                      : 'Ex.: C:\\…\\FINAL FANTASY X&X-2 HD Remaster\\data'
+                    : undefined
+                }
                 onChange={(e) => setEditing({ key: field.key, text: e.target.value })}
                 onBlur={() => onFieldBlur(field.key)}
                 onKeyDown={(e) => {
@@ -440,7 +449,13 @@ export function ConfigDialogContent() {
                   }
                 }}
               />
-              <p className="text-xs text-muted-foreground">{field.hint}</p>
+              <p className="text-xs text-muted-foreground">
+                {field.key === 'gameFiles'
+                  ? config.platform === 'ps3'
+                    ? 'PS3: pasta original do jogo (PS3_GAME/USRDIR). O app lê o FFX_Data.psarc direto, sem extrair; as pastas soltas (LocKit, Sound, Video) são mescladas. Cada plataforma lembra o seu caminho.'
+                    : 'Steam: pasta data/ do jogo (ou a extraída do .vbf). Cada plataforma lembra o seu caminho.'
+                  : field.hint}
+              </p>
             </div>
             <Button
               variant="ghost"

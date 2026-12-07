@@ -77,6 +77,16 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 
 	if gameDir != "" {
 		common.SetGameFilesRoot(gameDir)
+		// PS3: abre o FFX_Data.psarc da pasta do jogo como overlay de leitura
+		// (não exige a extração); em Steam sem psarc, fecha o overlay.
+		common.ReopenPsarcForRoot(gameDir, config.GetGameVersion())
+	} else {
+		if config.GetPlatform() != common.PlatformSteam {
+			// Plataforma sem pasta apontada: não herdar a árvore da outra
+			// plataforma/diretório padrão.
+			common.GameFilesRoot = ""
+		}
+		common.ClosePsarcArchive()
 	}
 	common.SetCurrentGameVersion(config.GetGameVersion())
 	common.SetCurrentPlatform(config.GetPlatform())
