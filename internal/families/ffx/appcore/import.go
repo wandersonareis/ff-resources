@@ -45,6 +45,12 @@ type ImportRequest struct {
 	Collision CollisionPolicy
 	// MacrodicPath aponta o dicionário sob demanda (ErrMacrodicUnavailable).
 	MacrodicPath string
+	// MatchBySourceHash liga o casamento por HASH do texto-fonte (v2) em vez
+	// do posicional (Index+Name). É o modo para aplicar uma tradução feita em
+	// outra plataforma/revisão (Steam x PS3): a row do alvo é encontrada pelo
+	// hash do texto-fonte e o Source do artefato serve de guarda; a posição
+	// pode mudar sem deslocar a tradução. Sem hash → cai no posicional.
+	MatchBySourceHash bool
 }
 
 // ImportText aplica o artefato em cada binário casado. A versão vem da
@@ -133,6 +139,16 @@ func importOne(req ImportRequest, art dto.Collection, kind string, version commo
 	}
 
 	lang := detectFileLanguage(binary)
+	// Casamento por hash da fonte (v2): reescreve o lote na identidade do
+	// alvo para reutilizar a mesma tradução entre plataformas/revisões.
+	// Sem casamento (ou sem hash), segue o posicional original.
+	if req.MatchBySourceHash {
+		if target, derr := decodeAvulso(d, version, binary, data, lang); derr == nil {
+			if rec, n := reconcileBySource(target, matched); n > 0 {
+				matched = rec
+			}
+		}
+	}
 	rebuilt, err := applyAvulso(d, version, binary, data, lang, matched)
 	if err != nil {
 		outcome.Status = StatusMismatch

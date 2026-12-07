@@ -40,7 +40,7 @@ func ValidID(id string) bool {
 	if strings.HasSuffix(s, Suffix) {
 		return false
 	}
-	return strings.HasPrefix(s, "gamedata/ps3data/")
+	return strings.HasPrefix(strings.ToLower(s), "gamedata/ps3data/")
 }
 
 // ExportPaths devolve os caminhos dos artefatos extraídos (.dds e .png) em
