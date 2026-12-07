@@ -204,10 +204,6 @@ pontual — ajuda a manter os editores, os codecs e as traduções evoluindo.
 Obrigado pelo carinho! 🎮✨
 
 <p align="center">
-  <iframe src="https://github.com/sponsors/wandersonareis/button" title="Sponsor wandersonareis" height="32" width="114" style="border: 0; border-radius: 6px;"></iframe>
-</p>
-
-<p align="center">
   <a href="https://github.com/sponsors/wandersonareis">
     <img alt="Sponsor wandersonareis" src="https://img.shields.io/badge/Sponsor-wandersonareis-ea4aaa?logo=githubsponsors&logoColor=white">
   </a>
