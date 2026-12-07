@@ -1065,6 +1065,16 @@ func (s *MetadataService) PreviewImport(path string, version common.GameVersion)
 // quais binários foram recompilados e em que destino de mods/ (ver
 // import_log.go) — nenhum binário escrito ou falhado fica de fora do log.
 func (s *MetadataService) ImportFile(path string, version common.GameVersion) (changed int, retErr error) {
+	// Import com o store de texto compartilhado do Steam é somente leitura:
+	// gravar aqui usaria estrutura/charset da outra plataforma (acentos já
+	// corromperam num teste). Importar por CHAVE e reconstruir o binário da
+	// plataforma é TODO; até lá, importação só na plataforma Steam (ou no
+	// PS3 com um store local próprio, sem o compartilhado configurado).
+	if common.CurrentPlatform() != common.PlatformSteam && common.SharedTextModsRoot() != "" {
+		return 0, fmt.Errorf(
+			"importação no PS3 com o store de texto compartilhado do Steam ainda não é suportada — importe na plataforma Steam ou use um store local (TODO: import por chave + rebuild do binário PS3)",
+		)
+	}
 	op := logging.StartLongOperation("text.import.apply", textOperationFields(version, "artifact", detectImportFormat(path), nil))
 	written := 0
 	defer func() {
