@@ -190,6 +190,11 @@ func CloseVbfArchives() {
 // índice (informação de cabeçalho — a árvore em si nunca é pré-extraída).
 func (s *MetadataService) ListVbfRoots() ([]common.VbfRoot, error) {
 	if common.CurrentPlatform() != common.PlatformSteam {
+		// PS3 (e PS4 no futuro) não têm .vbf: a árvore de containers é o
+		// PSARC ativo, somente leitura.
+		if root, ok := psarcTreeRoot(); ok {
+			return []common.VbfRoot{root}, nil
+		}
 		return []common.VbfRoot{}, nil
 	}
 	if gameExePath() == "" {
@@ -382,6 +387,9 @@ func hasInAnyArchive(archives []*vbf.Archive, rel string) bool {
 // bate com o que o próprio app resolveria em data/). Vazio = formato fora do
 // escopo (áudio, vídeo, executável…): o nó continua na árvore, mas abrir avisa.
 func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]common.VbfNode, error) {
+	if isPsarcTreePath(vbfPath) {
+		return listPsarcDir(dir)
+	}
 	a, err := vbfArchiveFor(vbfPath)
 	if err != nil {
 		return nil, err
@@ -410,6 +418,9 @@ func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]common.VbfNode, err
 // dicionário é UM arquivo por localização e o app o trata como um grupo com
 // um filho por chunk (chunk_00, chunk_01, …) — o mesmo id da árvore data/.
 func (s *MetadataService) ListVbfMacroChunks(vbfPath, macroPath string) ([]common.VbfNode, error) {
+	if isPsarcTreePath(vbfPath) {
+		return s.listPsarcMacroChunks(vbfPath, macroPath)
+	}
 	a, t, err := s.vbfTargetOf(vbfPath, macroPath)
 	if err != nil {
 		return nil, err
@@ -465,6 +476,9 @@ func (s *MetadataService) ListVbfMacroChunks(vbfPath, macroPath string) ([]commo
 // é editar a def. Divergência de estrutura continua sendo reportada
 // (paths/contagens, sem conteúdo).
 func (s *MetadataService) GetVbfTextEntry(vbfPath, innerPath, id string) (dto.FileEntry, error) {
+	if isPsarcTreePath(vbfPath) {
+		return s.getPsarcTextEntry(vbfPath, innerPath, id)
+	}
 	a, t, err := s.vbfTargetOf(vbfPath, innerPath)
 	if err != nil {
 		return dto.FileEntry{}, err
@@ -633,6 +647,12 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 // container cria o mods/ na gravação. Qualquer escrita invalida os caches
 // de view (a sessão incluída: a próxima carga re-decodifica pelo mods novo).
 func (s *MetadataService) ApplyVbfTextCollection(vbfPath, kind string, version common.GameVersion, c dto.Collection) (retErr error) {
+	if isPsarcTreePath(vbfPath) {
+		// PSARC é somente leitura: o save é o mesmo fluxo de data/ — grava
+		// em mods/ e o overlay (prioridade disco > PSARC) passa a servir a
+		// versão editada.
+		return s.ApplyTextCollection(kind, version, c)
+	}
 	op := loggingService.StartLongOperation("text.apply", textOperationFields(version, kind, "vbf", nil))
 	rows := countCollectionRows(c)
 	defer func() {
@@ -713,6 +733,15 @@ func applyVbfCollectionInSession(vbfPath, kind string, version common.GameVersio
 // com pré-visualização PNG em data URL. Sem índice de duplicatas: ele é
 // montado varrendo data/, que pode não ter sido extraída por completo.
 func (s *MetadataService) GetVbfImageEntry(vbfPath, innerPath string) (dto.ImageEntry, error) {
+	if isPsarcTreePath(vbfPath) {
+		t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+		if !ok || t.Kind != KindImages {
+			return dto.ImageEntry{}, fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+		}
+		// O overlay do PSARC já é a fonte de leitura do app: o painel de
+		// imagem usa o mesmo caminho data-driven da árvore de conteúdo.
+		return s.GetImageFrom(t.Kind, t.ID, t.Version, common.SourcePreferred)
+	}
 	a, t, err := s.vbfTargetOf(vbfPath, innerPath)
 	if err != nil {
 		return dto.ImageEntry{}, err
@@ -742,6 +771,13 @@ func (s *MetadataService) GetVbfImageEntry(vbfPath, innerPath string) (dto.Image
 // ImportVbfImage lê o container original do .vbf, repacka o DDS escolhido e
 // grava o resultado em mods/. O .vbf permanece somente leitura.
 func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (retErr error) {
+	if isPsarcTreePath(vbfPath) {
+		t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+		if !ok || t.Kind != KindImages {
+			return fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+		}
+		return s.ImportImage(t.Kind, t.ID, ddsPath, t.Version)
+	}
 	op := loggingService.StartLongOperation("image.import", loggingService.Fields{"kind": "images", "format": "vbf", "mode": "single"})
 	defer func() {
 		written := 0
@@ -794,6 +830,13 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (re
 // SaveVbfImage salva DDS ou PNG da imagem atualmente servida pelo .vbf, sem
 // escrever no container nem depender de a árvore data/ estar extraída.
 func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath string) (retErr error) {
+	if isPsarcTreePath(vbfPath) {
+		t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+		if !ok || t.Kind != KindImages {
+			return fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+		}
+		return s.SaveImage(t.Kind, t.ID, format, destPath, t.Version)
+	}
 	op := loggingService.StartLongOperation("image.export", loggingService.Fields{"kind": "images", "format": normalizedLogValue(format), "mode": "vbf"})
 	defer func() {
 		written := 0
@@ -858,6 +901,13 @@ func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath stri
 // mods/images/<raiz>/<id> para a textura do .vbf — usado pelo "Exportar"
 // direto sem diálogo.
 func (s *MetadataService) VbfImageExportPath(vbfPath, innerPath, format string) (string, error) {
+	if isPsarcTreePath(vbfPath) {
+		t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+		if !ok || t.Kind != KindImages {
+			return "", fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+		}
+		return s.ImageExportPath(t.Kind, t.ID, format, t.Version)
+	}
 	_, target, err := s.vbfTargetOf(vbfPath, innerPath)
 	if err != nil {
 		return "", err
@@ -886,6 +936,25 @@ func (s *MetadataService) VbfImageExportPath(vbfPath, innerPath, format string) 
 // cópias que também foram abertas e identificadas na sessão. O container é
 // apenas lido; cada repack é gravado em mods/.
 func (s *MetadataService) ReplicateVbfImage(vbfPath, sourcePath string, targetPaths []string) (dto.BatchResult, error) {
+	if isPsarcTreePath(vbfPath) {
+		base := filepath.Base(vbfPath)
+		source, ok := matchVbfPath(base, sourcePath)
+		if !ok || source.Kind != KindImages {
+			return dto.BatchResult{}, fmt.Errorf("não é uma textura válida do PSARC: %s", cleanVbfPath(sourcePath))
+		}
+		ids := make([]string, 0, len(targetPaths))
+		for _, p := range targetPaths {
+			t, tok := matchVbfPath(base, p)
+			if !tok || t.Kind != KindImages || t.Version != source.Version {
+				continue
+			}
+			ids = append(ids, t.ID)
+		}
+		if len(ids) == 0 {
+			return dto.BatchResult{}, fmt.Errorf("textura %s não tem cópias para replicar", source.ID)
+		}
+		return s.ReplicateImage(source.Kind, source.ID, ids, source.Version)
+	}
 	a, source, err := s.vbfTargetOf(vbfPath, sourcePath)
 	if err != nil {
 		return dto.BatchResult{}, err

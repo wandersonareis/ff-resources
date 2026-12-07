@@ -10,6 +10,7 @@ import {
 } from '@/components/entry-view/content-tree/tree-context';
 import { type TreeGroup, TreeList } from '@/components/entry-view/content-tree/tree-list';
 import { Button } from '@/components/ui/button';
+import { useAppConfig } from '@/lib/ffx/config-store';
 import { menuTargetOf, type TreeCtxNode } from '@/lib/ffx/content-tree/menu-target';
 import { buildContentRoots, highlightedNodeId, type SideNode } from '@/lib/ffx/content-tree/model';
 import type { EntryKind } from '@/lib/ffx/display-names';
@@ -25,6 +26,7 @@ import {
 import { EntryActionsMenu } from '../entry-actions-menu';
 import type { EntryView } from '../entry-view-store';
 import { SearchDialog } from '../search/search-dialog';
+import { PsarcMissing } from './psarc-missing';
 import { useContentTreeActions } from './use-content-tree-actions';
 import { useContentTreeHotkeys } from './use-content-tree-hotkeys';
 import { VbfExtractDialog, type VbfExtractRequest } from './vbf-extract-dialog';
@@ -155,17 +157,36 @@ export function ContentTree({ view }: { view: EntryView }) {
     actions.consumeRevealedNode();
   }, [revealedNodeId, actions]);
 
-  const vbfExpected = hasOwnVbfContainer(version);
+  const appConfig = useAppConfig();
+  const isPS3 = appConfig.platform === 'ps3';
+  const psarcName = appConfig.psarcPath.split(/[\\/]/).pop() ?? '';
+  // O PS3 não tem .vbf: o mesmo grupo da sidebar passa a mostrar a árvore do
+  // PSARC ativo (ffx_data/, ffx_ps2/…), somente leitura.
+  const containerGroupLabel = isPS3
+    ? psarcName !== ''
+      ? `PSARC (${psarcName})`
+      : 'Conteúdo do PSARC'
+    : 'Containers .vbf';
+  const vbfExpected = hasOwnVbfContainer(version) && !isPS3;
   const groups: TreeGroup[] = [
     {
       id: 'vbf',
-      label: 'Containers .vbf',
+      label: containerGroupLabel,
       nodes: vbfRoots,
-      emptyContent: vbfStatus === 'ready' && vbfExpected ? <VbfMissing /> : undefined,
+      emptyContent:
+        vbfStatus === 'ready'
+          ? isPS3
+            ? vbfRoots.length === 0
+              ? <PsarcMissing />
+              : undefined
+            : vbfExpected
+              ? <VbfMissing />
+              : undefined
+          : undefined,
     },
     {
       id: 'data',
-      label: vbfRoots.length > 0 ? 'Arquivos de data/' : undefined,
+      label: vbfRoots.length > 0 ? (isPS3 ? 'Arquivos do jogo (data/)' : 'Arquivos de data/') : undefined,
       nodes: contentRoots,
     },
   ];

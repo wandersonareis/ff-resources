@@ -354,11 +354,28 @@ export function ConfigDialogContent() {
             <strong>sem extrair</strong>. Steam: texturas DX11, <code>.vbf</code> e o executável.
           </p>
           {config.platform === 'ps3' ? (
-            <p className="text-xs text-muted-foreground">
-              {config.psarcActive
-                ? `PSARC ativo: ${config.psarcPath.split(/[\\/]/).pop()} (${config.psarcEntries} entradas).`
-                : 'Nenhum FFX_Data.psarc/FFX-2_Data.psarc na pasta apontada.'}
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <p className="text-xs text-muted-foreground">
+                {config.psarcActive
+                  ? `PSARC ativo: ${config.psarcPath.split(/[\\/]/).pop()} (${config.psarcEntries} entradas).`
+                  : 'Nenhum FFX_Data.psarc/FFX-2_Data.psarc na pasta apontada.'}
+              </p>
+              {/*
+                TODO(ps3): repack do PSARC ("Build PSARC"), aplicando mods/ no
+                archive. Hoje o PSARC é somente leitura: as edições vão para
+                mods/ e o overlay as serve por cima (disco > PSARC).
+              */}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled
+                title="TODO: criar/repackar o PSARC ainda não implementado — as edições ficam em mods/."
+                data-psarc-create-todo=""
+              >
+                Criar PSARC (em breve)
+              </Button>
+            </div>
           ) : null}
         </div>
         {config.platform !== 'ps3' ? (
