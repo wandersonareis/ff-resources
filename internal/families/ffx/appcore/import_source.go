@@ -27,7 +27,7 @@ func reconcileBySource(target, art dto.Collection) (dto.Collection, int) {
 	sources := map[string]string{} // hash -> texto fonte (guarda)
 	for _, id := range art.SortedKeys() {
 		for _, r := range art[id].Rows {
-			h := r.Hash[common.DefaultLocalization]
+			h := bareHash(r.Hash[common.DefaultLocalization])
 			if h == "" || r.Target == "" {
 				continue
 			}
@@ -50,7 +50,7 @@ func reconcileBySource(target, art dto.Collection) (dto.Collection, int) {
 		copy(rows, entry.Rows)
 		for i := range rows {
 			r := &rows[i]
-			h := r.Hash[common.DefaultLocalization]
+			h := bareHash(r.Hash[common.DefaultLocalization])
 			text, ok := targets[h]
 			if !ok || text == "" {
 				continue
