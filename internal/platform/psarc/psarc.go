@@ -32,6 +32,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const (
@@ -76,6 +77,7 @@ type Archive struct {
 	zsizes  []uint16
 	names   []string
 	byName  map[string]int
+	modTime time.Time
 
 	idxOnce sync.Once
 	dirs    map[string]map[string]bool
@@ -113,8 +115,9 @@ func Open(path string) (*Archive, error) {
 		return nil, fmt.Errorf("psarc: magic %q inválido", string(hdr[0:4]))
 	}
 	a := &Archive{
-		path: path,
-		f:    f,
+		path:    path,
+		f:       f,
+		modTime: st.ModTime(),
 		Header: Header{
 			VersionMajor: be16(hdr[4:6]),
 			VersionMinor: be16(hdr[6:8]),
@@ -629,3 +632,7 @@ func NameHash(name string) [16]byte {
 	}
 	return md5.Sum([]byte(name))
 }
+
+// ModTime devolve o mtime do arquivo PSARC (usado no carimbo dos binários
+// do overlay: o conteúdo do archive não muda entre leituras).
+func (a *Archive) ModTime() time.Time { return a.modTime }

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"ffresources/internal/platform/psarc"
+	"ffresources/internal/shared/logging"
 )
 
 // Overlay de PSARC: a árvore do PS3 pode estar dentro de FFX_Data.psarc (o
@@ -77,13 +78,14 @@ func ReopenPsarcForRoot(root string, version GameVersion) {
 		}
 		a, err := psarc.Open(p)
 		if err != nil {
-			LogVerbose("psarc: não abriu %s: %v", p, err)
+			loggingService.Warn("psarc: não abriu %s: %v", p, err)
 			continue
 		}
 		SetPsarcArchive(a)
-		LogVerbose("psarc: overlay ativo %s (%d entradas)", p, a.Header.FilesCount)
+		loggingService.Info("psarc: overlay ativo %s (%d entradas)", p, a.Header.FilesCount)
 		return
 	}
+	loggingService.Info("psarc: nenhum FFX_Data.psarc/FFX-2_Data.psarc em %s (usando árvore em disco)", root)
 	ClosePsarcArchive()
 }
 
@@ -157,7 +159,7 @@ func ReadDirMerged(dir string) ([]fs.DirEntry, error) {
 				size = int64(n)
 			}
 		}
-		extra = append(extra, psarcDirEntry{name: child.Name, dir: child.IsDir, size: size})
+		extra = append(extra, psarcDirEntry{name: child.Name, dir: child.IsDir, size: size, mod: psarcModTime()})
 	}
 	if err != nil && len(extra) == 0 {
 		return nil, err
@@ -179,7 +181,7 @@ func StatMerged(path string) (fs.FileInfo, error) {
 	if !ok {
 		return nil, err
 	}
-	return psarcFileInfo{name: filepath.Base(path), size: int64(size), dir: isDir}, nil
+	return psarcFileInfo{name: filepath.Base(path), size: int64(size), dir: isDir, mod: psarcModTime()}, nil
 }
 
 // WalkFilesMerged percorre os ARQUIVOS de root no disco + no PSARC, com o
@@ -231,16 +233,45 @@ func WalkFilesMerged(root string, fn func(rel string, size int64)) {
 	}
 }
 
+// PsarcInfo é o retrato do overlay ativo (para log/snapshot da UI).
+type PsarcInfo struct {
+	Active  bool
+	Path    string
+	Entries uint32
+}
+
+// CurrentPsarcInfo devolve o overlay ativo (Active=false quando não há).
+func CurrentPsarcInfo() PsarcInfo {
+	psarcMu.RLock()
+	defer psarcMu.RUnlock()
+	if activePsarc == nil {
+		return PsarcInfo{}
+	}
+	return PsarcInfo{Active: true, Path: activePsarc.Path(), Entries: activePsarc.Header.FilesCount}
+}
+
+// psarcModTime devolve o mtime do archive ativo (carimbo dos arquivos do
+// overlay; o conteúdo do PSARC não muda entre leituras).
+func psarcModTime() time.Time {
+	psarcMu.RLock()
+	defer psarcMu.RUnlock()
+	if activePsarc == nil {
+		return time.Time{}
+	}
+	return activePsarc.ModTime()
+}
+
 // psarcFileInfo implementa fs.FileInfo para entradas do PSARC.
 type psarcFileInfo struct {
 	name string
 	size int64
 	dir  bool
+	mod  time.Time
 }
 
 func (f psarcFileInfo) Name() string       { return f.name }
 func (f psarcFileInfo) Size() int64        { return f.size }
-func (f psarcFileInfo) ModTime() time.Time { return time.Time{} }
+func (f psarcFileInfo) ModTime() time.Time { return f.mod }
 func (f psarcFileInfo) IsDir() bool        { return f.dir }
 func (f psarcFileInfo) Sys() any           { return nil }
 func (f psarcFileInfo) Mode() fs.FileMode {
@@ -255,6 +286,7 @@ type psarcDirEntry struct {
 	name string
 	dir  bool
 	size int64
+	mod  time.Time
 }
 
 func (e psarcDirEntry) Name() string { return e.name }
@@ -266,5 +298,5 @@ func (e psarcDirEntry) Type() fs.FileMode {
 	return 0
 }
 func (e psarcDirEntry) Info() (fs.FileInfo, error) {
-	return psarcFileInfo{name: e.name, size: e.size, dir: e.dir}, nil
+	return psarcFileInfo{name: e.name, size: e.size, dir: e.dir, mod: e.mod}, nil
 }

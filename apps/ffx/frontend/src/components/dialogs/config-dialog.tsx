@@ -353,6 +353,13 @@ export function ConfigDialogContent() {
             <code>FFX_Data.psarc</code> e as pastas soltas) — o app lê o PSARC direto,{' '}
             <strong>sem extrair</strong>. Steam: texturas DX11, <code>.vbf</code> e o executável.
           </p>
+          {config.platform === 'ps3' ? (
+            <p className="text-xs text-muted-foreground">
+              {config.psarcActive
+                ? `PSARC ativo: ${config.psarcPath.split(/[\\/]/).pop()} (${config.psarcEntries} entradas).`
+                : 'Nenhum FFX_Data.psarc/FFX-2_Data.psarc na pasta apontada.'}
+            </p>
+          ) : null}
         </div>
         {config.platform !== 'ps3' ? (
           <div className="flex items-center gap-2 pt-2">

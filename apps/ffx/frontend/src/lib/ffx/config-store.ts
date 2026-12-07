@@ -30,7 +30,11 @@ export interface AppConfig {
   gameExeLocation: string;
   enableMods: boolean;
   gameVersion: string;
-  /** Plataforma ativa: "steam" | "ps3" | "ps4". */
+  /** Estado do overlay PSARC (PS3). */
+  psarcActive: boolean;
+  psarcPath: string;
+  psarcEntries: number;
+  /** Plataforma ativa: 'steam' | 'ps3' | 'ps4'. */
   platform: string;
 }
 
@@ -45,6 +49,9 @@ interface AppConfigWire {
   enable_mods?: boolean;
   game_version?: string;
   platform?: string;
+  psarc_active?: boolean;
+  psarc_path?: string;
+  psarc_entries?: number;
 }
 
 type EnableModsListener = () => void;
@@ -85,6 +92,9 @@ export const configStore = createStore<AppConfig>({
   enableMods: true, // mods-first é o comportamento padrão do backend
   gameVersion: '',
   platform: 'steam',
+  psarcActive: false,
+  psarcPath: '',
+  psarcEntries: 0,
 });
 
 /**
@@ -114,6 +124,9 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
     enableMods: nextMods,
     gameVersion: s.game_version ?? '',
     platform: s.platform ?? 'steam',
+    psarcActive: Boolean(s.psarc_active),
+    psarcPath: s.psarc_path ?? '',
+    psarcEntries: Number(s.psarc_entries ?? 0),
   }));
   // Troca de executável muda as raízes .vbf. Este store é POR JANELA (cada
   // WebviewWindow tem sua instância), então quem recebe o eco invalida o
@@ -201,3 +214,4 @@ export function commitPlatform(platform: string): Promise<void> {
 export function useAppConfig(): AppConfig {
   return useSelector(configStore, (s) => s);
 }
+

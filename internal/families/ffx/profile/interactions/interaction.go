@@ -2,6 +2,7 @@ package interactions
 
 import (
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/shared/logging"
 	"path/filepath"
 	"sync"
 )
@@ -66,7 +67,11 @@ func defaultAppConfig() *AppConfig {
 // sincroniza os globals (GameFilesRoot, CurrentGameVersion). Usado pelo
 // construtor normal e pelo construtor com config customizado (testes/scripts).
 func (s *InteractionService) applyConfig(config IAppConfig) {
-	gameDir := resolveLocationPath(config, "GameFilesLocation", common.DirData)
+	configured := resolveLocationPath(config, "GameFilesLocation", common.DirData)
+	platform := config.GetPlatform()
+	// PS3: normaliza para a raiz de dados (USRDIR) quando o usuário apontou
+	// o disc root (PS3_GAME/USRDIR). A árvore solta e o .psarc vivem lá.
+	gameDir := common.EffectiveRoot(configured, platform)
 	translateDir := resolveTranslatePath(config, gameDir)
 
 	s.mu.Lock()
@@ -75,21 +80,19 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 	s.TranslateLocation = newTranslateLocation(translateDir, config)
 	s.mu.Unlock()
 
+	common.SetCurrentGameVersion(config.GetGameVersion())
+	common.SetCurrentPlatform(platform)
 	if gameDir != "" {
 		common.SetGameFilesRoot(gameDir)
-		// PS3: abre o FFX_Data.psarc da pasta do jogo como overlay de leitura
-		// (não exige a extração); em Steam sem psarc, fecha o overlay.
 		common.ReopenPsarcForRoot(gameDir, config.GetGameVersion())
 	} else {
-		if config.GetPlatform() != common.PlatformSteam {
-			// Plataforma sem pasta apontada: não herdar a árvore da outra
-			// plataforma/diretório padrão.
+		if platform != common.PlatformSteam {
 			common.GameFilesRoot = ""
 		}
 		common.ClosePsarcArchive()
 	}
-	common.SetCurrentGameVersion(config.GetGameVersion())
-	common.SetCurrentPlatform(config.GetPlatform())
+	loggingService.Info("config: plataforma=%s configurado=%q efetivo=%q versão=%s",
+		platform, configured, gameDir, config.GetGameVersion())
 }
 
 // NewInteractionService devolve o singleton, criando na primeira chamada

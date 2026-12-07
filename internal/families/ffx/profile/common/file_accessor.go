@@ -219,6 +219,7 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 			return FileAccessor{
 				RootPath:     path,
 				ResolvedPath: "psarc:" + filepath.ToSlash(path),
+				Info:         psarcFileInfo{name: filepath.Base(path), size: int64(len(data)), mod: psarcModTime()},
 				Size:         int64(len(data)),
 				Exists:       true,
 				mem:          data,
@@ -230,7 +231,7 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 			return FileAccessor{
 				RootPath:     path,
 				ResolvedPath: resolvedPath,
-				Info:         psarcFileInfo{name: filepath.Base(path), dir: true},
+				Info:         psarcFileInfo{name: filepath.Base(path), dir: true, mod: psarcModTime()},
 				Exists:       true,
 				psarc:        true,
 				source:       src,

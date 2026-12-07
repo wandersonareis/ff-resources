@@ -82,3 +82,20 @@ func TestResolvePathCICaseInsensitive(t *testing.T) {
 		t.Fatalf("ResolvePathCI = %q (esperado %q)", got, want)
 	}
 }
+
+func TestEffectiveRootPS3(t *testing.T) {
+	root := t.TempDir()
+	usrdir := filepath.Join(root, "PS3_GAME", "USRDIR")
+	if err := os.MkdirAll(usrdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := EffectiveRoot(root, PlatformPS3); got != usrdir {
+		t.Fatalf("disc root -> %q (esperado %q)", got, usrdir)
+	}
+	if got := EffectiveRoot(usrdir, PlatformPS3); got != usrdir {
+		t.Fatalf("USRDIR -> %q", got)
+	}
+	if got := EffectiveRoot(root, PlatformSteam); got != root {
+		t.Fatalf("steam não deve normalizar: %q", got)
+	}
+}

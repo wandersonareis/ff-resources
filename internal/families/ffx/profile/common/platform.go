@@ -112,6 +112,27 @@ func DetectPlatform(root string) Platform {
 	return PlatformSteam
 }
 
+// EffectiveRoot devolve a raiz de dados efetiva para a plataforma. No PS3 a
+// pasta original do jogo pode ser o disc root (contendo PS3_GAME/USRDIR) ou o
+// próprio USRDIR; em ambos, a árvore solta e o .psarc vivem no USRDIR.
+func EffectiveRoot(root string, platform Platform) string {
+	if platform != PlatformPS3 || root == "" {
+		return root
+	}
+	if st, err := os.Stat(root); err == nil && !st.IsDir() {
+		return root
+	}
+	if d, ok := FindEntryCI(root, "PS3_GAME"); ok {
+		if u, ok := FindEntryCI(d, "USRDIR"); ok {
+			return u
+		}
+	}
+	if u, ok := FindEntryCI(root, "USRDIR"); ok {
+		return u
+	}
+	return root
+}
+
 // FindEntryCI resolve um nome de arquivo/pasta dentro de dir sem diferenciar
 // caixa (a árvore do PS3 usa GameData/PS3Data/LocKit, o PC usa
 // gamedata/ps3data/lockit). Devolve o caminho com a caixa real do disco.

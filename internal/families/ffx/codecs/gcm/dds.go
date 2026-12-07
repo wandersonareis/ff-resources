@@ -42,7 +42,7 @@ const (
 
 // ExtractToDDS devolve o arquivo DDS (header de 128 bytes + payload linear).
 func (t *Texture) ExtractToDDS() ([]byte, error) {
-	header, err := ddsHeader(t.Format, t.Width, t.Height, t.MipLevels)
+	header, err := ddsHeader(t.Format, t.Width, t.Height, t.MipLevels, t.Cube)
 	if err != nil {
 		return nil, err
 	}
@@ -153,7 +153,7 @@ func swap16(data []byte) {
 }
 
 // ddsHeader monta o header DDS para o formato/dimensões/níveis.
-func ddsHeader(format string, w, h, levels uint32) ([]byte, error) {
+func ddsHeader(format string, w, h, levels uint32, cube bool) ([]byte, error) {
 	b := make([]byte, ddsHeaderLen)
 	be := binary.LittleEndian
 	copy(b[0:4], "DDS ")
@@ -235,6 +235,11 @@ func ddsHeader(format string, w, h, levels uint32) ([]byte, error) {
 		return nil, fmt.Errorf("gcm: formato %q sem header DDS", format)
 	}
 	be.PutUint32(b[108:112], caps)
+	if cube {
+		// DDSCAPS_COMPLEX + DDSCAPS2_CUBEMAP e as 6 faces.
+		be.PutUint32(b[108:112], be.Uint32(b[108:112])|ddsCapsComplex)
+		be.PutUint32(b[112:116], 0xFE00)
+	}
 	return b, nil
 }
 

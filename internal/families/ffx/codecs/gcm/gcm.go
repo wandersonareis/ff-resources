@@ -71,6 +71,10 @@ type Texture struct {
 	// Linear indica que o payload NÃO está em ordem Morton (bit 0x20 ou
 	// formato comprimido, que no RSX é sempre linear).
 	Linear bool
+	// Cube indica um cubemap (6 faces no payload, cada uma com a cadeia
+	// de mips). O DDS gerado leva DDSCAPS2_CUBEMAP para ferramentas que
+	// entendem faces; o preview do app mostra a primeira.
+	Cube bool
 	// DataOffset é onde o container termina e o payload começa.
 	DataOffset uint64
 	// Payload é o dado bruto a partir de DataOffset (todos os mips).
@@ -157,7 +161,12 @@ func Parse(data []byte) (*Texture, error) {
 			continue
 		}
 		expected := chainSize(w, h, mips, fm.bpp)
-		if int(expected) > vram || int(expected) < vram-4096 {
+		// Cubemap: 6 faces × a cadeia de mips de cada face.
+		faces := 1.0
+		if cube == 1 {
+			faces = 6
+		}
+		if int(expected*faces) > vram || int(expected*faces) < vram-4096 {
 			continue
 		}
 		return &Texture{
@@ -167,6 +176,7 @@ func Parse(data []byte) (*Texture, error) {
 			Height:     h,
 			MipLevels:  mips,
 			Linear:     f&linearFlag != 0 || fm.compressed,
+			Cube:       cube == 1,
 			DataOffset: uint64(dataOffset),
 			Payload:    data[dataOffset:],
 			AssetPath:  assetPathOf(data[:dataOffset]),

@@ -22,6 +22,11 @@ type AppConfigSnapshot struct {
 	SteamGameFilesLocation string `json:"steam_game_files_location"`
 	PS3GameFilesLocation   string `json:"ps3_game_files_location"`
 	PS4GameFilesLocation   string `json:"ps4_game_files_location"`
+	// Estado do overlay PSARC (PS3): qual archive foi aberto e quantas
+	// entradas ele tem. Active=false quando a pasta não tem .psarc.
+	PsarcActive  bool   `json:"psarc_active"`
+	PsarcPath    string `json:"psarc_path"`
+	PsarcEntries uint32 `json:"psarc_entries"`
 	// DefaultLanguage/TargetLanguage são o source/alvo dos artefatos.
 	// Ausentes em snapshots antigos = "us"/"br".
 	DefaultLanguage string `json:"default_language"`

@@ -27,6 +27,7 @@ type ConfigService struct {
 func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 	service := interactions.NewInteractionService()
 	config := service.FFXAppConfig()
+	psarc := common.CurrentPsarcInfo()
 	return dto.AppConfigSnapshot{
 		GameFilesLocation:      config.GetLocation("GameFilesLocation"),
 		TranslateLocation:      service.TranslateLocation.GetTargetDirectory(),
@@ -37,6 +38,11 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 		SteamGameFilesLocation: config.GetPlatformLocation(common.PlatformSteam),
 		PS3GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS3),
 		PS4GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS4),
+		PsarcActive:            psarc.Active,
+		PsarcPath:              psarc.Path,
+		PsarcEntries:           psarc.Entries,
+		DefaultLanguage:        common.DefaultLocalization,
+		TargetLanguage:         common.DefaultTargetLocalization,
 	}
 }
 
@@ -174,6 +180,7 @@ func (c *ConfigService) SetPlatform(platform string) error {
 	newPath := cfg.GetLocation("GameFilesLocation")
 
 	if newPath != "" {
+		newPath = common.EffectiveRoot(newPath, p)
 		if err := service.GameLocation.SetTargetDirectory(newPath); err != nil {
 			return err
 		}
@@ -200,6 +207,9 @@ func (c *ConfigService) SetPlatform(platform string) error {
 func (c *ConfigService) SetGameLocation(path string) error {
 	service := interactions.NewInteractionService()
 	cfg := service.FFXAppConfig()
+	// PS3: normaliza o disc root para o USRDIR (onde ficam árvore solta e
+	// .psarc); o input/config passa a mostrar a pasta efetiva.
+	path = common.EffectiveRoot(path, cfg.GetPlatform())
 	oldGameDir := cfg.GetLocation("GameFilesLocation")
 	oldDefaultTranslate := common.DefaultTranslatedDir(oldGameDir)
 

@@ -68,6 +68,10 @@ func gameExePath() string {
 // vbfSearchDirs devolve os diretórios varridos por *.vbf: a pasta do
 // executável e a pasta data/ ao lado dele.
 func vbfSearchDirs() []string {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		// PS3 usa PSARC (overlay), não .vbf: sem raízes VBF na sidebar.
+		return nil
+	}
 	exe := gameExePath()
 	if exe == "" {
 		return nil
@@ -134,6 +138,9 @@ var (
 // a descoberta é barata, então é refeita a cada chamada — o exe pode ter
 // mudado de lugar.
 func vbfArchiveFor(p string) (*vbf.Archive, error) {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		return nil, fmt.Errorf("plataforma %s usa PSARC, não .vbf", common.CurrentPlatform())
+	}
 	abs, err := filepath.Abs(strings.TrimSpace(p))
 	if err != nil {
 		return nil, err
@@ -182,6 +189,9 @@ func CloseVbfArchives() {
 // ListVbfRoots devolve as raízes .vbf da sidebar, com o total de arquivos do
 // índice (informação de cabeçalho — a árvore em si nunca é pré-extraída).
 func (s *MetadataService) ListVbfRoots() ([]common.VbfRoot, error) {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		return []common.VbfRoot{}, nil
+	}
 	if gameExePath() == "" {
 		return []common.VbfRoot{}, nil
 	}
