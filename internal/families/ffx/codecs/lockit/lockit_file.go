@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // Record é um registro do lockit: a codificação de armazenamento (kind), o
@@ -279,7 +279,7 @@ func readFile(rel string, src common.FileSource) ([]byte, error) {
 // data/ é imutável pelo app (fonte da verdade do original), independente do
 // toggle EnableMods — igual aos demais formatos (events/macro/objects/help).
 func writeFile(rel string, data []byte) error {
-	full := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(rel))
+	full := common.ModsPathFor(rel)
 	if err := common.EnsurePathExists(full); err != nil {
 		return err
 	}

@@ -83,16 +83,22 @@ func recordWrite(path string, n int, err error) {
 // padrão nas 8 raízes de idioma (e twin bins de eventtable também), e sem
 // tirar a raiz cada localização viraria uma linha própria.
 func ModsRelative(version GameVersion, path string) (loc, pattern string) {
-	for _, code := range SupportedLanguageCodes() {
-		prefix := filepath.Join(GameFilesRoot, ModsFolder,
-			filepath.FromSlash(GetLocalizationRootForVersion(version, code)))
-		if rel, ok := trimPathPrefix(path, prefix); ok {
-			if rel == "" {
-				return code, ""
+	roots := []string{filepath.Join(GameFilesRoot, ModsFolder)}
+	if sharedTextModsRoot != "" {
+		roots = append(roots, sharedTextModsRoot)
+	}
+	for _, root := range roots {
+		for _, code := range SupportedLanguageCodes() {
+			prefix := filepath.Join(root,
+				filepath.FromSlash(GetLocalizationRootForVersion(version, code)))
+			if rel, ok := trimPathPrefix(path, prefix); ok {
+				if rel == "" {
+					return code, ""
+				}
+				// Barra normalizada: a chave de agrupamento é a mesma em qualquer
+				// plataforma (o destino em si segue o separador do sistema).
+				return code, filepath.ToSlash(rel)
 			}
-			// Barra normalizada: a chave de agrupamento é a mesma em qualquer
-			// plataforma (o destino em si segue o separador do sistema).
-			return code, filepath.ToSlash(rel)
 		}
 	}
 	return "", path

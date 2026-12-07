@@ -377,6 +377,13 @@ export function ConfigDialogContent() {
               </Button>
             </div>
           ) : null}
+          {config.platform === 'ps3' ? (
+            <p className="text-xs text-muted-foreground" data-shared-text-mods="">
+              Texto: a tradução existente é lida do store de mods do Steam (quando configurado); as
+              edições de texto voltam para esse mesmo store. Imagens continuam por plataforma
+              (GCM × DX11).
+            </p>
+          ) : null}
         </div>
         {config.platform !== 'ps3' ? (
           <div className="flex items-center gap-2 pt-2">

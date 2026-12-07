@@ -2,8 +2,8 @@ package event
 
 import (
 	"bytes"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
 	"fmt"
 	"path/filepath"
@@ -114,7 +114,7 @@ func writeEventStringsToAllLocalizations(pathPattern string, localizedStrings []
 		// Versão explícita do import/apply: lastmiss divide a árvore com o
 		// ffx2 e o estado global pode divergir do arquivo sendo salvo.
 		localizationRoot := common.GetLocalizationRootForVersion(version, localizationKey)
-		localePath := filepath.Join(common.GameFilesRoot, common.ModsFolder, localizationRoot, pathPattern)
+		localePath := common.ModsPathFor(filepath.Join(localizationRoot, pathPattern))
 		localePath = filepath.FromSlash(localePath)
 
 		stringBytes, err := convertEventStringsToBytes(localizedStrings, localizationKey, version)

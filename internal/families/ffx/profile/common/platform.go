@@ -153,11 +153,17 @@ func FindEntryCI(dir, name string) (string, bool) {
 // componente, sem diferenciar caixa. É o fallback dos caminhos canônicos do
 // app (lockit, psarc) quando a árvore veio com outra caixa (PS3).
 func ResolvePathCI(rel string) (string, bool) {
+	return resolvePathCIFrom(GameFilesRoot, rel)
+}
+
+// resolvePathCIFrom resolve rel a partir de root mantendo a CAIXA REAL de
+// cada componente (ver ResolvePathCI).
+func resolvePathCIFrom(root, rel string) (string, bool) {
 	clean := filepath.Clean(rel)
 	if clean == "." || strings.HasPrefix(clean, "..") || filepath.IsAbs(clean) {
 		return "", false
 	}
-	cur := GameFilesRoot
+	cur := root
 	for _, part := range strings.Split(clean, string(filepath.Separator)) {
 		if part == "" || part == "." {
 			continue

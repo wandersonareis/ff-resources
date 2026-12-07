@@ -48,6 +48,15 @@ func CheckWritablePath(path string) error {
 	if rel == mods || strings.HasPrefix(rel, mods+string(filepath.Separator)) {
 		return nil
 	}
+	// Root compartilhado de texto: é um mods/ por definição (o store único da
+	// tradução); gravações lá seguem a mesma regra do mods/ local.
+	if sharedTextModsRoot != "" {
+		sroot := filepath.Clean(strings.ToLower(sharedTextModsRoot))
+		srel, serr := filepath.Rel(sroot, target)
+		if serr == nil && srel != ".." && !strings.HasPrefix(srel, ".."+string(filepath.Separator)) {
+			return nil
+		}
+	}
 	return fmt.Errorf(
 		"gravação fora de mods/ bloqueada: %s (data/ e o .vbf são somente leitura; destino válido é mods/)",
 		clean)

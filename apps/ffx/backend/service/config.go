@@ -196,6 +196,8 @@ func (c *ConfigService) SetPlatform(platform string) error {
 	if oldPath != "" && newPath != "" && service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
 		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(newPath))
 	}
+	// PS3/PS4: texto compartilha o store de mods do Steam (imagens não).
+	service.ApplySharedTextModsRoot()
 	services.InvalidateViewCaches()
 	c.emitConfigChanged()
 	return nil
@@ -228,6 +230,8 @@ func (c *ConfigService) SetGameLocation(path string) error {
 		newDefaultTranslate := common.DefaultTranslatedDir(path)
 		_ = service.TranslateLocation.SetTargetDirectory(newDefaultTranslate)
 	}
+	// O root compartilhado de texto pode ter mudado (caminho do Steam/translated).
+	service.ApplySharedTextModsRoot()
 	// Eco DEPOIS da derivação: o translated acompanhado chega no mesmo
 	// snapshot, sem segunda consulta.
 	c.emitConfigChanged()
@@ -236,9 +240,12 @@ func (c *ConfigService) SetGameLocation(path string) error {
 
 // SetTranslateLocation persiste o diretório de tradução.
 func (c *ConfigService) SetTranslateLocation(path string) error {
-	if err := interactions.NewInteractionService().TranslateLocation.SetTargetDirectory(path); err != nil {
+	service := interactions.NewInteractionService()
+	if err := service.TranslateLocation.SetTargetDirectory(path); err != nil {
 		return err
 	}
+	// O translated também é candidato a root compartilhado de texto no PS3.
+	service.ApplySharedTextModsRoot()
 	c.emitConfigChanged()
 	return nil
 }

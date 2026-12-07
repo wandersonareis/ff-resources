@@ -30,8 +30,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 const (
@@ -131,7 +131,7 @@ func HelpPathForVersion(version common.GameVersion, localization, name string) s
 // mods/<ffx_ps2/<versão>/master/new_<loc>pc>/help/<dir>/<name>.sps2.
 // É o mesmo padrão dos demais formatos (o original do gamefiles fica intacto).
 func HelpModsPathForVersion(version common.GameVersion, localization, name string) string {
-	return filepath.Join(common.GameFilesRoot, common.ModsFolder, HelpPathForVersion(version, localization, name))
+	return common.ModsPathFor(HelpPathForVersion(version, localization, name))
 }
 
 // HelpSegment é um segmento de texto do arquivo: os ponteiros delimitam os

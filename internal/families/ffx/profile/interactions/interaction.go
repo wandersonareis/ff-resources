@@ -3,7 +3,9 @@ package interactions
 import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/logging"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -35,6 +37,41 @@ func resolveLocationPath(config IAppConfig, configKey, defaultDirName string) st
 		return ""
 	}
 	return fa.ResolvedPath
+}
+
+// sharedTextModsRootFor devolve o root de mods COMPARTILHADO de texto para a
+// plataforma ativa. Texto (ffx_ps2/…) é idêntico em Steam e PS3 e o tradutor
+// mantém um único store; imagens ficam no root da plataforma (GCM x DX11).
+//
+// Steam é a fonte canônica do store (é onde a árvore de tradução vive); o
+// fallback é o <mods> ao lado do TranslateLocation configurado (config antigo
+// apontando para o disc root). "" = sem compartilhamento.
+func sharedTextModsRootFor(config IAppConfig, platform common.Platform) string {
+	if platform == common.PlatformSteam || config == nil {
+		return ""
+	}
+	var candidates []string
+	if steam := strings.TrimSpace(config.GetLocation("SteamGameFilesLocation")); steam != "" {
+		candidates = append(candidates, filepath.Join(steam, common.ModsFolder))
+	}
+	if tl := strings.TrimSpace(config.GetLocation("TranslateLocation")); tl != "" &&
+		strings.EqualFold(filepath.Base(tl), common.ModsTranslatedDir) {
+		candidates = append(candidates, filepath.Dir(tl))
+	}
+	for _, dir := range candidates {
+		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			loggingService.Info("mods: texto compartilhado em %s", dir)
+			return dir
+		}
+	}
+	return ""
+}
+
+// ApplySharedTextModsRoot recalcula o root compartilhado de TEXTO a partir do
+// config atual + plataforma ativa. Usado depois da troca de plataforma/caminho
+// (o boot já passa pelo applyConfig).
+func (s *InteractionService) ApplySharedTextModsRoot() {
+	common.SetSharedTextModsRoot(sharedTextModsRootFor(s.FFXAppConfig(), common.CurrentPlatform()))
 }
 
 func resolveTranslatePath(config IAppConfig, gameDir string) string {
@@ -82,6 +119,7 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 
 	common.SetCurrentGameVersion(config.GetGameVersion())
 	common.SetCurrentPlatform(platform)
+	common.SetSharedTextModsRoot(sharedTextModsRootFor(config, platform))
 	if gameDir != "" {
 		common.SetGameFilesRoot(gameDir)
 		common.ReopenPsarcForRoot(gameDir, config.GetGameVersion())

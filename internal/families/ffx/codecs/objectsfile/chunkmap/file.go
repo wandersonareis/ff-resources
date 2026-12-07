@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/strings"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/shared/dto"
 )
@@ -301,11 +301,10 @@ func (f *File[T]) SaveToBinary(filePath string) error {
 		if err != nil {
 			return err
 		}
-		localePath := filepath.Join(
-			common.GameFilesRoot, common.ModsFolder,
+		localePath := common.ModsPathFor(filepath.Join(
 			common.GetLocalizationRootForVersion(f.Version, localizationKey),
 			filepath.FromSlash(f.PatternPath),
-		)
+		))
 		localePath = filepath.FromSlash(localePath)
 		if err := common.WriteBytesToFile(localePath, buf); err != nil {
 			return fmt.Errorf("gravar %s: %w", localePath, err)

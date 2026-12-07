@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 const (
@@ -28,7 +29,48 @@ var (
 	// DisableMods desliga a preferência por arquivos em mods/. O estado
 	// é controlado em runtime via SetModsEnabled (config EnableMods).
 	DisableMods = false
+
+	// sharedTextModsRoot é um segundo root de mods usado SOMENTE para texto
+	// (ffx_ps2/…). O texto é idêntico em Steam e PS3, então o tradutor pode
+	// manter um único store e ler a mesma tradução nas duas plataformas. As
+	// imagens (ffx_data/…dds.phyre) continuam no root da plataforma: o mesmo
+	// caminho guarda DX11 no Steam e GCM no PS3.
+	//
+	// Precedência de leitura: <GameFilesRoot>/mods/<rel> vence; o root
+	// compartilhado é o fallback. Vazio = sem compartilhamento.
+	sharedTextModsRoot string
 )
+
+// SetSharedTextModsRoot configura o root de mods compartilhado de TEXTO
+// (vazio desliga). Chamado no applyConfig; não afeta imagens.
+func SetSharedTextModsRoot(path string) {
+	sharedTextModsRoot = filepath.Clean(strings.TrimSpace(path))
+	if path == "" || sharedTextModsRoot == "." {
+		sharedTextModsRoot = ""
+	}
+}
+
+// SharedTextModsRoot devolve o root compartilhado de texto ("" = nenhum).
+func SharedTextModsRoot() string { return sharedTextModsRoot }
+
+// IsTextRelPath informa se o caminho relativo pertence à árvore de texto
+// (ffx_ps2/…), a única compartilhável entre plataformas.
+func IsTextRelPath(path string) bool {
+	p := strings.TrimPrefix(strings.ReplaceAll(path, "\\", "/"), "/")
+	return strings.HasPrefix(strings.ToLower(p), "ffx_ps2/")
+}
+
+// ModsPathFor devolve o destino de gravação no overlay mods/ para um caminho
+// relativo do jogo. Texto (ffx_ps2/…) vai para o root COMPARTILHADO quando
+// configurado — é o mesmo binário em Steam e PS3; imagens (.dds.phyre) e
+// artefatos (edits/, images/) ficam no root da plataforma.
+func ModsPathFor(rel string) string {
+	rel = filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
+	if sharedTextModsRoot != "" && IsTextRelPath(rel) {
+		return filepath.Join(sharedTextModsRoot, rel)
+	}
+	return filepath.Join(GameFilesRoot, ModsFolder, rel)
+}
 
 // SetModsEnabled liga/desliga a preferência mods-first da resolução de
 // caminhos (FileAccessor + loaders de binário). O valor vem do config
@@ -103,7 +145,31 @@ func getRealFile(path string) string {
 }
 
 func getModdedFile(path string) string {
-	return filepath.Join(GameFilesRoot, ModsFolder, path)
+	local := filepath.Join(GameFilesRoot, ModsFolder, path)
+	if sharedTextModsRoot == "" || !IsTextRelPath(path) || fileExists(local) {
+		return local
+	}
+	// Texto sem cópia local: usa o store compartilhado (tradução de outra
+	// plataforma) em vez de esconder a tradução existente.
+	if shared := filepath.Join(sharedTextModsRoot, path); fileExists(shared) {
+		return shared
+	}
+	return local
+}
+
+// ResolveModsCIPath resolve um caminho relativo no overlay mods/ com a CAIXA
+// REAL do disco, incluindo o fallback de texto no root compartilhado. É o
+// equivalente CI de getModdedFile.
+func ResolveModsCIPath(rel string) (string, bool) {
+	if p, ok := ResolvePathCI(filepath.Join(ModsFolder, rel)); ok {
+		return p, true
+	}
+	if sharedTextModsRoot != "" && IsTextRelPath(rel) {
+		if p, ok := resolvePathCIFrom(sharedTextModsRoot, rel); ok {
+			return p, true
+		}
+	}
+	return "", false
 }
 
 // WriteBytesToFileAnywhere writes a slice of integers as bytes to a file
@@ -263,12 +329,13 @@ func resolvePathCIForSource(path string, src FileSource) (string, bool) {
 	rel := filepath.FromSlash(path)
 	switch src {
 	case SourceMods:
-		return ResolvePathCI(filepath.Join(ModsFolder, rel))
+		return ResolveModsCIPath(rel)
 	case SourceData:
 		return ResolvePathCI(rel)
 	default:
-		// Preferred: mods primeiro (mesma ordem de resolveModdedPath).
-		if p, ok := ResolvePathCI(filepath.Join(ModsFolder, rel)); ok {
+		// Preferred: mods primeiro (mesma ordem de resolveModdedPath),
+		// incluindo o root compartilhado de texto.
+		if p, ok := ResolveModsCIPath(rel); ok {
 			return p, true
 		}
 		return ResolvePathCI(rel)

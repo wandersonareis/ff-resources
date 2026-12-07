@@ -256,7 +256,7 @@ func (f *File) Save() error {
 				return fmt.Errorf("%s: codificar %s/%s/%s: %w", f.Kind, f.ID, bin.Name, loc, err)
 			}
 			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(f.Version, loc), bin.Rel))
-			target := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(localeRel))
+			target := common.ModsPathFor(localeRel)
 			if err := common.EnsurePathExists(filepath.Dir(target)); err != nil {
 				return fmt.Errorf("%s: %w", f.Kind, err)
 			}
