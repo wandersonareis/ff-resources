@@ -1,102 +1,226 @@
 # ff-resources
 
-Suíte de editores de recursos de FINAL FANTASY em **Go + Wails v3**, migrada do
-projeto `F:\ffxWails\FFX_Resources` (usado apenas como referência — **não foi
-alterado**). Um módulo Go raiz (`ffresources`), três apps Wails e código
-compartilhado em `internal/`.
+[![Release](https://img.shields.io/github/v/release/wandersonareis/ff-resources?label=release&color=2ea44f&logo=github)](https://github.com/wandersonareis/ff-resources/releases/latest)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-2ea44f)](LICENSE)
+[![Go](https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white)](go.mod)
+[![Wails](https://img.shields.io/badge/Wails-v3.1-DF0000)](https://v3.wails.io)
+[![Bun](https://img.shields.io/badge/Bun-1.4-000000?logo=bun&logoColor=white)](https://bun.sh)
 
-Plano completo: `C:\Users\wande\.opencode\plan\ff-resources-ffx-ff13-launcher.md`.
-Decisões de migração e status: `docs/architecture.md`.
+**Editores de recursos para FINAL FANTASY X · X-2 HD Remaster e a trilogia
+FINAL FANTASY XIII — com um launcher que reúne a suíte.**
+
+Aplicativo de desktop em **Go + Wails v3** (WebView, sem Electron), com backend
+Go compartilhado e UI em **React 19 + Vite + Tailwind 4**. Traduza, revise e
+substitua textos e imagens dos jogos, navegue nos arquivos internos e importe
+traduções em lote — tudo com integração direta à instalação do jogo.
+
+## Download
+
+A forma mais simples é baixar a suíte completa em
+**[Releases](https://github.com/wandersonareis/ff-resources/releases/latest)**:
+
+| Arquivo | Conteúdo |
+|---|---|
+| `ff-resources-suite.zip` | launcher + `spira.exe` + `pulse.exe` + manifesto + capas |
+| `spira-<versão>-portable-windows-amd64.zip` | só o editor do FFX |
+| `pulse-<versão>-portable-windows-amd64.zip` | só o editor do FFXIII |
+| `launcher-<versão>-portable-windows-amd64.zip` | só o launcher |
+| `SHA256SUMS` | hashes dos pacotes publicados |
+
+Link fixo para a última suíte:
+[`ff-resources-suite.zip`](https://github.com/wandersonareis/ff-resources/releases/latest/download/ff-resources-suite.zip)
+
+> Os pacotes oficiais são portáteis para **Windows (amd64)**: descompacte e
+> execute. Os editores se atualizam sozinhos a partir dos releases.
 
 ## Apps
 
-| App | Pasta | Estado |
-|---|---|---|
-| **ffx** | `apps/ffx` | backend + UI migrados; frontend **Vite + React puro**; `wails3 build` verde |
-| **ff13** | `apps/ff13` | UI copiada do FFX em **Vite + React puro** + codecs White + texto `data/partN`/`mods/partN`; **compilado** |
-| **launcher** | `apps/launcher` | UI própria (**FFX Series** / **FFXIII Series**) com capas AVIF; abre `spira.exe`/`pulse.exe` no build de produção; **compilado** |
+| App | Executável | Jogos | O que faz |
+|---|---|---|---|
+| **Spira** | `spira.exe` | FFX, FFX-2, Eternal Calm, Last Mission | edita texto, imagens (`.imgb`) e arquivos `.vbf` |
+| **Pulse** | `pulse.exe` | FFXIII, XIII-2, LR: FFXIII | edita texto (`.ztr`), imagens e o filelist da trilogia |
+| **Launcher** | `launcher.exe` | — | escolhe a série e abre `spira.exe`/`pulse.exe` |
 
-## Estrutura
+## Recursos
 
-```
-internal/shared/      dto, artifact, hash, family, launcher, logging, progress   (não conhece jogos)
-internal/families/ffx  codecs, builders, service, appcore, profile               (FFX/X-2)
-internal/families/white family, titles/ff13 (part1/2/3), codecs (filelist/ZTR/IMGB/WPD)
-internal/platform/    menus, janelas, updater, uilog
-apps/ffx | apps/ff13 | apps/launcher   (package main + bindings Wails)
-apps/ffx/frontend/    UI do FFX em Vite + React puro (out/ gerado pelo Vite)
-apps/ff13/frontend/   UI copiada do FFX (Vite + React puro) + adaptador ffxresources
-scripts/ff13import/   originais -> bin/data/partN; 7z -> bin/data/mods/partN
-apps/ff13/bin/data/partN       originais extraídos do filelist/white bin
-apps/ff13/bin/data/mods/partN  traduções do 7z normalizadas para o caminho interno
-frontend/shared/      pacote local @ff-resources/ui: tema, GameApi, primitivas UI e editor
-assets/               capas AVIF do launcher, ícones
-testdata/ffx/         fixtures Go do FFX (a trazer manualmente)
+### Spira — FINAL FANTASY X · X-2
+
+- Editor de texto com chips de tags, busca, catálogo de tags e proteção das
+  tags do jogo; exportação/importação em **JSON, Strings, CSV, XLSX e PO**.
+- Importação em lote de traduções por tipo de conteúdo, com pré-visualização
+  e contagem de alterações.
+- Imagens: extrair, importar DDS, replicar, excluir e resolver duplicatas,
+  com preview e exportação em PNG/DDS.
+- Arquivos `.vbf`: navegar em pastas e macro chunks, extrair seleções e editar
+  texto/imagens internos.
+- Detecção automática da instalação do jogo e atualização integrada.
+
+### Pulse — trilogia FINAL FANTASY XIII
+
+- Texto de `part1`/`part2`/`part3` no codec **ZTR**, com encoding por codepage
+  do jogo e traduções lidas/gravadas em `mods/partN`.
+- Imagens a partir do filelist (IMGB/GTEX), com variantes por áudio
+  (`u`/`c` no part1 e part2, `a`/`v` no part3), exportação/importação de
+  DDS e PNG e detecção de duplicatas.
+- Importação em lote: detecta fontes em `mods/`, `mods/translated/` e
+  `mods/edits/`, mostra o que será aplicado e permite incluir exportados.
+- Busca no texto, catálogo de tags, exportação por formato e baseline
+  opcional da instalação do jogo para o **Inserir**.
+
+### Launcher
+
+- Cards **FFX Series** e **FFXIII Series** com capas AVIF, lidos de
+  `manifest.json`.
+- Abre `ffx/spira.exe` ou `ff13/pulse.exe` no build de produção.
+- Ícone na bandeja, detecção de apps em execução (nomeada, via mutex/`flock`)
+  e instância única nos três apps.
+
+## Requisitos
+
+Para usar: Windows com WebView2 (já incluso no Windows 10/11) e uma cópia
+legítima dos jogos.
+
+Para desenvolver:
+
+- **Go 1.27+** (o Wails v3 exige 1.26+)
+- **Wails v3 CLI** (`wails3`)
+- **Bun ≥ 1.4** — único gerenciador do frontend
+- **go-task** (`task`) — opcional; `wails3 task` executa o mesmo Taskfile
+- Node.js apenas para `npx` e editores
+
+```powershell
+go install github.com/wailsapp/wails/v3/cmd/wails3@latest
+wails3 doctor
+
+winget install Task.Task          # ou: scoop install task
+irm bun.sh/install.ps1 | iex      # Bun (Windows)
 ```
 
 ## Build
 
-Todos os comandos abaixo rodam **a partir da raiz**. O `Taskfile.yml` despacha
-para cada app — e como `wails3 task` embute o runner de tasks, funciona sem
-instalar o go-task (com o `task` instalado, troque `wails3 task` por `task`):
+Todos os comandos rodam **a partir da raiz**. O binário de uso sai sempre do
+`wails3 build` orquestrado pelo `Taskfile.yml` — `go build`, `tsc` e
+`bun run build` servem apenas para checar erros.
 
 ```powershell
-# Gate rápido (compila tudo, sem UI):
-go build ./...
+task install       # dependências dos frontends (Bun)
 
-# Build dos três apps, já deixando ffx/ff13 acessíveis na distribuição do launcher:
-wails3 task build
+task dev:ff13      # app completo: backend Go + Vite com HMR (idem dev:ffx)
+task dev:launcher  # launcher em dev (não abre os apps: conflito de porta)
 
-# Um app só (saídas: spira.exe, pulse.exe, launcher.exe):
-wails3 task build:ffx
-wails3 task build:ff13
-# build:launcher builda FFX + FF13, compila o launcher e stageia os apps em bin/:
-wails3 task build:launcher
-
-# Só o stage (copia spira/pulse + manifest.json + assets/ para apps/launcher/bin/):
-wails3 task stage:launcher
-
-# Dev — `wails3 dev` não tem -dir, então cada task entra na pasta do app.
-# O launcher em dev não abre os apps (conflito de porta do Wails) e não exige
-# os builds dos jogos; stage:launcher:dev copia só manifest + assets:
-wails3 task dev:ffx
-wails3 task dev:ff13
-wails3 task dev:launcher
-
-# Pacote de distribuição: dist/ com launcher + spira + pulse + manifest + assets
-wails3 task bundle
+task build:ffx     # só o editor do FFX   → apps/ffx/bin/spira.exe
+task build:ff13    # só o editor do FFXIII → apps/ff13/bin/pulse.exe
+task build         # FFX + FFXIII + launcher → apps/launcher/bin/
+task bundle        # build + pacotes de distribuição em dist/
 ```
 
-Nomes de distribuição (definidos em `manifest.json`): o FFX é **`spira.exe`** e
-o FF13 é **`pulse.exe`** — o launcher lê o `manifest.json` ao lado do
-executável e abre `ffx/spira.exe` ou `ff13/pulse.exe`.
+Sem o go-task instalado, troque `task` por `wails3 task`. Para cross-compile,
+passe `GOOS`/`GOARCH` depois do nome da task:
 
-# Importar dados FF13 (7z -> mods/partN; filelist -> data/partN):
-go run ./scripts/ff13import -part part1 ^
-  -game "D:\Steam\steamapps\common\FINAL FANTASY XIII" ^
-  -data "F:\ff-resources\apps\ff13\bin\data\part1" ^
+```powershell
+task build:ff13 GOOS=linux
+```
+
+> `task dev:launcher` mantém os cards desativados e não exige os builds dos
+> jogos: `stage:launcher:dev` copia só o manifesto e as capas.
+
+## Estrutura
+
+```
+apps/ffx/            editor FFX / FFX-2        → spira.exe
+apps/ff13/           editor da trilogia XIII   → pulse.exe
+apps/launcher/       launcher da suíte         → launcher.exe
+
+internal/families/ffx/     codecs, builders, service, appcore e perfis do FFX/X-2
+internal/families/white/   FFXIII: serviço (texto, imagens, export, catálogo),
+                           codecs filelist/ZTR/IMGB/WPD e títulos
+internal/shared/           dto, artifact, hash, logging, progress, fsutil,
+                           textlint e apppresence (não conhece jogos)
+internal/platform/         janelas, updater, uilog, Steam e diálogos nativos
+
+frontend/shared/     @ff-resources/ui: tema, GameApi e UI compartilhada
+                     (React 19 + Vite + Tailwind 4)
+scripts/             ff13import, release, bundle, stage e utilitários
+testdata/            fixtures dos testes Go
+docs/                arquitetura, changelog e processo de release
+```
+
+Os apps são `package main` dentro do módulo Go da raiz (`ffresources`); as
+regras de dependência entre as camadas estão em
+[docs/architecture.md](docs/architecture.md).
+
+## Dados do FINAL FANTASY XIII
+
+O Pulse trabalha com os dados já extraídos em `apps/ff13/bin/data/partN`
+(originais) e `apps/ff13/bin/data/mods/partN` (traduções). Para montar essas
+pastas a partir do jogo instalado e de um pacote de tradução (7z):
+
+```powershell
+go run ./scripts/ff13import -part part1 `
+  -game "D:\Steam\steamapps\common\FINAL FANTASY XIII" `
+  -data "F:\ff-resources\apps\ff13\bin\data\part1" `
   -mods "F:\ff-resources\apps\ff13\bin\data\mods\part1"
 ```
 
-## Notas
+Repita com `-part part2` e `-part part3` conforme os jogos instalados.
 
-- Os `build/` de `ff13` e `launcher` são **gerados por wails3 init**; nada foi
-  copiado do `build/` do projeto antigo. A UI do launcher, porém, é própria
-  (cards FFX/FFXIII, capas AVIF e abertura de `spira.exe`/`pulse.exe`).
-- A UI do FFX foi migrada de Next.js para **Vite + React puro**
-  (`apps/ffx/frontend`), com o pacote local `frontend/shared`
-  (`@ff-resources/ui`) para tema/GameApi. Os bindings do FFX são gerados como
-  classes (`-ts`, sem `-i`) para manter a API `createFrom` da UI antiga.
-- A UI do FF13 é a UI do FFX copiada (Vite + React puro), com adaptador em
-  `apps/ff13/frontend/src/adapters/ffxresources` e bindings gerados em
-  `apps/ff13/frontend/bindings`. O texto lê `data/partN` e `mods/partN`.
-- Arquivos `system` usam o mesmo codec ZTR padrão; a preservação de IDs e da
-  ordem das linhas é coberta por teste de round-trip com o fixture real de
-  `txtres/resident/system`.
-- Testes Go dependem de `testdata/ffx` e do fixture de dados de jogo; até serem
-  adicionados, `go test ./...` não roda limpo (compilação via `go build` já passa).
+## Verificações
 
-## Licenca
+```powershell
+task compile                            # go build ./... (só erros)
+task test                               # go test ./... (precisa dos fixtures)
+task --dir apps/ff13 test:e2e           # e2e do catálogo de tags
+task check:ff13                         # Biome + Oxlint + tsrs
+task check:ffx                          # idem, FFX
+task check:shared                       # idem, frontend/shared
+task test:ff13                          # Vitest + coverage (idem ffx/shared)
+```
 
-Este projeto e distribuido sob a GNU General Public License v3.0, sem clausula de versao posterior (GPL-3.0-only). Veja o arquivo [LICENSE](LICENSE).
+`go test ./...` depende de `testdata/ffx` e do fixture em `apps/ff13/bin/data`;
+sem eles, use `task compile` como gate mínimo. O passo a passo completo de
+qualidade (Biome, Oxlint, tsrs, Vitest) está no [AGENTS.md](AGENTS.md).
 
+## Documentação
+
+- [docs/architecture.md](docs/architecture.md) — camadas, codecs e decisões.
+- [docs/changelog.md](docs/changelog.md) — o que mudou e o que vem por aí.
+- [docs/release.md](docs/release.md) — versões, zips, `SHA256SUMS` e updater.
+- [AGENTS.md](AGENTS.md) — build com Task, Bun obrigatório e gates de qualidade.
+- [frontend/shared/README.md](frontend/shared/README.md) — pacote `@ff-resources/ui`.
+
+## Contribuindo
+
+Commits seguem **Conventional Commits em português**, com escopo do app (`ff13`,
+`ffx`, `launcher`) ou da área (`docs`, `chore`, `build`). Antes de abrir um PR,
+rode `task check:ff13`, `task check:ffx` (ou `task check:shared`) e os testes
+correspondentes. O frontend usa **Bun**; `npm`, `yarn`, `pnpm` e
+`package-lock.json` são proibidos.
+
+## ❤️ Apoie o projeto
+
+Se o ff-resources te ajuda a traduzir, revisar e personalizar seus FINAL
+FANTASY, considere apoiar o desenvolvimento. Cada contribuição — mensal ou
+pontual — ajuda a manter os editores, os codecs e as traduções evoluindo.
+Obrigado pelo carinho! 🎮✨
+
+<p align="center">
+  <iframe src="https://github.com/sponsors/wandersonareis/button" title="Sponsor wandersonareis" height="32" width="114" style="border: 0; border-radius: 6px;"></iframe>
+</p>
+
+<p align="center">
+  <a href="https://github.com/sponsors/wandersonareis">
+    <img alt="Sponsor wandersonareis" src="https://img.shields.io/badge/Sponsor-wandersonareis-ea4aaa?logo=githubsponsors&logoColor=white">
+  </a>
+</p>
+
+## Licença
+
+Distribuído sob a **GNU General Public License v3.0, sem cláusula de versão
+posterior (GPL-3.0-only)**. Veja [LICENSE](LICENSE).
+
+## Aviso legal
+
+Projeto de fãs, sem vínculo com a Square Enix. FINAL FANTASY e todos os nomes
+relacionados são marcas de seus respectivos proprietários. Nenhum asset
+original de jogo é distribuído: é necessário possuir uma cópia legítima dos
+jogos para utilizá-lo.
