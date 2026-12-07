@@ -383,6 +383,8 @@ func analyzeTranslation(md *markdown, ps3Dir string, pcSources map[string]int, t
 
 	var csvRows [][]string
 	csvRows = append(csvRows, []string{"file", "index", "name", "status", "source"})
+	var previewCSV [][]string
+	previewCSV = append(previewCSV, []string{"file", "index", "name", "status", "source_ps3", "translation"})
 
 	type cov struct{ total, translated int }
 	byDir := map[string]*cov{}
@@ -417,28 +419,33 @@ func analyzeTranslation(md *markdown, ps3Dir string, pcSources map[string]int, t
 			if key == "" {
 				key = "t:" + norm(s)
 			}
-			if _, ok := tm[key]; !ok {
-				if _, ok := tmByText[norm(s)]; !ok {
-					missing++
-					note := "untranslated"
-					if pcSources[norm(s)] == 0 {
-						note = "new_source"
-						missingNewSource++
-					} else {
-						missingUntranslated++
-					}
-					csvRows = append(csvRows, []string{rel, itoa(r.Index), r.Name, note, s})
-					if len(samples) < 20 {
-						samples = append(samples, fmt.Sprintf("[%s] %s | %s", note, rel, trim(s)))
-					}
-					continue
+			t, ok := tm[key]
+			if !ok {
+				t, ok = tmByText[norm(s)]
+			}
+			if !ok || t == "" {
+				missing++
+				note := "untranslated"
+				if pcSources[norm(s)] == 0 {
+					note = "new_source"
+					missingNewSource++
+				} else {
+					missingUntranslated++
 				}
+				csvRows = append(csvRows, []string{rel, itoa(r.Index), r.Name, note, s})
+				previewCSV = append(previewCSV, []string{rel, itoa(r.Index), r.Name, note, s, ""})
+				if len(samples) < 20 {
+					samples = append(samples, fmt.Sprintf("[%s] %s | %s", note, rel, trim(s)))
+				}
+				continue
 			}
 			translated++
 			c.translated++
+			previewCSV = append(previewCSV, []string{rel, itoa(r.Index), r.Name, "translated", s, t})
 		}
 	}
 	writeCSV(filepath.Join(outDir, "translation-missing.csv"), csvRows)
+	writeCSV(filepath.Join(outDir, "translation-preview.csv"), previewCSV)
 
 	md.p(fmt.Sprintf("Linhas do PS3 (sem `obj_psv`/GXM): **%d**. Traduzidas por TM (hash do texto-fonte): **%d** (%.1f%%). Faltando: **%d** (%d `untranslated` + %d `new_source`).",
 		total, translated, pct(translated, total), missing, missingUntranslated, missingNewSource))
@@ -462,6 +469,8 @@ func analyzeTranslation(md *markdown, ps3Dir string, pcSources map[string]int, t
 	}
 	md.p(fmt.Sprintf("Lista completa: `%s` (`status=untranslated` = texto do PC ainda sem tradução; `new_source` = texto novo do PS3, sem correspondência no PC).",
 		filepath.Join(outDir, "translation-missing.csv")))
+	md.p(fmt.Sprintf("Preview lado a lado (fonte PS3 + tradução da TM): `%s`.",
+		filepath.Join(outDir, "translation-preview.csv")))
 }
 
 // ---------------- imagens ----------------
