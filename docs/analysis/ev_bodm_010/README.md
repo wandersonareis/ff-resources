@@ -103,9 +103,10 @@ O visualizador standalone serviu para validar o formato; a ferramenta de uso
 está integrada ao app:
 
 - **Ponto de entrada:** botão **Quads** em `apps/ff13/frontend/src/components/
-  entry-view/image-panel/toolbar.tsx`, que abre `quads-dialog.tsx` a partir de
-  `image-panel/index.tsx` (o painel da textura já tem o PNG e o `ref`).
-- **Leitura/escrita:** `internal/families/white/service/imagequads.go`
+  entry-view/image-panel/toolbar.tsx`, que abre
+  `image-panel/quads/quads-dialog.tsx` a partir de `image-panel/index.tsx` (o
+  painel da textura já tem o PNG e o `ref`).
+- **Leitura/escrita:** `internal/families/white/service/images/imagequads.go`
   (`ImageQuads` / `ImageQuadsApply`). A gravação vai **sempre** para
   `mods/<part>/<rel>` — nunca altera `data/` nem o white bin.
 - **Parser/patcher:** `internal/families/white/codecs/imgb/core/vanm.go`

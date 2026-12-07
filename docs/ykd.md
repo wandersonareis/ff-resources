@@ -145,7 +145,7 @@ mostra o retângulo e o painel, então dá para conferir antes de injetar.
 | Parser | `internal/families/white/codecs/ykd/ykd.go` |
 | DTO | `internal/shared/dto/ykd.go` |
 | Serviço (preview, texturas, edição, teto) | `internal/families/white/service/images/ykd.go` |
-| Marcação do registro na árvore | `internal/families/white/service/image.go` |
+| Marcação do registro na árvore | `internal/families/white/service/core/image_core.go` |
 | Painel | `apps/ff13/frontend/src/components/entry-view/ykd-panel/index.tsx` |
 | Store/kind/tree | `apps/ff13/frontend/src/components/entry-view/entry-view-store.ts` |
 | Contrato compartilhado | `frontend/shared/src/dto.ts`, `api/GameApi.ts`, `app/tree-data.ts` |

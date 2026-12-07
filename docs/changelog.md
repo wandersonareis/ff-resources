@@ -1,5 +1,21 @@
 # Não lançado
 
+## FFXIII — serviço dividido por domínio
+
+- `internal/families/white/service` virou **façade**: `Service` embute os
+  pacotes `core`, `filelist`, `text`, `images`, `export`, `catalog` e
+  `artifact`, e `compat.go` mantém os nomes antigos (aliases de DTO e atalhos
+  de função) para os importadores já existentes.
+- O emissor de progresso é criado uma vez em `New()` (`deps.go`) e injetado em
+  texto, imagens e export; a invalidação de cache entre domínios passa pelo
+  barramento do `core`, sem ciclos de import.
+- O e2e do catálogo de tags foi para `apps/ff13/backend/service` e roda com
+  `task test:e2e --dir apps/ff13`; os testes de domínio compartilham o apoio
+  `service/servicetest` (TestMain, raízes de fixture e temp dir tolerante no
+  Windows).
+- A API pública do binding não muda: reorganizar arquivos/domínios não altera
+  os IDs do `FF13Service`.
+
 ## Refatoração — fronteira `shared` × apps
 
 - O que era de um único app saiu do código compartilhado: o navegador de
