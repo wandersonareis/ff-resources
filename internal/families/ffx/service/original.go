@@ -480,62 +480,106 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 			modsRows: len(current.Rows),
 		}
 	}
+	// Já mesclada pelo rawView de normalizeCollection (Original/ponteiro
+	// preenchidos, extras marcadas): NÃO re-alinhar por cima. Re-mesclar por
+	// posição reescreveria o Original com a linha errada quando a tradução
+	// tem deslocamento (Steam × PS3).
+	if rowsAlreadyMerged(current.Rows) {
+		return current, divergeDiag{ref: ref, dataRows: len(orig.Rows), modsRows: len(current.Rows)}
+	}
 
 	type rowKey struct {
 		index int
 		name  string
 	}
-	byKey := make(map[rowKey]map[string]string, len(orig.Rows))
-	seenOrig := make(map[rowKey]bool, len(orig.Rows))
-	for _, r := range orig.Rows {
-		byKey[rowKey{r.Index, r.Name}] = r.Text
+
+	// Eventos não têm id por row (o índice é a posição física): Steam e PS3
+	// podem ter contagens diferentes e um deslocamento constante. O
+	// alinhamento por esqueleto de tags evita que a coluna Original venha de
+	// outra linha; extras da tradução ficam fora da view.
+	shift, shifted := 0, false
+	if ref.kind == KindEvents {
+		shift, shifted = alignEventRows(current.Rows, orig.Rows)
 	}
 
-	rows := make([]dto.TextRow, len(current.Rows))
-	copy(rows, current.Rows)
-
+	rawMods := len(current.Rows)
+	rows := make([]dto.TextRow, 0, len(current.Rows)+len(orig.Rows))
 	matched := 0
 	var onlyInMods []DiagRow
-	for i := range rows {
-		k := rowKey{rows[i].Index, rows[i].Name}
-		src, ok := byKey[k]
-		if !ok || len(src) == 0 {
-			// Só na tradução: coluna Original fica vazia e é ela que o
-			// frontend pinta em vermelho.
-			rows[i].MissingInOriginal = true
-			onlyInMods = append(onlyInMods, diagRowOf(k.index, k.name, rows[i].Text[common.DefaultLocalization]))
-			continue
-		}
-		cp := make(map[string]string, len(src))
-		for kk, v := range src {
-			cp[kk] = v
-		}
-		rows[i].Original = cp
-		seenOrig[k] = true
-		matched++
-	}
-
 	var onlyInData []DiagRow
-	for _, r := range orig.Rows {
-		k := rowKey{r.Index, r.Name}
-		if seenOrig[k] {
-			continue
+
+	if shifted {
+		seenOrig := make(map[int]bool, len(orig.Rows))
+		for i := range current.Rows {
+			cur := current.Rows[i]
+			j := i - shift
+			if j < 0 || j >= len(orig.Rows) {
+				// Linha só da tradução (o jogo não tem slot): ignorada.
+				onlyInMods = append(onlyInMods, diagRowOf(cur.Index, cur.Name, cur.Text[common.DefaultLocalization]))
+				continue
+			}
+			o := orig.Rows[j]
+			cur.Original = copyTextMap(o.Text)
+			rows = append(rows, cur)
+			seenOrig[j] = true
+			matched++
 		}
-		onlyInData = append(onlyInData, diagRowOf(k.index, k.name, r.Text[common.DefaultLocalization]))
-		// Só no original: entra na união com a coluna Traduzido vazia.
-		// O ponteiro é preenchido adiante, junto das rows casadas.
-		rows = append(rows, dto.TextRow{
-			Index:               r.Index,
-			Name:                r.Name,
-			Original:            copyTextMap(r.Text),
-			MissingInTranslated: true,
-		})
+		for j, r := range orig.Rows {
+			if seenOrig[j] {
+				continue
+			}
+			onlyInData = append(onlyInData, diagRowOf(r.Index, r.Name, r.Text[common.DefaultLocalization]))
+			rows = append(rows, dto.TextRow{
+				Index:               r.Index,
+				Name:                r.Name,
+				Original:            copyTextMap(r.Text),
+				MissingInTranslated: true,
+			})
+		}
+	} else {
+		byKey := make(map[rowKey]map[string]string, len(orig.Rows))
+		seenOrig := make(map[rowKey]bool, len(orig.Rows))
+		for _, r := range orig.Rows {
+			byKey[rowKey{r.Index, r.Name}] = r.Text
+		}
+		for i := range current.Rows {
+			cur := current.Rows[i]
+			k := rowKey{cur.Index, cur.Name}
+			src, ok := byKey[k]
+			if !ok || len(src) == 0 {
+				// Só na tradução: coluna Original fica vazia e é ela que o
+				// frontend pinta em vermelho.
+				cur.MissingInOriginal = true
+				onlyInMods = append(onlyInMods, diagRowOf(k.index, k.name, cur.Text[common.DefaultLocalization]))
+				rows = append(rows, cur)
+				continue
+			}
+			cur.Original = copyTextMap(src)
+			rows = append(rows, cur)
+			seenOrig[k] = true
+			matched++
+		}
+		for _, r := range orig.Rows {
+			k := rowKey{r.Index, r.Name}
+			if seenOrig[k] {
+				continue
+			}
+			onlyInData = append(onlyInData, diagRowOf(k.index, k.name, r.Text[common.DefaultLocalization]))
+			// Só no original: entra na união com a coluna Traduzido vazia.
+			// O ponteiro é preenchido adiante, junto das rows casadas.
+			rows = append(rows, dto.TextRow{
+				Index:               r.Index,
+				Name:                r.Name,
+				Original:            copyTextMap(r.Text),
+				MissingInTranslated: true,
+			})
+		}
 	}
 
 	diag := divergeDiag{
 		ref:        ref,
 		dataRows:   len(orig.Rows),
-		modsRows:   len(rows) - len(onlyInData),
+		modsRows:   rawMods,
 		onlyInMods: onlyInMods,
 		onlyInData: onlyInData,
 	}
@@ -564,7 +608,24 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 	// construída sobre a mesma sequência que a view serve.
 	dto.SortRows(rows)
 	current.Rows = rows
+	if current.Metadata.ID != "" {
+		current.Metadata = current.Metadata.WithRowCount(len(rows))
+	}
 	return current, diag
+}
+
+// rowsAlreadyMerged informa se a coleção já passou pelo merge do rawView:
+// toda row tem Original preenchido ou está marcada como sem contraparte.
+func rowsAlreadyMerged(rows []dto.TextRow) bool {
+	if len(rows) == 0 {
+		return false
+	}
+	for _, r := range rows {
+		if r.Original == nil && !r.MissingInOriginal && !r.MissingInTranslated {
+			return false
+		}
+	}
+	return true
 }
 
 // unionSingleSide devolve a união quando um dos lados não tem rows: o lado
