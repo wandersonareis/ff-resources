@@ -6,6 +6,12 @@
 
 export interface TextRow {
   index: number;
+  /**
+   * Slot FÍSICO no binário de mods quando a identidade lógica (index, do
+   * original) difere da posição no arquivo traduzido — ponte por chave
+   * Steam→PS3. Ausente = o próprio index.
+   */
+  saveIndex?: number;
   character?: string;
   kind?: string;
   name?: string;

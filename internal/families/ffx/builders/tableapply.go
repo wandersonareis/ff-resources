@@ -25,9 +25,9 @@ import (
 	"fmt"
 	"sort"
 
+	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/families/ffx/codecs/event"
 )
 
 // TableApplyScope é o conjunto de arquivos CARREGADOS onde o apply atua.
@@ -52,6 +52,19 @@ func ApplyTextDTOWithScope(label string, c dto.Collection, scope TableApplyScope
 type applyTarget struct {
 	fileID string
 	fs     *event.FieldString
+}
+
+// applySlot devolve o índice FÍSICO no arquivo traduzido onde a row grava.
+// SaveIndex (ponte por hash) manda quando presente; row marcada como ausente
+// na tradução não tem slot (não dá para inserir linha no binário).
+func applySlot(row dto.TextRow) (int, bool) {
+	if row.SaveIndex != nil {
+		return *row.SaveIndex, true
+	}
+	if row.MissingInTranslated {
+		return 0, false
+	}
+	return row.Index, true
 }
 
 // applyChange é uma mudança agendada: todos os FieldStrings que devem
@@ -204,20 +217,38 @@ func applyTextDTO(label string, c dto.Collection, ids []string, scope TableApply
 func collectTableChanges(fileID string, strings []*event.LocalizedFieldStringObject, entry dto.FileEntry, defs map[string]string, index map[string][]applyTarget, divergent map[*event.FieldString]bool) (usChanges, dirChanges []applyChange, err error) {
 	dto.SortRows(entry.Rows)
 
+	// Entrada projetada por CHAVE de outra plataforma (SaveIndex preenchido):
+	// o store é o binário do Steam, mas a identidade é a do original do PS3.
+	// Gravar aqui sobrescreveria o store compartilhado com estrutura/charset
+	// da outra plataforma (acentos corrompem). Salvar exige reconstruir o
+	// binário da plataforma — TODO. Bloqueia ANTES de qualquer escrita.
+	for _, row := range entry.Rows {
+		if row.SaveIndex != nil {
+			return nil, nil, fmt.Errorf(
+				"entrada %q: tradução alinhada por chave veio do store compartilhado de outra plataforma — salvar ainda não é suportado (TODO: reconstruir o binário da plataforma)",
+				fileID,
+			)
+		}
+	}
+
 	// Fase 1 — validação estrutural.
 	for _, row := range entry.Rows {
-		if row.Index < 0 || row.Index >= len(strings) {
-			return nil, nil, fmt.Errorf("string index out of range for %s: %d", fileID, row.Index)
+		slot, ok := applySlot(row)
+		if !ok {
+			continue // row só no original: não há slot no arquivo traduzido
+		}
+		if slot < 0 || slot >= len(strings) {
+			return nil, nil, fmt.Errorf("string index out of range for %s: %d", fileID, slot)
 		}
 		for lang, newText := range row.Text {
 			if newText == "" {
 				continue
 			}
 			if _, ok := common.SupportedLanguages[lang]; !ok {
-				common.LogVerbose("unsupported localization %s for %s[%d]", lang, fileID, row.Index)
+				common.LogVerbose("unsupported localization %s for %s[%d]", lang, fileID, slot)
 				continue
 			}
-			obj := strings[row.Index]
+			obj := strings[slot]
 			if obj == nil {
 				continue
 			}
@@ -229,7 +260,11 @@ func collectTableChanges(fileID string, strings []*event.LocalizedFieldStringObj
 
 	// Fase 2 — agendamento contra o pré-estado.
 	for _, row := range entry.Rows {
-		obj := strings[row.Index]
+		slot, ok := applySlot(row)
+		if !ok {
+			continue
+		}
+		obj := strings[slot]
 		if obj == nil {
 			continue
 		}
@@ -312,7 +347,8 @@ func divergentTableTargets(c dto.Collection, ids []string, scope TableApplyScope
 		}
 		strings := scope.StringsFor(id)
 		for _, row := range c[id].Rows {
-			if !row.Divergent || row.Index < 0 || row.Index >= len(strings) {
+			slot, ok := applySlot(row)
+			if !row.Divergent || !ok || slot < 0 || slot >= len(strings) {
 				continue
 			}
 			newText := row.Text[common.DefaultLocalization]
@@ -326,7 +362,7 @@ func divergentTableTargets(c dto.Collection, ids []string, scope TableApplyScope
 				}
 				newText = resolved
 			}
-			obj := strings[row.Index]
+			obj := strings[slot]
 			if obj == nil {
 				continue
 			}

@@ -164,22 +164,23 @@ func TestSharedTextModsFallback(t *testing.T) {
 // aceita o root compartilhado (é um mods/ por definição).
 func TestModsPathForSharedText(t *testing.T) {
 	gameFiles := tempdir.TempDir(t)
-	shared := tempdir.TempDir(t)
 	prevRoot, prevShared := GameFilesRoot, sharedTextModsRoot
 	defer func() {
 		GameFilesRoot = prevRoot
 		sharedTextModsRoot = prevShared
 	}()
 	SetGameFilesRoot(gameFiles)
-	SetSharedTextModsRoot(shared)
+	SetSharedTextModsRoot("")
 
 	textRel := filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
-	want := filepath.Join(shared, textRel)
+	// Gravação é SEMPRE no mods/ da plataforma; o store compartilhado é
+	// somente leitura (charset/estrutura da outra plataforma).
+	want := filepath.Join(gameFiles, "mods", textRel)
 	if got := ModsPathFor(textRel); !strings.EqualFold(got, want) {
 		t.Fatalf("texto: ModsPathFor = %q (esperado %q)", got, want)
 	}
 	if err := CheckWritablePath(want); err != nil {
-		t.Fatalf("gravação no root compartilhado de texto deveria ser aceita: %v", err)
+		t.Fatalf("gravação no mods/ da plataforma deveria ser aceita: %v", err)
 	}
 
 	imgRel := filepath.FromSlash("ffx_data/gamedata/ps3data/x.dds.phyre")

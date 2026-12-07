@@ -48,6 +48,7 @@ func resolveLocationPath(config IAppConfig, configKey, defaultDirName string) st
 // apontando para o disc root). "" = sem compartilhamento.
 func sharedTextModsRootFor(config IAppConfig, platform common.Platform) string {
 	if platform == common.PlatformSteam || config == nil {
+		common.SetSteamOriginalRoot("")
 		return ""
 	}
 	var candidates []string
@@ -60,10 +61,20 @@ func sharedTextModsRootFor(config IAppConfig, platform common.Platform) string {
 	}
 	for _, dir := range candidates {
 		if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			// Ponte de alinhamento por hash do `us`: a árvore ORIGINAL do
+			// Steam é o pai do mods compartilhado, quando existe.
+			steamRoot := filepath.Dir(dir)
+			if info, ierr := os.Stat(filepath.Join(steamRoot, "ffx_ps2")); ierr == nil && info.IsDir() {
+				common.SetSteamOriginalRoot(steamRoot)
+				loggingService.Info("mods: original do Steam para alinhamento por hash em %s", steamRoot)
+			} else {
+				common.SetSteamOriginalRoot("")
+			}
 			loggingService.Info("mods: texto compartilhado em %s", dir)
 			return dir
 		}
 	}
+	common.SetSteamOriginalRoot("")
 	return ""
 }
 

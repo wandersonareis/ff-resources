@@ -39,6 +39,11 @@ var (
 	// Precedência de leitura: <GameFilesRoot>/mods/<rel> vence; o root
 	// compartilhado é o fallback. Vazio = sem compartilhamento.
 	sharedTextModsRoot string
+
+	// steamOriginalRoot é a árvore ORIGINAL do Steam (<steam>/ffx_ps2/…),
+	// usada como ponte para alinhar a tradução `us` ao original da plataforma
+	// ativa pelo HASH do texto-fonte (SourceSteam). Vazio = sem ponte.
+	steamOriginalRoot string
 )
 
 // SetSharedTextModsRoot configura o root de mods compartilhado de TEXTO
@@ -53,6 +58,18 @@ func SetSharedTextModsRoot(path string) {
 // SharedTextModsRoot devolve o root compartilhado de texto ("" = nenhum).
 func SharedTextModsRoot() string { return sharedTextModsRoot }
 
+// SetSteamOriginalRoot configura a árvore original do Steam usada pela ponte
+// de alinhamento por hash do `us` (vazio desliga).
+func SetSteamOriginalRoot(path string) {
+	steamOriginalRoot = filepath.Clean(strings.TrimSpace(path))
+	if path == "" || steamOriginalRoot == "." {
+		steamOriginalRoot = ""
+	}
+}
+
+// SteamOriginalRoot devolve a árvore original do Steam ("" = sem ponte).
+func SteamOriginalRoot() string { return steamOriginalRoot }
+
 // IsTextRelPath informa se o caminho relativo pertence à árvore de texto
 // (ffx_ps2/…), a única compartilhável entre plataformas.
 func IsTextRelPath(path string) bool {
@@ -61,14 +78,11 @@ func IsTextRelPath(path string) bool {
 }
 
 // ModsPathFor devolve o destino de gravação no overlay mods/ para um caminho
-// relativo do jogo. Texto (ffx_ps2/…) vai para o root COMPARTILHADO quando
-// configurado — é o mesmo binário em Steam e PS3; imagens (.dds.phyre) e
-// artefatos (edits/, images/) ficam no root da plataforma.
+// relativo do jogo. A gravação é SEMPRE no mods/ da plataforma ativa: o root
+// compartilhado de texto é SOMENTE LEITURA (a tradução pode ter sido feita com
+// outra tabela de charset/estrutura, e sobrescrevê-la corromperia o store).
 func ModsPathFor(rel string) string {
 	rel = filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
-	if sharedTextModsRoot != "" && IsTextRelPath(rel) {
-		return filepath.Join(sharedTextModsRoot, rel)
-	}
 	return filepath.Join(GameFilesRoot, ModsFolder, rel)
 }
 
@@ -108,6 +122,12 @@ const (
 	// pelo .vbf: mods/ quando existe, senão o container (estado atual da
 	// tradução para uma entrada que só existe no .vbf).
 	SourceVbfPreferred
+
+	// SourceSteam lê a árvore ORIGINAL do Steam (a fonte usada pelo tradutor),
+	// fora do GameFilesRoot da plataforma ativa. É a ponte para casar a
+	// tradução `us` (feita sobre o binário do Steam) com o original do PS3
+	// pelo HASH do texto us — em vez de casar por índice.
+	SourceSteam
 )
 
 // IsVbfSource informa se a fonte resolve pelo overlay do .vbf.
@@ -126,6 +146,8 @@ func (s FileSource) String() string {
 		return "vbf"
 	case SourceVbfPreferred:
 		return "mods>vbf"
+	case SourceSteam:
+		return "steam"
 	default:
 		return "preferred"
 	}
@@ -142,6 +164,15 @@ func SetGameFilesRoot(path string) {
 
 func getRealFile(path string) string {
 	return filepath.Join(GameFilesRoot, path)
+}
+
+// getSteamFile resolve na árvore ORIGINAL do Steam (SourceSteam). "" quando
+// não há ponte configurada — o chamador decide degradar.
+func getSteamFile(path string) string {
+	if steamOriginalRoot == "" {
+		return ""
+	}
+	return filepath.Join(steamOriginalRoot, path)
 }
 
 func getModdedFile(path string) string {
@@ -280,7 +311,7 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 		}
 	}
 	// Overlay do PSARC (PS3): arquivo ou diretório que só existe no archive.
-	if !exists && !src.IsVbfSource() && src != SourceMods {
+	if !exists && !src.IsVbfSource() && src != SourceMods && src != SourceSteam {
 		if data, ok := psarcReadEntry(path); ok {
 			return FileAccessor{
 				RootPath:     path,
@@ -332,6 +363,11 @@ func resolvePathCIForSource(path string, src FileSource) (string, bool) {
 		return ResolveModsCIPath(rel)
 	case SourceData:
 		return ResolvePathCI(rel)
+	case SourceSteam:
+		if steamOriginalRoot == "" {
+			return "", false
+		}
+		return resolvePathCIFrom(steamOriginalRoot, rel)
 	default:
 		// Preferred: mods primeiro (mesma ordem de resolveModdedPath),
 		// incluindo o root compartilhado de texto.
@@ -399,6 +435,13 @@ func resolvePathFrom(path string, src FileSource) (string, error) {
 		// Caminho-de-falsa-conta do overlay: o conteúdo só sai pelo
 		// FileAccessor.ReadBytes (os acessores VBF nem passam por aqui).
 		return vbfPathFor(path), nil
+	case SourceSteam:
+		// Ponte de alinhamento: lê a árvore ORIGINAL do Steam, nunca o
+		// GameFilesRoot da plataforma ativa.
+		if steamOriginalRoot == "" {
+			return "", fmt.Errorf("source steam sem root configurado")
+		}
+		return getSteamFile(path), nil
 	default:
 		if DisableMods {
 			return getRealFile(path), nil

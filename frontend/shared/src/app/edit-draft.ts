@@ -465,6 +465,7 @@ class EditDraftStore {
         // no payload — o backend o ignora, mas o contrato é não enviá-lo.
         return dto.textRow({
           index: row.index,
+          ...(row.saveIndex !== undefined ? { saveIndex: row.saveIndex } : {}),
           name: row.name,
           hash: row.hash,
           text,

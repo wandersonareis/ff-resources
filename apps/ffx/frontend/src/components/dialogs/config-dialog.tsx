@@ -379,9 +379,9 @@ export function ConfigDialogContent() {
           ) : null}
           {config.platform === 'ps3' ? (
             <p className="text-xs text-muted-foreground" data-shared-text-mods="">
-              Texto: a tradução existente é lida do store de mods do Steam (quando configurado); as
-              edições de texto voltam para esse mesmo store. Imagens continuam por plataforma
-              (GCM × DX11).
+              Texto: a tradução existente é lida do store de mods do Steam (somente leitura por
+              enquanto). Salvar edições desse store no PS3 ainda é TODO — exige reconstruir o
+              binário da plataforma. Imagens continuam por plataforma (GCM × DX11).
             </p>
           ) : null}
         </div>

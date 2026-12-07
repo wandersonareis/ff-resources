@@ -487,6 +487,14 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 	if rowsAlreadyMerged(current.Rows) {
 		return current, divergeDiag{ref: ref, dataRows: len(orig.Rows), modsRows: len(current.Rows)}
 	}
+	// Ponte por CHAVE (hash do us do original do Steam): exata quando a
+	// árvore do Steam está disponível. O índice aqui só percorre o mod (que
+	// espelha o Steam) e define o slot de gravação.
+	if ref.kind == KindEvents {
+		if merged, diag, ok := mergeEventWithSteamDictionary(ref, current, orig); ok {
+			return merged, diag
+		}
+	}
 
 	type rowKey struct {
 		index int

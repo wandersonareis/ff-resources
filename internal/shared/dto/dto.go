@@ -58,6 +58,12 @@ import (
 // apply/export. Divergent é o inverso: apply-only, ignorado em display/export.
 type TextRow struct {
 	Index int `json:"index"`
+	// SaveIndex é o slot FÍSICO no binário de mods quando a identidade lógica
+	// (Index, do original) difere da posição no arquivo traduzido. É o caso
+	// da ponte por hash Steam→PS3: Index aponta a row do original (para
+	// poda/validação) e SaveIndex, o slot onde o texto é gravado no mod.
+	// nil = o próprio Index.
+	SaveIndex *int `json:"saveIndex,omitempty"`
 	// Key é a identidade ESTÁVEL da row quando o jogo usa chave/conteúdo
 	// (FF13: o ID do ZTR). Vazio nos jogos posicionais (FFX), onde a
 	// identidade é Index+Name. Serializadores escolhem a estratégia pelo
