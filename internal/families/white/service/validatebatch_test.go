@@ -1,16 +1,55 @@
 package service
 
 import (
+	formatters "ffresources/internal/shared/artifact"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/service/servicetest"
+	"ffresources/internal/families/white/service/text"
 	"ffresources/internal/shared/dto"
+	"ffresources/testdata/ffx/tempdir"
 )
+
+func writeTextArtifactWithOptions(t *testing.T, path string, c dto.Collection, opts formatters.Options) {
+	t.Helper()
+	f, ok := formatters.Get("json")
+	if !ok {
+		t.Fatal("formatter json não registrado")
+	}
+	if _, err := formatters.NewWriter(f, c, path, opts).Write(); err != nil {
+		t.Fatalf("gravando artefato: %v", err)
+	}
+}
+
+func setupBulkRoot(t *testing.T) string {
+	t.Helper()
+	root := tempdir.TempDir(t)
+	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
+	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
+	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "sem-config.json"))
+	return root
+}
+
+func writeTextArtifact(t *testing.T, path string, c dto.Collection) {
+	t.Helper()
+	writeTextArtifactWithOptions(t, path, c, text.TextArtifactOptions())
+}
+
+func textUnitCollection(unitID, part string, rows ...dto.TextRow) dto.Collection {
+	return dto.Collection{
+		unitID: {
+			Metadata: dto.Metadata{Key: part + "/" + unitID, ID: unitID},
+			Rows:     rows,
+		},
+	}
+}
 
 func writeDataZtr(t *testing.T, root, unitID string, keys, texts []string) {
 	t.Helper()
-	writeFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"), testZtrBlob(t, keys, texts))
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"), testZtrBlob(t, keys, texts))
 }
 
 func writeValidationArtifact(t *testing.T, unitID string, rows ...dto.TextRow) string {
@@ -26,7 +65,7 @@ func TestValidateTextDataOnly(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
 	// Só em mods/ — o baseline do bulk é data/.
-	writeFile(t, filepath.Join(root, "mods", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	art := writeValidationArtifact(t, unitID,
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"})

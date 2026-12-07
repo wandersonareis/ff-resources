@@ -1,0 +1,183 @@
+package filelist
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+
+	fl "ffresources/internal/families/white/codecs/filelist"
+	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/families/white/service/core"
+)
+
+// ResolveRelFile procura um caminho relativo a data/partN no disco e, por
+// fim, no white bin. A preferência MODS/DATA segue a flag enableMods (ligada =
+// tradução primeiro): é ela que faz uma imagem importada em mods/ ser servida.
+func ResolveRelFile(part, rel string) (core.ImageFile, bool) {
+	part = config.NormalizePart(part)
+	rel = core.NormalizeImageRel(rel)
+	if rel == "" {
+		return core.ImageFile{}, false
+	}
+	modsFirst := config.EnableModsEnabled()
+	if modsFirst {
+		if f, ok := ResolveDiskRel(part, "mods", rel); ok {
+			return f, true
+		}
+	}
+	if f, ok := ResolveDiskRel(part, "data", rel); ok {
+		return f, true
+	}
+	if !modsFirst {
+		if f, ok := ResolveDiskRel(part, "mods", rel); ok {
+			return f, true
+		}
+	}
+	if f, ok := ImageFileIndexFor(parts.Get(part))[rel]; ok && f.Exists() {
+		return f, true
+	}
+	return core.ImageFile{}, false
+}
+
+// ResolveRelFilePristine resolve SÓ data/ (e o white bin): é o lado
+// "original" usado para decidir se uma cópia em mods/ realmente difere.
+func ResolveRelFilePristine(part, rel string) (core.ImageFile, bool) {
+	part = config.NormalizePart(part)
+	rel = core.NormalizeImageRel(rel)
+	if rel == "" {
+		return core.ImageFile{}, false
+	}
+	if f, ok := ResolveDiskRel(part, "data", rel); ok {
+		return f, true
+	}
+	if f, ok := ImageFileIndexFor(parts.Get(part))[rel]; ok && f.Exists() {
+		return f, true
+	}
+	return core.ImageFile{}, false
+}
+
+// ResolveDiskRel resolve um caminho interno dentro de um escopo (data/mods).
+func ResolveDiskRel(part, scope, rel string) (core.ImageFile, bool) {
+	dir, err := config.PartRoot(scope, part)
+	if err != nil {
+		return core.ImageFile{}, false
+	}
+	disk := filepath.Join(dir, filepath.FromSlash(rel))
+	if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
+		return core.ImageFile{Part: part, Rel: rel, Disk: disk}, true
+	}
+	return core.ImageFile{}, false
+}
+
+// ResolveImageFile resolve a tabela/arquivo da ref.
+//
+// Para uma ref vinda do FILELIST a base é o próprio índice/white bin: mods é
+// só overlay (quando "Exibir mods" está ligado) e data/ NUNCA entra. É isso
+// que faz o navegador de filelist mostrar o que está no filelist — inclusive
+// o que foi inserido — enquanto /data continua mostrando o extraído.
+func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
+	part = config.NormalizePart(part)
+	if r.Source == "filelist" && r.Root != "" {
+		p := parts.Get(part)
+		idx, zone, err := ResolveFilelistIndex(p, r.Root)
+		if err == nil {
+			rel := core.FilelistDataPath(zone, r.Path)
+			// Mods continua sendo overlay opcional (a flag da config). A
+			// variante da ref vence; o neutro é fallback para arquivos legados.
+			if config.EnableModsEnabled() {
+				if f, ok := core.ResolveDiskRelVariant(part, "mods", rel, r.Variant); ok {
+					return f, nil
+				}
+				if f, ok := ResolveDiskRel(part, "mods", rel); ok {
+					return f, nil
+				}
+			}
+			if idx.Container != "" && idx.Coll != nil {
+				return core.ImageFile{
+					Part:  part,
+					Rel:   rel,
+					Bin:   idx.Container,
+					Coll:  idx.Coll,
+					VPath: r.Path,
+				}, nil
+			}
+			// Índice sem white bin (cópia extraída sem o jogo): cai no
+			// resolver normal, que ainda pode achar mods/data.
+			if f, ok := ResolveRelFile(part, rel); ok {
+				return f, nil
+			}
+			return core.ImageFile{}, fmt.Errorf("imagem: arquivo não encontrado no índice (%s)", r.Path)
+		}
+	}
+	if f, ok := ResolveRelFile(part, r.Path); ok {
+		return f, nil
+	}
+	return core.ImageFile{}, fmt.Errorf("imagem: arquivo não encontrado: %s", r.Path)
+}
+
+// ResolveImagePayload resolve o .imgb pareado com a tabela.
+//
+// Numa ref de FILELIST o payload é procurado no MESMO índice/container
+// primeiro (é onde a inserção grava); mods continua como overlay opcional.
+func ResolveImagePayload(part string, r core.ImageRef, tableRel string) (core.ImageFile, error) {
+	part = config.NormalizePart(part)
+	pairRel := r.Payload
+	if pairRel == "" {
+		pairRel = core.ImagePairPath(tableRel)
+	}
+	pairRel = core.NormalizeImageRel(pairRel)
+	if r.Source == "filelist" && r.Root != "" {
+		if config.EnableModsEnabled() {
+			if f, ok := core.ResolveDiskRelVariant(part, "mods", pairRel, r.Variant); ok {
+				return f, nil
+			}
+			if f, ok := ResolveDiskRel(part, "mods", pairRel); ok {
+				return f, nil
+			}
+		}
+		if idx, zone, err := ResolveFilelistIndex(parts.Get(part), r.Root); err == nil &&
+			idx.Container != "" && idx.Coll != nil {
+			if vpath, ok := indexVirtualPathForRel(idx, zone, pairRel); ok {
+				return core.ImageFile{
+					Part:  part,
+					Rel:   pairRel,
+					Bin:   idx.Container,
+					Coll:  idx.Coll,
+					VPath: vpath,
+				}, nil
+			}
+		}
+		// Payload declarado em OUTRO índice (ex.: tabela numa zona e o .imgb
+		// no índice global): procura em todos os filelists antes de cair no
+		// resolver data/mods.
+		if f, ok := ImageFileIndexFor(parts.Get(part))[pairRel]; ok && f.Exists() {
+			return f, nil
+		}
+	}
+	if f, ok := ResolveRelFile(part, pairRel); ok {
+		return f, nil
+	}
+	return core.ImageFile{}, fmt.Errorf("imagem: binário .imgb não encontrado (%s)", pairRel)
+}
+
+// indexVirtualPathForRel procura, no índice, o caminho cujo data-path
+// (com o prefixo de zona) casa com rel. Devolve o caminho ORIGINAL do índice.
+func indexVirtualPathForRel(idx *core.FilelistIndex, zone, rel string) (string, bool) {
+	if idx == nil || idx.Coll == nil {
+		return "", false
+	}
+	want := core.NormalizeImageRel(rel)
+	if want == "" {
+		return "", false
+	}
+	for ci := range idx.Coll.Chunks {
+		for ei := range idx.Coll.Chunks[ci].Entries {
+			entryPath := fl.EntryPath(idx.Coll.Chunks[ci].Entries[ei].FileInfo)
+			if core.NormalizeImageRel(core.FilelistDataPath(zone, entryPath)) == want {
+				return entryPath, true
+			}
+		}
+	}
+	return "", false
+}

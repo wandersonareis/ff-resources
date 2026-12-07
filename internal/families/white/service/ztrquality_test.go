@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/codecs/ztr"
+	"ffresources/internal/families/white/service/servicetest"
 )
 
 // TestTranslatedZtrQuality confere a qualidade do importado: dos .ztr
@@ -15,8 +16,8 @@ import (
 // relação ao original.
 func TestTranslatedZtrQuality(t *testing.T) {
 	m := readImportManifest(t, "part1")
-	data := partDataRoot(t, "part1")
-	mods := partModsRoot(t, "part1")
+	data := servicetest.PartDataRoot(t, "part1")
+	mods := servicetest.PartModsRoot(t, "part1")
 
 	targetsByInternal := manifestTargetsByInternal(m)
 	ambiguous := false

@@ -153,19 +153,56 @@ espelhando o FFX:
   import de texto/bulk, `FilelistRestoreResult`).
 - **`internal/families/white/textsearch`** — dobra case/acento e recorte de
   snippet do índice de conteúdo (só o serviço do FF13 usa).
-- **`internal/families/white/service`** — orquestração: unidades de texto,
-  filelists (descoberta, índice, árvore, zona e extração), imagens (WPD/TRB/
-  faces), coleção cacheada de `data/partN`, export e catálogo de tags.
+- **`internal/families/white/service`** — a **façade** do jogo. `Service`
+  agrega os pacotes de domínio (embeds por valor) e é o único ponto que o app,
+  o menu e o CLI conhecem; `compat.go` mantém os nomes antigos (aliases de
+  DTO e atalhos de função) para não quebrar importadores. `deps.go` concentra
+  o emissor de progresso: `New()` cria um único `Emitter` e o injeta em texto,
+  imagens e export.
+  - **`service/core`** — tipos e helpers compartilhados (`TextUnit`, `ImageRef`,
+    `IndexEntry`/`TreeNode`, `BaselineMode`, codecs ZTR/WPD), os índices e o
+    barramento de invalidação (`core.InvalidateCollection`, `core.InvalidateYkd`)
+    que evita ciclos entre domínios. Cada hook é registrado por `init()` no
+    domínio dono do cache (`text` e `images`); sem registro a chamada é no-op.
+  - **`service/orchestrator.go`** — `Orchestrator` (embutido pela façade) reúne
+    o que cruza domínios ou fala com o app: config da part, raiz do jogo e
+    eventos (`GameRootChanged`, `AppConfigChanged`, `Notify`).
+  - **`service/filelist`** — descoberta, índice, árvore, zona, baseline,
+    patch/ledger, inserção no white bin, extração, validação da instalação e
+    resolução de caminho interno → arquivo (data/, mods/ ou white bin).
+    Escritas em `writer.go`; leituras em `filelist.go`/`extract.go`.
+  - **`service/text`** — unidades de texto, coleção cacheada de `data/partN`,
+    import (arquivo, nó e lote), validação, lint e busca. Nos arquivos mistos
+    de import, `reader.go` concentra os previews e `writer.go` os imports.
+  - **`service/images`** — WPD/TRB/faces, import de DDS/IMGB, quads XFV,
+    validação e preview YKD; `reader.go`/`writer.go` separam leitura e
+    escrita dos arquivos mistos de import/export.
+  - **`service/export`** — lote de exportação por artefato.
+  - **`service/catalog`** — catálogo de tags do editor.
+  - **`service/artifact`** — dedupe/dupe de artefato importado.
+  - **`service/servicetest`** — apoio aos testes (TestMain, raízes de fixture,
+    diretório temporário com remoção tolerante no Windows).
 - **`internal/families/white/family`** — contratos de família/perfil (hoje só
   o White implementa).
 
+A DAG é acíclica: `core` ← `filelist` ← `images` ← `text`; `core` → `catalog`;
+`core + filelist + text` → `export`; `core + text` → `artifact`; a façade
+importa todos. Os caches são globais de pacote (keyed por part + raízes), como
+antes; quem escreve em disco invalida pelo barramento do `core`. Os métodos
+promovidos pelo embedding viram binding único no `FF13Service` do app — o FQN
+usa o tipo registrado, então reorganizar arquivos/domínios não muda IDs.
+
 No app, **`backend/service`** registra o `FF13Service` (que embute o núcleo
-e promove os métodos de domínio para o binding), mais `Parts`, `LocalConfig`,
-`LogService` e os seletores de imagem. **`backend/dialog`** abre os seletores nativos
-(pasta/arquivo/salvar), como no FFX.
+e promove os métodos de domínio para o binding), mais `GameInstallService`,
+`LogService`, `WindowService`, `UpdateService` e os seletores nativos.
+**`backend/dialog`** abre os seletores nativos (pasta/arquivo/salvar), como
+no FFX.
 
 Os testes ficam junto do pacote que exercitam (no `internal`); os caminhos
-para `apps/ff13/bin/data` são relativos ao diretório do pacote.
+para `apps/ff13/bin/data` são resolvidos pelo `servicetest` a partir do
+`go.mod`. Testes que cruzam domínios (import, export, observabilidade) moram
+no pacote da façade; o e2e do binding do catálogo fica em
+`apps/ff13/backend/service` (`task test:e2e --dir apps/ff13`).
 
 ## Backend do FFX (`apps/ffx/backend`)
 
@@ -671,7 +708,7 @@ os limites estão em [`docs/ykd.md`](ykd.md).
 - **Parser** `internal/families/white/codecs/ykd`: header, blocos (transform de
   5 × Vector4 float32 LE), entradas/keyframes, caudas e recursos. O `Payload`
   do WPD é big endian; o `ykd` é little endian.
-- **Serviço** `internal/families/white/service/ykd.go`:
+- **Serviço** `internal/families/white/service/images/ykd.go`:
   - `GetYkdScreen` monta a lista plana de desenho (sprites + textos) com o
     transform acumulado dos pais;
   - resolve texturas no mesmo container e, como fallback, no índice global de
@@ -737,7 +774,7 @@ Onde a regra vive:
 - **coleção** `DataEntry.Kind` + `white.TextUnitSummary.Kind` — o kind viaja
   até a UI junto do `Type` (que continua sendo a categoria de **conteúdo**, o
   ícone da linha; `kind` é o escopo — os dois eixos são independentes);
-- **export** `internal/families/white/service/export.go` — `ExportArtifactBatch` filtra por kind e o
+- **export** `internal/families/white/service/export/export.go` — `ExportArtifactBatch` filtra por kind e o
   artefato passa a se chamar `<kind>_all_localizations_<US_BR>_<part>.<ext>`
   (`resident_all_localizations_US_BR_part1.json`, `event_all_…`), então duas
   famílias e dois pares de idioma nunca colidem no mesmo arquivo. O kind legado

@@ -14,6 +14,10 @@ import (
 	"ffresources/internal/families/white/codecs/ztr"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/families/white/service/core"
+	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/families/white/service/servicetest"
+	"ffresources/internal/families/white/service/text"
 )
 
 // TestFilelistDataPath confere o mapeamento do caminho INDEXADO para o
@@ -33,8 +37,8 @@ func TestFilelistDataPath(t *testing.T) {
 		{"", "zone/z000/scr000.clb", "zone/z000/scr000.clb"},
 	}
 	for _, c := range cases {
-		if got := FilelistDataPath(c.zone, c.in); got != c.want {
-			t.Errorf("FilelistDataPath(%q, %q) = %q, quer %q", c.zone, c.in, got, c.want)
+		if got := core.FilelistDataPath(c.zone, c.in); got != c.want {
+			t.Errorf("core.FilelistDataPath(%q, %q) = %q, quer %q", c.zone, c.in, got, c.want)
 		}
 	}
 }
@@ -60,9 +64,9 @@ func TestFilelistUnitID(t *testing.T) {
 		{"db/ai/npc/pack/auto_c01.clb", "", "", false},
 	}
 	for _, c := range cases {
-		id, lang, ok := FilelistUnitID(c.path)
+		id, lang, ok := core.FilelistUnitID(c.path)
 		if ok != c.ok || id != c.id || lang != c.lang {
-			t.Errorf("FilelistUnitID(%q) = (%q, %q, %v), quer (%q, %q, %v)",
+			t.Errorf("core.FilelistUnitID(%q) = (%q, %q, %v), quer (%q, %q, %v)",
 				c.path, id, lang, ok, c.id, c.lang, c.ok)
 		}
 	}
@@ -71,12 +75,12 @@ func TestFilelistUnitID(t *testing.T) {
 // TestListDirNodesText confere que a listagem marca as folhas de TEXTO com o
 // id da unidade (e o tipo do container), sem ler nada do white bin.
 func TestListDirNodesText(t *testing.T) {
-	entries := []IndexEntry{
+	entries := []filelist.IndexEntry{
 		{Path: "db/ai/npc/pack/auto_c01_us.bin"},
 		{Path: "txtres/resident/book/txtres_us.ztr"},
 		{Path: "gui/resident/system.win32.imgb"},
 	}
-	nodes := ListDirNodes(parts.Get("part1"), BuildIndexTree(entries), "db/ai/npc/pack", "")
+	nodes := filelist.ListDirNodes(parts.Get("part1"), filelist.BuildIndexTree(entries), "db/ai/npc/pack", "")
 	if len(nodes) != 1 {
 		t.Fatalf("nós: %d, quer 1 (%+v)", len(nodes), nodes)
 	}
@@ -88,45 +92,45 @@ func TestListDirNodesText(t *testing.T) {
 	}
 
 	// O índice de ZONA põe o prefixo "zone/<z>/" no caminho de dados.
-	ZoneNodes := ListDirNodes(parts.Get("part1"), BuildIndexTree(entries), "txtres/resident/book", "z000")
-	if len(ZoneNodes) != 1 {
-		t.Fatalf("nós da zona: %d, quer 1 (%+v)", len(ZoneNodes), ZoneNodes)
+	zoneNodes := filelist.ListDirNodes(parts.Get("part1"), filelist.BuildIndexTree(entries), "txtres/resident/book", "z000")
+	if len(zoneNodes) != 1 {
+		t.Fatalf("nós da zona: %d, quer 1 (%+v)", len(zoneNodes), zoneNodes)
 	}
-	if ZoneNodes[0].UnitID != "zone/z000/txtres/resident/book/txtres" {
-		t.Errorf("unitId da zona: %q", ZoneNodes[0].UnitID)
+	if zoneNodes[0].UnitID != "zone/z000/txtres/resident/book/txtres" {
+		t.Errorf("unitId da zona: %q", zoneNodes[0].UnitID)
 	}
-	if ZoneNodes[0].Container != "ztr" {
-		t.Errorf("container da zona: %q", ZoneNodes[0].Container)
+	if zoneNodes[0].Container != "ztr" {
+		t.Errorf("container da zona: %q", zoneNodes[0].Container)
 	}
 }
 
 // TestResolveUnitFromWhiteBin confere a unidade que NÃO está em data/partN:
 // os bytes saem do white bin (índice de fontes injetado).
 func TestResolveUnitFromWhiteBin(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	dataDir := filepath.Join(root, "data", "part1")
 	vpath := "db/ai/npc/pack/auto_yus_us.bin"
 	ids := []string{"id1", "id2"}
 	container := testWpdBytes(t, ids)
 	bin, coll := buildWhiteBin(t, vpath, container)
 
-	src := &SourceIndex{Units: map[string]map[string]UnitSource{
+	src := &core.SourceIndex{Units: map[string]map[string]core.UnitSource{
 		"db/ai/npc/pack/auto_yus": {
 			"us": {Rel: vpath, Bin: bin, Coll: coll, VPath: vpath},
 		},
 	}}
 
-	unit, err := ResolveUnitWithSources(dataDir, parts.Get("part3"), src, "db/ai/npc/pack/auto_yus")
+	unit, err := text.ResolveUnitWithSources(dataDir, parts.Get("part3"), src, "db/ai/npc/pack/auto_yus")
 	if err != nil {
-		t.Fatalf("ResolveUnitWithSources: %v", err)
+		t.Fatalf("text.ResolveUnitWithSources: %v", err)
 	}
 	if unit.Primary != vpath || unit.Container != "wpd" {
 		t.Fatalf("unidade: primary=%q container=%q", unit.Primary, unit.Container)
 	}
 	// O container bruto vem do white bin...
-	raw, err := ReadSource(unit.Sources[unit.PrimaryLang].Source)
+	raw, err := core.ReadSource(unit.Sources[unit.PrimaryLang].Source)
 	if err != nil {
-		t.Fatalf("ReadSource: %v", err)
+		t.Fatalf("core.ReadSource: %v", err)
 	}
 	f, err := wpd.Read(raw)
 	if err != nil {
@@ -136,9 +140,9 @@ func TestResolveUnitFromWhiteBin(t *testing.T) {
 		t.Fatalf("registros: %d, quer 2", len(f.Header.Records))
 	}
 	// ...e o texto é o registro .ztr dentro dele.
-	text, err := ReadUnitFile(unit, unit.PrimaryLang)
+	text, err := core.ReadUnitFile(unit, unit.PrimaryLang)
 	if err != nil {
-		t.Fatalf("ReadUnitFile: %v", err)
+		t.Fatalf("core.ReadUnitFile: %v", err)
 	}
 	if got := decodeTestZtr(t, text); got[0] != "Hello" || got[1] != "World" {
 		t.Errorf("texto: %v, quer [Hello World]", got)
@@ -149,7 +153,7 @@ func TestResolveUnitFromWhiteBin(t *testing.T) {
 // NÃO está em data/partN: ela é resolvida pelo white bin e o texto sai de
 // lá.
 func TestResolveUnitRealWhiteBin(t *testing.T) {
-	testGameRoot(t, "part3")
+	servicetest.TestGameRoot(t, "part3")
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods"))
 
@@ -158,7 +162,7 @@ func TestResolveUnitRealWhiteBin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("partRoot: %v", err)
 	}
-	src := PartSources(p)
+	src := filelist.PartSources(p)
 	if len(src.Units) == 0 {
 		t.Skip("sem white bin: nenhum índice com container")
 	}
@@ -183,14 +187,14 @@ func TestResolveUnitRealWhiteBin(t *testing.T) {
 
 	var read, empty, notText int
 	for _, id := range candidates {
-		unit, err := ResolveUnit(dataDir, p, id)
+		unit, err := text.ResolveUnit(dataDir, p, id)
 		if err != nil {
-			t.Fatalf("ResolveUnit(%s): %v", id, err)
+			t.Fatalf("text.ResolveUnit(%s): %v", id, err)
 		}
 		if unit.Primary == "" || unit.Container != "wpd" {
 			t.Fatalf("unidade %s: primary=%q container=%q", id, unit.Primary, unit.Container)
 		}
-		text, err := ReadUnitFile(unit, unit.PrimaryLang)
+		text, err := core.ReadUnitFile(unit, unit.PrimaryLang)
 		if err != nil {
 			// Um .bin que não é container WPD (o "filelist_sound_pack") não
 			// tem texto: é o caso "fora do escopo", não uma falha.
@@ -198,7 +202,7 @@ func TestResolveUnitRealWhiteBin(t *testing.T) {
 				notText++
 				continue
 			}
-			t.Fatalf("ReadUnitFile(%s): %v", id, err)
+			t.Fatalf("core.ReadUnitFile(%s): %v", id, err)
 		}
 		zf, err := ztr.Read(text)
 		if err != nil {
@@ -222,7 +226,7 @@ func TestResolveUnitRealWhiteBin(t *testing.T) {
 // as linhas e o salvar reempacota o container com os registros não-texto
 // intactos.
 func TestUnitFromWhiteBinRoundTrip(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
@@ -232,20 +236,20 @@ func TestUnitFromWhiteBinRoundTrip(t *testing.T) {
 	container := testWpdBytesWith(t, ids, wdb)
 	bin, coll := buildWhiteBin(t, vpath, container)
 
-	src := &SourceIndex{Units: map[string]map[string]UnitSource{
+	src := &core.SourceIndex{Units: map[string]map[string]core.UnitSource{
 		"db/ai/npc/pack/auto_yus": {
 			"us": {Rel: vpath, Bin: bin, Coll: coll, VPath: vpath},
 		},
 	}}
 
 	dataDir := filepath.Join(root, "data", "part1")
-	unit, err := ResolveUnitWithSources(dataDir, parts.Get("part1"), src, "db/ai/npc/pack/auto_yus")
+	unit, err := text.ResolveUnitWithSources(dataDir, parts.Get("part1"), src, "db/ai/npc/pack/auto_yus")
 	if err != nil {
-		t.Fatalf("ResolveUnitWithSources: %v", err)
+		t.Fatalf("text.ResolveUnitWithSources: %v", err)
 	}
-	content, err := ReadUnitContent("part1", unit)
+	content, err := core.ReadUnitContent("part1", unit)
 	if err != nil {
-		t.Fatalf("ReadUnitContent: %v", err)
+		t.Fatalf("core.ReadUnitContent: %v", err)
 	}
 	if len(content.IDs) != 2 {
 		t.Fatalf("rows: %d, quer 2", len(content.IDs))
@@ -258,13 +262,13 @@ func TestUnitFromWhiteBinRoundTrip(t *testing.T) {
 	if err := os.MkdirAll(modsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	ks, err := TextCodec("part1")
+	ks, err := core.TextCodec("part1")
 	if err != nil {
-		t.Fatalf("TextCodec: %v", err)
+		t.Fatalf("core.TextCodec: %v", err)
 	}
-	blob, err := PackWpdText(modsDir, unit, ks, map[string]string{"id1": "Ola", "id2": "Mundo"})
+	blob, err := core.PackWpdText(modsDir, unit, ks, map[string]string{"id1": "Ola", "id2": "Mundo"})
 	if err != nil {
-		t.Fatalf("PackWpdText: %v", err)
+		t.Fatalf("core.PackWpdText: %v", err)
 	}
 
 	f, err := wpd.Read(blob)
@@ -317,9 +321,9 @@ func decodeTestZtr(t *testing.T, raw []byte) []string {
 	if err != nil {
 		t.Fatalf("ztr.Read: %v", err)
 	}
-	ks, err := TextCodec("part1")
+	ks, err := core.TextCodec("part1")
 	if err != nil {
-		t.Fatalf("TextCodec: %v", err)
+		t.Fatalf("core.TextCodec: %v", err)
 	}
 	texts, err := ks.DecodeLines(zf.Lines)
 	if err != nil {
@@ -371,22 +375,14 @@ func buildWhiteBin(t *testing.T, vpath string, payload []byte) (string, *fl.Coll
 	if err != nil {
 		t.Fatalf("filelist.Parse: %v", err)
 	}
-	path := filepath.Join(t.TempDir(), "white.bin")
-	writeFile(t, path, bin)
+	path := filepath.Join(servicetest.TempDir(t), "white.bin")
+	servicetest.WriteFile(t, path, bin)
 	return path, parsed
 }
 
 // injectSources coloca um índice de fontes no cache da part (o teste não
 // tem o jogo instalado: o cache real viria vazio).
-func injectSources(t *testing.T, part string, src *SourceIndex) {
+func injectSources(t *testing.T, part string, src *core.SourceIndex) {
 	t.Helper()
-	key := part + "|" + config.GameRoot(part)
-	sourcesMu.Lock()
-	sourcesCache[key] = src
-	sourcesMu.Unlock()
-	t.Cleanup(func() {
-		sourcesMu.Lock()
-		delete(sourcesCache, key)
-		sourcesMu.Unlock()
-	})
+	t.Cleanup(filelist.InjectSourcesForTest(part, src))
 }

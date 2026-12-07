@@ -2,6 +2,8 @@ package service
 
 import (
 	"encoding/json"
+	"ffresources/internal/families/white/service/core"
+	"ffresources/internal/families/white/service/servicetest"
 	"os"
 	"path/filepath"
 	"sort"
@@ -34,7 +36,7 @@ type importManifest struct {
 
 func readImportManifest(t *testing.T, part string) importManifest {
 	t.Helper()
-	mods := partModsRoot(t, part)
+	mods := servicetest.PartModsRoot(t, part)
 	raw, err := os.ReadFile(filepath.Join(mods, "_import.json"))
 	if err != nil {
 		t.Skipf("manifesto de importação ausente (%s): %v", mods, err)
@@ -58,8 +60,8 @@ func readImportManifest(t *testing.T, part string) importManifest {
 func TestTranslationImport(t *testing.T) {
 	part := "part1"
 	m := readImportManifest(t, part)
-	data := partDataRoot(t, part)
-	mods := partModsRoot(t, part)
+	data := servicetest.PartDataRoot(t, part)
+	mods := servicetest.PartModsRoot(t, part)
 
 	if m.Part != part {
 		t.Fatalf("manifesto de outra part: %q", m.Part)
@@ -210,7 +212,7 @@ func TestImportManifestSkipsExternal(t *testing.T) {
 // TestZoneContentLayout confere o esquema de pasta da zona: uma pasta por
 // zona (sem região c/u) e o conteúdo dentro dela pelo caminho interno.
 func TestZoneContentLayout(t *testing.T) {
-	data := partDataRoot(t, "part1")
+	data := servicetest.PartDataRoot(t, "part1")
 	zoneDir := filepath.Join(data, "zone")
 	entries, err := os.ReadDir(zoneDir)
 	if err != nil {
@@ -242,7 +244,7 @@ func TestZoneContentLayout(t *testing.T) {
 // TestFilelistTreeSchema confere o esquema da árvore de filelist: os
 // globais (u, c, scru, scrc) soltos e os de ZONA no grupo "zone".
 func TestFilelistTreeSchema(t *testing.T) {
-	testGameRoot(t, "part1")
+	servicetest.TestGameRoot(t, "part1")
 
 	var svc Service
 	roots, err := svc.ListFilelistRoots("part1")
@@ -317,16 +319,16 @@ func mustAbs(t *testing.T, path string) string {
 // unitOfTarget devolve o id da UNIDADE de um .ztr (diretório + nome-base sem
 // o sufixo de idioma).
 func unitOfTarget(target string) string {
-	dir, file := SplitRel(filepath.ToSlash(target))
-	base, _ := ParseUnitFileName(file)
-	return UnitID(dir, base)
+	dir, file := core.SplitRel(filepath.ToSlash(target))
+	base, _ := core.ParseUnitFileName(file)
+	return core.UnitID(dir, base)
 }
 
 // hasUsSibling diz se o .ztr tem um irmão "_us" na mesma pasta (a unidade
 // primária que entra na árvore).
 func hasUsSibling(data, target string) bool {
-	dir, file := SplitRel(filepath.ToSlash(target))
-	base, _ := ParseUnitFileName(file)
+	dir, file := core.SplitRel(filepath.ToSlash(target))
+	base, _ := core.ParseUnitFileName(file)
 	_, err := os.Stat(filepath.Join(data, filepath.FromSlash(dir), base+"_us.ztr"))
 	return err == nil
 }

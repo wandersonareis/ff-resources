@@ -1,6 +1,7 @@
 package service
 
 import (
+	fl "ffresources/internal/families/white/codecs/filelist"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,7 +10,64 @@ import (
 	"ffresources/internal/shared/dto"
 
 	"ffresources/internal/families/white/codecs/ztr"
+	"ffresources/internal/families/white/service/core"
+	"ffresources/internal/families/white/service/export"
+	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/families/white/service/servicetest"
 )
+
+func testEntry(path string, posSectors uint64, size uint32) fl.Entry {
+	return fl.Entry{
+		FileCode: 1,
+		FileInfo: fl.FormatFileInfo(fl.FileLocation{
+			PosSectors: posSectors,
+			UncmpSize:  size,
+			CmpSize:    size,
+			Path:       path,
+		}),
+	}
+}
+
+// testFilelistData monta o binário de um filelist V1 com as entradas dadas.
+func testFilelistData(t *testing.T, entries ...fl.Entry) []byte {
+	t.Helper()
+	coll := &fl.Collection{
+		GameCode: fl.GameFF131,
+		Chunks:   []fl.Chunk{{ID: 0, Entries: entries}},
+	}
+	data, err := coll.Build()
+	if err != nil {
+		t.Fatalf("Build do filelist de teste: %v", err)
+	}
+	return data
+}
+
+// testZtrBlob monta um .ztr com os IDs/linhas pedidos (charset do part1).
+func testZtrBlob(t *testing.T, ids []string, texts []string) []byte {
+	t.Helper()
+	ks, err := core.TextCodec("part1")
+	if err != nil {
+		t.Fatalf("core.TextCodec: %v", err)
+	}
+	lines, err := ks.EncodeLines(texts)
+	if err != nil {
+		t.Fatalf("EncodeLines: %v", err)
+	}
+	blob, err := ztr.WriteTie(&ztr.File{IDs: ids, Lines: lines}, ztr.Compressed, ztr.TieMinLast)
+	if err != nil {
+		t.Fatalf("WriteTie: %v", err)
+	}
+	return blob
+}
+
+// setupInsertEnv monta a instalação sintética e começa do cache limpo.
+func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
+	t.Helper()
+	gameRoot, modsRoot = servicetest.SetupInsertEnv(t)
+	filelist.InvalidateAfterFilelistWrite("part1")
+	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite("part1") })
+	return gameRoot, modsRoot
+}
 
 // TestExportFilelistDecodeAndExtract fecha o fluxo do Exportar quando a fonte
 // é o FILELIST:
@@ -33,7 +91,7 @@ func TestExportFilelistDecodeAndExtract(t *testing.T) {
 		t.Fatal(err)
 	}
 	// /data NÃO tem a unidade: o export precisa sair do white bin.
-	invalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite("part1")
 
 	svc := &Service{}
 	paths, err := svc.ExportArtifactBatch(
@@ -62,7 +120,7 @@ func TestExportFilelistDecodeAndExtract(t *testing.T) {
 	if !ok {
 		t.Fatal("formatter json não registrado")
 	}
-	c, err := formatters.NewReader(f, artifact, artifactOptions(nil)).Read()
+	c, err := formatters.NewReader(f, artifact, export.ArtifactOptions(nil)).Read()
 	if err != nil {
 		t.Fatalf("lendo artefato: %v", err)
 	}
@@ -87,7 +145,7 @@ func TestExportFilelistDecodeAndExtract(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ztr extraído inválido: %v", err)
 	}
-	ks, err := TextCodec("part1")
+	ks, err := core.TextCodec("part1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,15 +218,15 @@ func TestExtractImageFilesFromFilelist(t *testing.T) {
 		testEntry("gui/test.win32.dds", 0, uint32(len(payload)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	invalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite("part1")
 
-	filelistRef := EncodeImageRef(ImageRef{
+	filelistRef := core.EncodeImageRef(core.ImageRef{
 		Source:   "filelist",
 		Root:     filelistPath,
 		Path:     "gui/test.win32.dds",
 		Platform: "win32",
 	})
-	dataRef := EncodeImageRef(ImageRef{
+	dataRef := core.EncodeImageRef(core.ImageRef{
 		Source: "data",
 		Path:   "gui/test.win32.dds",
 	})

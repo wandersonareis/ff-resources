@@ -7,11 +7,24 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/codecs/wpd"
+	"ffresources/internal/families/white/service/export"
+	"ffresources/internal/families/white/service/servicetest"
+	"ffresources/internal/families/white/service/text"
 	fmtstrings "ffresources/internal/shared/artifact/strings"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 	"ffresources/internal/shared/progress"
 )
+
+// writeWpd grava um container WPD com os registros pedidos.
+func writeWpd(t *testing.T, path string, parts []wpd.Part) {
+	t.Helper()
+	blob, err := wpd.WriteFromParts(parts)
+	if err != nil {
+		t.Fatalf("WriteFromParts %s: %v", path, err)
+	}
+	servicetest.WriteFile(t, path, blob)
+}
 
 // TestExportRowsSourceFromDataTargetFromMods confere o contrato do export
 // (o mesmo do FFX): Text/Source vêm SEMPRE de data/ — todos os idiomas da
@@ -21,40 +34,40 @@ import (
 // default colapsa em ref "$hash" (a tradução de cada uma continua na sua
 // linha do idioma alvo).
 func TestExportRowsSourceFromDataTargetFromMods(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
 	// Duas unidades com o mesmo pristine e traduções diferentes.
-	writeFile(t, filepath.Join(root, "data", "part1", "a", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "a", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Shared original"}))
-	writeFile(t, filepath.Join(root, "data", "part1", "b", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "b", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Shared original"}))
-	writeFile(t, filepath.Join(root, "mods", "part1", "a", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "a", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Traducao A"}))
-	writeFile(t, filepath.Join(root, "mods", "part1", "b", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "b", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Traducao B"}))
 
-	coll, err := collectionFor("part1")
+	coll, err := text.CollectionFor("part1")
 	if err != nil {
-		t.Fatalf("collectionFor: %v", err)
+		t.Fatalf("text.CollectionFor: %v", err)
 	}
-	unitA, err := collectionUnit(coll, "part1", "a/txtres")
+	unitA, err := text.CollectionUnit(coll, "part1", "a/txtres")
 	if err != nil {
-		t.Fatalf("collectionUnit(a): %v", err)
+		t.Fatalf("text.CollectionUnit(a): %v", err)
 	}
-	unitB, err := collectionUnit(coll, "part1", "b/txtres")
+	unitB, err := text.CollectionUnit(coll, "part1", "b/txtres")
 	if err != nil {
-		t.Fatalf("collectionUnit(b): %v", err)
+		t.Fatalf("text.CollectionUnit(b): %v", err)
 	}
-	entryA, err := exportEntryRows("part1", unitA)
+	entryA, err := export.ExportEntryRows("part1", unitA)
 	if err != nil {
-		t.Fatalf("exportEntryRows(a): %v", err)
+		t.Fatalf("export.ExportEntryRows(a): %v", err)
 	}
-	entryB, err := exportEntryRows("part1", unitB)
+	entryB, err := export.ExportEntryRows("part1", unitB)
 	if err != nil {
-		t.Fatalf("exportEntryRows(b): %v", err)
+		t.Fatalf("export.ExportEntryRows(b): %v", err)
 	}
 
 	rowA := entryA.Rows[0]
@@ -83,29 +96,29 @@ func TestExportRowsSourceFromDataTargetFromMods(t *testing.T) {
 // o pristine — não a tradução), que Source é a cópia do default, que Target
 // vem de mods/ e que Original NÃO é preenchido (é exclusivo de exibição).
 func TestExportEntryRowsKeepsReferences(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_fr.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_fr.ztr"),
 		testZtrBlob(t, ids, []string{"Bonjour"}))
-	writeFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
-	coll, err := collectionFor("part1")
+	coll, err := text.CollectionFor("part1")
 	if err != nil {
-		t.Fatalf("collectionFor: %v", err)
+		t.Fatalf("text.CollectionFor: %v", err)
 	}
-	unit, err := collectionUnit(coll, "part1", "txtres/txtres")
+	unit, err := text.CollectionUnit(coll, "part1", "txtres/txtres")
 	if err != nil {
-		t.Fatalf("collectionUnit: %v", err)
+		t.Fatalf("text.CollectionUnit: %v", err)
 	}
-	entry, err := exportEntryRows("part1", unit)
+	entry, err := export.ExportEntryRows("part1", unit)
 	if err != nil {
-		t.Fatalf("exportEntryRows: %v", err)
+		t.Fatalf("export.ExportEntryRows: %v", err)
 	}
 	row := entry.Rows[0]
 	if row.Text["us"] != "Hello" {
@@ -132,7 +145,7 @@ func TestExportEntryRowsKeepsReferences(t *testing.T) {
 // (um subconjunto nunca sobrescreve o artefato completo do tradutor) e a
 // "/" do id vira "_".
 func TestExportArtifactPath(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
@@ -155,12 +168,12 @@ func TestExportArtifactPath(t *testing.T) {
 		{"resident", []string{"a/one", "b/two"}, "resident_sel_2_a_one_all_localizations_US_BR_part1.json"},
 	}
 	for _, c := range cases {
-		got, err := exportArtifactPath("part1", c.kind, c.ids)
+		got, err := export.ExportArtifactPath("part1", c.kind, c.ids)
 		if err != nil {
-			t.Fatalf("exportArtifactPath: %v", err)
+			t.Fatalf("export.ExportArtifactPath: %v", err)
 		}
 		if filepath.Base(got) != c.want {
-			t.Errorf("exportArtifactPath(%q, %v) = %q, quer %q", c.kind, c.ids, filepath.Base(got), c.want)
+			t.Errorf("export.ExportArtifactPath(%q, %v) = %q, quer %q", c.kind, c.ids, filepath.Base(got), c.want)
 		}
 		wantDir := filepath.Join(root, "mods", "edits")
 		if filepath.Dir(got) != wantDir {
@@ -174,14 +187,14 @@ func TestExportArtifactPath(t *testing.T) {
 // (text/source) e a tradução de mods/ (target) — o export lê mods/ direto,
 // independente da flag enableMods.
 func TestExportArtifactBatchWritesFile(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	writeFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
 	var svc Service
@@ -212,15 +225,15 @@ func TestExportArtifactBatchWritesFile(t *testing.T) {
 // kind pedido e grava o artefato com o nome da família: um subconjunto nunca
 // sobrescreve o artefato de outra família.
 func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
 	// Uma unidade `resident` e uma `event` na mesma árvore.
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Residente"}))
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "event", "ev_a", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "event", "ev_a", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Evento"}))
 
 	var svc Service
@@ -295,18 +308,18 @@ func testEmptyZtrBlob() []byte {
 // ztr vazio NÃO entra no artefato: sem linhas de fonte não há row para
 // traduzir (e as referências dos outros idiomas não são exportadas sozinhas).
 func TestExportSkipsEmptyUnits(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	// z001 com texto; z002 com o _us vazio (o caso real do jogo).
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Com texto"}))
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z002", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z002", "txtres_us.ztr"),
 		testEmptyZtrBlob())
 	// Referência de outro idioma na unidade vazia: não deve puxá-la para o
 	// artefato (sem fonte, referência não serve).
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z002", "txtres_jp.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z002", "txtres_jp.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Texto JP"}))
 
 	var svc Service
@@ -337,11 +350,11 @@ func TestExportSkipsEmptyUnits(t *testing.T) {
 // arquivo, nenhum erro (o lote segue para os outros kinds) — tanto no bulk
 // quanto no export de uma entrada.
 func TestExportOnlyEmptyUnitsWritesNothing(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
 		testEmptyZtrBlob())
 
 	var svc Service
@@ -370,7 +383,7 @@ func TestExportOnlyEmptyUnitsWritesNothing(t *testing.T) {
 // part NÃO serve é recusado: o part3 não tem `ac`, o part1 não tem
 // `scenario`.
 func TestExportArtifactBatchRejectsKindOfOtherPart(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 	// Uma unidade por kind do part3, para o lote ter o que exportar.
@@ -380,7 +393,7 @@ func TestExportArtifactBatchRejectsKindOfOtherPart(t *testing.T) {
 		"txtres/event/ev_a/txtres_us.ztr",
 		"txtres/zone/z0001/txtres_us.ztr",
 	} {
-		writeFile(t, filepath.Join(root, "data", "part3", filepath.FromSlash(rel)), blob)
+		servicetest.WriteFile(t, filepath.Join(root, "data", "part3", filepath.FromSlash(rel)), blob)
 	}
 	// O `scenario` é o ÚNICO kind cujo texto mora num container .bin (WPD):
 	// o .ztr fica DENTRO do container.
@@ -409,13 +422,13 @@ func TestExportArtifactBatchRejectsKindOfOtherPart(t *testing.T) {
 // VÁRIOS kinds abre um step por família (cada um com o seu rótulo) e grava
 // um artefato por kind.
 func TestExportArtifactBatchMultiKindUmStepPorKind(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	blob := testZtrBlob(t, []string{"id1"}, []string{"texto"})
-	writeFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
-	writeFile(t, filepath.Join(root, "data", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
 	writeWpd(t, filepath.Join(root, "data", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
 		[]wpd.Part{
 			{Name: "auto_c01", Extension: "wdb", Data: []byte("WDB")},
@@ -451,16 +464,16 @@ func TestExportArtifactBatchMultiKindUmStepPorKind(t *testing.T) {
 // rótulo da família e o total de UNIDADES já contado — é o número que o
 // ProgressStart leva para o modal reservar a largura da contagem.
 func TestExportStepSpecsDeclaresTotals(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	blob := testZtrBlob(t, []string{"id1"}, []string{"texto"})
-	writeFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
-	writeFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book2", "txtres_us.ztr"), blob)
-	writeFile(t, filepath.Join(root, "data", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book2", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
 
-	specs := exportStepSpecs("part3", []ExportPlanItem{
+	specs := export.ExportStepSpecs("part3", []ExportPlanItem{
 		{Kind: "resident"},
 		{Kind: "event"},
 	})
@@ -496,12 +509,12 @@ func TestExportArtifactBatchRejectsUnknownFormat(t *testing.T) {
 // TestExportEntryWritesPair confere o export de UMA entrada: o par json +
 // strings, no nome da entrada.
 func TestExportEntryWritesPair(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
 	var svc Service
@@ -530,14 +543,14 @@ func TestExportEntryWritesPair(t *testing.T) {
 // source/target aparece na linha. A releitura pelo parser do formato
 // devolve Source (data/) e Target (mods/) — o ciclo do tradutor.
 func TestExportArtifactBatchStringsV2(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	writeFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	writeFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
 	var svc Service
@@ -618,13 +631,13 @@ func countUnescapedSep(s string) int {
 // executável fica na raiz e os dados em <raiz>/data/mods. O export deve
 // gravar o artefato em <raiz>/data/mods/edits.
 func TestExportWritesIntoDataModsEdits(t *testing.T) {
-	root := t.TempDir()
+	root := servicetest.TempDir(t)
 	data := filepath.Join(root, "data")
 	t.Setenv("FF_RESOURCES_DATA", data)
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(data, "mods"))
 
 	ids := []string{"id1"}
-	writeFile(t, filepath.Join(data, "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(data, "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
 	var svc Service

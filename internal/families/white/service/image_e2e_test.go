@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/families/white/service/core"
+	"ffresources/internal/families/white/service/servicetest"
 )
 
 // TestImagePreviewRealData usa a árvore extraída do repositório quando ela
@@ -55,7 +57,7 @@ func TestImagePreviewRealData(t *testing.T) {
 		t.Fatal("nenhuma entrada de imagem no inventário de data/")
 	}
 
-	ref := EncodeImageRef(ImageRef{
+	ref := core.EncodeImageRef(core.ImageRef{
 		Source:   "data",
 		Path:     "gui/resident/title0.win32.xgr",
 		Platform: "win32",
@@ -97,7 +99,7 @@ func TestImagePreviewRealData(t *testing.T) {
 	}
 
 	// Delete do container + .imgb pareado em uma cópia temporária.
-	tmp := t.TempDir()
+	tmp := servicetest.TempDir(t)
 	copyTree := func(rel string) {
 		src := filepath.Join(root, "part1", filepath.FromSlash(rel))
 		dst := filepath.Join(tmp, "part1", filepath.FromSlash(rel))
@@ -133,7 +135,7 @@ func TestImagePreviewRealData(t *testing.T) {
 		}
 	}
 
-	ref = EncodeImageRef(ImageRef{Source: "data", Path: "gui/resident/title0.win32.xgr", Platform: "win32"})
+	ref = core.EncodeImageRef(core.ImageRef{Source: "data", Path: "gui/resident/title0.win32.xgr", Platform: "win32"})
 	nodes, err = (Service{}).ListImageContainer("part1", ref)
 	if err != nil {
 		t.Fatalf("ListImageContainer(temp): %v", err)
@@ -180,7 +182,7 @@ func TestImagePreviewRealData(t *testing.T) {
 	t.Setenv("FF_RESOURCES_DATA", root)
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 	xfv := "vfx/ac/ac_eark_011/veffs.us.win32.xfv"
-	ref = EncodeImageRef(ImageRef{Source: "data", Path: xfv, Platform: "win32"})
+	ref = core.EncodeImageRef(core.ImageRef{Source: "data", Path: xfv, Platform: "win32"})
 	nodes, err = (Service{}).ListImageContainer("part1", ref)
 	if err != nil {
 		t.Fatalf("ListImageContainer(xfv): %v", err)
@@ -204,7 +206,7 @@ func TestImagePreviewRealData(t *testing.T) {
 	trbSrc := `F:\ff13crypt\c001.win32.trb`
 	imgbSrc := `F:\ff13crypt\c001.win32.imgb`
 	if _, err := os.Stat(trbSrc); err == nil {
-		tmpTrb := t.TempDir()
+		tmpTrb := servicetest.TempDir(t)
 		relTrb := "chr/pc/c001/bin/c001.win32.trb"
 		relImgb := "chr/pc/c001/bin/c001.win32.imgb"
 		for src, rel := range map[string]string{trbSrc: relTrb, imgbSrc: relImgb} {
@@ -222,7 +224,7 @@ func TestImagePreviewRealData(t *testing.T) {
 		}
 		t.Setenv("FF_RESOURCES_DATA", tmpTrb)
 		t.Setenv("FF_RESOURCES_MODS", filepath.Join(tmpTrb, "mods"))
-		ref = EncodeImageRef(ImageRef{Source: "data", Path: relTrb, Platform: "win32"})
+		ref = core.EncodeImageRef(core.ImageRef{Source: "data", Path: relTrb, Platform: "win32"})
 		nodes, err = (Service{}).ListImageContainer("part1", ref)
 		if err != nil {
 			t.Fatalf("ListImageContainer(trb): %v", err)

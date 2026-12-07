@@ -6,13 +6,15 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/families/white/service/servicetest"
 )
 
 // TestOrphanKeySearch procura, em TODOS os índices (globais + embutidos),
 // qualquer entrada que mencione a chave de uma zona órfã — com QUALQUER
 // nome de arquivo, não só os que começam com "filelist".
 func TestOrphanKeySearch(t *testing.T) {
-	testGameRoot(t, "part1")
+	servicetest.TestGameRoot(t, "part1")
 
 	p := parts.Get("part1")
 	var svc Service
@@ -20,8 +22,8 @@ func TestOrphanKeySearch(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	filelists, bins := ScanPartFiles(p)
-	indexes := DiscoverFilelists(p, roots, bins)
+	filelists, bins := filelist.ScanPartFiles(p)
+	indexes := filelist.DiscoverFilelists(p, roots, bins)
 
 	covered := map[string]bool{}
 	for key := range filelists {

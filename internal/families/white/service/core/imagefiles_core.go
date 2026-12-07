@@ -1,0 +1,237 @@
+package core
+
+import (
+	"encoding/base64"
+	"encoding/json"
+	fl "ffresources/internal/families/white/codecs/filelist"
+	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/parts"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// ImageRef é a identidade estável de uma imagem/container. É serializada em
+// base64url para o frontend devolver ao backend sem conhecer o layout.
+type ImageRef struct {
+	Source   string `json:"s"`           // data | filelist
+	Root     string `json:"r,omitempty"` // raiz do filelist
+	Path     string `json:"p"`           // tabela/arquivo (caminho interno ou relativo a data/partN)
+	Entry    string `json:"e,omitempty"` // registro no container ("" = container/arquivo direto)
+	Payload  string `json:"b,omitempty"` // .imgb pareado, quando conhecido
+	Platform string `json:"f,omitempty"` // win32 | ps3 | x360
+	// Variant é a sigla real do filelist de áudio (u/c/a/v). Vazio = neutro
+	// (caminho legado <part>). A variante acompanha a ref para que export e
+	// import gravem no diretório certo sem o frontend reinterpretar a ref.
+	Variant string `json:"v,omitempty"`
+}
+
+func EncodeImageRef(r ImageRef) string {
+	b, _ := json.Marshal(r)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func DecodeImageRef(s string) (ImageRef, error) {
+	var r ImageRef
+	b, err := base64.RawURLEncoding.DecodeString(strings.TrimSpace(s))
+	if err != nil {
+		return r, fmt.Errorf("imagem: referência inválida")
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		return r, fmt.Errorf("imagem: referência inválida")
+	}
+	if r.Path == "" {
+		return r, fmt.Errorf("imagem: referência sem caminho")
+	}
+	if r.Source == "" {
+		r.Source = "data"
+	}
+	return r, nil
+}
+
+// NormalizeImageVariant valida a sigla de áudio de uma imagem. Vazio/neutro é
+// o caminho legado; u/c (part1/2) e a/v (part3) são as siglas reais.
+func NormalizeImageVariant(part, variant string) (string, error) {
+	part = config.NormalizePart(part)
+	v := strings.ToLower(strings.TrimSpace(variant))
+	if v == "" || v == SourceNeutral {
+		return "", nil
+	}
+	for _, sigla := range parts.Get(part).Siglas() {
+		if v == sigla {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
+}
+
+// ImageVariantOfRef devolve a variante válida da ref ("" = neutro). Refs
+// antigas, sem o campo, continuam neutras.
+func ImageVariantOfRef(part string, r ImageRef) string {
+	v, err := NormalizeImageVariant(part, r.Variant)
+	if err != nil {
+		return ""
+	}
+	return v
+}
+
+// ImageExportRootVariant devolve a raiz do export de imagens (DDS/PNG):
+//
+//	neutro -> <mods>/edits/images/<part>
+//	sigla  -> <mods>/edits/images/<part>_<sigla>
+func ImageExportRootVariant(part, variant string) (string, error) {
+	part = config.NormalizePart(part)
+	v, err := NormalizeImageVariant(part, variant)
+	if err != nil {
+		return "", err
+	}
+	base, err := config.DataRoot("mods")
+	if err != nil {
+		return "", err
+	}
+	name := part
+	if v != "" {
+		name += parts.Get(part).VariantSuffix(v)
+	}
+	return filepath.Join(base, "edits", "images", name), nil
+}
+
+// ResolveDiskRelVariant resolve um caminho interno dentro da raiz da variante.
+// Para data/ a variante é ignorada (os originais não são separados por áudio).
+func ResolveDiskRelVariant(part, scope, rel, variant string) (ImageFile, bool) {
+	part = config.NormalizePart(part)
+	v := ""
+	if scope != "data" {
+		var err error
+		v, err = NormalizeImageVariant(part, variant)
+		if err != nil {
+			return ImageFile{}, false
+		}
+	}
+	dir, err := PartRootVariantPath(scope, part, v)
+	if err != nil {
+		return ImageFile{}, false
+	}
+	disk := filepath.Join(dir, filepath.FromSlash(rel))
+	if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
+		return ImageFile{Part: part, Rel: rel, Disk: disk}, true
+	}
+	return ImageFile{}, false
+}
+
+var languageSuffix = regexp.MustCompile(`_(us|jp|uk|it|gr|fr|sp|ru|kr|ck|ch|cn|de|es)$`)
+
+// imageLanguageCodes são os códigos que podem aparecer como sufixo de um nome
+// de imagem/container (inclui aliases de outros jogos, como en/ja/zh).
+var imageLanguageCodes = map[string]bool{
+	"us": true, "en": true,
+	"jp": true, "ja": true,
+	"fr": true, "gr": true, "de": true, "it": true, "sp": true, "es": true,
+	"ch": true, "zh": true, "kr": true, "ko": true, "ck": true, "uk": true, "ru": true,
+	"cn": true,
+}
+
+// ImageLanguageOf devolve o idioma embutido no NOME de um arquivo de imagem:
+//
+//	tutorial001_us.win32.xgr  -> "us"
+//	b00_us.white.win32.bin    -> "us"
+//	title0.win32.xgr          -> "" (imagem neutra)
+//
+// O sufixo de plataforma (.win32/.ps3/.x360) e o ".white" (nome lógico do
+// container) são removidos antes da busca do _xx no fim do stem.
+func ImageLanguageOf(rel string) string {
+	name := strings.ToLower(filepath.Base(strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/")))
+	if name == "" {
+		return ""
+	}
+	stem := strings.TrimSuffix(name, filepath.Ext(name))
+	for _, platform := range []string{".win32", ".ps3", ".x360"} {
+		stem = strings.TrimSuffix(stem, platform)
+	}
+	stem = strings.TrimSuffix(stem, ".white")
+	i := strings.LastIndexByte(stem, '_')
+	if i < 0 || i == len(stem)-1 {
+		return ""
+	}
+	code := stem[i+1:]
+	if imageLanguageCodes[code] {
+		return code
+	}
+	return ""
+}
+
+// ImagePairPath devolve o .imgb pareado com uma tabela. Cobre:
+//
+//	title0.win32.xgr        -> title0.win32.imgb
+//	veffs.us.win32.xfv      -> veffs.us.win32.imgb
+//	c001.win32.trb          -> c001.win32.imgb
+//	b00_us.white.win32.bin  -> b00.white.win32.imgb  (o _us de idioma sai)
+func ImagePairPath(p string) string {
+	p = strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
+	ext := filepath.Ext(p)
+	if ext == "" {
+		return p + ".imgb"
+	}
+	base := strings.TrimSuffix(p, ext)
+	if i := strings.Index(strings.ToLower(base), ".white."); i >= 0 {
+		before := base[:i]
+		after := base[i:]
+		before = languageSuffix.ReplaceAllString(before, "")
+		base = before + after
+	}
+	return base + ".imgb"
+}
+
+// ImagePlatformOf extrai a plataforma do nome (win32/ps3/x360).
+func ImagePlatformOf(p string) string {
+	n := strings.ToLower(p)
+	switch {
+	case strings.Contains(n, ".ps3."):
+		return "ps3"
+	case strings.Contains(n, ".x360."):
+		return "x360"
+	case strings.Contains(n, ".win32."):
+		return "win32"
+	default:
+		return "win32"
+	}
+}
+
+// ImageFile é uma fonte de bytes: disco ou white bin.
+type ImageFile struct {
+	Part  string
+	Rel   string
+	Disk  string
+	Bin   string
+	Coll  *fl.Collection
+	VPath string
+}
+
+func (f ImageFile) Exists() bool {
+	if f.Disk != "" {
+		if st, err := os.Stat(f.Disk); err == nil && !st.IsDir() {
+			return true
+		}
+	}
+	return f.Bin != "" && f.Coll != nil
+}
+
+func (f ImageFile) Read() ([]byte, error) {
+	if f.Disk != "" {
+		return os.ReadFile(f.Disk)
+	}
+	if f.Bin != "" && f.Coll != nil {
+		return whitebin.ExtractBytes(f.Bin, f.VPath, f.Coll)
+	}
+	return nil, fmt.Errorf("imagem: fonte vazia (%s)", f.Rel)
+}
+
+// NormalizeImageRel padroniza um caminho interno para lookup (minúsculas,
+// barras "/", sem barra inicial).
+func NormalizeImageRel(rel string) string {
+	rel = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(rel), "\\", "/"))
+	return strings.TrimPrefix(rel, "/")
+}

@@ -2,12 +2,14 @@ package service
 
 import (
 	"encoding/json"
-	"ffresources/internal/families/white/profile/common"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/service/servicetest"
+	"ffresources/internal/families/white/service/text"
 	"ffresources/internal/shared/dto"
 	logging "ffresources/internal/shared/logging"
 	"ffresources/testdata/ffx/tempdir"
@@ -24,7 +26,7 @@ func TestImageFilelistAndYkdOperationsEmitSafeUsageEvents(t *testing.T) {
 	})
 	defer remove()
 	svc := &Service{}
-	dir := t.TempDir()
+	dir := servicetest.TempDir(t)
 
 	_, _ = svc.ExtractImageFiles("part1", []string{"invalid"}, dir, false)
 	_, _ = svc.ExtractImageSelection("part1", []string{"invalid"}, dir)
@@ -54,7 +56,7 @@ func TestSensitiveLintDetailsDoNotReachPersistedLog(t *testing.T) {
 	t.Cleanup(func() { logging.ResetForTest(tempdir.TempDir(t)) })
 	row := dto.TextRow{Index: 7, Key: "chave-secreta", Target: "{CLR:RED}SEGREDO"}
 	row.SetArtifactLine(42)
-	lintTextRowFF13("unit-secret", `C:\segredo\arquivo.json`, row, ff13LintOptions("part1", "event", nil))
+	text.LintTextRowFF13("unit-secret", `C:\segredo\arquivo.json`, row, text.FF13LintOptions("part1", "event", nil))
 	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("arquivo de log ausente: %v", err)
@@ -82,7 +84,7 @@ func TestTextOperationsEmitSafeUsageEvents(t *testing.T) {
 	})
 	defer remove()
 	svc := &Service{}
-	missing := filepath.Join(t.TempDir(), "nao-existe.json")
+	missing := filepath.Join(servicetest.TempDir(t), "nao-existe.json")
 	opts := common.TextImportOptions{WriteMods: true}
 
 	_, _ = svc.PreviewImport("part1", missing, opts)
