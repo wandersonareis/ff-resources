@@ -79,6 +79,7 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 		common.SetGameFilesRoot(gameDir)
 	}
 	common.SetCurrentGameVersion(config.GetGameVersion())
+	common.SetCurrentPlatform(config.GetPlatform())
 }
 
 // NewInteractionService devolve o singleton, criando na primeira chamada

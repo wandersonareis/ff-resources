@@ -33,6 +33,7 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 		GameExeLocation:   config.GetGameExeLocation(),
 		EnableMods:        config.GetEnableMods(),
 		GameVersion:       config.GetGameVersion().String(),
+		Platform:          common.CurrentPlatform().String(),
 	}
 }
 
@@ -147,6 +148,17 @@ func (c *ConfigService) SetGameVersion(version string) error {
 		return err
 	}
 	interactions.NewInteractionService().FFXAppConfig().SetGameVersion(v)
+	c.emitConfigChanged()
+	return nil
+}
+
+// SetPlatform persiste a plataforma (steam|ps3). A plataforma muda a
+// validação da instalação, o local/nome do lockit e o container de imagem
+// esperado; os caches de view são invalidados para a árvore de imagens ser
+// relida com o codec certo.
+func (c *ConfigService) SetPlatform(platform string) error {
+	interactions.NewInteractionService().FFXAppConfig().SetPlatform(common.ParsePlatform(platform))
+	services.InvalidateViewCaches()
 	c.emitConfigChanged()
 	return nil
 }

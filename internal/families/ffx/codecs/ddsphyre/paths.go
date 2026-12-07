@@ -21,8 +21,12 @@ func RootForVersion(version common.GameVersion) string {
 }
 
 // RelPath devolve o caminho do .dds.phyre relativo ao GameFilesRoot
-// (data/) a partir do id da textura.
+// (data/) a partir do id da textura. O id é canônico em minúsculas: é a
+// chave neutra entre Steam (gamedata/ps3data) e PS3 (GameData/PS3Data),
+// resolvida no disco pela caixa real (Windows é case-insensitive; no
+// fallback CI dos acessores).
 func RelPath(version common.GameVersion, id string) string {
+	id = strings.ToLower(strings.ReplaceAll(id, "\\", "/"))
 	return filepath.Join(RootForVersion(version), filepath.FromSlash(id)+Suffix)
 }
 
@@ -55,12 +59,18 @@ func ExportPaths(version common.GameVersion, id string) (ddsPath, pngPath string
 }
 
 // treeRoot devolve a raiz varrida por árvore: <gamefiles>[ /mods]/<raiz>.
+// A raiz canônica é minúscula (ffx_data/ffx-2_data); o fallback CI acha a
+// caixa real do disco (PS3 usa FFX_Data).
 func treeRoot(version common.GameVersion, mods bool) string {
 	root := RootForVersion(version)
+	rel := root
 	if mods {
-		return filepath.Join(common.GameFilesRoot, common.ModsFolder, root)
+		rel = filepath.Join(common.ModsFolder, root)
 	}
-	return filepath.Join(common.GameFilesRoot, root)
+	if p, ok := common.ResolvePathCI(rel); ok {
+		return p
+	}
+	return filepath.Join(common.GameFilesRoot, rel)
 }
 
 // walkIDs varre uma árvore coletando ids de textura (caminho relativo sem
@@ -78,7 +88,7 @@ func walkIDs(root string) []string {
 		if rerr != nil {
 			return nil
 		}
-		out = append(out, filepath.ToSlash(strings.TrimSuffix(rel, Suffix)))
+		out = append(out, strings.ToLower(filepath.ToSlash(strings.TrimSuffix(rel, Suffix))))
 		return nil
 	})
 	sort.Strings(out)

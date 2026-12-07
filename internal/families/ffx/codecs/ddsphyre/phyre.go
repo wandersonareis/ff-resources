@@ -20,6 +20,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"ffresources/internal/families/ffx/codecs/gcm"
 )
 
 // Constantes do container DX11 (todas little-endian).
@@ -87,6 +89,11 @@ const (
 
 // Texture é o resultado do parse de um .dds.phyre.
 type Texture struct {
+	// Platform é o container de origem: "DX11" (Steam/PC) ou "GCM" (PS3).
+	Platform string
+	// gcm é o container GCM parseado (nil no DX11).
+	gcm *gcm.Texture
+
 	// Format é a string do Phyre ("DXT1", "DXT3", "DXT5", "BC5",
 	// "ARGB8", "A8", "L8"), vinda do fixup[1] → PTextureFormatBase.
 	Format           string
@@ -208,9 +215,12 @@ func isPrintASCII(b []byte) bool {
 	return true
 }
 
-// IsPhyre é a checagem rápida (equivalente a isFormatSupported): magic,
-// platformId, size e namespace cabendo no arquivo.
+// IsPhyre é a checagem rápida (equivalente a isFormatSupported): aceita o
+// container DX11 (magic/size/platformId) e o GCM do PS3.
 func IsPhyre(data []byte) bool {
+	if gcm.IsGCM(data) {
+		return true
+	}
 	if len(data) < dx11HeaderSize {
 		return false
 	}
@@ -233,6 +243,9 @@ func ParseFile(path string) (*Texture, error) {
 // Parse decodifica o container DX11 e devolve os metadados da textura mais
 // o payload DDS (Raw[DataOffset:]).
 func Parse(data []byte) (*Texture, error) {
+	if gcm.IsGCM(data) {
+		return parseGCM(data)
+	}
 	if len(data) < dx11HeaderSize {
 		return nil, fmt.Errorf("dds.phyre: arquivo de %d bytes não cabe no header DX11 (%d)", len(data), dx11HeaderSize)
 	}
@@ -383,6 +396,32 @@ func Parse(data []byte) (*Texture, error) {
 	return t, nil
 }
 
+// parseGCM monta o Texture a partir do container GCM do PS3. MipmapCount
+// segue a convenção do DX11 (mips EXTRAS; o GCM conta níveis).
+func parseGCM(data []byte) (*Texture, error) {
+	gt, err := gcm.Parse(data)
+	if err != nil {
+		return nil, fmt.Errorf("dds.phyre GCM: %w", err)
+	}
+	mips := uint32(0)
+	if gt.MipLevels > 1 {
+		mips = gt.MipLevels - 1
+	}
+	return &Texture{
+		Platform:       "GCM",
+		Format:         gt.Format,
+		Width:          gt.Width,
+		Height:         gt.Height,
+		MipmapCount:    mips,
+		MaxMipmapLevel: mips,
+		DataOffset:     gt.DataOffset,
+		Payload:        gt.Payload,
+		Raw:            data,
+		AssetPath:      gt.AssetPath,
+		gcm:            gt,
+	}, nil
+}
+
 // dataOffsetOf devolve o offset do payload — o ponto onde acaba o container
 // e começa a imagem — lendo SOMENTE o header DX11, sem decodificar o
 // namespace.
@@ -392,6 +431,13 @@ func Parse(data []byte) (*Texture, error) {
 // namespace é o que carrega o nome/caminho do arquivo (que muda de cópia
 // para cópia e por isso torna inútil o hash do arquivo inteiro).
 func dataOffsetOf(data []byte) (uint64, error) {
+	if gcm.IsGCM(data) {
+		t, err := gcm.Parse(data)
+		if err != nil {
+			return 0, err
+		}
+		return t.DataOffset, nil
+	}
 	if len(data) < dx11HeaderSize {
 		return 0, fmt.Errorf("arquivo de %d bytes não cabe no header DX11 (%d)", len(data), dx11HeaderSize)
 	}
@@ -477,6 +523,9 @@ func (n *namespace) textureMembers() (textureMemberOffsets, error) {
 // ExtractToDDS monta o arquivo DDS: header de 128 bytes preparado a partir
 // dos metadados + payload bruto a partir de dataOffset (já é DDS).
 func (t *Texture) ExtractToDDS() ([]byte, error) {
+	if t.gcm != nil {
+		return t.gcm.ExtractToDDS()
+	}
 	header, err := prepareDDSHeader(t.Format, t.Width, t.Height, t.MipmapCount)
 	if err != nil {
 		return nil, err
@@ -494,6 +543,9 @@ func (t *Texture) ExtractToDDS() ([]byte, error) {
 // realocação de fixups (_setTextureFormat) não é suportada ainda; nesse
 // caso devolve erro claro em vez de corromper o arquivo.
 func PackDDS(original, dds []byte) ([]byte, error) {
+	if gcm.IsGCM(original) {
+		return gcm.PackDDS(original, dds)
+	}
 	t, err := Parse(original)
 	if err != nil {
 		return nil, err

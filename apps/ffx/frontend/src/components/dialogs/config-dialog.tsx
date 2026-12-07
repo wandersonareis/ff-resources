@@ -32,6 +32,7 @@ import {
   commitEnableMods,
   commitGameExeLocation,
   commitGameLocation,
+  commitPlatform,
   commitTranslateLocation,
   useAppConfig,
 } from '@/lib/ffx/config-store';
@@ -144,7 +145,7 @@ export function ConfigDialogContent() {
 
   useEffect(() => {
     let alive = true;
-    if (config.gameExeLocation === '') {
+    if (config.platform === 'ps3' || config.gameExeLocation === '') {
       setInstallValidation(null);
       return;
     }
@@ -158,7 +159,7 @@ export function ConfigDialogContent() {
     return () => {
       alive = false;
     };
-  }, [config.gameExeLocation]);
+  }, [config.gameExeLocation, config.platform]);
 
   const hasInstallError = Boolean(installValidation?.configured && !installValidation.ok);
 
@@ -326,76 +327,103 @@ export function ConfigDialogContent() {
   return (
     <>
       <div className="flex flex-col gap-3 pt-2 min-w-0">
-        <div className="flex items-center gap-2 pt-2">
-          <div className="grid flex-1 gap-1.5">
-            <Label htmlFor="GameExeLocation">Executável do jogo</Label>
-            <Input
-              id="GameExeLocation"
-              value={shownValue('gameExe')}
-              placeholder="FFX.exe ou FFX-2.exe"
-              aria-invalid={hasInstallError}
-              onChange={(e) => setEditing({ key: 'gameExe', text: e.target.value })}
-              onBlur={() => onFieldBlur('gameExe')}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  onFieldEnter('gameExe');
-                }
-              }}
-            />
-            <p className="text-xs text-muted-foreground">
-              Dele saem as raízes dos containers <code>.vbf</code> (pasta do exe e pasta{' '}
-              <code>data/</code>) exibidos no fim da árvore. Vazio desliga as raízes VBF.
-            </p>
-            {hasInstallError ? (
-              <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">
-                {(installValidation?.errors ?? []).map((error) => (
-                  <li key={error}>{error}</li>
-                ))}
-              </ul>
-            ) : null}
-            {installValidation?.warnings?.length ? (
-              <ul className="grid gap-0.5 text-xs text-muted-foreground">
-                {installValidation.warnings.map((warning) => (
-                  <li key={warning}>{warning}</li>
-                ))}
-              </ul>
-            ) : null}
-            {installValidation?.containers?.length ? (
-              <p className="text-xs text-muted-foreground">
-                Containers:{' '}
-                {installValidation.containers
-                  .map((container) => `${container.name}${container.ok ? '' : ' (inválido)'}`)
-                  .join(', ')}
-              </p>
-            ) : null}
-            {detectionNote ? (
-              <p className="text-xs text-muted-foreground" aria-live="polite">
-                {detectionNote}
-              </p>
-            ) : null}
+        <div className="grid gap-1.5">
+          <Label>Plataforma</Label>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={config.platform === 'steam' ? 'default' : 'outline'}
+              onClick={() => void commitPlatform('steam')}
+            >
+              Steam / PC
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={config.platform === 'ps3' ? 'default' : 'outline'}
+              onClick={() => void commitPlatform('ps3')}
+            >
+              PlayStation 3
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void selectExe()}
-            aria-label="Selecionar o executável do jogo"
-            title="Procurar arquivo"
-          >
-            <FolderOpen size={20} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => void detectInstall()}
-            aria-label="Detectar instalação automaticamente"
-            title="Detectar automaticamente"
-          >
-            <Search size={20} />
-          </Button>
+          <p className="text-xs text-muted-foreground">
+            PS3: texturas GCM, LocKit solto e <code>FFX_Data.psarc</code>/árvore extraída (sem
+            FFX.exe). Steam: texturas DX11, <code>.vbf</code> e o executável do jogo.
+          </p>
         </div>
+        {config.platform !== 'ps3' ? (
+          <div className="flex items-center gap-2 pt-2">
+            <div className="grid flex-1 gap-1.5">
+              <Label htmlFor="GameExeLocation">Executável do jogo</Label>
+              <Input
+                id="GameExeLocation"
+                value={shownValue('gameExe')}
+                placeholder="FFX.exe ou FFX-2.exe"
+                aria-invalid={hasInstallError}
+                onChange={(e) => setEditing({ key: 'gameExe', text: e.target.value })}
+                onBlur={() => onFieldBlur('gameExe')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    onFieldEnter('gameExe');
+                  }
+                }}
+              />
+              <p className="text-xs text-muted-foreground">
+                Dele saem as raízes dos containers <code>.vbf</code> (pasta do exe e pasta{' '}
+                <code>data/</code>) exibidos no fim da árvore. Vazio desliga as raízes VBF.
+              </p>
+              {hasInstallError ? (
+                <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">
+                  {(installValidation?.errors ?? []).map((error) => (
+                    <li key={error}>{error}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {installValidation?.warnings?.length ? (
+                <ul className="grid gap-0.5 text-xs text-muted-foreground">
+                  {installValidation.warnings.map((warning) => (
+                    <li key={warning}>{warning}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {installValidation?.containers?.length ? (
+                <p className="text-xs text-muted-foreground">
+                  Containers:{' '}
+                  {installValidation.containers
+                    .map((container) => `${container.name}${container.ok ? '' : ' (inválido)'}`)
+                    .join(', ')}
+                </p>
+              ) : null}
+              {detectionNote ? (
+                <p className="text-xs text-muted-foreground" aria-live="polite">
+                  {detectionNote}
+                </p>
+              ) : null}
+            </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void selectExe()}
+              aria-label="Selecionar o executável do jogo"
+              title="Procurar arquivo"
+            >
+              <FolderOpen size={20} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => void detectInstall()}
+              aria-label="Detectar instalação automaticamente"
+              title="Detectar automaticamente"
+            >
+              <Search size={20} />
+            </Button>
+          </div>
+        ) : null}
         {DIRECTORY_FIELDS.map((field) => (
           <div key={field.key} className="flex items-center gap-2">
             <div className="grid flex-1 gap-1.5">

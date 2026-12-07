@@ -15,6 +15,8 @@ type AppConfigSnapshot struct {
 	GameExeLocation   string `json:"game_exe_location"`
 	EnableMods        bool   `json:"enable_mods"`
 	GameVersion       string `json:"game_version"`
+	// Platform é o eixo PS3/Steam ("steam"|"ps3").
+	Platform string `json:"platform"`
 	// DefaultLanguage/TargetLanguage são o source/alvo dos artefatos.
 	// Ausentes em snapshots antigos = "us"/"br".
 	DefaultLanguage string `json:"default_language"`

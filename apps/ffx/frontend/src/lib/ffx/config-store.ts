@@ -4,6 +4,7 @@ import {
   SetEnableMods,
   SetGameExeLocation,
   SetGameLocation,
+  SetPlatform,
   SetTranslateLocation,
 } from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
@@ -25,15 +26,18 @@ export interface AppConfig {
   gameExeLocation: string;
   enableMods: boolean;
   gameVersion: string;
+  /** Plataforma ativa: "steam" | "ps3". */
+  platform: string;
 }
 
-/** Payload cru do evento/consulta — chaves snake_case do DTO Go. */
+/** Payload cru do evento/consulta - chaves snake_case do DTO Go. */
 interface AppConfigWire {
   game_files_location?: string;
   translate_location?: string;
   game_exe_location?: string;
   enable_mods?: boolean;
   game_version?: string;
+  platform?: string;
 }
 
 type EnableModsListener = () => void;
@@ -70,6 +74,7 @@ export const configStore = createStore<AppConfig>({
   gameExeLocation: '',
   enableMods: true, // mods-first é o comportamento padrão do backend
   gameVersion: '',
+  platform: 'steam',
 });
 
 /**
@@ -95,6 +100,7 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
     gameExeLocation: nextExe,
     enableMods: nextMods,
     gameVersion: s.game_version ?? '',
+    platform: s.platform ?? 'steam',
   }));
   // Troca de executável muda as raízes .vbf. Este store é POR JANELA (cada
   // WebviewWindow tem sua instância), então quem recebe o eco invalida o
@@ -163,6 +169,11 @@ export function commitGameExeLocation(path: string): Promise<void> {
 
 export function commitEnableMods(enabled: boolean): Promise<void> {
   return commit({ enableMods: enabled }, () => SetEnableMods(enabled));
+}
+
+/** Persiste a plataforma (steam|ps3); o backend reemite o snapshot. */
+export function commitPlatform(platform: string): Promise<void> {
+  return commit({ platform }, () => SetPlatform(platform));
 }
 
 /** Hook de leitura reativa (componentes). */

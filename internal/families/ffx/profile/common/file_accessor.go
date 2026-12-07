@@ -204,6 +204,12 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 	}
 
 	fileInfo, exists := getFileInfo(resolvedPath)
+	if !exists {
+		if ci, ok := resolvePathCIForSource(path, src); ok {
+			resolvedPath = ci
+			fileInfo, exists = getFileInfo(ci)
+		}
+	}
 
 	return FileAccessor{
 		RootPath:     path,
@@ -213,6 +219,29 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 		Exists:       exists,
 		source:       src,
 	}, nil
+}
+
+// resolvePathCIForSource tenta o caminho canônico com a CAIXA REAL do disco.
+// É o que faz a árvore do PS3 funcionar com o layout canônico minúsculo do
+// app (ffx_data/gamedata/ps3data/lockit → FFX_Data/GameData/PS3Data/LocKit).
+// Só para fontes em disco; .vbf já foi tratado antes.
+func resolvePathCIForSource(path string, src FileSource) (string, bool) {
+	if filepath.IsAbs(path) {
+		return "", false
+	}
+	rel := filepath.FromSlash(path)
+	switch src {
+	case SourceMods:
+		return ResolvePathCI(filepath.Join(ModsFolder, rel))
+	case SourceData:
+		return ResolvePathCI(rel)
+	default:
+		// Preferred: mods primeiro (mesma ordem de resolveModdedPath).
+		if p, ok := ResolvePathCI(filepath.Join(ModsFolder, rel)); ok {
+			return p, true
+		}
+		return ResolvePathCI(rel)
+	}
 }
 
 // IsVbf informa se o arquivo resolvido veio do overlay do .vbf.

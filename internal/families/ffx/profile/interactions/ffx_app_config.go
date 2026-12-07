@@ -16,6 +16,7 @@ type IGetAppConfig interface {
 	GetLocation(name string) string
 	GetEnableMods() bool
 	GetTheme() string
+	GetPlatform() common.Platform
 }
 
 type ISetAppConfig interface {
@@ -23,6 +24,7 @@ type ISetAppConfig interface {
 	SetLocation(name, path string)
 	SetEnableMods(enabled bool)
 	SetTheme(theme string)
+	SetPlatform(platform common.Platform)
 }
 
 type IAppConfig interface {
@@ -43,6 +45,9 @@ type AppConfig struct {
 	gameVersion common.GameVersion
 	enableMods  bool
 	gameExeLoc  string
+	// platform é o eixo PS3/Steam (ver common.Platform). Vazio = detectar
+	// pela árvore de dados na primeira leitura.
+	platform common.Platform
 	// theme é "dark"|"light": espelho do next-themes no backend, para a
 	// janela de atualização (HTML estático, sem localStorage) seguir o
 	// tema do app. Ver docs/updater.md §5.
@@ -55,6 +60,7 @@ type appConfigJSON struct {
 	EnableMods      *bool              `json:"EnableMods,omitempty"`
 	GameExeLocation string             `json:"GameExeLocation,omitempty"`
 	Theme           string             `json:"Theme,omitempty"`
+	Platform        string             `json:"Platform,omitempty"`
 }
 
 func NewAppConfig() *AppConfig {
@@ -64,7 +70,7 @@ func NewAppConfig() *AppConfig {
 		filePath:    filePath,
 		locations:   defaultLocations(),
 		gameVersion: common.GameVersionFFX,
-		enableMods:  true, // mods-first é o comportamento padrão
+		enableMods:  true,   // mods-first é o comportamento padrão
 		theme:       "dark", // mesmo default do Providers (next-themes)
 	}
 
@@ -143,6 +149,13 @@ func (c *AppConfig) validateConfig() error {
 		}
 	}
 
+	// Plataforma ausente → detectar da árvore de dados (marcadores PS3 ou
+	// o header da primeira textura); fica persistida no próximo ToJson.
+	if c.platform == "" {
+		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+		changed = true
+	}
+
 	if changed {
 		return c.ToJson()
 	}
@@ -157,6 +170,7 @@ func (c *AppConfig) MarshalJSON() ([]byte, error) {
 		EnableMods:      &c.enableMods,
 		GameExeLocation: c.gameExeLoc,
 		Theme:           c.theme,
+		Platform:        c.GetPlatform().String(),
 	})
 }
 
@@ -209,6 +223,13 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	switch theme := strings.TrimSpace(aux.Theme); theme {
 	case "dark", "light":
 		c.theme = theme
+	}
+	// Platform ausente → detectar da árvore já mesclada (mantém a escolha
+	// explícita do usuário quando presente).
+	if p := strings.TrimSpace(aux.Platform); p != "" {
+		c.platform = common.ParsePlatform(p)
+	} else {
+		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
 	}
 	return nil
 }
@@ -307,6 +328,22 @@ func (c *AppConfig) SetEnableMods(enabled bool) {
 // filha de HTML embutido, que não têm acesso ao localStorage).
 func (c *AppConfig) GetTheme() string {
 	return c.theme
+}
+
+// GetPlatform devolve a plataforma ativa. Config antigo sem o campo detecta
+// da árvore de dados na primeira leitura.
+func (c *AppConfig) GetPlatform() common.Platform {
+	if c.platform == "" {
+		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+	}
+	return c.platform
+}
+
+// SetPlatform persiste a escolha explícita (PS3/Steam).
+func (c *AppConfig) SetPlatform(platform common.Platform) {
+	c.platform = platform
+	common.SetCurrentPlatform(platform)
+	_ = c.ToJson()
 }
 
 // SetTheme persiste o tema escolhido no frontend. Valor fora de

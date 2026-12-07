@@ -57,6 +57,16 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 	root := res.Exe
 	if info.IsDir() {
 		root = res.Exe
+		if common.DetectPlatform(root) == common.PlatformPS3 {
+			return validatePS3(root, res)
+		}
+		// Config explícito PS3 sobre uma árvore sem textura/marcador: aceita
+		// se existe ffx_ps2 (a árvore de texto).
+		if common.CurrentPlatform() == common.PlatformPS3 {
+			if _, ok := common.FindEntryCI(root, "ffx_ps2"); ok {
+				return validatePS3(root, res)
+			}
+		}
 		exe, ok := findFFXGameExe(root)
 		if !ok {
 			res.OK = false
@@ -65,6 +75,9 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		}
 		res.Exe = exe
 	} else {
+		if strings.EqualFold(filepath.Ext(res.Exe), ".psarc") {
+			return validatePS3File(res.Exe, res)
+		}
 		if !isFFXGameExe(filepath.Base(res.Exe)) {
 			res.OK = false
 			res.Errors = append(res.Errors, "escolha FFX.exe ou FFX-2.exe")
@@ -72,6 +85,7 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		}
 		root = filepath.Dir(res.Exe)
 	}
+	res.Platform = "steam"
 	res.Root = root
 
 	found := map[string]bool{}
@@ -173,6 +187,133 @@ func expectedFFXContainer(version common.GameVersion) string {
 }
 
 func hasValidContainer(containers []common.GameInstallContainer, name string) bool {
+	for _, container := range containers {
+		if container.OK && strings.EqualFold(container.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+// ---- PS3 -------------------------------------------------------------------
+//
+// A instalação do PS3 não tem FFX.exe nem .vbf: é o disco (PS3_GAME/USRDIR
+// com FFX_Data.psarc/FFX-2_Data.psarc) ou a árvore já extraída do PSARC
+// (ffx_ps2/ + FFX_Data/). A validação reconhece os dois e devolve a
+// plataforma, para a UI não exigir o executável da Steam.
+
+func validatePS3File(path string, res common.GameInstallValidation) common.GameInstallValidation {
+	res.Platform = "ps3"
+	res.Root = filepath.Dir(path)
+	size := int64(0)
+	if st, err := os.Stat(path); err == nil {
+		size = st.Size()
+	}
+	name := filepath.Base(path)
+	res.Containers = append(res.Containers, common.GameInstallContainer{
+		Name: name, Path: path, Version: ps3ContainerVersion(name), Size: size, OK: size > 0,
+	})
+	res.OK = size > 0
+	if !res.OK {
+		res.Errors = append(res.Errors, "o .psarc está vazio/ilegível")
+	}
+	return res
+}
+
+func validatePS3(root string, res common.GameInstallValidation) common.GameInstallValidation {
+	res.Platform = "ps3"
+	res.Root = root
+
+	dirs := []string{root, filepath.Join(root, common.DirData)}
+	if d, ok := common.FindEntryCI(root, "PS3_GAME"); ok {
+		dirs = append(dirs, filepath.Join(d, "USRDIR"))
+	}
+	if d, ok := common.FindEntryCI(root, "USRDIR"); ok {
+		dirs = append(dirs, d)
+	}
+
+	seen := map[string]bool{}
+	for _, dir := range dirs {
+		for _, name := range []string{"FFX_Data.psarc", "FFX-2_Data.psarc"} {
+			p, ok := common.FindEntryCI(dir, name)
+			if !ok {
+				continue
+			}
+			key := strings.ToLower(p)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			size := int64(0)
+			if st, err := os.Stat(p); err == nil {
+				size = st.Size()
+			}
+			res.Containers = append(res.Containers, common.GameInstallContainer{
+				Name: filepath.Base(p), Path: p, Version: ps3ContainerVersion(name), Size: size, OK: size > 0,
+			})
+		}
+	}
+
+	if len(res.Containers) == 0 {
+		// Árvore extraída do PSARC: aceita para leitura (o repack é etapa
+		// separada).
+		extracted := false
+		if _, ok := common.FindEntryCI(root, "ffx_ps2"); ok {
+			extracted = true
+		}
+		if _, ok := common.FindEntryCI(root, "FFX_Data"); ok {
+			extracted = true
+		}
+		if !extracted {
+			res.OK = false
+			res.Errors = append(res.Errors,
+				"não é uma instalação PS3: sem FFX_Data.psarc e sem árvore ffx_ps2/FFX_Data")
+			return res
+		}
+		res.OK = true
+		res.Warnings = append(res.Warnings,
+			"árvore extraída do PS3 (sem .psarc): leitura OK; o repack do FFX_Data.psarc não está disponível nesta pasta")
+		return res
+	}
+
+	valid := 0
+	for _, container := range res.Containers {
+		if container.OK {
+			valid++
+		}
+	}
+	res.OK = valid > 0
+	if !res.OK {
+		res.Errors = append(res.Errors, "os .psarc do PS3 encontrados não são válidos")
+	}
+	if expected := expectedPS3Container(common.CurrentGameVersion()); res.OK && expected != "" && !hasPS3Container(res.Containers, expected) {
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"a versão ativa (%s) espera %s, que não foi encontrado",
+			common.CurrentGameVersion().String(), expected,
+		))
+	}
+	return res
+}
+
+func ps3ContainerVersion(name string) string {
+	lower := strings.ToLower(name)
+	if strings.Contains(lower, "ffx-2") || strings.Contains(lower, "ffx2") {
+		return "ffx2"
+	}
+	return "ffx"
+}
+
+func expectedPS3Container(version common.GameVersion) string {
+	switch version.String() {
+	case "ffx", "eternalcalm":
+		return "FFX_Data.psarc"
+	case "ffx2", "lastmiss":
+		return "FFX-2_Data.psarc"
+	}
+	return ""
+}
+
+func hasPS3Container(containers []common.GameInstallContainer, name string) bool {
 	for _, container := range containers {
 		if container.OK && strings.EqualFold(container.Name, name) {
 			return true
