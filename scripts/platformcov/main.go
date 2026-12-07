@@ -199,15 +199,47 @@ func analyzeTextRows(md *markdown) {
 	pcDir := filepath.Join(masterPC, langDir)
 	ps3Dir := filepath.Join(masterPS3, langDir)
 
-	// base de TM: todos os textos do PC no idioma (multiset normalizado)
+	// base de TM: todos os textos do PC no idioma (multiset normalizado) e
+	// as traduções já feitas em mods/ (source hash → target). O JSON é o
+	// artefato multilíngue: a tradução vem em Text[target] ("br"), e não no
+	// campo Target (que só existe na projeção strings/PO).
+	targetLang := common.DefaultTargetLocalization
 	pcStrings := map[string]int{}
+	tm := map[string]string{}
+	tmByText := map[string]string{}
+	tmConflicts := 0
+	var conflictCSV [][]string
+	conflictCSV = append(conflictCSV, []string{"file", "source", "target_1", "target_2"})
 	pcFiles := walkHashes(pcDir)
 	for rel := range pcFiles {
-		for _, s := range textsOf(filepath.Join(pcDir, rel)) {
+		for _, r := range textsRows(filepath.Join(pcDir, rel)) {
+			s := r.Text[common.DefaultLocalization]
+			if strings.TrimSpace(s) == "" {
+				continue
+			}
 			pcStrings[norm(s)]++
+			target := r.Text[targetLang]
+			if strings.TrimSpace(target) == "" {
+				continue
+			}
+			key := r.Hash[common.DefaultLocalization]
+			if key == "" {
+				key = "t:" + norm(s)
+			}
+			if old, ok := tm[key]; ok {
+				if old != target {
+					tmConflicts++
+					conflictCSV = append(conflictCSV, []string{rel, s, old, target})
+				}
+				continue
+			}
+			tm[key] = target
+			tmByText[norm(s)] = target
 		}
 	}
-	md.p(fmt.Sprintf("Strings distintas na árvore PC (%s): **%d**.", langDir, len(pcStrings)))
+	writeCSV(filepath.Join(outDir, "translation-conflicts.csv"), conflictCSV)
+	md.p(fmt.Sprintf("Strings distintas na árvore PC (%s): **%d**. Traduções em `mods/`: **%d** (conflitos de hash: %d — ver `translation-conflicts.csv`).",
+		langDir, len(pcStrings), len(tm), tmConflicts))
 
 	var reviewCSV [][]string
 	reviewCSV = append(reviewCSV, []string{"file", "index", "name", "status", "tm", "text"})
@@ -334,6 +366,102 @@ func analyzeTextRows(md *markdown) {
 	writeCSV(filepath.Join(outDir, "text-shifts.csv"), shiftsCSV)
 	md.p(fmt.Sprintf("Lista de revisão: `%s`. Deslocamentos estruturais: `%s`.",
 		filepath.Join(outDir, "text-review.csv"), filepath.Join(outDir, "text-shifts.csv")))
+
+	analyzeTranslation(md, ps3Dir, pcStrings, tm, tmByText)
+}
+
+// analyzeTranslation mede a cobertura da TRADUÇÃO sobre o pristine do PS3:
+// para cada linha do PS3, procura a tradução já feita no mods/ do PC pelo
+// hash do texto-fonte (a mesma chave do import v2). É a lista do "o que está
+// traduzido e o que eu preciso" na plataforma de destino.
+//
+// Ficam fora: event/obj_psv (variante Vita, não usada pelo PS3), páginas de
+// help GXM (Vita) e o que não decodifica (skip list/nome fora do padrão).
+func analyzeTranslation(md *markdown, ps3Dir string, pcSources map[string]int, tm, tmByText map[string]string) {
+	md.h2("Tradução — cobertura sobre o pristine PS3")
+	files := walkHashes(ps3Dir)
+
+	var csvRows [][]string
+	csvRows = append(csvRows, []string{"file", "index", "name", "status", "source"})
+
+	type cov struct{ total, translated int }
+	byDir := map[string]*cov{}
+	var total, translated, missing, missingNewSource, missingUntranslated int
+	var samples []string
+	for rel := range files {
+		base := strings.ToLower(filepath.Base(rel))
+		if strings.HasPrefix(rel, "event/obj_psv/") || strings.Contains(rel, "/gxm/") || strings.Contains(rel, "/gnm/") ||
+			strings.HasSuffix(base, "_page.sps2") {
+			// obj_psv/GXM/GNM = variantes Vita/PS4; *_page.sps2 = dados de
+			// layout da página de help (imagem), não texto traduzível.
+			continue
+		}
+		rows := textsRows(filepath.Join(ps3Dir, rel))
+		if rows == nil {
+			continue
+		}
+		top := strings.SplitN(rel, "/", 2)[0]
+		c := byDir[top]
+		if c == nil {
+			c = &cov{}
+			byDir[top] = c
+		}
+		for _, r := range rows {
+			s := r.Text[common.DefaultLocalization]
+			if strings.TrimSpace(s) == "" {
+				continue
+			}
+			total++
+			c.total++
+			key := r.Hash[common.DefaultLocalization]
+			if key == "" {
+				key = "t:" + norm(s)
+			}
+			if _, ok := tm[key]; !ok {
+				if _, ok := tmByText[norm(s)]; !ok {
+					missing++
+					note := "untranslated"
+					if pcSources[norm(s)] == 0 {
+						note = "new_source"
+						missingNewSource++
+					} else {
+						missingUntranslated++
+					}
+					csvRows = append(csvRows, []string{rel, itoa(r.Index), r.Name, note, s})
+					if len(samples) < 20 {
+						samples = append(samples, fmt.Sprintf("[%s] %s | %s", note, rel, trim(s)))
+					}
+					continue
+				}
+			}
+			translated++
+			c.translated++
+		}
+	}
+	writeCSV(filepath.Join(outDir, "translation-missing.csv"), csvRows)
+
+	md.p(fmt.Sprintf("Linhas do PS3 (sem `obj_psv`/GXM): **%d**. Traduzidas por TM (hash do texto-fonte): **%d** (%.1f%%). Faltando: **%d** (%d `untranslated` + %d `new_source`).",
+		total, translated, pct(translated, total), missing, missingUntranslated, missingNewSource))
+
+	var keys []string
+	for k := range byDir {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var rows [][]string
+	for _, k := range keys {
+		c := byDir[k]
+		rows = append(rows, []string{k, itoa(c.translated), itoa(c.total), fmt.Sprintf("%.1f%%", pct(c.translated, c.total))})
+	}
+	md.table([]string{"diretório", "traduzidas", "total", "%"}, rows)
+	if len(samples) > 0 {
+		md.h3("Amostra do que falta")
+		for _, s := range samples {
+			md.li("`" + s + "`")
+		}
+	}
+	md.p(fmt.Sprintf("Lista completa: `%s` (`status=untranslated` = texto do PC ainda sem tradução; `new_source` = texto novo do PS3, sem correspondência no PC).",
+		filepath.Join(outDir, "translation-missing.csv")))
 }
 
 // ---------------- imagens ----------------
@@ -468,17 +596,6 @@ func analyzeImages(md *markdown) {
 
 // ---------------- decode de texto ----------------
 
-func textsOf(path string) []string {
-	rows := textsRows(path)
-	var out []string
-	for _, r := range rows {
-		if s := r.Text[common.DefaultLocalization]; strings.TrimSpace(s) != "" {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func textsRows(path string) []dto.TextRow {
 	d, err := appcore.DetectFile(path)
 	if err != nil {
@@ -611,6 +728,13 @@ func writeCSV(path string, rows [][]string) {
 
 func i64(v int64) string { return strconv.FormatInt(v, 10) }
 func itoa(v int) string  { return strconv.Itoa(v) }
+
+func pct(a, b int) float64 {
+	if b == 0 {
+		return 0
+	}
+	return float64(a) * 100 / float64(b)
+}
 
 func trim(s string) string {
 	s = strings.ReplaceAll(s, "\r", "")
