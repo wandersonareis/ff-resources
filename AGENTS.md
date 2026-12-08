@@ -250,6 +250,63 @@ duplicar diagnóstico.
   do `bun.lock`. O `oxlint`/`tsrs` são beta pinados; não atualize sem rodar
   `check:all` e a suíte.
 
+## Mods, artefatos e plataformas (FFX)
+
+- A árvore do jogo (`GameFilesLocation`) é **somente leitura**; tudo que o app
+  grava vai para o **`ModsRoot`** (config `ModsLocation`, default
+  `<jogo>/mods`). Use `common.ModsPathFor(rel)`, `ModsEditsDir()` e
+  `ModsImagesRoot()` — nunca monte `<game>/mods/...` na mão.
+- Layout: `<mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data,edits}` por
+  plataforma; `<mods>/translated` e `<mods>/images` compartilhados. A leitura
+  cai no layout antigo (`<game>/mods/<rel>`) **só no Steam**.
+- Artefatos de texto são **v3** na escrita (JSON/PO/`.strings`/CSV/XLSX) e a
+  identidade é a chave `common.SourceKey` (`<hash do us>#<ocorrência>[|name]`),
+  nunca o índice. A leitura aceita v1/v2/v3 pelo marcador do arquivo — o
+  versionamento mora no backend, o frontend só recebe DTO/resumo.
+- Chave/plataforma nova em artefato: ajuste `json/v3.go`, `tabulares` e
+  `.strings` **e** `reconcileImportEntryKeys` (import por chave), além dos
+  testes de round-trip por formato.
+
+## PS4 (dump MULTI)
+
+- A árvore do PS4 é dividida em `FFX_Data_P1..P13.psarc` e
+  `FFX-2_Data_P1..P8.psarc`. O app abre todas as partes como um
+  `psarc.Set` (ordem natural P1..PN, primeira ocorrência ganha) e lê pelo
+  mesmo caminho interno do PS3/PC (`ffx_ps2/...`, `ffx_data/...`).
+- O PSARC (PS3 e PS4) é **somente leitura** no uso normal: as edições vão
+  para `mods/<plataforma>/` e o overlay as serve por cima.
+- **Repack**: `mods/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` viram um
+  conjunto NOVO em `<mods>/repack/<plataforma>` (fora da árvore do jogo). As
+  entradas intocadas vão **verbatim** (sem recomprimir) e só as substituídas
+  são recomprimidas; as partes sem substituição são copiadas como arquivo. O
+  layout real (alinhamento de 8192 bytes + slots de padding no `zsize`) é
+  preservado — reempacotar sem substituições reproduz o arquivo
+  byte-a-byte. Não recalcule offsets "do zero": use `layout.go`/`build.go`.
+
+  ```powershell
+  go run ./scripts/psarc verify    -in <dump|pasta> [-game ffx|ffx2]
+  go run ./scripts/psarc build-set -in <dump|pasta> -mods <mods> -out <dir> -only-changed -verify
+  ```
+
+- Texto/LocKit/macrodic são compatíveis (o LocKit PS4 tem mais registros; o
+  import v3 por `SourceKey` realinha).
+- Texturas são **GNM** (`platformId 0x474E4D02`, header LE 88): layout em
+  tile 8×8 + Morton em `codecs/ddsphyre/gnm.go`. O `.dds` é compartilhado;
+  o binário `.dds.phyre` é por plataforma e o id resolve o gêmeo
+  (`gnm`/`gcm`/`d3d11`) em `mods/images`.
+- Testes reais opt-in (não dependem de fixture de CI):
+
+  ```powershell
+  $env:FFX_PS4_ROOT='D:\...\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE'
+  go test ./internal/families/ffx/profile/common ./internal/families/ffx/codecs/ddsphyre ./internal/families/ffx/service -run 'PS4|Gnm|PsarcBuild' -count=1
+  go test ./internal/platform/psarc -run 'Real' -count=1
+
+  $env:FFX_PC_ROOT='F:\ff-resources\apps\ffx\bin\data'
+  go test ./internal/families/ffx/codecs/ddsphyre -run 'GnmMatchesDX11Twin' -count=1
+  ```
+
+- Cobertura PS4 × PC: `go run ./scripts/ps4cov -pc <data> -ps4 <dump> -part 1 -images 100`.
+
 ## Regras rápidas
 
 - Binário de uso é `task build:*` / `task build` / `task bundle`; `task compile`
@@ -262,5 +319,8 @@ duplicar diagnóstico.
   no `Taskfile.yml` em vez de encadear comandos soltos.
 - `go test ./...` ainda não roda limpo sem os fixtures (`testdata/ffx` e
   `apps/ff13/bin/data`); use `task compile` como gate mínimo.
+- `wails3 generate bindings -clean=true -ts` regenera `frontend/bindings`
+  quando um serviço Go muda; sem o `-ts` o Wails gera JS e o typecheck da UI
+  quebra.
 - Commits em Conventional Commits em português, com escopo do app (`ff13`,
   `ffx`, `launcher`) ou área (`docs`, `chore`, `build`).
