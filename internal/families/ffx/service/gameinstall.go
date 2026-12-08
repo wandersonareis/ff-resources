@@ -224,6 +224,10 @@ func hasValidContainer(containers []common.GameInstallContainer, name string) bo
 // com FFX_Data.psarc/FFX-2_Data.psarc) ou a árvore já extraída do PSARC
 // (ffx_ps2/ + FFX_Data/). A validação reconhece os dois e devolve a
 // plataforma, para a UI não exigir o executável da Steam.
+//
+// Só o container da VERSÃO ATIVA é necessário para traduzir (FFX_Data.psarc
+// para FFX/Eternal Calm; FFX-2_Data.psarc para FFX-2/Last Mission). O da
+// outra versão não entra na validação nem na lista de containers.
 
 func validatePS3File(path string, res common.GameInstallValidation) common.GameInstallValidation {
 	res.Platform = "ps3"
@@ -247,6 +251,7 @@ func validatePS3(root string, res common.GameInstallValidation) common.GameInsta
 	res.Platform = "ps3"
 	res.Root = root
 
+	expected := expectedPS3Container(common.CurrentGameVersion())
 	dirs := []string{root, filepath.Join(root, common.DirData)}
 	if d, ok := common.FindEntryCI(root, "PS3_GAME"); ok {
 		dirs = append(dirs, filepath.Join(d, "USRDIR"))
@@ -255,67 +260,56 @@ func validatePS3(root string, res common.GameInstallValidation) common.GameInsta
 		dirs = append(dirs, d)
 	}
 
-	seen := map[string]bool{}
-	for _, dir := range dirs {
-		for _, name := range []string{"FFX_Data.psarc", "FFX-2_Data.psarc"} {
-			p, ok := common.FindEntryCI(dir, name)
+	if expected != "" {
+		for _, dir := range dirs {
+			p, ok := common.FindEntryCI(dir, expected)
 			if !ok {
 				continue
 			}
-			key := strings.ToLower(p)
-			if seen[key] {
-				continue
-			}
-			seen[key] = true
 			size := int64(0)
 			if st, err := os.Stat(p); err == nil {
 				size = st.Size()
 			}
 			res.Containers = append(res.Containers, common.GameInstallContainer{
-				Name: filepath.Base(p), Path: p, Version: ps3ContainerVersion(name), Size: size, OK: size > 0,
+				Name: filepath.Base(p), Path: p, Version: ps3ContainerVersion(expected), Size: size, OK: size > 0,
 			})
+			res.OK = size > 0
+			if !res.OK {
+				res.Errors = append(res.Errors, "o .psarc da versão ativa está vazio/ilegível: "+expected)
+			}
+			return res
 		}
 	}
 
-	if len(res.Containers) == 0 {
-		// Árvore extraída do PSARC: aceita para leitura (o repack é etapa
-		// separada).
-		extracted := false
-		if _, ok := common.FindEntryCI(root, "ffx_ps2"); ok {
-			extracted = true
-		}
-		if _, ok := common.FindEntryCI(root, "FFX_Data"); ok {
-			extracted = true
-		}
-		if !extracted {
-			res.OK = false
-			res.Errors = append(res.Errors,
-				"não é uma instalação PS3: sem FFX_Data.psarc e sem árvore ffx_ps2/FFX_Data")
-			return res
-		}
+	// Sem o container da versão ativa: aceita a árvore extraída do PSARC.
+	if isExtractedTree(root) {
 		res.OK = true
-		res.Warnings = append(res.Warnings,
-			"árvore extraída do PS3 (sem .psarc): leitura OK; o repack do FFX_Data.psarc não está disponível nesta pasta")
+		label := expected
+		if label == "" {
+			label = "o .psarc da versão ativa"
+		}
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"árvore extraída do PS3 (sem %s): leitura OK; o repack do PSARC não está disponível nesta pasta", label))
 		return res
 	}
 
-	valid := 0
-	for _, container := range res.Containers {
-		if container.OK {
-			valid++
-		}
-	}
-	res.OK = valid > 0
-	if !res.OK {
-		res.Errors = append(res.Errors, "os .psarc do PS3 encontrados não são válidos")
-	}
-	if expected := expectedPS3Container(common.CurrentGameVersion()); res.OK && expected != "" && !hasPS3Container(res.Containers, expected) {
-		res.Warnings = append(res.Warnings, fmt.Sprintf(
-			"a versão ativa (%s) espera %s, que não foi encontrado",
-			common.CurrentGameVersion().String(), expected,
-		))
-	}
+	res.OK = false
+	res.Errors = append(res.Errors, fmt.Sprintf(
+		"não achei %s (necessário para traduzir %s no PS3) e não há árvore ffx_ps2/FFX_Data",
+		expected, common.CurrentGameVersion().String()))
 	return res
+}
+
+// isExtractedTree informa se a pasta tem a árvore extraída do PSARC (texto
+// ou dados), aceita para leitura sem o container.
+func isExtractedTree(root string) bool {
+	if _, ok := common.FindEntryCI(root, "ffx_ps2"); ok {
+		return true
+	}
+	if _, ok := common.FindEntryCI(root, "FFX_Data"); ok {
+		return true
+	}
+	return false
 }
 
 func ps3ContainerVersion(name string) string {
@@ -336,20 +330,12 @@ func expectedPS3Container(version common.GameVersion) string {
 	return ""
 }
 
-func hasPS3Container(containers []common.GameInstallContainer, name string) bool {
-	for _, container := range containers {
-		if container.OK && strings.EqualFold(container.Name, name) {
-			return true
-		}
-	}
-	return false
-}
-
 // ---- PS4 -------------------------------------------------------------------
 //
 // A instalação do PS4 não tem FFX.exe: é o dump com eboot.bin/sce_sys e as
 // partes FFX_Data_P1..P13.psarc / FFX-2_Data_P1..P8.psarc. A validação lista
-// TODAS as partes (tamanho/entradas pelo header) e avisa lacunas de numeração.
+// TODAS as partes da VERSÃO ATIVA (tamanho/entradas pelo header) e avisa
+// lacunas de numeração; as partes da outra versão não entram na validação.
 
 func validatePS4File(path string, res common.GameInstallValidation) common.GameInstallValidation {
 	res.Platform = "ps4"
@@ -384,61 +370,49 @@ func validatePS4File(path string, res common.GameInstallValidation) common.GameI
 		res.Errors = append(res.Errors, "a parte .psarc do PS4 está vazia/ilegível")
 		return res
 	}
-	appendPS4PartWarnings(&res, filepath.Dir(path))
-	if expected := expectedPS4Container(common.CurrentGameVersion()); expected != "" && !hasPS4Container(res.Containers, expected) {
-		res.Warnings = append(res.Warnings, fmt.Sprintf(
-			"a versão ativa (%s) espera %s, que não foi encontrado",
-			common.CurrentGameVersion().String(), expected,
-		))
-	}
+	appendPS4PartWarnings(&res, filepath.Dir(path), version)
 	return res
 }
 
 func validatePS4(root string, res common.GameInstallValidation) common.GameInstallValidation {
 	res.Platform = "ps4"
 	res.Root = root
+	version := common.CurrentGameVersion()
 
 	dirs := ps4Dirs(root)
 	seen := map[string]bool{}
 	for _, dir := range dirs {
-		for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
-			for _, p := range common.PS4PartPaths(dir, version) {
-				key := strings.ToLower(p)
-				if seen[key] {
-					continue
-				}
+		for _, p := range common.PS4PartPaths(dir, version) {
+			key := strings.ToLower(p)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			res.Containers = append(res.Containers, probePS4Part(p))
+		}
+		// Repack pode ter gerado o arquivo único do PS4.
+		if p, ok := common.PS3PsarcPath(dir, version); ok {
+			key := strings.ToLower(p)
+			if !seen[key] {
 				seen[key] = true
 				res.Containers = append(res.Containers, probePS4Part(p))
-			}
-			// Repack pode ter gerado o arquivo único do PS4.
-			if p, ok := common.PS3PsarcPath(dir, version); ok {
-				key := strings.ToLower(p)
-				if !seen[key] {
-					seen[key] = true
-					res.Containers = append(res.Containers, probePS4Part(p))
-				}
 			}
 		}
 	}
 
 	if len(res.Containers) == 0 {
 		// Árvore extraída das partes: aceita para leitura.
-		extracted := false
-		if _, ok := common.FindEntryCI(root, "ffx_ps2"); ok {
-			extracted = true
-		}
-		if _, ok := common.FindEntryCI(root, "FFX_Data"); ok {
-			extracted = true
-		}
-		if !extracted {
+		if !isExtractedTree(root) {
 			res.OK = false
-			res.Errors = append(res.Errors,
-				"não é uma instalação PS4: sem FFX_Data_P*.psarc e sem árvore ffx_ps2/FFX_Data")
+			res.Errors = append(res.Errors, fmt.Sprintf(
+				"não é uma instalação PS4: sem %s_P*.psarc da versão ativa e sem árvore ffx_ps2/FFX_Data",
+				common.PS4DataBaseName(version)))
 			return res
 		}
 		res.OK = true
-		res.Warnings = append(res.Warnings,
-			"árvore extraída do PS4 (sem as partes): leitura OK; o repack das partes não está disponível nesta pasta")
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"árvore extraída do PS4 (sem as partes %s_P*.psarc): leitura OK; o repack das partes não está disponível nesta pasta",
+			common.PS4DataBaseName(version)))
 		return res
 	}
 
@@ -453,13 +427,7 @@ func validatePS4(root string, res common.GameInstallValidation) common.GameInsta
 		res.Errors = append(res.Errors, "as partes .psarc do PS4 encontradas não são válidas")
 		return res
 	}
-	appendPS4PartWarnings(&res, root)
-	if expected := expectedPS4Container(common.CurrentGameVersion()); expected != "" && !hasPS4Container(res.Containers, expected) {
-		res.Warnings = append(res.Warnings, fmt.Sprintf(
-			"a versão ativa (%s) espera %s, que não foi encontrado",
-			common.CurrentGameVersion().String(), expected,
-		))
-	}
+	appendPS4PartWarnings(&res, root, version)
 	return res
 }
 
@@ -491,50 +459,35 @@ func probePS4Part(path string) common.GameInstallContainer {
 	return container
 }
 
-// appendPS4PartWarnings avisa lacunas na numeração das partes (P1..PN) por
-// versão. Não exige 13/8 partes: o dump pode ter sido repackado com outra
-// divisão; o que importa é não faltar um número no meio.
-func appendPS4PartWarnings(res *common.GameInstallValidation, root string) {
-	dirs := ps4Dirs(root)
-	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
-		present := map[int]bool{}
-		max := 0
-		for _, dir := range dirs {
-			for _, p := range common.PS4PartPaths(dir, version) {
-				if n, ok := common.PS4PartNumber(p); ok {
-					present[n] = true
-					if n > max {
-						max = n
-					}
+// appendPS4PartWarnings avisa lacunas na numeração das partes (P1..PN) da
+// versão pedida. Não exige 13/8 partes: o dump pode ter sido repackado com
+// outra divisão; o que importa é não faltar um número no meio.
+func appendPS4PartWarnings(res *common.GameInstallValidation, root string, version common.GameVersion) {
+	present := map[int]bool{}
+	max := 0
+	for _, dir := range ps4Dirs(root) {
+		for _, p := range common.PS4PartPaths(dir, version) {
+			if n, ok := common.PS4PartNumber(p); ok {
+				present[n] = true
+				if n > max {
+					max = n
 				}
 			}
 		}
-		if max == 0 {
-			continue
-		}
-		var missing []string
-		for n := 1; n <= max; n++ {
-			if !present[n] {
-				missing = append(missing, fmt.Sprintf("%s_P%d.psarc", common.PS4DataBaseName(version), n))
-			}
-		}
-		if len(missing) > 0 {
-			res.Warnings = append(res.Warnings, fmt.Sprintf(
-				"%s: faltam %s — a instalação está incompleta",
-				common.PS4DataBaseName(version), strings.Join(missing, ", "),
-			))
+	}
+	if max == 0 {
+		return
+	}
+	var missing []string
+	for n := 1; n <= max; n++ {
+		if !present[n] {
+			missing = append(missing, fmt.Sprintf("%s_P%d.psarc", common.PS4DataBaseName(version), n))
 		}
 	}
-}
-
-func expectedPS4Container(version common.GameVersion) string {
-	switch version.String() {
-	case "ffx", "eternalcalm", "ffx2", "lastmiss":
-		return common.PS4ExpectedPart(version)
+	if len(missing) > 0 {
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"%s: faltam %s — a instalação está incompleta",
+			common.PS4DataBaseName(version), strings.Join(missing, ", "),
+		))
 	}
-	return ""
-}
-
-func hasPS4Container(containers []common.GameInstallContainer, name string) bool {
-	return hasPS3Container(containers, name)
 }

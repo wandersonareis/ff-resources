@@ -223,7 +223,7 @@ func TestApplyHelpDTORewritesBinary(t *testing.T) {
 	}
 }
 
-// Round-trip pelo artefato: export JSON+strings em mods/edits → read → apply
+// Round-trip pelo artefato: export JSON+strings em mods/exports → read → apply
 // sem mudanças → nenhum binário é gravado em mods/ (original preservado).
 func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 	root := seedTempHelpRoot(t)
@@ -253,10 +253,10 @@ func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 		t.Fatalf("write strings: %v", err)
 	}
 	// Artefato ÚNICO por versão: 1 JSON + 1 .strings com os 6 painéis.
-	editsDir := common.ModsEditsDir()
+	exportsDir := common.ModsExportsDir()
 	for _, p := range []string{jp, sp} {
-		if filepath.Dir(p) != editsDir {
-			t.Fatalf("artefato fora de mods/edits: %s", p)
+		if filepath.Dir(p) != exportsDir {
+			t.Fatalf("artefato fora de mods/exports: %s", p)
 		}
 	}
 	// Nome único com sufixo de versão (padrão dos demais kinds); as entradas

@@ -254,11 +254,19 @@ duplicar diagnóstico.
 
 - A árvore do jogo (`GameFilesLocation`) é **somente leitura**; tudo que o app
   grava vai para o **`ModsRoot`** (config `ModsLocation`, default
-  `<jogo>/mods`). Use `common.ModsPathFor(rel)`, `ModsEditsDir()` e
-  `ModsImagesRoot()` — nunca monte `<game>/mods/...` na mão.
-- Layout: `<mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data,edits}` por
-  plataforma; `<mods>/translated` e `<mods>/images` compartilhados. A leitura
-  cai no layout antigo (`<game>/mods/<rel>`) **só no Steam**.
+  `<app>/data/mods`, ao lado do app). Use `common.ModsPathFor(rel)`,
+  `ModsExportsDir()` e `ModsImagesRoot()` — nunca monte `<game>/mods/...` na
+  mão. O layout de pastas é do pacote neutro `internal/shared/modslayout`
+  (compartilhado com o FF13 quando ele migrar).
+- Layout: `<mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` por plataforma;
+  `<mods>/translated` e `<mods>/images` compartilhados; artefatos de
+  exportação em `<mods>/exports/<plataforma>` (config `ExportsLocation`,
+  global). A leitura cai no layout antigo (`<game>/mods/<rel>`) **só no
+  Steam**.
+- Config antiga (sem `LayoutVersion`) reseta `ModsLocation`,
+  `TranslateLocation` e `ExportsLocation` para os defaults uma única vez; só
+  o caminho do jogo é preservado. Mudar a pasta mods no diálogo também reseta
+  translated/exports para os defaults da nova raiz.
 - Artefatos de texto são **v3** na escrita (JSON/PO/`.strings`/CSV/XLSX) e a
   identidade é a chave `common.SourceKey` (`<hash do us>#<ocorrência>[|name]`),
   nunca o índice. A leitura aceita v1/v2/v3 pelo marcador do arquivo — o

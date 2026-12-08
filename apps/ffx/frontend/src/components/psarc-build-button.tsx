@@ -20,9 +20,9 @@ function psarcName(path: string): string {
 }
 
 /**
- * "Empacotar PSARC…" no header (à esquerda do Export). Só existe nas
- * plataformas de console: o repack é o único caminho de escrita do PSARC.
- * O HoverCard explica a ação; `hoverDelayMs` segura a abertura para o
+ * "Empacotar PSARC…" na linha do Exportar/Importar (não no header). Só
+ * existe nas plataformas de console: o repack é o único caminho de escrita do
+ * PSARC. O HoverCard explica a ação; `hoverDelayMs` segura a abertura para o
  * ponteiro não abrir o cartão só de passar por cima.
  */
 export function PsarcBuildButton({
@@ -80,7 +80,7 @@ export function PsarcBuildButton({
         <HoverCardPrimitive.Trigger asChild>
           <Button
             type="button"
-            variant="ghost"
+            variant="outline"
             size="sm"
             className="h-8 gap-1 px-2 text-sm whitespace-nowrap"
             onClick={openDialog}

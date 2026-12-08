@@ -41,9 +41,9 @@ func TestCheckWritablePathAceitaModsEBloqueiaData(t *testing.T) {
 	if err := CheckWritablePath(mods); err != nil {
 		t.Fatalf("mods/ deveria ser gravável: %v", err)
 	}
-	modsEdits := filepath.Join(ModsDirFor(), "edits", "events.json")
+	modsEdits := filepath.Join(ModsDirFor(), "exports", "events.json")
 	if err := CheckWritablePath(modsEdits); err != nil {
-		t.Fatalf("mods/edits deveria ser gravável: %v", err)
+		t.Fatalf("mods/exports deveria ser gravável: %v", err)
 	}
 
 	data := filepath.Join(root, "ffx_data", "gamedata", "ps3data", "lmhiku0000.bin")

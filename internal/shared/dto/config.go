@@ -24,9 +24,12 @@ type AppConfigSnapshot struct {
 	// árvore do jogo): <mods>/<plataforma>/… + translated/ e images/.
 	ModsLocation      string `json:"mods_location"`
 	TranslateLocation string `json:"translate_location"`
-	GameExeLocation   string `json:"game_exe_location"`
-	EnableMods        bool   `json:"enable_mods"`
-	GameVersion       string `json:"game_version"`
+	// ExportsLocation é a raiz GLOBAL dos artefatos de exportação de texto:
+	// <exports>/<plataforma> (JSON/.strings/CSV/XLSX/PO e macrodic).
+	ExportsLocation string `json:"exports_location"`
+	GameExeLocation string `json:"game_exe_location"`
+	EnableMods      bool   `json:"enable_mods"`
+	GameVersion     string `json:"game_version"`
 	// Platform é o eixo PS3/Steam ("steam"|"ps3"|"ps4").
 	Platform string `json:"platform"`
 	// Um caminho por plataforma: o input da pasta do jogo troca com a

@@ -3,6 +3,7 @@ package services
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
@@ -69,5 +70,53 @@ func TestValidateGameInstallPS3ExtractedTree(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("esperava warning de árvore extraída (sem .psarc)")
+	}
+}
+
+// Só o container da versão ATIVA é necessário: o da outra versão não pode
+// entrar na lista (nem faltar derruba a validação).
+func TestValidateGameInstallPS3ValidatesOnlyActiveVersion(t *testing.T) {
+	prevPlatform := common.CurrentPlatform()
+	prevVersion := common.CurrentGameVersion()
+	t.Cleanup(func() {
+		common.SetCurrentPlatform(prevPlatform)
+		common.SetCurrentGameVersion(prevVersion)
+	})
+	common.SetCurrentPlatform(common.PlatformPS3)
+	common.SetCurrentGameVersion(common.GameVersionFFX)
+
+	root := t.TempDir()
+	for _, name := range []string{"FFX_Data.psarc", "FFX-2_Data.psarc"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("psarc"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res := ValidateGameInstallAt(root)
+	if !res.OK || len(res.Containers) != 1 {
+		t.Fatalf("validação FFX: %+v", res)
+	}
+	if res.Containers[0].Name != "FFX_Data.psarc" {
+		t.Fatalf("container = %+v", res.Containers[0])
+	}
+
+	// Versão ativa FFX-2: só o FFX-2_Data.psarc é necessário.
+	common.SetCurrentGameVersion(common.GameVersionFFX2)
+	res = ValidateGameInstallAt(root)
+	if !res.OK || len(res.Containers) != 1 || res.Containers[0].Name != "FFX-2_Data.psarc" {
+		t.Fatalf("validação FFX-2: %+v", res)
+	}
+
+	// Sem o container da versão ativa, a pasta é recusada (não há árvore).
+	root2 := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root2, "FFX_Data.psarc"), []byte("psarc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res = ValidateGameInstallAt(root2)
+	if res.OK {
+		t.Fatalf("pasta sem o container da versão ativa aceita: %+v", res)
+	}
+	if !strings.Contains(strings.Join(res.Errors, "\n"), "FFX-2_Data.psarc") {
+		t.Fatalf("erro sem o arquivo necessário: %v", res.Errors)
 	}
 }

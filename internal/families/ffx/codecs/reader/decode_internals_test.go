@@ -212,7 +212,8 @@ func TestGameEncodingMacrodic(t *testing.T) {
 }
 
 // TestDecodeExtractedStringsCorpus roda o decode sobre os .strings extraídos
-// com o algoritmo atual (build/bin/data/mods/edits/all), se existirem: é a
+// com o algoritmo atual (build/bin/data/mods/edits/all — layout ANTIGO do
+// corpus, anterior à renomeação para exports), se existirem: é a
 // verificação mais próxima de "o texto extraído continua o mesmo" sem os
 // binários originais. O teste pula quando o diretório não existe (artefato
 // gitignored) e não roda em -short.
@@ -294,7 +295,8 @@ func TestDecodeExtractedStringsCorpus(t *testing.T) {
 }
 
 // TestOriginalsExtractImportExtractRoundTrip confere o ciclo completo do
-// usuário sobre os ORIGINAIS (build/bin/data/mods/edits, exportado pelo e2e
+// usuário sobre os ORIGINAIS (build/bin/data/mods/edits — layout ANTIGO do
+// corpus, anterior à renomeação para exports; exportado pelo e2e
 // com mods desativados e pelo decoder atual): extrair → importar
 // (StringToBytes) → extrair de novo (BytesToString). Toda linha, de todo
 // idioma, deve voltar texto idêntico — em particular jp/ch/kr, cujo

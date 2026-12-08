@@ -467,7 +467,7 @@ func objectKeyForID(version common.GameVersion, id string) (string, bool) {
 }
 
 // ExportEntry monta o DTO da entrada (kind/id/version) e escreve os artefatos
-// JSON e .strings em mods/edits (caminhos padrão dos formatters). Devolve os
+// JSON e .strings em mods/exports (caminhos padrão dos formatters). Devolve os
 // caminhos escritos. langs nil/vazio = todos os idiomas. Progresso: batch de
 // UMA ação — o step acompanha a extração (help carrega os 6 painéis).
 func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, id string, langs []string) (paths []string, retErr error) {
@@ -586,7 +586,7 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 	return paths, nil
 }
 
-// ImportEntry lê o artefato JSON padrão da entrada (mods/edits) e aplica o DTO
+// ImportEntry lê o artefato JSON padrão da entrada (mods/exports) e aplica o DTO
 // de volta no binário, persistendo. Devolve o caminho lido. Escrita muda o
 // store: o view dedupado (cache por versão) é invalidado.
 //
@@ -687,7 +687,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if err := ensureHelpLoaded(version); err != nil {
 			return nil, err
 		}
-		// Artefato único de help: lê mods/edits e aplica as entradas nele
+		// Artefato único de help: lê mods/exports e aplica as entradas nele
 		// presentes — o arquivo é a unidade de import (sem agrupamento).
 		if !helpfile.IsHelpEntry(id) {
 			return nil, fmt.Errorf("painel de ajuda desconhecido: %s", id)

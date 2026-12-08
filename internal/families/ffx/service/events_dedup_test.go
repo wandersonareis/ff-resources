@@ -192,7 +192,7 @@ func TestEventsExportPathScopes(t *testing.T) {
 		t.Fatal("subconjunto não pode colidir com o bulk completo")
 	}
 	if _, err := os.Stat(filepath.Dir(sel)); err != nil {
-		t.Fatalf("diretório edits não criado: %v", err)
+		t.Fatalf("diretório exports não criado: %v", err)
 	}
 }
 

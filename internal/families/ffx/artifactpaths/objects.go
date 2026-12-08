@@ -12,18 +12,18 @@ import (
 )
 
 // ObjectsJSONPath resolve o caminho do JSON de um arquivo de objetos em
-// edits/: <chave>_all_localizations.json (chave = basename sem extensão).
+// exports/: <chave>_all_localizations.json (chave = basename sem extensão).
 func ObjectsJSONPath(key string, version common.GameVersion) (string, error) {
-	editsPath := common.ModsEditsDir()
-	if err := common.EnsurePathExists(editsPath); err != nil {
-		return "", fmt.Errorf("error creating edits directory: %w", err)
+	exportsPath := common.ModsExportsDir()
+	if err := common.EnsurePathExists(exportsPath); err != nil {
+		return "", fmt.Errorf("error creating exports directory: %w", err)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
 	}
 	name := key + "_all_localizations" + langSuffix + ".json"
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
+	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
 func ObjectsJSONReadPath(key string, version common.GameVersion) (string, error) {

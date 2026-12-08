@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * Botão "Empacotar PSARC…" do header: só nas plataformas de console e o
- * cartão explicativo só abre depois do delay de hover (o padrão de 450 ms
- * evita abrir só de o ponteiro encostar).
+ * Botão "Empacotar PSARC…" da linha Exportar/Importar: só nas plataformas de
+ * console e o cartão explicativo só abre depois do delay de hover (o padrão de
+ * 450 ms evita abrir só de o ponteiro encostar).
  */
 
 const state = vi.hoisted(() => ({

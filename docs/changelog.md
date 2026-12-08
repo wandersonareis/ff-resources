@@ -1,5 +1,32 @@
 # Não lançado
 
+## FFX — Empacotar PSARC ao lado de Exportar/Importar + layout do mods
+
+- **Botão**: o **"Empacotar PSARC…"** saiu do header e agora fica na linha do
+  Exportar/Importar (só PS3/PS4), com o mesmo cartão explicativo de hover.
+- **Config**: três caminhos **globais** (iguais nas três plataformas) —
+  `mods` (default `<app>/data/mods`, ao lado do app), `translated`
+  (`<mods>/translated`) e `exports` (`<mods>/exports`). A separação por
+  plataforma é interna (`<mods>/<plataforma>` e `<exports>/<plataforma>`).
+  O diálogo ganhou o input de exports com exemplos de caminho, os inputs
+  desceram para baixo das opções e a janela/modal passou a ter altura
+  limitada com rolagem.
+- **Avisos e validação por plataforma**: o texto do diálogo mostra só a
+  plataforma escolhida (PS3/PS4/Steam), com os arquivos que aquela instalação
+  precisa. No PS3 a validação exige só o `FFX_Data.psarc`/`FFX-2_Data.psarc`
+  da versão ativa; no PS4, só as partes `FFX_Data_P*`/`FFX-2_Data_P*` da
+  versão ativa (lacunas de numeração viram aviso). O container/partes da outra
+  versão não são exigidos nem listados.
+- **Rename**: a pasta `mods/<plataforma>/edits` virou
+  `mods/exports/<plataforma>` (JSON/.strings/CSV/XLSX/PO + macrodic). Sem
+  migração automática: a pasta antiga não é lida.
+- **Defaults na mudança**: config antiga (sem `LayoutVersion`) reseta
+  `mods`/`translated`/`exports` para os defaults uma única vez, preservando só
+  o caminho do jogo; trocar a pasta mods no diálogo também reseta
+  translated/exports dentro da nova raiz.
+- **Layout compartilhado**: a resolução de caminhos foi para
+  `internal/shared/modslayout` (pacote neutro), reutilizável pelo FF13.
+
 ## FFX — suporte ao PS4 (dump MULTI)
 
 - **PSARC multi-parte**: o PS4 divide a árvore em `FFX_Data_P1..P13.psarc` /

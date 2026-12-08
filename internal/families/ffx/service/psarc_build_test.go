@@ -112,7 +112,7 @@ func TestModsContentPath(t *testing.T) {
 		{"ffx_data/battle/bika00_10.dds.phyre", true},
 		{"ffx-2_data/menu/tutorial.msb", true},
 		{"FFX_PS2/FFX/MASTER/NEW_USPC/AZIT0300.BIN", true},
-		{"edits/ffx/events.json", false},
+		{"exports/ffx/events.json", false},
 		{"images/font/font_0_0.dds", false},
 		{"translated/us/help.po", false},
 	}
@@ -124,7 +124,7 @@ func TestModsContentPath(t *testing.T) {
 }
 
 // TestPsarcBuildFilesSkipsArtifacts confirma que só a árvore do jogo entra no
-// repack: edits/, translated/ e images/ são artefatos do app.
+// repack: exports/, translated/ e images/ são artefatos do app.
 func TestPsarcBuildFilesSkipsArtifacts(t *testing.T) {
 	withEmptyInstall(t, common.PlatformPS3)
 	dir := common.ModsDirFor()
@@ -138,10 +138,10 @@ func TestPsarcBuildFilesSkipsArtifacts(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(game, "azit0300.bin"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Join(dir, "edits"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(dir, "exports"), 0o755); err != nil {
 		t.Fatalf("mkdir: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "edits", "events.json"), []byte("{}"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "exports", "events.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 

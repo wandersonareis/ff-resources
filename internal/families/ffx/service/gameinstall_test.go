@@ -201,28 +201,55 @@ func TestValidateGameInstallPS4PartFileAcceptsSiblings(t *testing.T) {
 	}
 }
 
-func TestValidateGameInstallPS4WarnsGapsAndExpectedVersion(t *testing.T) {
+func TestValidateGameInstallPS4ValidatesActiveVersion(t *testing.T) {
 	prev := common.CurrentGameVersion()
 	t.Cleanup(func() { common.SetCurrentGameVersion(prev) })
 	common.SetCurrentGameVersion(common.GameVersionFFX)
 
-	root := writePS4Install(t, "FFX_Data_P1.psarc", "FFX_Data_P3.psarc")
+	root := writePS4Install(t,
+		"FFX_Data_P1.psarc", "FFX_Data_P3.psarc", "FFX-2_Data_P1.psarc")
 	got := ValidateGameInstallAt(root)
 	if !got.OK {
 		t.Fatalf("instalação com lacuna deveria continuar ok: %+v", got)
+	}
+	// Só as partes da versão ATIVA entram na validação (FFX, não FFX-2).
+	if len(got.Containers) != 2 {
+		t.Fatalf("Containers = %d (%+v)", len(got.Containers), got.Containers)
 	}
 	joined := strings.Join(got.Warnings, "\n")
 	if !strings.Contains(joined, "FFX_Data_P2.psarc") {
 		t.Fatalf("aviso de lacuna ausente: %v", got.Warnings)
 	}
+	if strings.Contains(joined, "FFX-2_Data") {
+		t.Fatalf("outra versão entrou na validação: %v", got.Warnings)
+	}
 
+	// Trocar a versão ativa troca SÓ as partes validadas.
 	common.SetCurrentGameVersion(common.GameVersionFFX2)
 	got = ValidateGameInstallAt(root)
-	if !got.OK {
-		t.Fatalf("instalação FFX com versão FFX-2 deveria ser ok: %+v", got)
+	if !got.OK || len(got.Containers) != 1 {
+		t.Fatalf("validação FFX-2: %+v", got)
 	}
-	joined = strings.Join(got.Warnings, "\n")
-	if !strings.Contains(joined, "FFX-2_Data_P1.psarc") {
-		t.Fatalf("aviso da versão ativa ausente: %v", got.Warnings)
+	if got.Containers[0].Name != "FFX-2_Data_P1.psarc" {
+		t.Fatalf("container = %+v", got.Containers[0])
+	}
+	if strings.Contains(strings.Join(got.Warnings, "\n"), "FFX_Data") {
+		t.Fatalf("partes do FFX entraram na validação do FFX-2: %v", got.Warnings)
+	}
+}
+
+func TestValidateGameInstallPS4MissingActiveVersionFails(t *testing.T) {
+	prev := common.CurrentGameVersion()
+	t.Cleanup(func() { common.SetCurrentGameVersion(prev) })
+	common.SetCurrentGameVersion(common.GameVersionFFX2)
+
+	root := writePS4Install(t, "FFX_Data_P1.psarc")
+	got := ValidateGameInstallAt(root)
+	if got.OK {
+		t.Fatalf("instalação sem as partes da versão ativa aceita: %+v", got)
+	}
+	joined := strings.Join(got.Errors, "\n")
+	if !strings.Contains(joined, "FFX-2_Data_P") {
+		t.Fatalf("erro sem o arquivo necessário: %v", got.Errors)
 	}
 }

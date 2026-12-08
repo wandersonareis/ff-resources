@@ -14,6 +14,7 @@ import { AppHeader } from '@/components/header';
 import { LogDrawer } from '@/components/log-drawer';
 import { ProgressModal } from '@/components/progress/progress-modal';
 import { ProgressNotifier } from '@/components/progress-notifier';
+import { PsarcBuildButton } from '@/components/psarc-build-button';
 import { StatusBar } from '@/components/status-bar/status-bar';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -194,7 +195,8 @@ export function AppShell() {
               </Tooltip>
             ))}
           </TabsList>
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-end gap-1">
+            <PsarcBuildButton />
             <ExportImportControls version={GAME_VERSIONS[selectedIndex].id} />
           </div>
         </div>

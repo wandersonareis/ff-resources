@@ -208,7 +208,7 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	common.GameFilesRoot = root
 	writeTreeFile(t, filepath.Join(common.ModsDirFor(), filepath.FromSlash(real)), []byte("ok"))
 	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "nao_existe_no_container.bin"), []byte("orfao"))
-	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "edits", "qualquer.json"), []byte("{}"))
+	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "exports", "qualquer.json"), []byte("{}"))
 	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "translated", "qualquer.bin"), []byte("x"))
 
 	fake := &fakeNotifier{}
@@ -225,7 +225,7 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 		t.Errorf("mensagem sem o caminho do Ã³rfÃ£o: %q", fake.warns[0])
 	}
 	if strings.Contains(fake.warns[0], "qualquer.json") ||
-		strings.Contains(fake.warns[0], "edits/") {
+		strings.Contains(fake.warns[0], "exports/") {
 		t.Errorf("artefato de export entrou no alerta: %q", fake.warns[0])
 	}
 

@@ -28,10 +28,15 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 	service := interactions.NewInteractionService()
 	config := service.FFXAppConfig()
 	psarc := common.CurrentPsarcInfo()
+	exports := config.GetLocation("ExportsLocation")
+	if exports == "" {
+		exports = common.DefaultExportsDir(common.ModsRoot())
+	}
 	return dto.AppConfigSnapshot{
 		GameFilesLocation:      config.GetLocation("GameFilesLocation"),
 		ModsLocation:           config.GetLocation("ModsLocation"),
 		TranslateLocation:      service.TranslateLocation.GetTargetDirectory(),
+		ExportsLocation:        exports,
 		GameExeLocation:        config.GetGameExeLocation(),
 		EnableMods:             config.GetEnableMods(),
 		GameVersion:            config.GetGameVersion().String(),
@@ -175,10 +180,6 @@ func (c *ConfigService) SetPlatform(platform string) error {
 	cfg := service.FFXAppConfig()
 	p := common.ParsePlatform(platform)
 
-	oldPath := cfg.GetLocation("GameFilesLocation")
-	oldMods := cfg.GetLocation("ModsLocation")
-	oldDefaultTranslate := common.DefaultTranslatedDir(oldMods)
-
 	cfg.SetPlatform(p) // persiste Platform e aplica SetCurrentPlatform
 	newPath := cfg.GetLocation("GameFilesLocation")
 
@@ -194,19 +195,11 @@ func (c *ConfigService) SetPlatform(platform string) error {
 		common.GameFilesRoot = ""
 		common.ClosePsarcArchive()
 	}
-	// Se o ModsRoot ainda apontava para o default derivado do gamefiles
-	// anterior, acompanha o novo gamefiles (o subtree da plataforma muda
-	// sozinho pelo CurrentPlatform; a RAIZ é a mesma das duas).
-	if oldPath != "" && newPath != "" && oldMods == filepath.Join(oldPath, common.ModsFolderName) {
-		cfg.SetLocation("ModsLocation", filepath.Join(newPath, common.ModsFolderName))
-	}
+	// Os roots de mods/translated/exports são GLOBAIS: trocar a plataforma
+	// só muda o subtree lido/escrito (<mods>/<plataforma>,
+	// <exports>/<plataforma>). Nada de caminho por plataforma aqui.
 	common.SetModsRoot(cfg.GetLocation("ModsLocation"))
-	// O translated derivado acompanha a troca de mods; um valor customizado
-	// do usuário nunca é sobrescrito.
-	if newMods := cfg.GetLocation("ModsLocation"); newMods != "" &&
-		service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
-		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(newMods))
-	}
+	common.SetModsExportsRoot(cfg.GetLocation("ExportsLocation"))
 
 	services.InvalidateViewCaches()
 	c.emitConfigChanged()
@@ -214,17 +207,15 @@ func (c *ConfigService) SetPlatform(platform string) error {
 }
 
 // SetGameLocation persiste o diretório dos arquivos do jogo NA PLATAFORMA
-// ATIVA (o GameFilesLocation legado acompanha), invalida caches e acompanha
-// o translated se ele era derivado.
+// ATIVA (o GameFilesLocation legado acompanha) e invalida os caches. A raiz
+// de mods NÃO acompanha a pasta do jogo: ela mora ao lado do app (a árvore do
+// jogo pode ser somente leitura).
 func (c *ConfigService) SetGameLocation(path string) error {
 	service := interactions.NewInteractionService()
 	cfg := service.FFXAppConfig()
 	// PS3: normaliza o disc root para o USRDIR (onde ficam árvore solta e
 	// .psarc); o input/config passa a mostrar a pasta efetiva.
 	path = common.EffectiveRoot(path, cfg.GetPlatform())
-	oldGameDir := cfg.GetLocation("GameFilesLocation")
-	oldMods := cfg.GetLocation("ModsLocation")
-	oldDefaultTranslate := common.DefaultTranslatedDir(oldMods)
 
 	// SetTargetDirectory grava GameFilesLocation (que, no AppConfig, também
 	// grava a chave da plataforma ativa) e sincroniza GameFilesRoot.
@@ -235,44 +226,31 @@ func (c *ConfigService) SetGameLocation(path string) error {
 	common.ReopenPsarcForRoot(path, common.CurrentGameVersion())
 	services.InvalidateViewCaches()
 
-	// Se o ModsRoot ainda apontava para o default derivado do gamefiles
-	// anterior, acompanha o novo gamefiles (a árvore pode ser somente
-	// leitura; o fallback é o <game>/mods dentro dela).
-	newMods := oldMods
-	if oldGameDir != "" && oldMods == filepath.Join(oldGameDir, common.ModsFolderName) {
-		newMods = filepath.Join(path, common.ModsFolderName)
-		cfg.SetLocation("ModsLocation", newMods)
-	}
-	common.SetModsRoot(newMods)
-
-	// Se o translated ainda apontava para o default derivado do mods
-	// anterior, acompanha o novo.
-	if service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
-		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(newMods))
-	}
-
-	// Eco DEPOIS da derivação: o translated acompanhado chega no mesmo
-	// snapshot, sem segunda consulta.
+	// O GameFilesRoot mudou: reaplica a raiz de mods da config para ela
+	// continuar valendo (o ModsRoot não deriva mais da pasta do jogo).
+	common.SetModsRoot(cfg.GetLocation("ModsLocation"))
 	c.emitConfigChanged()
 	return nil
 }
 
 // SetModsLocation persiste a raiz dos artefatos/binários de tradução
 // (ModsLocation) e aplica no processo. O subtree da plataforma ativa
-// (<mods>/<plataforma>) passa a ser a origem/destino dos binários; os
-// artefatos de tradução (translated/) seguem o novo root quando ainda
-// apontavam para o default derivado.
+// (<mods>/<plataforma>) passa a ser a origem/destino dos binários. Na
+// mudança, translated e exports voltam aos DEFAULTS dentro da nova raiz
+// (mesmo se estavam customizados).
 func (c *ConfigService) SetModsLocation(path string) error {
 	service := interactions.NewInteractionService()
 	cfg := service.FFXAppConfig()
-	oldMods := cfg.GetLocation("ModsLocation")
-	oldDefaultTranslate := common.DefaultTranslatedDir(oldMods)
 
 	cfg.SetLocation("ModsLocation", path)
 	common.SetModsRoot(path)
-	if service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
-		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(path))
-	}
+
+	translated := common.DefaultTranslatedDir(path)
+	_ = service.TranslateLocation.SetTargetDirectory(translated)
+	exports := common.DefaultExportsDir(path)
+	cfg.SetLocation("ExportsLocation", exports)
+	common.SetModsExportsRoot(exports)
+
 	services.InvalidateViewCaches()
 	c.emitConfigChanged()
 	return nil
@@ -286,6 +264,22 @@ func (c *ConfigService) SetTranslateLocation(path string) error {
 	}
 	// O translated também é candidato a root compartilhado de texto no PS3.
 
+	c.emitConfigChanged()
+	return nil
+}
+
+// SetExportsLocation persiste a raiz dos artefatos de exportação
+// (ExportsLocation). O caminho é GLOBAL — a subpasta da plataforma ativa é
+// acrescentada em runtime (<exports>/<plataforma>).
+func (c *ConfigService) SetExportsLocation(path string) error {
+	cfg := interactions.NewInteractionService().FFXAppConfig()
+	cfg.SetLocation("ExportsLocation", path)
+	common.SetModsExportsRoot(path)
+	if err := os.MkdirAll(path, 0755); err != nil {
+		return err
+	}
+
+	services.InvalidateViewCaches()
 	c.emitConfigChanged()
 	return nil
 }

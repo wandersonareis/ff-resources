@@ -2,6 +2,7 @@ import { createStore, useSelector } from '@tanstack/react-store';
 import {
   GetConfigSnapshot,
   SetEnableMods,
+  SetExportsLocation,
   SetGameExeLocation,
   SetGameLocation,
   SetModsLocation,
@@ -30,6 +31,8 @@ export interface AppConfig {
   /** Raiz dos artefatos/binários de tradução (translated/ e <plataforma>/). */
   modsLocation: string;
   translateLocation: string;
+  /** Raiz GLOBAL dos artefatos de exportação (<exports>/<plataforma>). */
+  exportsLocation: string;
   gameExeLocation: string;
   enableMods: boolean;
   gameVersion: string;
@@ -50,6 +53,7 @@ interface AppConfigWire {
   ps4_game_files_location?: string;
   mods_location?: string;
   translate_location?: string;
+  exports_location?: string;
   game_exe_location?: string;
   enable_mods?: boolean;
   game_version?: string;
@@ -95,6 +99,7 @@ export const configStore = createStore<AppConfig>({
   ps4GameFilesLocation: '',
   modsLocation: '',
   translateLocation: '',
+  exportsLocation: '',
   gameExeLocation: '',
   enableMods: true, // mods-first é o comportamento padrão do backend
   gameVersion: '',
@@ -129,6 +134,7 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
     ps4GameFilesLocation: s.ps4_game_files_location ?? '',
     modsLocation: s.mods_location ?? '',
     translateLocation: s.translate_location ?? '',
+    exportsLocation: s.exports_location ?? '',
     gameExeLocation: nextExe,
     enableMods: nextMods,
     gameVersion: s.game_version ?? '',
@@ -199,6 +205,11 @@ export function commitModsLocation(path: string): Promise<void> {
 
 export function commitTranslateLocation(path: string): Promise<void> {
   return commit({ translateLocation: path }, () => SetTranslateLocation(path));
+}
+
+/** Raiz GLOBAL dos artefatos de exportação (ExportsLocation). */
+export function commitExportsLocation(path: string): Promise<void> {
+  return commit({ exportsLocation: path }, () => SetExportsLocation(path));
 }
 
 export function commitGameExeLocation(path: string): Promise<void> {

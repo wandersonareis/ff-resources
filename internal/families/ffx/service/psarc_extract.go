@@ -267,7 +267,7 @@ func (s *MetadataService) extractPsarcImagesSelection(paths []string, destRoot s
 }
 
 // exportPsarcSelection exporta os kinds de TEXTO da seleção do PSARC pelo
-// fluxo normal de export (mods/edits) — o overlay do archive é a fonte de
+// fluxo normal de export (mods/exports) — o overlay do archive é a fonte de
 // leitura do GetEntry, então nada precisa ser decodificado do container aqui.
 // Texturas e arquivos fora do escopo são ignorados, como no .vbf.
 func (s *MetadataService) exportPsarcSelection(vbfPath, format string, paths []string, langs []string) ([]string, error) {

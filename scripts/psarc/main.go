@@ -15,7 +15,8 @@
 // demais.
 //
 // O layout de mods é POR PLATAFORMA (<mods>/<plataforma>/{ffx_ps2,ffx_data,
-// ffx-2_data,edits}): `-mods` aceita o ModsRoot (o subtree do PS3 é achado
+// ffx-2_data}, com os artefatos (exports/<plataforma>, translated, images)
+// fora do subtree do jogo): `-mods` aceita o ModsRoot (o subtree do PS3 é achado
 // sozinho) ou o subtree da plataforma já apontado; `-platform` força qual
 // subtree usar.
 package main
@@ -147,7 +148,7 @@ func cmdBuild(args []string) {
 		switch top {
 		case "ffx_ps2", "ffx_data", "ffx-2_data":
 		default:
-			return nil // images/, translated/, edits/, rar, etc.
+			return nil // images/, translated/, exports/, rar, etc.
 		}
 		if *only != "" && !strings.Contains(strings.ToLower(rel), strings.ToLower(*only)) {
 			return nil
@@ -228,7 +229,7 @@ func resolveParts(in string, version common.GameVersion) []string {
 }
 
 // scanMods coleta os arquivos do subtree do jogo (ffx_ps2/ffx_data/ffx-2_data)
-// para substituição, ignorando edits/, translated/, images/ e o resto.
+// para substituição, ignorando exports/, translated/, images/ e o resto.
 func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[string][]byte, []string, error) {
 	replacements := map[string][]byte{}
 	var missing []string
@@ -245,7 +246,7 @@ func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[str
 		switch top {
 		case "ffx_ps2", "ffx_data", "ffx-2_data":
 		default:
-			return nil // images/, translated/, edits/ etc.
+			return nil // images/, translated/, exports/ etc.
 		}
 		if only != "" && !strings.Contains(strings.ToLower(rel), strings.ToLower(only)) {
 			return nil

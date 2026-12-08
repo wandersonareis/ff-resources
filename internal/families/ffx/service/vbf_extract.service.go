@@ -15,7 +15,7 @@ package services
 //	                      "Extrair para…" abre o seletor com data/ de
 //	                      default. Nada aqui escreve em mods/ nem no .vbf.
 //	Exportar (formato)  → kinds de TEXTO decodificados pela maquinaria de
-//	                      builders e gravados em mods/edits (JSON/.strings),
+//	                      builders e gravados em mods/exports (JSON/.strings),
 //	                      mesmo lugar e convenção do export de data/.
 //
 // Nenhum dos dois lê o container inteiro: a expansão é um passe sobre o
@@ -404,7 +404,7 @@ func writeVbfImageArtifact(destRoot, innerPath string, data []byte) (string, err
 }
 
 // ExportVbfSelection decodifica os kinds de TEXTO da seleção e grava os
-// artefatos JSON ou .strings em mods/edits — mesmo lugar, mesma convenção
+// artefatos JSON ou .strings em mods/exports — mesmo lugar, mesma convenção
 // de nomes do export de data/. Arquivos fora do escopo do app (áudio,
 // vídeo, .exe, texturas) são ignorados. O DTO é decodificado diretamente
 // do container (sem refs/dedup da tabela de visualização), para o artefato

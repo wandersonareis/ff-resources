@@ -1,6 +1,6 @@
 // Scanner one-off: conta as ocorrências das tags nomeadas (PC, MCR, BUTTON,
 // ICON) no texto extraído de events, objects e macros (idioma us) e grava
-// mods/edits/tag_frequency_<versão>.json — o ranking de uso consumido pelo
+// mods/exports/tag_frequency_<versão>.json — o ranking de uso consumido pelo
 // catálogo do editor (binding GetTagCatalog).
 //
 // O ranking só REORDENA as sugestões; valores fora do arquivo mantêm a ordem
@@ -20,13 +20,13 @@ import (
 	"sort"
 	"strings"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/families/ffx/codecs/reader"
-	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/objectsfile/weaponnames"
+	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/profile/interactions"
 )
 
@@ -129,7 +129,7 @@ func main() {
 		return
 	}
 
-	outDir := common.ModsEditsDir()
+	outDir := common.ModsExportsDir()
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		panic(err)
 	}

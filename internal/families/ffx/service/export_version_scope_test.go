@@ -13,7 +13,7 @@ package services
 //
 // Os fixtures são os binários reais de data/ copiados para um GameFilesRoot
 // temporário (mesma receita de tableBulkFixtures): o export lê de data/ e
-// grava em mods/edits, tudo contido no temp — sem tocar a árvore real.
+// grava em mods/exports, tudo contido no temp — sem tocar a árvore real.
 
 import (
 	"os"

@@ -48,7 +48,7 @@ func ValidID(id string) bool {
 
 // ExportPaths devolve os caminhos dos artefatos extraídos (.dds e .png) em
 // <mods>/images/<raiz>/<id> — o caminho interno do .vbf preservado sob a raiz
-// de imagens (compartilhada: o DDS é o mesmo nas plataformas; edits é só de
+// de imagens (compartilhada: o DDS é o mesmo nas plataformas; exports é só de
 // texto).
 func ExportPaths(version common.GameVersion, id string) (ddsPath, pngPath string) {
 	base := filepath.Join(

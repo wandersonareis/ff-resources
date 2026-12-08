@@ -14,7 +14,7 @@ import (
 //
 // O container nunca é materializado inteiro em memória: a árvore sai do
 // índice e a extração selecionada decodifica/grava um arquivo por vez. O
-// .vbf nunca é escrito; export de texto vai para mods/edits, e extração de
+// .vbf nunca é escrito; export de texto vai para mods/exports, e extração de
 // binários vai para data/ ou para a pasta escolhida pelo usuário.
 type VbfService struct {
 	meta *services.MetadataService
@@ -65,7 +65,7 @@ func (s *VbfService) GetVbfTextEntry(vbfPath, innerPath, id string) (dto.FileEnt
 // A seleção é uma lista de caminhos internos (arquivos e diretórios);
 // diretório = toda a subárvore, expandida contra o índice no backend.
 // Extrair preserva a estrutura de caminhos no destino (default data/ do
-// jogo); exportar grava JSON/.strings em mods/edits, como o export de
+// jogo); exportar grava JSON/.strings em mods/exports, como o export de
 // data/. O container continua somente leitura.
 
 func (s *VbfService) GetVbfImageEntry(vbfPath, innerPath string) (dto.ImageEntry, error) {
@@ -141,7 +141,7 @@ func (s *VbfService) SelectVbfImageExtractDir() string {
 }
 
 // ExportVbfSelection decodifica os kinds de TEXTO da seleção e grava os
-// artefatos em mods/edits no formato pedido ("json" | "strings").
+// artefatos em mods/exports no formato pedido ("json" | "strings").
 func (s *VbfService) ExportVbfSelection(vbfPath, format string, paths []string, langs []string) ([]string, error) {
 	if s.meta == nil {
 		return nil, fmt.Errorf("metadata service not initialized")

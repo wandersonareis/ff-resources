@@ -156,7 +156,7 @@ func TestModsLayoutPerPlatform(t *testing.T) {
 }
 
 // TestModsRootPerPlatform valida o destino de gravação e as raízes
-// compartilhadas: binários e edits por plataforma; translated/ e images/
+// compartilhadas: binários e exports por plataforma; translated/ e images/
 // compartilhados. CheckWritablePath aceita o ModsRoot mesmo fora da árvore
 // do jogo (a árvore pode ser somente leitura).
 func TestModsRootPerPlatform(t *testing.T) {
@@ -166,6 +166,7 @@ func TestModsRootPerPlatform(t *testing.T) {
 	defer func() {
 		GameFilesRoot = prevRoot
 		SetModsRoot("")
+		SetModsExportsRoot("")
 		SetCurrentPlatform(prevPlatform)
 	}()
 	SetGameFilesRoot(gameFiles)
@@ -179,8 +180,8 @@ func TestModsRootPerPlatform(t *testing.T) {
 	if got, want := ModsPathFor(textRel), filepath.Join(modsRoot, "ps3", textRel); got != want {
 		t.Fatalf("ModsPathFor = %q (esperado %q)", got, want)
 	}
-	if got, want := ModsEditsDir(), filepath.Join(modsRoot, "ps3", ModsEditsDirName); got != want {
-		t.Fatalf("ModsEditsDir = %q (esperado %q)", got, want)
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "ps3"); got != want {
+		t.Fatalf("ModsExportsDir = %q (esperado %q)", got, want)
 	}
 	if got, want := ModsImagesRoot(), filepath.Join(modsRoot, ModsImagesDir); got != want {
 		t.Fatalf("ModsImagesRoot = %q (esperado %q)", got, want)
@@ -204,5 +205,37 @@ func TestModsRootPerPlatform(t *testing.T) {
 	}
 	if got := strings.ToLower(ModsDirFor()); !strings.HasSuffix(got, filepath.Join(ModsFolderName, "ps3")) {
 		t.Fatalf("ModsDirFor sem ModsRoot custom = %q", got)
+	}
+}
+
+// A raiz de exportação do config é GLOBAL (o mesmo caminho nas três
+// plataformas); a subpasta da plataforma é acrescentada por ModsExportsDir.
+func TestModsExportsRootOverride(t *testing.T) {
+	modsRoot := tempdir.TempDir(t)
+	exportsRoot := tempdir.TempDir(t)
+	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
+	defer func() {
+		GameFilesRoot = prevRoot
+		SetModsRoot("")
+		SetModsExportsRoot("")
+		SetCurrentPlatform(prevPlatform)
+	}()
+	SetGameFilesRoot(tempdir.TempDir(t))
+	SetModsRoot(modsRoot)
+	SetCurrentPlatform(PlatformPS3)
+
+	SetModsExportsRoot(exportsRoot)
+	if got, want := ModsExportsDir(), filepath.Join(exportsRoot, "ps3"); got != want {
+		t.Fatalf("ModsExportsDir = %q (esperado %q)", got, want)
+	}
+
+	SetCurrentPlatform(PlatformPS4)
+	if got, want := ModsExportsDir(), filepath.Join(exportsRoot, "ps4"); got != want {
+		t.Fatalf("ModsExportsDir ps4 = %q (esperado %q)", got, want)
+	}
+
+	SetModsExportsRoot("")
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "ps4"); got != want {
+		t.Fatalf("ModsExportsDir default = %q (esperado %q)", got, want)
 	}
 }

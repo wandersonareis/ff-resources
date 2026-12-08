@@ -15,7 +15,7 @@ apps/fx, apps/ff13, apps/launcher   (package main, bindings Wails)
 internal/families/ffx, internal/families/white
         │ importa
         ▼
-internal/shared/*  (dto, artifact, hash, family, launcher, logging, progress)
+internal/shared/*  (dto, artifact, hash, family, launcher, logging, progress, modslayout)
 ```
 
 - `internal/shared` **nunca** importa `internal/families/*`.
@@ -219,7 +219,7 @@ updater). O resto é dividido por responsabilidade:
 Os CODECS e o núcleo de dados do FFX continuam em `internal/families/ffx`
 (codecs, metadata service, profile): o app é a casca Wails que orquestra esse
 núcleo. O `profile/metadata` monta as chaves canônicas dos artefatos (event/
-objects/help/macro/image) e o `artifactpaths` resolve os caminhos `edits/` —
+objects/help/macro/image) e o `artifactpaths` resolve os caminhos `exports/` —
 ambos exclusivos do FFX.
 
 ### Detecção de instalação (FFX/FF13)
@@ -234,6 +234,14 @@ ambos exclusivos do FFX.
 - A **validação fica fora** do detector. O FFX valida `FFX.exe`/`FFX-2.exe` e
   os containers `FFX_Data.vbf`/`FFX2_Data.vbf` (`ValidateGameInstallAt`); o
   FF13 valida o par filelist + white bin da part (`ValidateGameRootAt`).
+- **PS3/PS4: validação por VERSÃO ATIVA.** No PS3 só o `.psarc` da versão
+  (`FFX_Data.psarc` para FFX/Eternal Calm; `FFX-2_Data.psarc` para
+  FFX-2/Last Mission) entra na validação e na lista de `Containers`; no PS4,
+  só as partes `FFX_Data_P*`/`FFX-2_Data_P*` da versão ativa (lacunas de
+  numeração viram aviso). A árvore extraída (`ffx_ps2/` + `FFX_Data/`) é
+  aceita como fallback de leitura, com aviso de que o repack não está
+  disponível. O container/partes da outra versão não são exigidos nem
+  listados.
 - Cada app tem um **`GameInstallService`** que chama o detector e aplica a
   validação. No startup: caminho vazio sempre detecta; caminho inválido tenta
   um candidato válido e troca em silêncio; sem candidato, mantém o atual. A
@@ -279,22 +287,25 @@ ambos exclusivos do FFX.
 ### Layout de mods por plataforma
 
 O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
-(config `ModsLocation`, default `<game>/mods`). A raiz guarda:
+(config `ModsLocation`, default `<app>/data/mods` — ao lado do app, fora da
+árvore do jogo). A raiz guarda:
 
 ```
 <ModsRoot>/
   translated/{text,images}   artefatos de tradução (portáteis, compartilhados)
   images/                    .dds/.png extraídos (o mesmo nas plataformas)
+  exports/                   artefatos de exportação de texto (global)
+    <plataforma>/            JSON/.strings/CSV/XLSX/PO + macrodic
   <plataforma>/              steam | ps3 | ps4
     ffx_ps2/…                binários de texto reconstruídos
     ffx_data/… ffx-2_data/…  .dds.phyre compilados (DX11 × GCM)
-    edits/                   artefatos de edição (events/objects/help/macro)
 ```
 
 - **Escrita**: sempre no subtree da plataforma ativa
-  (`common.ModsPathFor`/`ModsEditsDir`/`ModsImagesRoot`). Trocar de
-  plataforma **não** muda a raiz — muda o subtree lido/escrito, então a
-  tradução de uma não vaza para a outra.
+  (`common.ModsPathFor`/`ModsExportsDir`/`ModsImagesRoot`). Os caminhos de
+  `mods`/`translated`/`exports` são **globais** (iguais nas três plataformas);
+  a pasta é que separa por plataforma (`<mods>/<plataforma>`,
+  `<exports>/<plataforma>`).
 - **Leitura** (`getModdedFile`/`ResolveModsCIPath`): o subtree da plataforma
   ativa vence; no **Steam** o layout antigo (`<game>/mods/<rel>` e
   `<mods>/<rel>`) continua legível como fallback — foi lá que o store
@@ -304,9 +315,13 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
 - **O que é portátil**: os artefatos de texto de `translated/text` (v3, com
   chave) e os `.dds/.png` de `images/`. O que é **por plataforma**: os
   binários reconstruídos (`ffx_ps2`), os `.dds.phyre` (`ffx_data`/
-  `ffx-2_data`) e os artefatos de `edits/` (gerados sobre o pristine da
+  `ffx-2_data`) e os artefatos de `exports/` (gerados sobre o pristine da
   plataforma — o CONTEÚDO deles é portátil pela chave, o arquivo fica no
   subtree de quem exportou).
+- **Layout compartilhado**: a resolução desses caminhos vive em
+  `internal/shared/modslayout` (pacote neutro, sem família); o FFX monta o
+  `Layout` com `ModsRoot()`/`CurrentPlatform()`/`ExportsLocation`. É o mesmo
+  código que o FF13 vai usar quando migrar para o layout por plataforma.
 - Distribuição: `psarc build -mods <ModsRoot>` acha o subtree do PS3 sozinho
   (`-platform` força); `ps3import` grava com `-out <ModsRoot>/ps3`.
 
@@ -350,7 +365,7 @@ arquivo (`os.Rename`/cópia em streaming), não reescritas.
   gravar, `CheckFreeSpace` compara o plano (`PlannedBytes`) com o espaço
   livre (`disk_windows.go`/`disk_other.go`).
 - **Fluxo no app**: `mods/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` são o
-  conteúdo; `edits/`, `translated/` e `images/` ficam de fora. A saída padrão
+  conteúdo; `exports/`, `translated/` e `images/` ficam de fora. A saída padrão
   é `<mods>/repack/<plataforma>`, sempre **fora da árvore do jogo**.
 - **No PS3** o mesmo writer gera o `FFX_Data.psarc` completo; no **PS4** cada
   parte é um arquivo independente e o conjunto é reproduzido parte a parte.
@@ -437,7 +452,7 @@ O store real ainda é **v1**:
 | Local | Conteúdo | Versão |
 |---|---|---|
 | `translated/text` | 17 JSON + 16 PO + 7 `.strings` (~12 MB) | v1 (sem `format_version`/`version=`) |
-| `edits/` | 26 JSON, 27 `.strings`, 19 CSV, 18 XLSX, 18 PO (~506 MB) + 2 `.lg`/1 `.rar` legados | v1 |
+| `edits/` (layout antigo; hoje `exports/<plataforma>`) | 26 JSON, 27 `.strings`, 19 CSV, 18 XLSX, 18 PO (~506 MB) + 2 `.lg`/1 `.rar` legados | v1 |
 | `ffx_ps2/` | 2.946 binários de texto (12,5 MB) | — (a tradução de verdade) |
 | `ffx_data/` | 469 `.dds.phyre` (60 MB) | — (build de imagem) |
 | `images/` | 25 `.dds` + 25 `.png` (13 MB) | — (fontes de imagem) |
@@ -445,16 +460,23 @@ O store real ainda é **v1**:
 - Artefato v1 **não é importável** pelo app novo (o import exige
   `source`/`target`). Mas a tradução mora nos binários de `mods/ffx_ps2` e
   `mods/ffx_data`: a migração é **reexportar** com o app novo (data/ pristine
-  + mods/ traduzido), o que gera os artefatos v3 com chave em `edits/`.
+  + mods/ traduzido), o que gera os artefatos v3 com chave em
+  `exports/<plataforma>`.
   O caminho "app antigo → importar v1 → salvar em mods/ → app novo" só é
   necessário para quem guarda apenas o artefato, sem os binários.
-- Os v1 de `translated/text`/`edits` podem ficar onde estão (não são lidos
-  pelos fluxos novos); o reexport v3 convive. Recomendado limpar depois de
-  conferir o reexport.
+- Os v1 de `translated/text`/`edits` (pasta antiga) podem ficar onde estão
+  (não são lidos pelos fluxos novos); o reexport v3 convive em `exports/`.
+  Recomendado limpar depois de conferir o reexport.
 - No primeiro start após a troca, o app lê o layout antigo (`<game>/mods/…`)
   no Steam como fallback e grava no layout novo
-  (`<mods>/steam/{ffx_ps2,ffx_data,edits}`). Nada é movido automaticamente;
-  copiar o store antigo para `<mods>/steam/` é opcional (o fallback já o lê).
+  (`<mods>/steam/{ffx_ps2,ffx_data}` + `exports/steam`). Nada é movido
+  automaticamente; copiar o store antigo para o layout novo é opcional (o
+  fallback já o lê no Steam).
+- **Reset de layout (`LayoutVersion`)**: config anterior ao formato atual
+  (`ModsLocation`/`TranslateLocation`/`ExportsLocation`) volta aos defaults
+  `<app>/data/mods`, `<mods>/translated` e `<mods>/exports` uma única vez; só
+  o caminho do jogo é preservado. Mudar a pasta mods no diálogo também reseta
+  translated/exports para os defaults dentro da nova raiz.
 
 ## Observabilidade e logs de sessão
 

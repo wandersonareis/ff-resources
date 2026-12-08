@@ -26,7 +26,7 @@ import (
 	loggingService "ffresources/internal/shared/logging"
 )
 
-// modsGameDirs são as raízes do mods que viram conteúdo do archive. edits/,
+// modsGameDirs são as raízes do mods que viram conteúdo do archive. exports/,
 // translated/, images/ e o resto são artefatos (não entram no repack).
 var modsGameDirs = []string{"ffx_ps2", "ffx_data", "ffx-2_data"}
 

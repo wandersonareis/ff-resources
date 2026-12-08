@@ -47,13 +47,13 @@ func TestPS4TextLockitReal(t *testing.T) {
 	svc := NewMetadataService(nil)
 
 	// Validação da instalação e raiz da sidebar: a pasta real precisa ser
-	// aceita como PS4 e as 13+8 partes listadas.
+	// aceita como PS4 e as partes da VERSÃO ATIVA (13 FFX) listadas.
 	val := ValidateGameInstallAt(root)
 	if !val.OK || val.Platform != "ps4" {
 		t.Fatalf("ValidateGameInstallAt: %+v", val)
 	}
-	if len(val.Containers) < 21 {
-		t.Fatalf("containers = %d (esperado 13 FFX + 8 FFX-2)", len(val.Containers))
+	if len(val.Containers) < 13 {
+		t.Fatalf("containers = %d (esperado 13 do FFX)", len(val.Containers))
 	}
 	roots, err := svc.ListVbfRoots()
 	if err != nil {

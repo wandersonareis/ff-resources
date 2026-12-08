@@ -244,15 +244,15 @@ func isContentVbf(name string) bool {
 }
 
 // modsTreeIgnored são subdiretórios de mods/ que NÃO são arquivos do jogo:
-// artefatos de export (edits/), imagens extraídas (images/) e a árvore de
+// artefatos de export (exports/), imagens extraídas (images/) e a árvore de
 // tradução reimportável (translated/). Tudo o resto em mods/ é o espelho de
 // um caminho do jogo.
 var modsTreeIgnored = map[string]bool{
-	"edits":              true,
-	common.ModsImagesDir: true,
-	"translated":         true,
-	"extracted":          true,
-	"reimported":         true,
+	common.ModsExportsDirName: true,
+	common.ModsImagesDir:      true,
+	common.ModsTranslatedDir:  true,
+	"extracted":               true,
+	"reimported":              true,
 }
 
 // vbfSyncSeen guarda a assinatura (lista ordenada dos órfãos) já avisada

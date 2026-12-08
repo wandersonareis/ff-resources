@@ -15,11 +15,11 @@ func TestDefaultEventsJSONPathPrefersNewAndFallsBack(t *testing.T) {
 	common.GameFilesRoot = root
 	t.Cleanup(func() { common.GameFilesRoot = prev })
 
-	edits := filepath.Join(common.ModsDirFor(), "edits")
-	if err := os.MkdirAll(edits, 0o755); err != nil {
+	exports := common.ModsExportsDir()
+	if err := os.MkdirAll(exports, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	legacy := filepath.Join(edits, common.WithVersionSuffixFor("events_all_localizations.json", common.GameVersionFFX))
+	legacy := filepath.Join(exports, common.WithVersionSuffixFor("events_all_localizations.json", common.GameVersionFFX))
 	if err := os.WriteFile(legacy, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestDefaultEventsJSONPathPrefersNewAndFallsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newPath := filepath.Join(edits, common.WithVersionSuffixFor("events_all_localizations"+current+".json", common.GameVersionFFX))
+	newPath := filepath.Join(exports, common.WithVersionSuffixFor("events_all_localizations"+current+".json", common.GameVersionFFX))
 	if err := os.WriteFile(newPath, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}

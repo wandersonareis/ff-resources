@@ -1,7 +1,7 @@
 'use client';
 
 import { FolderOpen, Search } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { HasUnsavedEdits } from '@/bindings/ffresources/apps/ffx/backend/service/app';
 import {
   ResolveEnableModsChange,
@@ -30,6 +30,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   commitEnableMods,
+  commitExportsLocation,
   commitGameExeLocation,
   commitGameLocation,
   commitModsLocation,
@@ -40,14 +41,16 @@ import {
 import { editDraft } from '@/lib/ffx/edit-draft';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 
-type FieldKey = 'gameExe' | 'gameFiles' | 'mods' | 'translate';
-type DirectoryKey = Extract<FieldKey, 'gameFiles' | 'mods' | 'translate'>;
+type FieldKey = 'gameExe' | 'gameFiles' | 'mods' | 'translate' | 'exports';
+type DirectoryKey = Extract<FieldKey, 'gameFiles' | 'mods' | 'translate' | 'exports'>;
 
 interface DirectoryField {
   key: DirectoryKey;
   label: string;
   hint: string;
   dialogTitle: string;
+  /** Exemplo de caminho (placeholder do input). */
+  placeholder: string;
 }
 
 /** Commits por campo — actions do store (otimista + eco do backend). */
@@ -55,6 +58,7 @@ const COMMIT: Record<DirectoryKey, (path: string) => Promise<void>> = {
   gameFiles: commitGameLocation,
   mods: commitModsLocation,
   translate: commitTranslateLocation,
+  exports: commitExportsLocation,
 };
 
 const DIRECTORY_FIELDS: DirectoryField[] = [
@@ -63,18 +67,28 @@ const DIRECTORY_FIELDS: DirectoryField[] = [
     label: 'Arquivos originais do jogo',
     hint: 'Padrão: <execução>/data',
     dialogTitle: 'Selecione a pasta dos arquivos originais do jogo',
+    placeholder: '',
   },
   {
     key: 'mods',
     label: 'Artefatos de tradução (mods)',
-    hint: 'Padrão: <jogo>/mods',
+    hint: 'Padrão: <app>/data/mods — ao lado do app, fora da árvore do jogo. Dentro: <plataforma>/{ffx_ps2,ffx_data,ffx-2_data}, translated/ e exports/.',
     dialogTitle: 'Selecione a pasta dos artefatos de tradução',
+    placeholder: '<app>/data/mods',
   },
   {
     key: 'translate',
     label: 'Arquivos traduzidos (reimport)',
-    hint: 'Padrão: <mods>/translated',
+    hint: 'Padrão: <mods>/translated — as pastas text/ e images/',
     dialogTitle: 'Selecione a pasta dos arquivos traduzidos',
+    placeholder: '<mods>/translated',
+  },
+  {
+    key: 'exports',
+    label: 'Artefatos de exportação (texto)',
+    hint: 'Padrão: <mods>/exports — JSON/.strings/CSV/XLSX/PO e macrodic.',
+    dialogTitle: 'Selecione a pasta dos artefatos de exportação',
+    placeholder: '<mods>/exports',
   },
 ];
 
@@ -126,12 +140,41 @@ function gameFilesPlaceholder(platform: string): string {
 function gameFilesHint(platform: string): string {
   switch (platform) {
     case 'ps3':
-      return 'PS3: pasta original do jogo (PS3_GAME/USRDIR). O app lê o FFX_Data.psarc direto, sem extrair; as pastas soltas (LocKit, Sound, Video) são mescladas. Cada plataforma lembra o seu caminho.';
+      return 'PS3: pasta original do jogo (PS3_GAME/USRDIR).';
     case 'ps4':
-      return 'PS4: pasta do dump (eboot.bin + FFX_Data_P1..P13.psarc). O app abre todas as partes como uma árvore só, sem extrair; as edições ficam em mods/ps4. Cada plataforma lembra o seu caminho.';
+      return 'PS4: pasta do dump (eboot.bin + FFX_Data_P1..P13.psarc). O app abre todas as partes como uma árvore; as edições ficam em mods/ps4.';
     default:
-      return 'Steam: pasta data/ do jogo (ou a extraída do .vbf). Cada plataforma lembra o seu caminho.';
+      return 'Steam: pasta data/ do jogo (ou a extraída do .vbf).';
   }
+}
+
+/**
+ * Aviso da plataforma ATIVA: cada uma tem a sua pasta e os arquivos que a
+ * tradução realmente precisa. O texto lista só a plataforma escolhida — nada
+ * de um parágrafo único cobrindo as três.
+ */
+function platformNotice(platform: string): ReactNode {
+  switch (platform) {
+    case 'ps3':
+      return 'PS3: aponte a pasta original do jogo (PS3_GAME/USRDIR) ou a árvore extraída. Para traduzir, o app lê o FFX_Data.psarc (FFX) ou o FFX-2_Data.psarc (FFX-2).';
+    case 'ps4':
+      return (
+        <>
+          <strong>PS4</strong>: aponte a pasta do dump (<code>eboot.bin</code> + partes). Para
+          traduzir, o app abre as partes <code>FFX_Data_P1..P13.psarc</code> (FFX) ou{' '}
+          <code>FFX-2_Data_P1..P8.psarc</code> (FFX-2) como uma árvore.
+        </>
+      );
+    default:
+      return 'Steam: aponte a pasta data/ do jogo (ou a extraída do .vbf). O executável (FFX.exe/FFX-2.exe) define as raízes .vbf; o texto e as texturas DX11 vêm do container.';
+  }
+}
+
+/** Aviso do store de mods no console: texto somente leitura; imagem por codec. */
+function consoleTextNotice(platform: string): string {
+  const name = platform === 'ps4' ? 'PS4' : 'PS3';
+  const codec = platform === 'ps4' ? 'GNM' : 'GCM';
+  return `Texto: a tradução existente é lida do store de mods compartilhado (somente leitura por enquanto). Salvar edições no ${name} ainda é TODO — exige reconstruir o binário da plataforma. Imagens: continuam por plataforma — o ${name} usa ${codec}.`;
 }
 
 /**
@@ -159,14 +202,18 @@ export function ConfigDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-160">
+      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-3 sm:max-w-160">
         {/* Header fica AQUI (radix DialogTitle exige o root Dialog); na
             janela filha o mesmo papel é do titlebar do WindowChrome. */}
         <DialogHeader>
           <DialogTitle>Configurações</DialogTitle>
           <DialogDescription className="sr-only">Diretórios usados pelo app</DialogDescription>
         </DialogHeader>
-        <ConfigDialogContent />
+        {/* Altura limitada + rolagem: o formulário cresce com os inputs e
+            não pode empurrar o header/fechar para fora da tela. */}
+        <div className="-mr-1 min-h-0 flex-1 overflow-y-auto pr-1">
+          <ConfigDialogContent />
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -238,6 +285,7 @@ export function ConfigDialogContent() {
     gameFiles: config.gameFilesLocation,
     mods: config.modsLocation,
     translate: config.translateLocation,
+    exports: config.exportsLocation,
   };
 
   const shownValue = (key: FieldKey): string =>
@@ -411,21 +459,13 @@ export function ConfigDialogContent() {
               PlayStation 4
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            A pasta do jogo é por plataforma: trocar a plataforma carrega o último caminho apontado
-            nela. PS3: aponte a pasta ORIGINAL do jogo (<code>PS3_GAME/USRDIR</code>, com o{' '}
-            <code>FFX_Data.psarc</code> e as pastas soltas). PS4: aponte a pasta do dump (
-            <code>eboot.bin</code> + <code>FFX_Data_P1..P13.psarc</code>). O app lê o PSARC direto,{' '}
-            <strong>sem extrair</strong>. Steam: texturas DX11, <code>.vbf</code> e o executável.
-          </p>
+          <p className="text-xs text-muted-foreground">{platformNotice(config.platform)}</p>
           {config.platform !== 'steam' ? (
             <p className="text-xs text-muted-foreground">{psarcStatusText(config)}</p>
           ) : null}
           {config.platform !== 'steam' ? (
             <p className="text-xs text-muted-foreground" data-shared-text-mods="">
-              Texto: a tradução existente é lida do store de mods compartilhado (somente leitura por
-              enquanto). Salvar edições desse store no PS3/PS4 ainda é TODO — exige reconstruir o
-              binário da plataforma. Imagens continuam por plataforma (GCM × GNM × DX11).
+              {consoleTextNotice(config.platform)}
             </p>
           ) : null}
         </div>
@@ -527,6 +567,24 @@ export function ConfigDialogContent() {
             ) : null}
           </div>
         ) : null}
+        <div className="flex items-start gap-2 pt-2">
+          <Checkbox
+            id="EnableMods"
+            checked={config.enableMods}
+            onCheckedChange={(v) => void onToggleMods(Boolean(v))}
+          />
+          <div className="grid gap-1 leading-none">
+            <Label htmlFor="EnableMods" className="cursor-pointer">
+              Preferir binários traduzidos (mods)
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Ao carregar, usa primeiro os binários salvos em
+              <code className="mx-1">mods/</code>e cai para os originais quando não existirem — a
+              tradução continua de onde parou. O import de JSON/strings grava os binários nessa
+              pasta.
+            </p>
+          </div>
+        </div>
         {DIRECTORY_FIELDS.map((field) => (
           <div key={field.key} className="flex items-center gap-2">
             <div className="grid flex-1 gap-1.5">
@@ -535,7 +593,9 @@ export function ConfigDialogContent() {
                 id={field.key}
                 value={shownValue(field.key)}
                 placeholder={
-                  field.key === 'gameFiles' ? gameFilesPlaceholder(config.platform) : undefined
+                  field.key === 'gameFiles'
+                    ? gameFilesPlaceholder(config.platform)
+                    : field.placeholder
                 }
                 onChange={(e) => setEditing({ key: field.key, text: e.target.value })}
                 onBlur={() => onFieldBlur(field.key)}
@@ -562,24 +622,6 @@ export function ConfigDialogContent() {
             </Button>
           </div>
         ))}
-      </div>
-
-      <div className="flex items-start gap-2 pt-2">
-        <Checkbox
-          id="EnableMods"
-          checked={config.enableMods}
-          onCheckedChange={(v) => void onToggleMods(Boolean(v))}
-        />
-        <div className="grid gap-1 leading-none">
-          <Label htmlFor="EnableMods" className="cursor-pointer">
-            Preferir binários traduzidos (mods)
-          </Label>
-          <p className="text-xs text-muted-foreground">
-            Ao carregar, usa primeiro os binários salvos em
-            <code className="mx-1">mods/</code>e cai para os originais quando não existirem — a
-            tradução continua de onde parou. O import de JSON/strings grava os binários nessa pasta.
-          </p>
-        </div>
       </div>
 
       <ModsToggleGuardDialog

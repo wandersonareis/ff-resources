@@ -5,29 +5,32 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"ffresources/internal/shared/modslayout"
 )
 
 const (
-	// ModsFolderName é o nome da pasta de mods (raiz do overlay de tradução).
-	ModsFolderName = "mods"
-	// ModsTranslatedDir guarda os artefatos de tradução (texto e imagens):
-	// COMPARTILHADO entre plataformas (é a fonte portátil da tradução).
-	ModsTranslatedDir = "translated"
-	// ModsImagesDir guarda os artefatos de imagem extraídos (.dds/.png) com
-	// o caminho interno do .vbf — irmão de edits, que é SÓ de texto.
-	// Compartilhado entre plataformas (o .dds.phyre compilado é por
-	// plataforma).
-	ModsImagesDir = "images"
-	// ModsEditsDirName guarda os artefatos de edição de texto (por platforma).
-	ModsEditsDirName = "edits"
-	DirData          = "data"
-	DirTranslated    = "translated"
+	// Os nomes do layout ficam no pacote neutro `modslayout` (compartilhado
+	// com o FF13 quando ele migrar); aqui são aliases para o resto do FFX.
+	ModsFolderName     = modslayout.FolderName
+	ModsTranslatedDir  = modslayout.TranslatedDir
+	ModsImagesDir      = modslayout.ImagesDir
+	ModsExportsDirName = modslayout.ExportsDir
+	DirData            = modslayout.DataDir
+	DirTranslated      = modslayout.TranslatedDir
 )
 
 // DefaultTranslatedDir deriva o diretório de tradução de uma raiz de mods:
 // <mods>/translated. Usado quando não há valor no config.json.
 func DefaultTranslatedDir(modsRoot string) string {
-	return filepath.Join(modsRoot, ModsTranslatedDir)
+	return modslayout.DefaultTranslatedDir(modsRoot)
+}
+
+// DefaultExportsDir deriva a raiz dos artefatos de exportação de uma raiz de
+// mods: <mods>/exports. O caminho é GLOBAL — a subpasta de plataforma é
+// acrescentada por ModsExportsDir.
+func DefaultExportsDir(modsRoot string) string {
+	return modslayout.DefaultExportsDir(modsRoot)
 }
 
 var (
@@ -44,11 +47,16 @@ var (
 	// — sem isso, um ModsLocation de outra instalação continuaria em uso.
 	//
 	// O texto e os binários de cada plataforma vivem em
-	// <mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data,edits}: Steam e PS3
-	// têm os MESMOS caminhos internos com bytes diferentes, então a cópia
-	// entre plataformas/distribuição é um diretório só.
+	// <mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}; os artefatos de
+	// exportação ficam em <mods>/exports/<plataforma>: Steam e PS3 têm os
+	// MESMOS caminhos internos com bytes diferentes, então a cópia entre
+	// plataformas/distribuição é um diretório só.
 	modsRootConfigured string
 	modsRootForRoot    string
+	// modsExportsRootConfigured é a raiz dos artefatos de exportação
+	// (config ExportsLocation): GLOBAL, igual nas três plataformas — a
+	// separação por plataforma é interna (<raiz>/<plataforma>).
+	modsExportsRootConfigured string
 )
 
 // SetModsRoot configura a raiz de mods (config ModsLocation). Vazio volta a
@@ -60,6 +68,18 @@ func SetModsRoot(path string) {
 		modsRootConfigured = filepath.Clean(modsRootConfigured)
 	}
 	modsRootForRoot = GameFilesRoot
+}
+
+// SetModsExportsRoot configura a raiz dos artefatos de exportação (config
+// ExportsLocation). O caminho é GLOBAL (igual nas três plataformas); a
+// subpasta de plataforma continua sendo acrescentada por ModsExportsDir.
+// Vazio volta ao default <mods>/exports.
+func SetModsExportsRoot(root string) {
+	root = strings.TrimSpace(root)
+	if root != "" {
+		root = filepath.Clean(root)
+	}
+	modsExportsRootConfigured = root
 }
 
 // ModsRoot devolve a raiz de mods configurada (quando aplicada à árvore
@@ -74,35 +94,31 @@ func ModsRoot() string {
 	return filepath.Join(GameFilesRoot, ModsFolderName)
 }
 
+// modsLayout monta o layout neutro do overlay (modslayout) com o estado
+// atual do FFX: raiz do config, plataforma ativa e raiz de exportação
+// global (ExportsLocation).
+func modsLayout() modslayout.Layout {
+	return modslayout.New(ModsRoot(), CurrentPlatform().String(), modsExportsRootConfigured)
+}
+
 // ModsDirFor devolve a raiz do overlay da PLATAFORMA ATIVA:
 // <mods>/<plataforma>. É onde ficam os binários reconstruídos (ffx_ps2/…,
-// ffx_data/…) e os artefatos de edição (edits/).
+// ffx_data/…).
 func ModsDirFor() string {
-	root := ModsRoot()
-	if root == "" {
-		return ""
-	}
-	return filepath.Join(root, CurrentPlatform().String())
+	return modsLayout().PlatformDir()
 }
 
 // ModsImagesRoot devolve a raiz dos artefatos de imagem extraídos
 // (<mods>/images) — compartilhada: o .dds/.png é o mesmo nas plataformas.
 func ModsImagesRoot() string {
-	root := ModsRoot()
-	if root == "" {
-		return ""
-	}
-	return filepath.Join(root, ModsImagesDir)
+	return modsLayout().ImagesDir()
 }
 
-// ModsEditsDir devolve a raiz dos artefatos de edição de texto da
-// plataforma ativa (<mods>/<plataforma>/edits).
-func ModsEditsDir() string {
-	dir := ModsDirFor()
-	if dir == "" {
-		return ""
-	}
-	return filepath.Join(dir, ModsEditsDirName)
+// ModsExportsDir devolve a pasta dos artefatos de exportação de texto da
+// plataforma ativa: <ExportsLocation>/<plataforma>. O caminho configurado é
+// GLOBAL — é a pasta que separa por plataforma.
+func ModsExportsDir() string {
+	return modsLayout().ExportsDir()
 }
 
 // IsTextRelPath informa se o caminho relativo pertence à árvore de texto
@@ -116,8 +132,7 @@ func IsTextRelPath(path string) bool {
 // relativo do jogo: SEMPRE <mods>/<plataforma>/<rel> (a plataforma ativa é a
 // única que escreve; o store da outra fica intocado).
 func ModsPathFor(rel string) string {
-	rel = filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
-	return filepath.Join(ModsDirFor(), rel)
+	return modsLayout().PathFor(rel)
 }
 
 // legacyModsPaths são os caminhos do layout ANTIGO (antes do ModsRoot por

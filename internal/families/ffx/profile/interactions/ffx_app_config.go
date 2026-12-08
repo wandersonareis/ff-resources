@@ -54,7 +54,17 @@ type AppConfig struct {
 	// janela de atualização (HTML estático, sem localStorage) seguir o
 	// tema do app. Ver docs/updater.md §5.
 	theme string
+	// layoutVersion marca a versão do layout de pastas do mods. Config antiga
+	// (sem a chave = 0) reseta ModsLocation/TranslateLocation/ExportsLocation
+	// para os defaults uma única vez; o caminho do jogo é preservado.
+	layoutVersion int
 }
+
+// currentLayoutVersion é a versão ATUAL do layout de pastas do mods:
+// <app>/data/mods com translated/ e exports/ dentro, e a subpasta de
+// plataforma separando binários e exportações. Incrementar dispara o reset
+// dos três caminhos derivados na próxima carga.
+const currentLayoutVersion = 1
 
 type appConfigJSON struct {
 	Locations       map[string]string  `json:"Locations"`
@@ -63,17 +73,19 @@ type appConfigJSON struct {
 	GameExeLocation string             `json:"GameExeLocation,omitempty"`
 	Theme           string             `json:"Theme,omitempty"`
 	Platform        string             `json:"Platform,omitempty"`
+	LayoutVersion   int                `json:"LayoutVersion,omitempty"`
 }
 
 func NewAppConfig() *AppConfig {
 	filePath := filepath.Join(common.GetExecDir(), "config", "config.json")
 
 	c := &AppConfig{
-		filePath:    filePath,
-		locations:   defaultLocations(),
-		gameVersion: common.GameVersionFFX,
-		enableMods:  true,   // mods-first é o comportamento padrão
-		theme:       "dark", // mesmo default do Providers (next-themes)
+		filePath:      filePath,
+		locations:     defaultLocations(),
+		gameVersion:   common.GameVersionFFX,
+		enableMods:    true,   // mods-first é o comportamento padrão
+		theme:         "dark", // mesmo default do Providers (next-themes)
+		layoutVersion: currentLayoutVersion,
 	}
 
 	if err := c.FromJson(); err != nil {
@@ -91,8 +103,9 @@ func NewAppConfig() *AppConfig {
 
 // defaultLocations monta os diretórios padrão a partir do diretório do
 // executável e dos nomes em common. GameFiles = <exec>/data; Mods =
-// <gamefiles>/mods; Translate é derivado: <mods>/translated — é a raiz do
-// import de texto e de imagens.
+// <exec>/data/mods; Translate = <mods>/translated; Exports = <mods>/exports.
+// Os três últimos são GLOBAIS (iguais nas três plataformas) — a separação por
+// plataforma é interna (<mods>/<plataforma> e <exports>/<plataforma>).
 func defaultLocations() map[string]string {
 	execDir := common.GetExecDir()
 	gameDir := filepath.Join(execDir, common.DirData)
@@ -107,27 +120,19 @@ func defaultLocations() map[string]string {
 		"PS3GameFilesLocation":   "",
 		"PS4GameFilesLocation":   "",
 		// ModsLocation é a raiz dos artefatos/binários de tradução, SEPARADA
-		// da árvore do jogo (que pode ser somente leitura). Steam e PS3
-		// convivem nela: <mods>/<plataforma>/… + <mods>/translated e
-		// <mods>/images compartilhados.
+		// da árvore do jogo (que pode ser somente leitura) e ao lado do app.
+		// Steam e PS3 convivem nela: <mods>/<plataforma>/… + translated/ e
+		// images/ compartilhados + exports/<plataforma>.
 		"ModsLocation":      modsDir,
 		"TranslateLocation": common.DefaultTranslatedDir(modsDir),
+		"ExportsLocation":   common.DefaultExportsDir(modsDir),
 	}
 }
 
-// deriveModsLocation deriva o ModsRoot de um config antigo (sem a chave):
-// o pai do TranslateLocation quando ele é um …/translated (a raiz portátil),
-// senão <GameFilesLocation>/mods.
-func deriveModsLocation(locations map[string]string) string {
-	if tl := strings.TrimSpace(locations["TranslateLocation"]); tl != "" &&
-		strings.EqualFold(filepath.Base(tl), common.ModsTranslatedDir) {
-		return filepath.Dir(tl)
-	}
-	gameDir := strings.TrimSpace(locations["GameFilesLocation"])
-	if gameDir == "" {
-		gameDir = filepath.Join(common.GetExecDir(), common.DirData)
-	}
-	return filepath.Join(gameDir, common.ModsFolderName)
+// defaultModsDir é a raiz de mods padrão (<exec>/data/mods), usada quando a
+// chave está ausente/vazia e na migração de layout.
+func defaultModsDir() string {
+	return filepath.Join(common.GetExecDir(), common.DirData, common.ModsFolderName)
 }
 
 // ensureModsDerived preenche ModsLocation quando a chave está ausente/vazia.
@@ -136,7 +141,7 @@ func ensureModsDerived(locations map[string]string) {
 	if strings.TrimSpace(locations["ModsLocation"]) != "" {
 		return
 	}
-	locations["ModsLocation"] = deriveModsLocation(locations)
+	locations["ModsLocation"] = defaultModsDir()
 }
 
 // ensureTranslateDerived preenche TranslateLocation derivando do ModsLocation
@@ -151,6 +156,18 @@ func ensureTranslateDerived(locations map[string]string) {
 		strings.TrimSpace(locations["ModsLocation"]))
 }
 
+// ensureExportsDerived preenche ExportsLocation derivando do ModsLocation
+// atual quando a chave está ausente/vazia. O caminho é GLOBAL: a subpasta de
+// plataforma é acrescentada em runtime (<exports>/<plataforma>).
+func ensureExportsDerived(locations map[string]string) {
+	if strings.TrimSpace(locations["ExportsLocation"]) != "" {
+		return
+	}
+	ensureModsDerived(locations)
+	locations["ExportsLocation"] = common.DefaultExportsDir(
+		strings.TrimSpace(locations["ModsLocation"]))
+}
+
 func (c *AppConfig) validateConfig() error {
 	changed := false
 
@@ -160,7 +177,7 @@ func (c *AppConfig) validateConfig() error {
 	} else {
 		// Preenche chaves ausentes sem sobrescrever as definidas pelo usuário.
 		for key, defPath := range defaultLocations() {
-			if key == "TranslateLocation" || key == "ModsLocation" {
+			if key == "TranslateLocation" || key == "ModsLocation" || key == "ExportsLocation" {
 				continue
 			}
 			current, exists := c.locations[key]
@@ -176,15 +193,34 @@ func (c *AppConfig) validateConfig() error {
 				changed = true
 			}
 		}
-		// Mods e Translate derivam do gamefiles atual, não de constante fixa.
+	}
+
+	// Migração de layout: config anterior ao formato atual reseta os três
+	// caminhos derivados para os DEFAULTS (<app>/data/mods, translated e
+	// exports). Só o caminho do jogo é preservado. O marcador evita repetir
+	// o reset a cada carga.
+	if c.layoutVersion < currentLayoutVersion {
+		defaults := defaultLocations()
+		c.locations["ModsLocation"] = defaults["ModsLocation"]
+		c.locations["TranslateLocation"] = defaults["TranslateLocation"]
+		c.locations["ExportsLocation"] = defaults["ExportsLocation"]
+		c.layoutVersion = currentLayoutVersion
+		changed = true
+	} else {
+		// Chaves ausentes/vazias derivam dos defaults atuais.
 		beforeMods := strings.TrimSpace(c.locations["ModsLocation"])
 		ensureModsDerived(c.locations)
 		if strings.TrimSpace(c.locations["ModsLocation"]) != beforeMods {
 			changed = true
 		}
-		before := strings.TrimSpace(c.locations["TranslateLocation"])
+		beforeTranslate := strings.TrimSpace(c.locations["TranslateLocation"])
 		ensureTranslateDerived(c.locations)
-		if strings.TrimSpace(c.locations["TranslateLocation"]) != before {
+		if strings.TrimSpace(c.locations["TranslateLocation"]) != beforeTranslate {
+			changed = true
+		}
+		beforeExports := strings.TrimSpace(c.locations["ExportsLocation"])
+		ensureExportsDerived(c.locations)
+		if strings.TrimSpace(c.locations["ExportsLocation"]) != beforeExports {
 			changed = true
 		}
 	}
@@ -226,6 +262,7 @@ func (c *AppConfig) MarshalJSON() ([]byte, error) {
 		GameExeLocation: c.gameExeLoc,
 		Theme:           c.theme,
 		Platform:        c.GetPlatform().String(),
+		LayoutVersion:   c.layoutVersion,
 	})
 }
 
@@ -236,14 +273,16 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	}
 	// Mescla sobre os defaults: chaves ausentes/vazias no arquivo
 	// mantêm os diretórios padrão em vez de zerarem a config.
-	// Translate vazio deriva do ModsLocation (<mods>/translated).
+	// Translate/Exports vazios derivam do ModsLocation.
 	merged := defaultLocations()
 	// Remove os pré-derivados do default para serem recalculados a partir do
-	// GameFilesLocation/TranslateLocation efetivos (arquivo ou default).
+	// ModsLocation/TranslateLocation/ExportsLocation efetivos (arquivo ou
+	// default).
 	delete(merged, "TranslateLocation")
 	delete(merged, "ModsLocation")
+	delete(merged, "ExportsLocation")
 	for key, path := range aux.Locations {
-		if key == "TranslateLocation" || key == "ModsLocation" {
+		if key == "TranslateLocation" || key == "ModsLocation" || key == "ExportsLocation" {
 			continue
 		}
 		// Só entra o que o schema atual conhece (merged nasce com os
@@ -257,8 +296,9 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 			merged[key] = path
 		}
 	}
-	// Config antigo sem ModsLocation: deriva do TranslateLocation (o pai de
-	// …/translated, a raiz portátil) ou de <GameFilesLocation>/mods.
+	// Config antigo sem ModsLocation: usa o default ao lado do app; um valor
+	// persistido continua valendo (a migração de layout só roda no
+	// validateConfig, com o marcador LayoutVersion).
 	if p := strings.TrimSpace(aux.Locations["ModsLocation"]); p != "" {
 		merged["ModsLocation"] = p
 	} else {
@@ -269,7 +309,13 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	} else {
 		ensureTranslateDerived(merged)
 	}
+	if p := strings.TrimSpace(aux.Locations["ExportsLocation"]); p != "" {
+		merged["ExportsLocation"] = p
+	} else {
+		ensureExportsDerived(merged)
+	}
 	c.locations = merged
+	c.layoutVersion = aux.LayoutVersion
 	c.gameVersion = aux.GameVersion
 	// Caminho do executável: vazio mantém "sem VBF configurado" (a árvore
 	// vbf simplesmente não aparece na sidebar).

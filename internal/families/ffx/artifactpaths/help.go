@@ -12,20 +12,20 @@ import (
 )
 
 // HelpJSONPath resolve o caminho do artefato JSON único de help em
-// mods/edits (padrão dos demais kinds): [<prefix>]help_all_localizations
+// mods/exports (padrão dos demais kinds): [<prefix>]help_all_localizations
 // [_<versão>].json. prefix não vazio marca a origem do artefato (a
 // seleção completa da árvore) sem colidir com o canônico.
 func HelpJSONPath(version common.GameVersion, prefix string) (string, error) {
-	editsPath := common.ModsEditsDir()
-	if err := common.EnsurePathExists(editsPath); err != nil {
-		return "", fmt.Errorf("error creating edits directory: %w", err)
+	exportsPath := common.ModsExportsDir()
+	if err := common.EnsurePathExists(exportsPath); err != nil {
+		return "", fmt.Errorf("error creating exports directory: %w", err)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
 	}
 	name := prefix + "help_all_localizations" + langSuffix + ".json"
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
+	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
 func HelpJSONReadPath(version common.GameVersion, prefix string) (string, error) {

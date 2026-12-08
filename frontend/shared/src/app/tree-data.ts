@@ -105,7 +105,7 @@ export function allKindsFor(version: GameVersionId): EntryKind[] {
 /**
  * Fluxo novo (DTO): o backend envia o sumário canônico (id + key) e o DTO
  * estruturado sob demanda. Os artefatos de export/import são JSON + .strings
- * em mods/edits; não há mais árvore de diretórios nem .txt.
+ * em mods/exports; não há mais árvore de diretórios nem .txt.
  */
 export async function loadKindEntries(
   kind: EntryKind,
@@ -428,7 +428,7 @@ export function selectImageExportDir(version?: GameVersionId): Promise<string> {
   return api().selectImageExportDir(version);
 }
 
-/** Exporta a entrada em JSON + .strings (mods/edits). */
+/** Exporta a entrada em JSON + .strings (mods/exports). */
 export async function exportEntry(
   kind: EntryKind,
   id: string,
@@ -438,7 +438,7 @@ export async function exportEntry(
   return api().exportEntry(kind, id, version, langs);
 }
 
-/** Lê o artefato JSON padrão em mods/edits e aplica no binário. */
+/** Lê o artefato JSON padrão em mods/exports e aplica no binário. */
 export async function importEntry(
   kind: EntryKind,
   id: string,
@@ -477,7 +477,7 @@ export async function exportArtifactBatch(
 }
 
 /**
- * Resumo do destino do export para o toast: os artefatos saem em mods/edits
+ * Resumo do destino do export para o toast: os artefatos saem em mods/exports
  * (todos os kinds), então mostra a contagem + diretório (ou o caminho único).
  */
 export function exportDestination(paths: string[]): string {

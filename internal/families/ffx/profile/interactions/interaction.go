@@ -53,11 +53,27 @@ func resolveTranslatePath(config IAppConfig, modsRoot string) string {
 	return ""
 }
 
+// resolveExportsPath resolve a raiz dos artefatos de exportação
+// (config ExportsLocation). O caminho é GLOBAL — a subpasta da plataforma é
+// acrescentada por common.ModsExportsDir.
+func resolveExportsPath(config IAppConfig, modsRoot string) string {
+	if config != nil {
+		if path := config.GetLocation("ExportsLocation"); path != "" {
+			return path
+		}
+	}
+	if modsRoot != "" {
+		return common.DefaultExportsDir(modsRoot)
+	}
+	return ""
+}
+
 func defaultAppConfig() *AppConfig {
 	return &AppConfig{
-		filePath:    filepath.Join(common.GetExecDir(), "config", "config.json"),
-		locations:   defaultLocations(),
-		gameVersion: common.GameVersionFFX,
+		filePath:      filepath.Join(common.GetExecDir(), "config", "config.json"),
+		locations:     defaultLocations(),
+		gameVersion:   common.GameVersionFFX,
+		layoutVersion: currentLayoutVersion,
 	}
 }
 
@@ -91,8 +107,9 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 	// ModsRoot: config explícito ou <gamefiles>/mods. A troca de plataforma
 	// NÃO muda a raiz (a tradução deixa de vazar entre plataformas) — muda o
 	// subtree lido/escrito por ModsDirFor.
-	modsRoot := resolveModsPath(config, common.GameFilesRoot)
+	modsRoot := resolveModsPath(config)
 	common.SetModsRoot(modsRoot)
+	common.SetModsExportsRoot(resolveExportsPath(config, modsRoot))
 	translateDir := resolveTranslatePath(config, modsRoot)
 	s.mu.Lock()
 	s.TranslateLocation = newTranslateLocation(translateDir, config)
@@ -104,17 +121,14 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 }
 
 // resolveModsPath resolve a raiz de mods: config ModsLocation quando
-// apontado, senão <gamefiles>/mods (layout histórico).
-func resolveModsPath(config IAppConfig, gameFilesRoot string) string {
+// apontado, senão o default ao lado do app (<exec>/data/mods).
+func resolveModsPath(config IAppConfig) string {
 	if config != nil {
 		if p := strings.TrimSpace(config.GetLocation("ModsLocation")); p != "" {
 			return p
 		}
 	}
-	if gameFilesRoot == "" {
-		return ""
-	}
-	return filepath.Join(gameFilesRoot, common.ModsFolderName)
+	return filepath.Join(common.GetExecDir(), common.DirData, common.ModsFolderName)
 }
 
 // NewInteractionService devolve o singleton, criando na primeira chamada
