@@ -17,7 +17,6 @@ import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
 } from '@/components/dialogs/mods-toggle-guard-dialog';
-import { PsarcBuildDialog } from '@/components/dialogs/psarc-build-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -234,9 +233,6 @@ export function ConfigDialogContent() {
   // os inputs de caminho.
   const [pendingMods, setPendingMods] = useState<boolean | null>(null);
 
-  // Diálogo "Empacotar PSARC…" (repack do overlay num conjunto novo).
-  const [psarcBuildOpen, setPsarcBuildOpen] = useState(false);
-
   const storeValue: Record<FieldKey, string> = {
     gameExe: config.gameExeLocation,
     gameFiles: config.gameFilesLocation,
@@ -423,23 +419,7 @@ export function ConfigDialogContent() {
             <strong>sem extrair</strong>. Steam: texturas DX11, <code>.vbf</code> e o executável.
           </p>
           {config.platform !== 'steam' ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <p className="text-xs text-muted-foreground">{psarcStatusText(config)}</p>
-              {/* O PSARC continua SOMENTE LEITURA no uso normal: as edições
-                  vão para mods/ e o overlay as serve por cima (disco >
-                  PSARC). O repack gera um conjunto NOVO fora da árvore do
-                  jogo — nunca sobrescreve a fonte. */}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!config.psarcActive}
-                title="Gera um conjunto novo em <mods>/repack: entradas intocadas copiadas verbatim, só as alteradas recompressas."
-                onClick={() => setPsarcBuildOpen(true)}
-              >
-                Empacotar PSARC…
-              </Button>
-            </div>
+            <p className="text-xs text-muted-foreground">{psarcStatusText(config)}</p>
           ) : null}
           {config.platform !== 'steam' ? (
             <p className="text-xs text-muted-foreground" data-shared-text-mods="">
@@ -607,8 +587,6 @@ export function ConfigDialogContent() {
         onDecision={resolveModsGuard}
         onCancel={() => setPendingMods(null)}
       />
-
-      <PsarcBuildDialog open={psarcBuildOpen} onOpenChange={setPsarcBuildOpen} />
     </>
   );
 }

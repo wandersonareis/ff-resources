@@ -41,3 +41,8 @@ export function partSummary(part: PsarcBuildPart): string {
 export function countLabel(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+/** O repack só existe onde o jogo lê PSARC (PS3/PS4). */
+export function isPsarcPlatform(platform: string): boolean {
+  return platform === 'ps3' || platform === 'ps4';
+}

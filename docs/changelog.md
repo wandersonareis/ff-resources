@@ -47,10 +47,12 @@
   no resumo.
 - **App**: `PsarcService` (novo módulo de bindings) expõe
   `PsarcBuildDefaults`, `PreviewPsarcBuild`, `BuildPsarc` e
-  `SelectPsarcBuildDir`; o diálogo **"Empacotar PSARC…"** (configurações)
-  mostra as partes, escolhe a pasta de saída (padrão
+  `SelectPsarcBuildDir`; o diálogo **"Empacotar PSARC…"** (header, apenas
+  PS3/PS4) mostra as partes, escolhe a pasta de saída (padrão
   `<mods>/repack/<plataforma>`), grava o conjunto completo ou só as partes
-  alteradas e tem verificação profunda opcional.
+  alteradas e tem verificação profunda opcional. O botão do header tem um
+  cartão explicativo no hover, com delay padrão de 450 ms
+  (`hoverDelayMs`) para não abrir só de o ponteiro encostar.
 - **CLI**: `psarc build-set -in <pasta|psarc> -mods <mods> -out <dir>
   [-only-changed] [-verify] [-deep]` e `psarc verify -in <pasta|psarc>`.
 - **Fora do escopo**: sobrescrever a árvore do jogo (o repack sempre escreve

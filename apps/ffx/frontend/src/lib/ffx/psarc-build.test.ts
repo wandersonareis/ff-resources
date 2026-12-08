@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PsarcBuildPart } from '@/bindings/ffresources/internal/families/ffx/profile/common/models';
-import { countLabel, partActionLabel, partName, partSummary } from './psarc-build';
+import { countLabel, isPsarcPlatform, partActionLabel, partName, partSummary } from './psarc-build';
 
 function part(overrides: Partial<PsarcBuildPart>): PsarcBuildPart {
   return {
@@ -53,5 +53,14 @@ describe('countLabel', () => {
     expect(countLabel(1, 'parte', 'partes')).toBe('1 parte');
     expect(countLabel(13, 'parte', 'partes')).toBe('13 partes');
     expect(countLabel(0, 'parte', 'partes')).toBe('0 partes');
+  });
+});
+
+describe('isPsarcPlatform', () => {
+  it('só PS3 e PS4 têm repack', () => {
+    expect(isPsarcPlatform('ps3')).toBe(true);
+    expect(isPsarcPlatform('ps4')).toBe(true);
+    expect(isPsarcPlatform('steam')).toBe(false);
+    expect(isPsarcPlatform('')).toBe(false);
   });
 });

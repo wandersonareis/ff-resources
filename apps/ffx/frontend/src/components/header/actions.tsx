@@ -3,6 +3,7 @@
 import { Settings } from 'lucide-react';
 import { ExportFormatMenu } from '@/components/header/export-format-menu';
 import { LogWindowToggle } from '@/components/header/log-window-toggle';
+import { PsarcBuildButton } from '@/components/header/psarc-build-button';
 import { ThemeToggle } from '@/components/header/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -27,6 +28,7 @@ export function AppHeaderActions({ onOpenConfig }: { onOpenConfig: () => void })
           {shortcutTip(SHORTCUTS.config.label, SHORTCUTS.config.keys)}
         </TooltipContent>
       </Tooltip>
+      <PsarcBuildButton />
       <ExportFormatMenu />
       <ExportLangsMenu />
       <LogWindowToggle />
