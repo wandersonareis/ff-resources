@@ -12,6 +12,9 @@ import (
 type synthFile struct {
 	name string
 	data []byte
+	// raw grava o bloco sem compressão: zsize 0 para bloco cheio e zsize=len
+	// para o último bloco parcial (o caso que o leitor precisa distinguir).
+	raw bool
 }
 
 func zlibBlock(t *testing.T, data []byte) []byte {
@@ -31,20 +34,48 @@ func zlibBlock(t *testing.T, data []byte) []byte {
 }
 
 // writeSynthetic cria um PSARC mínimo com a tabela de nomes (entrada 0) e os
-// arquivos informados (um bloco zlib cada).
+// arquivos informados (um bloco zlib ou cru cada). Arquivo maior que um bloco
+// delega para o escritor com layout (contíguo).
 func writeSynthetic(t *testing.T, path string, files []synthFile) {
 	t.Helper()
+	for _, f := range files {
+		if len(f.data) > DefaultBlockSize {
+			writeAlignedPSARC(t, path, files, 0)
+			return
+		}
+	}
 	var names bytes.Buffer
 	for _, f := range files {
-		names.WriteString("/" + f.name + "\n")
+		names.WriteString("/")
+		names.WriteString(f.name)
+		names.WriteString("\n")
 	}
 	const blockSize = 65536
 	payloads := make([][]byte, 0, len(files)+1)
+	zsizes := make([]uint16, 0, len(files)+1)
 	sizes := make([]uint64, 0, len(files)+1)
-	payloads = append(payloads, zlibBlock(t, names.Bytes()))
+
+	namesPayload := zlibBlock(t, names.Bytes())
+	payloads = append(payloads, namesPayload)
+	zsizes = append(zsizes, uint16(len(namesPayload)))
 	sizes = append(sizes, uint64(names.Len()))
+
 	for _, f := range files {
-		payloads = append(payloads, zlibBlock(t, f.data))
+		if len(f.data) > blockSize {
+			t.Fatalf("arquivo %s tem %d bytes (máximo %d por bloco)", f.name, len(f.data), blockSize)
+		}
+		if f.raw {
+			payloads = append(payloads, f.data)
+			if len(f.data) == blockSize {
+				zsizes = append(zsizes, 0)
+			} else {
+				zsizes = append(zsizes, uint16(len(f.data)))
+			}
+		} else {
+			block := zlibBlock(t, f.data)
+			payloads = append(payloads, block)
+			zsizes = append(zsizes, uint16(len(block)))
+		}
 		sizes = append(sizes, uint64(len(f.data)))
 	}
 	startData := uint32(HeaderSize + (len(files)+1)*EntrySize + (len(files)+1)*2)
@@ -73,10 +104,10 @@ func writeSynthetic(t *testing.T, path string, files []synthFile) {
 		out = append(out, e...)
 	}
 	// zsize de cada bloco
-	for _, p := range payloads {
-		z := make([]byte, 2)
-		binary.BigEndian.PutUint16(z, uint16(len(p)))
-		out = append(out, z...)
+	for _, z := range zsizes {
+		b := make([]byte, 2)
+		binary.BigEndian.PutUint16(b, z)
+		out = append(out, b...)
 	}
 	for _, p := range payloads {
 		out = append(out, p...)
@@ -90,8 +121,8 @@ func TestOpenReadReplace(t *testing.T) {
 	dir := t.TempDir()
 	pristine := filepath.Join(dir, "a.psarc")
 	writeSynthetic(t, pristine, []synthFile{
-		{"a.bin", []byte("conteudo A")},
-		{"b.bin", []byte("conteudo B")},
+		{name: "a.bin", data: []byte("conteudo A")},
+		{name: "b.bin", data: []byte("conteudo B")},
 	})
 
 	a, err := Open(pristine)
@@ -164,8 +195,8 @@ func TestFilesUnderAndChildrenDirs(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "a.psarc")
 	writeSynthetic(t, path, []synthFile{
-		{"ffx_ps2/ffx/master/new_uspc/menu/a.bin", []byte("A")},
-		{"ffx_ps2/ffx/master/new_uspc/menu/b.bin", []byte("B")},
+		{name: "ffx_ps2/ffx/master/new_uspc/menu/a.bin", data: []byte("A")},
+		{name: "ffx_ps2/ffx/master/new_uspc/menu/b.bin", data: []byte("B")},
 	})
 	a, err := Open(path)
 	if err != nil {
@@ -179,5 +210,72 @@ func TestFilesUnderAndChildrenDirs(t *testing.T) {
 	kids := a.Children("ffx_ps2/ffx/master/new_uspc/menu")
 	if len(kids) != 2 || kids[0].Name != "a.bin" || kids[1].Name != "b.bin" {
 		t.Fatalf("Children menu = %#v", kids)
+	}
+}
+
+// TestReadRawBlocksStartingWithZlibMagic cobre o caso do PS4: bloco cru cujo
+// primeiro byte é 0x78 (header zlib) não pode ser descomprimido. O zsize é a
+// única informação que separa cru de comprimido.
+func TestReadRawBlocksStartingWithZlibMagic(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "raw.psarc")
+	partial := []byte{0x78, 0x9c, 0x03, 0x04, 0x05}
+	full := bytes.Repeat([]byte{0x78}, DefaultBlockSize)
+	full[1] = 0x9c
+	writeSynthetic(t, path, []synthFile{
+		{name: "raw_partial.bin", data: partial, raw: true},
+		{name: "raw_full.bin", data: full, raw: true},
+		{name: "normal.bin", data: []byte("conteudo comprimido")},
+	})
+
+	a, err := Open(path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer a.Close()
+	for name, want := range map[string][]byte{
+		"raw_partial.bin": partial,
+		"raw_full.bin":    full,
+		"normal.bin":      []byte("conteudo comprimido"),
+	} {
+		got, err := a.Read(name)
+		if err != nil {
+			t.Fatalf("Read %s: %v", name, err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("%s: %d bytes, conteúdo divergente (primeiros: %x)", name, len(got), got[:min(8, len(got))])
+		}
+	}
+
+	if probe, err := ProbeFile(path); err != nil {
+		t.Fatalf("ProbeFile: %v", err)
+	} else if probe.Header.FilesCount != 4 || probe.Size <= 0 {
+		t.Fatalf("ProbeFile inesperado: %+v", probe)
+	}
+}
+
+func TestProbeFileRejectsTruncatedAndUnknown(t *testing.T) {
+	dir := t.TempDir()
+	short := filepath.Join(dir, "short.psarc")
+	if err := os.WriteFile(short, []byte("PSAR"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProbeFile(short); err == nil {
+		t.Fatal("ProbeFile aceitou header truncado")
+	}
+
+	path := filepath.Join(dir, "ok.psarc")
+	writeSynthetic(t, path, []synthFile{{name: "a.bin", data: []byte("A")}})
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[0] = 'X'
+	bad := filepath.Join(dir, "bad.psarc")
+	if err := os.WriteFile(bad, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ProbeFile(bad); err == nil {
+		t.Fatal("ProbeFile aceitou magic inválido")
 	}
 }

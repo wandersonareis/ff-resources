@@ -1,5 +1,14 @@
 package dto
 
+// PsarcBuildDefaults é a carga inicial do diálogo "Empacotar PSARC…": se o
+// repack faz sentido com o estado atual (overlay PS3/PS4 aberto) e onde a
+// saída é sugerida por padrão.
+type PsarcBuildDefaults struct {
+	Available bool   `json:"available"`
+	Platform  string `json:"platform"`
+	OutDir    string `json:"out_dir"`
+}
+
 // AppConfigSnapshot espelha o config.json inteiro em um objeto só: é o
 // payload da consulta GetConfigSnapshot (carga inicial do store do
 // frontend) e do evento AppConfigChanged (re-emitido após cada setter —

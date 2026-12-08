@@ -17,6 +17,7 @@ import {
   type ModsGuardDecision,
   ModsToggleGuardDialog,
 } from '@/components/dialogs/mods-toggle-guard-dialog';
+import { PsarcBuildDialog } from '@/components/dialogs/psarc-build-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -233,6 +234,9 @@ export function ConfigDialogContent() {
   // os inputs de caminho.
   const [pendingMods, setPendingMods] = useState<boolean | null>(null);
 
+  // Diálogo "Empacotar PSARC…" (repack do overlay num conjunto novo).
+  const [psarcBuildOpen, setPsarcBuildOpen] = useState(false);
+
   const storeValue: Record<FieldKey, string> = {
     gameExe: config.gameExeLocation,
     gameFiles: config.gameFilesLocation,
@@ -421,20 +425,19 @@ export function ConfigDialogContent() {
           {config.platform !== 'steam' ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <p className="text-xs text-muted-foreground">{psarcStatusText(config)}</p>
-              {/*
-                TODO(ps3): repack do PSARC ("Build PSARC"), aplicando mods/ no
-                archive. Hoje o PSARC é somente leitura: as edições vão para
-                mods/ e o overlay as serve por cima (disco > PSARC).
-              */}
+              {/* O PSARC continua SOMENTE LEITURA no uso normal: as edições
+                  vão para mods/ e o overlay as serve por cima (disco >
+                  PSARC). O repack gera um conjunto NOVO fora da árvore do
+                  jogo — nunca sobrescreve a fonte. */}
               <Button
                 type="button"
                 size="sm"
                 variant="outline"
-                disabled
-                title="TODO: criar/repackar o PSARC ainda não implementado — as edições ficam em mods/."
-                data-psarc-create-todo=""
+                disabled={!config.psarcActive}
+                title="Gera um conjunto novo em <mods>/repack: entradas intocadas copiadas verbatim, só as alteradas recompressas."
+                onClick={() => setPsarcBuildOpen(true)}
               >
-                Criar PSARC (em breve)
+                Empacotar PSARC…
               </Button>
             </div>
           ) : null}
@@ -604,6 +607,8 @@ export function ConfigDialogContent() {
         onDecision={resolveModsGuard}
         onCancel={() => setPendingMods(null)}
       />
+
+      <PsarcBuildDialog open={psarcBuildOpen} onOpenChange={setPsarcBuildOpen} />
     </>
   );
 }
