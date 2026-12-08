@@ -757,8 +757,11 @@ export function createEntryView(version: GameVersionId): EntryView {
           // container (é o que a expansão usa como diretório inicial).
           id: vbfNodeId(root.path, { path: '', id: '' }),
           // PS3: a raiz é o FFX_Data.psarc (a sidebar diz "PSARC (…)"); no
-          // Steam é o nome do .vbf sem a extensão.
-          label: root.name.replace(/\.vbf$/i, '').replace(/\.psarc$/i, ''),
+          // Steam é o nome do .vbf sem a extensão. No PS4 a raiz é a P1 e o
+          // sufixo diz quantas partes foram abertas.
+          label: `${root.name.replace(/\.vbf$/i, '').replace(/\.psarc$/i, '')}${
+            root.parts && root.parts > 1 ? ` (${root.parts} partes)` : ''
+          }`,
           vbf: true,
           vbfRoot: root.path,
           vbfPath: '',

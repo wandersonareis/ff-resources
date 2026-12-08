@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/interactions"
 	"os"
 	"path/filepath"
 	"strings"
@@ -68,14 +69,26 @@ func (s *GameInstallService) EnsureGameInstallResolved() {
 	<-s.done
 }
 
-// ValidateGameInstall valida o caminho configurado agora.
+// ValidateGameInstall valida o caminho configurado agora. Steam usa o
+// executável; PS3/PS4 validam a pasta de dados (não há FFX.exe no console).
 func (s *GameInstallService) ValidateGameInstall() common.GameInstallValidation {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		if svc := interactions.NewInteractionService(); svc != nil {
+			if cfg := svc.FFXAppConfig(); cfg != nil {
+				return s.validate(cfg.GetLocation("GameFilesLocation"))
+			}
+		}
+	}
 	return s.validate(s.store.GetGameExeLocation())
 }
 
 // DetectGameInstall devolve os candidatos encontrados na Steam, já validados.
-// Nenhum erro é emitido; lista vazia significa "não encontrado".
+// Nenhum erro é emitido; lista vazia significa "não encontrado". A detecção
+// automática é só da Steam: PS3/PS4 são configurados por pasta.
 func (s *GameInstallService) DetectGameInstall() []common.DetectedGameInstall {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		return []common.DetectedGameInstall{}
+	}
 	roots := s.locateAll(ffxSteamAppID)
 	out := make([]common.DetectedGameInstall, 0, len(roots))
 	seen := map[string]bool{}
@@ -101,9 +114,12 @@ func (s *GameInstallService) DetectGameInstall() []common.DetectedGameInstall {
 // DetectAndApplyGameInstall tenta aplicar o primeiro candidato válido.
 // Caminho atual válido é mantido; sem candidato, devolve Found=false.
 func (s *GameInstallService) DetectAndApplyGameInstall() DetectionResult {
-	current := s.validate(s.store.GetGameExeLocation())
+	current := s.ValidateGameInstall()
 	if current.Configured && current.OK {
 		return DetectionResult{Found: true, Current: current}
+	}
+	if common.CurrentPlatform() != common.PlatformSteam {
+		return DetectionResult{Found: false, Current: current}
 	}
 	for _, candidate := range s.DetectGameInstall() {
 		if candidate.Validation.Configured && candidate.Validation.OK {
@@ -115,6 +131,9 @@ func (s *GameInstallService) DetectAndApplyGameInstall() DetectionResult {
 }
 
 func (s *GameInstallService) resolve() {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		return // PS3/PS4 não têm executável Steam; a pasta é configurada à mão.
+	}
 	current := s.store.GetGameExeLocation()
 	if current != "" {
 		validation := s.validate(current)

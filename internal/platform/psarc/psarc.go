@@ -1,6 +1,8 @@
 // Package psarc lê e reempacota arquivos PSARC (PlayStation Archive) v1.4
 // com blocos zlib — o container do FFX HD de PS3 (FFX_Data.psarc /
-// FFX-2_Data.psarc).
+// FFX-2_Data.psarc) e de PS4 (FFX_Data_P1..P13.psarc /
+// FFX-2_Data_P1..P8.psarc). As partes do PS4 são lidas como um Set
+// (ver set.go), com a primeira ocorrência vencendo.
 //
 // Layout (validado no FFX_Data.psarc real):
 //
@@ -118,28 +120,11 @@ func Open(path string) (*Archive, error) {
 		path:    path,
 		f:       f,
 		modTime: st.ModTime(),
-		Header: Header{
-			VersionMajor: be16(hdr[4:6]),
-			VersionMinor: be16(hdr[6:8]),
-			Compression:  string(hdr[8:12]),
-			StartOfDatas: be32(hdr[12:16]),
-			EntrySize:    be32(hdr[16:20]),
-			FilesCount:   be32(hdr[20:24]),
-			BlockSize:    be32(hdr[24:28]),
-			Flags:        be32(hdr[28:32]),
-		},
+		Header:  parseHeader(hdr),
 	}
-	if a.Header.Compression != "zlib" {
+	if err := validateHeader(a.Header); err != nil {
 		f.Close()
-		return nil, fmt.Errorf("psarc: compressão %q não suportada (só zlib)", a.Header.Compression)
-	}
-	if a.Header.EntrySize != EntrySize {
-		f.Close()
-		return nil, fmt.Errorf("psarc: entrySize=%d (esperado %d)", a.Header.EntrySize, EntrySize)
-	}
-	if a.Header.BlockSize == 0 || a.Header.FilesCount == 0 {
-		f.Close()
-		return nil, fmt.Errorf("psarc: header inválido (blockSize=%d filesCount=%d)", a.Header.BlockSize, a.Header.FilesCount)
+		return nil, err
 	}
 	tocLen := int(a.Header.FilesCount) * int(a.Header.EntrySize)
 	if int64(HeaderSize+tocLen) > size {
@@ -209,6 +194,70 @@ func (a *Archive) Close() error {
 	err := a.f.Close()
 	a.f = nil
 	return err
+}
+
+// parseHeader decodifica os 32 bytes do header.
+func parseHeader(hdr []byte) Header {
+	return Header{
+		VersionMajor: be16(hdr[4:6]),
+		VersionMinor: be16(hdr[6:8]),
+		Compression:  string(hdr[8:12]),
+		StartOfDatas: be32(hdr[12:16]),
+		EntrySize:    be32(hdr[16:20]),
+		FilesCount:   be32(hdr[20:24]),
+		BlockSize:    be32(hdr[24:28]),
+		Flags:        be32(hdr[28:32]),
+	}
+}
+
+// validateHeader confere os campos que o leitor usa.
+func validateHeader(h Header) error {
+	if h.Compression != "zlib" {
+		return fmt.Errorf("psarc: compressão %q não suportada (só zlib)", h.Compression)
+	}
+	if h.EntrySize != EntrySize {
+		return fmt.Errorf("psarc: entrySize=%d (esperado %d)", h.EntrySize, EntrySize)
+	}
+	if h.BlockSize == 0 || h.FilesCount == 0 {
+		return fmt.Errorf("psarc: header inválido (blockSize=%d filesCount=%d)", h.BlockSize, h.FilesCount)
+	}
+	return nil
+}
+
+// Probe é o retrato barato de um PSARC: header validado e tamanho em disco.
+type Probe struct {
+	Header Header
+	Size   int64
+}
+
+// ProbeFile valida o header de um PSARC sem ler TOC, zsizes ou a tabela de
+// nomes. É o que a validação da instalação usa para listar as partes do PS4
+// (e o FFX_Data.psarc do PS3) sem abrir o índice inteiro.
+func ProbeFile(path string) (Probe, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return Probe{}, err
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return Probe{}, err
+	}
+	hdr := make([]byte, HeaderSize)
+	if _, err := f.ReadAt(hdr, 0); err != nil {
+		return Probe{}, fmt.Errorf("psarc: header: %w", err)
+	}
+	if string(hdr[0:4]) != Magic {
+		return Probe{}, fmt.Errorf("psarc: magic %q inválido", string(hdr[0:4]))
+	}
+	h := parseHeader(hdr)
+	if err := validateHeader(h); err != nil {
+		return Probe{}, err
+	}
+	if h.VersionMajor != 1 || h.VersionMinor < 4 {
+		return Probe{}, fmt.Errorf("psarc: versão %d.%d não suportada (esperado 1.4+)", h.VersionMajor, h.VersionMinor)
+	}
+	return Probe{Header: h, Size: st.Size()}, nil
 }
 
 // Path devolve o caminho do PSARC.
@@ -331,6 +380,7 @@ func (a *Archive) ReadEntry(i int) ([]byte, error) {
 	remaining := e.Size
 	for b := uint64(0); b < blocks; b++ {
 		z := int(a.zsizes[int(e.ZIndex)+int(b)])
+		raw := z == 0
 		if z == 0 {
 			z = int(a.Header.BlockSize)
 		}
@@ -343,7 +393,12 @@ func (a *Archive) ReadEntry(i int) ([]byte, error) {
 		if remaining < bs {
 			want = int(remaining)
 		}
-		if z >= 2 && buf[0] == 0x78 {
+		// O bloco é cru quando o zsize é 0 (bloco cheio) ou igual ao tamanho
+		// descomprimido (último bloco parcial). O teste NÃO pode ser pelo
+		// primeiro byte: um bloco cru pode começar com 0x78 (header zlib) e
+		// o PS4 guarda muitos arquivos pequenos sem comprimir.
+		raw = raw || z == want
+		if !raw {
 			zr, err := zlib.NewReader(bytes.NewReader(buf))
 			if err != nil {
 				return nil, fmt.Errorf("psarc: zlib da entrada %d: %w", i, err)

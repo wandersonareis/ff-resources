@@ -99,3 +99,78 @@ func TestEffectiveRootPS3(t *testing.T) {
 		t.Fatalf("steam não deve normalizar: %q", got)
 	}
 }
+
+func TestDetectPlatformPS4Parts(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"FFX_Data_P1.psarc", "FFX_Data_P2.psarc", "FFX_Data_P10.psarc"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := DetectPlatform(root); got != PlatformPS4 {
+		t.Fatalf("partes PS4: %v (esperado ps4)", got)
+	}
+	parts := PS4PartPaths(root, GameVersionFFX)
+	if len(parts) != 3 {
+		t.Fatalf("PS4PartPaths = %#v", parts)
+	}
+	if n, ok := PS4PartNumber(parts[2]); !ok || n != 10 {
+		t.Fatalf("numeração natural = %d/%v (%s)", n, ok, parts[2])
+	}
+	if !IsPS4PartName("FFX-2_Data_P8.psarc") || IsPS4PartName("FFX_Data.psarc") {
+		t.Fatal("IsPS4PartName divergiu")
+	}
+}
+
+func TestDetectPlatformPS4MarkersDoNotConfusePS3(t *testing.T) {
+	ps4 := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(ps4, "sce_sys"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ps4, "eboot.bin"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectPlatform(ps4); got != PlatformPS4 {
+		t.Fatalf("eboot.bin/sce_sys: %v (esperado ps4)", got)
+	}
+
+	ps3 := t.TempDir()
+	if err := os.WriteFile(filepath.Join(ps3, "EBOOT.BIN"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ps3, "FFX_Data.psarc"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectPlatform(ps3); got != PlatformPS3 {
+		t.Fatalf("EBOOT.BIN/FFX_Data.psarc: %v (esperado ps3)", got)
+	}
+}
+
+func TestDetectPlatformGNMTexture(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "ffx_data", "gamedata", "ps3data", "x", "GNM")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := make([]byte, 16)
+	copy(h[0:4], "RYHP")
+	binary.LittleEndian.PutUint32(h[4:8], 88)
+	binary.LittleEndian.PutUint32(h[12:16], 0x474E4D02)
+	if err := os.WriteFile(filepath.Join(dir, "a.dds.phyre"), h, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectPlatform(root); got != PlatformPS4 {
+		t.Fatalf("textura GNM: %v (esperado ps4)", got)
+	}
+}
+
+func TestEffectiveRootPS4File(t *testing.T) {
+	root := t.TempDir()
+	file := filepath.Join(root, "FFX_Data_P1.psarc")
+	if err := os.WriteFile(file, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := EffectiveRoot(file, PlatformPS4); got != root {
+		t.Fatalf("arquivo PS4 -> %q (esperado %q)", got, root)
+	}
+}

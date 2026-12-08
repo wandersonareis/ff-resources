@@ -41,7 +41,7 @@ type psarcEntry struct {
 // expandPsarcSelection resolve a seleção (arquivos + prefixos de diretório)
 // nas entradas concretas do archive, sem duplicar. Espelha
 // expandVbfSelection, inclusive a regra "mais específica vence" para "!".
-func expandPsarcSelection(a *psarc.Archive, paths []string) ([]psarcEntry, error) {
+func expandPsarcSelection(a *psarc.Set, paths []string) ([]psarcEntry, error) {
 	candidates := make(map[string]psarcEntry, len(paths))
 	rules := make(map[string]bool, len(paths))
 
@@ -51,7 +51,7 @@ func expandPsarcSelection(a *psarc.Archive, paths []string) ([]psarcEntry, error
 		if !ok {
 			return false
 		}
-		e := a.Entries[idx]
+		e := a.EntryAt(idx)
 		p := strings.TrimPrefix(strings.ReplaceAll(e.Name, "\\", "/"), "/")
 		candidates[clean] = psarcEntry{Path: p, Size: e.Size, Index: idx}
 		return true

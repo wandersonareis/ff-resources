@@ -12,51 +12,58 @@ import (
 	"ffresources/internal/shared/logging"
 )
 
-// Overlay de PSARC: a árvore do PS3 pode estar dentro de FFX_Data.psarc (o
-// disco original) com algumas pastas soltas (LocKit, Sound, Video, tabelas de
-// encoding). O app NÃO exige a extração: o archive aberto aqui serve de
-// fallback de LEITURA para qualquer caminho relativo ao GameFilesRoot, e a
-// listagem (ReadDir/Stat/Walk) mescla disco + entradas do archive.
+// Overlay de PSARC: a árvore pode estar dentro de FFX_Data.psarc (PS3, um
+// arquivo) ou FFX_Data_P1..P13/FFX-2_Data_P1..P8 (PS4, várias partes) com
+// algumas pastas soltas (LocKit, Sound, Video, tabelas de encoding). O app
+// NÃO exige a extração: o conjunto aberto aqui serve de fallback de LEITURA
+// para qualquer caminho relativo ao GameFilesRoot, e a listagem
+// (ReadDir/Stat/Walk) mescla disco + entradas dos archives.
 //
 // Prioridade: disco (inclusive mods/) > PSARC. Escrita continua só em mods/.
 
 var (
 	psarcMu     sync.RWMutex
-	activePsarc *psarc.Archive
+	activePsarc *psarc.Set
 )
 
-// SetPsarcArchive troca o archive ativo (fecha o anterior).
-func SetPsarcArchive(a *psarc.Archive) {
+// SetPsarcSet troca o conjunto ativo (fecha o anterior).
+func SetPsarcSet(s *psarc.Set) {
 	psarcMu.Lock()
 	old := activePsarc
-	activePsarc = a
+	activePsarc = s
 	psarcMu.Unlock()
-	if old != nil && old != a {
+	if old != nil && old != s {
 		_ = old.Close()
 	}
 }
 
 // ClosePsarcArchive fecha o overlay (troca de pasta/plataforma).
-func ClosePsarcArchive() { SetPsarcArchive(nil) }
+func ClosePsarcArchive() { SetPsarcSet(nil) }
 
-// ActivePsarc devolve o archive ativo (nil quando não há overlay).
-func ActivePsarc() *psarc.Archive {
+// ActivePsarc devolve o conjunto ativo (nil quando não há overlay).
+func ActivePsarc() *psarc.Set {
 	psarcMu.RLock()
 	defer psarcMu.RUnlock()
 	return activePsarc
 }
 
-// ReopenPsarcForRoot fecha o overlay atual e abre o PSARC da VERSÃO ativa na
-// raiz apontada (pasta do jogo/USRDIR, PS3_GAME ou o próprio disc root). Sem
+// ReopenPsarcForRoot fecha o overlay atual e abre o(s) PSARC da VERSÃO ativa
+// na raiz apontada (pasta do jogo/USRDIR, PS3_GAME ou o próprio disc root).
+// No PS4 abre TODAS as partes, em ordem natural, como um conjunto só. Sem
 // archive correspondente, o app segue na árvore extraída em disco.
 func ReopenPsarcForRoot(root string, version GameVersion) {
 	if strings.TrimSpace(root) == "" {
 		ClosePsarcArchive()
 		return
 	}
-	name := "FFX_Data.psarc"
-	if version == GameVersionFFX2 || version == GameVersionLastMiss {
-		name = "FFX-2_Data.psarc"
+	platform := CurrentPlatform()
+	if platform == PlatformSteam {
+		ClosePsarcArchive()
+		return
+	}
+	root = filepath.Clean(root)
+	if st, err := os.Stat(root); err == nil && !st.IsDir() {
+		root = filepath.Dir(root)
 	}
 	dirs := []string{root, filepath.Join(root, DirData)}
 	if d, ok := FindEntryCI(root, "PS3_GAME"); ok {
@@ -72,20 +79,37 @@ func ReopenPsarcForRoot(root string, version GameVersion) {
 			continue
 		}
 		seen[key] = true
-		p, ok := FindEntryCI(dir, name)
-		if !ok {
+
+		var paths []string
+		if platform == PlatformPS4 {
+			paths = PS4PartPaths(dir, version)
+			// Repack do PS4 pode ter gerado o arquivo único: aceita como
+			// fallback (mesmo leitor, sem partes).
+			if len(paths) == 0 {
+				if p, ok := PS3PsarcPath(dir, version); ok {
+					paths = []string{p}
+				}
+			}
+		} else if p, ok := PS3PsarcPath(dir, version); ok {
+			paths = []string{p}
+		}
+		if len(paths) == 0 {
 			continue
 		}
-		a, err := psarc.Open(p)
+		set, err := psarc.OpenSet(paths)
 		if err != nil {
-			loggingService.Warn("psarc: não abriu %s: %v", p, err)
+			loggingService.Warn("psarc: não abriu %s: %v", strings.Join(paths, ", "), err)
 			continue
 		}
-		SetPsarcArchive(a)
-		loggingService.Info("psarc: overlay ativo %s (%d entradas)", p, a.Header.FilesCount)
+		SetPsarcSet(set)
+		loggingService.Info("psarc: overlay ativo %s (%d parte(s), %d entradas)",
+			set.Path(), set.Parts(), set.EntriesCount())
+		for _, skipped := range set.Skipped() {
+			loggingService.Warn("psarc: parte ignorada %s: %v", skipped.Path, skipped.Err)
+		}
 		return
 	}
-	loggingService.Info("psarc: nenhum FFX_Data.psarc/FFX-2_Data.psarc em %s (usando árvore em disco)", root)
+	loggingService.Info("psarc: nenhum PSARC da versão em %s (usando árvore em disco)", root)
 	ClosePsarcArchive()
 }
 
@@ -237,7 +261,9 @@ func WalkFilesMerged(root string, fn func(rel string, size int64)) {
 type PsarcInfo struct {
 	Active  bool
 	Path    string
+	Parts   int
 	Entries uint32
+	Size    int64
 }
 
 // CurrentPsarcInfo devolve o overlay ativo (Active=false quando não há).
@@ -247,7 +273,13 @@ func CurrentPsarcInfo() PsarcInfo {
 	if activePsarc == nil {
 		return PsarcInfo{}
 	}
-	return PsarcInfo{Active: true, Path: activePsarc.Path(), Entries: activePsarc.Header.FilesCount}
+	return PsarcInfo{
+		Active:  true,
+		Path:    activePsarc.Path(),
+		Parts:   activePsarc.Parts(),
+		Entries: uint32(activePsarc.EntriesCount()),
+		Size:    activePsarc.Size(),
+	}
 }
 
 // psarcModTime devolve o mtime do archive ativo (carimbo dos arquivos do

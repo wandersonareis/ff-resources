@@ -13,9 +13,12 @@ import (
 //   - Steam/PC: texturas .dds.phyre DX11, árvore extraída do .vbf (ou o
 //     próprio .vbf como fonte) e lockit em lockit/ffx_loc_kit_ps3_<lang>.bin;
 //   - PS3: texturas .dds.phyre GCM, árvore extraída do FFX_Data.psarc e
-//     LocKit solto em FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_<LANG>.BIN.
+//     LocKit solto em FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_<LANG>.BIN;
+//   - PS4: texturas .dds.phyre GNM, árvore dividida em
+//     FFX_Data_P1..P13.psarc (e FFX-2_Data_P1..P8.psarc), LocKit dentro da
+//     parte 1.
 //
-// O texto (ffx_ps2) é o MESMO layout nas duas plataformas; o que muda é o
+// O texto (ffx_ps2) é o MESMO layout nas três plataformas; o que muda é o
 // container da imagem, o diretório/nome do lockit e a validação da instalação.
 type Platform string
 
@@ -80,11 +83,12 @@ func SetCurrentPlatform(p Platform) { currentPlatform = p }
 // DetectPlatform tenta descobrir a plataforma a partir da raiz de dados
 // (GameFilesLocation ou pasta do jogo):
 //
-//  1. marcadores de disco/extração do PS3 (FFX_Data.psarc, PS3_GAME,
-//     de_lockit, LocKit);
-//  2. amostra de texturas: o primeiro .dds.phyre diz GCM (PS3) ou DX11
-//     (Steam);
-//  3. default Steam.
+//  1. partes PS4 (FFX_Data_P<N>.psarc) — marcador mais forte do MULTI;
+//  2. marcadores de disco/extração do PS3 (PS3_GAME, PS3_UPDATE,
+//     FFX_Data.psarc, de_lockit, LocKit);
+//  3. marcadores do dump PS4 (eboot.bin exato, elfs phyreApp, sce_sys);
+//  4. amostra de texturas: GCM (PS3), GNM (PS4) ou DX11 (Steam);
+//  5. default Steam.
 //
 // A detecção é heurística e barata; o config permite a escolha explícita.
 func DetectPlatform(root string) Platform {
@@ -95,7 +99,23 @@ func DetectPlatform(root string) Platform {
 		root = filepath.Dir(root)
 	}
 
-	for _, name := range []string{"FFX_Data.psarc", "FFX-2_Data.psarc", "PS3_GAME", "PS3_UPDATE"} {
+	// PS4: o dump divide os dados em partes na raiz. Vem antes do PSARC
+	// único para um repack do PS4 (com eboot.bin) não cair como PS3.
+	if len(PS4PartPaths(root, GameVersionFFX)) > 0 ||
+		len(PS4PartPaths(root, GameVersionFFX2)) > 0 {
+		return PlatformPS4
+	}
+	for _, name := range []string{"PS3_GAME", "PS3_UPDATE"} {
+		if _, ok := FindEntryCI(root, name); ok {
+			return PlatformPS3
+		}
+	}
+	// PS4: eboot.bin é minúsculo no dump; o PS3 usa EBOOT.BIN (maiúsculo)
+	// dentro do USRDIR, então a comparação é EXATA.
+	if hasPS4Markers(root) {
+		return PlatformPS4
+	}
+	for _, name := range []string{"FFX_Data.psarc", "FFX-2_Data.psarc"} {
 		if _, ok := FindEntryCI(root, name); ok {
 			return PlatformPS3
 		}
@@ -112,14 +132,49 @@ func DetectPlatform(root string) Platform {
 	return PlatformSteam
 }
 
+// hasPS4Markers reconhece o dump do PS4 fora das partes: eboot.bin minúsculo
+// (o PS3 usa EBOOT.BIN), os elfs phyreApp/SideStory e a pasta sce_sys.
+func hasPS4Markers(root string) bool {
+	for _, name := range []string{"ffx_phyreApp.elf", "ffx2_phyreApp.elf", "SideStory.elf", "eboot.bin"} {
+		if p, ok := findEntryExact(root, name); ok {
+			if st, err := os.Stat(p); err == nil && !st.IsDir() {
+				return true
+			}
+		}
+	}
+	if _, ok := FindEntryCI(root, "sce_sys"); ok {
+		return true
+	}
+	return false
+}
+
+// findEntryExact resolve um nome diferenciando caixa (o dump do PS4 usa
+// eboot.bin; o PS3, EBOOT.BIN).
+func findEntryExact(dir, name string) (string, bool) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return "", false
+	}
+	for _, e := range entries {
+		if e.Name() == name {
+			return filepath.Join(dir, e.Name()), true
+		}
+	}
+	return "", false
+}
+
 // EffectiveRoot devolve a raiz de dados efetiva para a plataforma. No PS3 a
 // pasta original do jogo pode ser o disc root (contendo PS3_GAME/USRDIR) ou o
-// próprio USRDIR; em ambos, a árvore solta e o .psarc vivem no USRDIR.
+// próprio USRDIR; em ambos, a árvore solta e o .psarc vivem no USRDIR. Um
+// caminho de ARQUIVO (ex.: um .psarc escolhido à mão) usa o diretório.
 func EffectiveRoot(root string, platform Platform) string {
-	if platform != PlatformPS3 || root == "" {
+	if root == "" {
 		return root
 	}
 	if st, err := os.Stat(root); err == nil && !st.IsDir() {
+		return filepath.Dir(root)
+	}
+	if platform != PlatformPS3 {
 		return root
 	}
 	if d, ok := FindEntryCI(root, "PS3_GAME"); ok {
@@ -246,7 +301,17 @@ func sampleTexturePlatform(root string, limit int) Platform {
 			found = PlatformPS3
 			return filepath.SkipAll
 		}
-		if string(buf[0:4]) == "RYHP" && binary.LittleEndian.Uint32(buf[12:16]) == 0x44583131 {
+		// GNM (PS4): magic "RYHP" LE, size 88, platformId LE 0x474E4D02
+		// (os 3 bytes altos são "GNM"; o baixo é a versão).
+		if string(buf[0:4]) == "RYHP" &&
+			binary.LittleEndian.Uint32(buf[4:8]) == 88 &&
+			binary.LittleEndian.Uint32(buf[12:16])>>8 == 0x474E4D {
+			found = PlatformPS4
+			return filepath.SkipAll
+		}
+		if string(buf[0:4]) == "RYHP" &&
+			binary.LittleEndian.Uint32(buf[4:8]) == 84 &&
+			binary.LittleEndian.Uint32(buf[12:16]) == 0x44583131 {
 			found = PlatformSteam
 			return filepath.SkipAll
 		}

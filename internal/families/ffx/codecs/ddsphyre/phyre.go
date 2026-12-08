@@ -32,11 +32,18 @@ const (
 	phyreMagicBE = 0x52594850
 	// PlatformIDDX11 é o platformId do DX11: 0x44583131 = "DX11" em BE.
 	PlatformIDDX11 = 0x44583131
+	// PlatformIDGNM é o platformId do PS4 gravado LE: bytes 02 4D 4E 47
+	// no disco ("GNM" + versão 0x02 no byte alto).
+	PlatformIDGNM = 0x474E4D02
 
 	// Suffix é a extensão dos arquivos de textura.
 	Suffix = ".dds.phyre"
 
-	dx11HeaderSize   = 84
+	dx11HeaderSize = 84
+	gnmHeaderSize  = 88
+	// gnmPlatformMask/gnmPlatformBase aceitam qualquer versão do GNM.
+	gnmPlatformMask  = 0xFFFFFF00
+	gnmPlatformBase  = 0x474E4D00
 	nsHeaderSize     = 32
 	classDescLen     = 36
 	memberDescLen    = 24
@@ -89,9 +96,10 @@ const (
 
 // Texture é o resultado do parse de um .dds.phyre.
 type Texture struct {
-	// Platform é o container de origem: "DX11" (Steam/PC) ou "GCM" (PS3).
+	// Platform é o container de origem: "DX11" (Steam/PC), "GCM" (PS3) ou
+	// "GNM" (PS4).
 	Platform string
-	// gcm é o container GCM parseado (nil no DX11).
+	// gcm é o container GCM parseado (nil fora do PS3).
 	gcm *gcm.Texture
 
 	// Format é a string do Phyre ("DXT1", "DXT3", "DXT5", "BC5",
@@ -215,10 +223,22 @@ func isPrintASCII(b []byte) bool {
 	return true
 }
 
+// IsGNM é a checagem rápida do container do PS4: magic "RYHP" LE, header de
+// 88 bytes e platformId LE com os 3 bytes altos de "GNM" (o byte baixo é a
+// versão, 0x02 nos arquivos medidos).
+func IsGNM(data []byte) bool {
+	if len(data) < gnmHeaderSize {
+		return false
+	}
+	return mustLE32(data, offMagic) == PhyreMagic &&
+		mustLE32(data, offSize) == gnmHeaderSize &&
+		mustLE32(data, offPlatformID)&gnmPlatformMask == gnmPlatformBase
+}
+
 // IsPhyre é a checagem rápida (equivalente a isFormatSupported): aceita o
-// container DX11 (magic/size/platformId) e o GCM do PS3.
+// container DX11 (Steam), o GCM do PS3 e o GNM do PS4.
 func IsPhyre(data []byte) bool {
-	if gcm.IsGCM(data) {
+	if gcm.IsGCM(data) || IsGNM(data) {
 		return true
 	}
 	if len(data) < dx11HeaderSize {
@@ -240,11 +260,18 @@ func ParseFile(path string) (*Texture, error) {
 	return Parse(raw)
 }
 
-// Parse decodifica o container DX11 e devolve os metadados da textura mais
-// o payload DDS (Raw[DataOffset:]).
+// Parse decodifica o container e devolve os metadados da textura mais o
+// payload bruto (Raw[DataOffset:]) na ordem da plataforma:
+//
+//   - DX11 (Steam): payload em ordem linear de DDS;
+//   - GCM (PS3): payload nativo do RSX (Morton nos formatos não comprimidos);
+//   - GNM (PS4): payload em tiles 8×8 + Morton (ver gnm.go).
 func Parse(data []byte) (*Texture, error) {
 	if gcm.IsGCM(data) {
 		return parseGCM(data)
+	}
+	if IsGNM(data) {
+		return parseLE(data, gnmHeaderSize, "GNM")
 	}
 	if len(data) < dx11HeaderSize {
 		return nil, fmt.Errorf("dds.phyre: arquivo de %d bytes não cabe no header DX11 (%d)", len(data), dx11HeaderSize)
@@ -259,15 +286,28 @@ func Parse(data []byte) (*Texture, error) {
 		return nil, fmt.Errorf("dds.phyre: size=%d (esperado %d)", size, dx11HeaderSize)
 	}
 	if platform := mustLE32(data, offPlatformID); platform != PlatformIDDX11 {
-		return nil, fmt.Errorf("dds.phyre: platformId=0x%08X (só DX11=0x%08X é suportado)", platform, PlatformIDDX11)
+		return nil, fmt.Errorf("dds.phyre: platformId=0x%08X (só DX11=0x%08X, GCM e GNM são suportados)", platform, PlatformIDDX11)
+	}
+	return parseLE(data, dx11HeaderSize, "DX11")
+}
+
+// parseLE decodifica os containers LE (DX11/GNM): o header tem 84 ou 88
+// bytes, mas o namespace, a lista de instâncias e os fixups usam o mesmo
+// layout. O platformId já foi validado pelo chamador.
+func parseLE(data []byte, headerSize int, platform string) (*Texture, error) {
+	if len(data) < headerSize {
+		return nil, fmt.Errorf("dds.phyre: arquivo de %d bytes não cabe no header %s (%d)", len(data), platform, headerSize)
+	}
+	if size := mustLE32(data, offSize); size != uint32(headerSize) {
+		return nil, fmt.Errorf("dds.phyre: size=%d (esperado %d para %s)", size, headerSize, platform)
 	}
 
 	nsSize := uint64(mustLE32(data, offNamespaceSize))
-	if uint64(dx11HeaderSize)+nsSize > uint64(len(data)) {
+	if uint64(headerSize)+nsSize > uint64(len(data)) {
 		return nil, fmt.Errorf("dds.phyre: namespace de %d bytes não cabe no arquivo de %d", nsSize, len(data))
 	}
 
-	ns, err := newNamespace(data[dx11HeaderSize:int(uint64(dx11HeaderSize)+nsSize)])
+	ns, err := newNamespace(data[headerSize:int(uint64(headerSize)+nsSize)])
 	if err != nil {
 		return nil, err
 	}
@@ -279,7 +319,7 @@ func Parse(data []byte) (*Texture, error) {
 
 	// A lista de instâncias começa logo após o namespace; a instância
 	// PTexture2D é a primeira cujo nome de classe casa (1-based).
-	instBase := uint64(dx11HeaderSize) + nsSize
+	instBase := uint64(headerSize) + nsSize
 	var textureInstanceStart uint64
 	found := false
 	for i := uint64(0); i < instCount; i++ {
@@ -315,6 +355,7 @@ func Parse(data []byte) (*Texture, error) {
 		return nil, err
 	}
 	t := &Texture{
+		Platform:           platform,
 		InfoOffset:         infoOffset,
 		widthOffset:        members.width,
 		heightOffset:       members.height,
@@ -383,7 +424,7 @@ func Parse(data []byte) (*Texture, error) {
 	t.Format = format
 
 	// dataOffset: soma de todas as seções até o payload.
-	dataOffset, err := dataOffsetOf(data)
+	dataOffset, err := dataOffsetLE(data, headerSize)
 	if err != nil {
 		return nil, fmt.Errorf("dds.phyre: %w", err)
 	}
@@ -423,8 +464,7 @@ func parseGCM(data []byte) (*Texture, error) {
 }
 
 // dataOffsetOf devolve o offset do payload — o ponto onde acaba o container
-// e começa a imagem — lendo SOMENTE o header DX11, sem decodificar o
-// namespace.
+// e começa a imagem — lendo SOMENTE o header, sem decodificar o namespace.
 //
 // É a mesma fórmula do Parse, isolada porque o índice de duplicatas varre
 // milhares de arquivos e só precisa desse limite: o payload é a imagem, o
@@ -438,11 +478,20 @@ func dataOffsetOf(data []byte) (uint64, error) {
 		}
 		return t.DataOffset, nil
 	}
-	if len(data) < dx11HeaderSize {
-		return 0, fmt.Errorf("arquivo de %d bytes não cabe no header DX11 (%d)", len(data), dx11HeaderSize)
+	if IsGNM(data) {
+		return dataOffsetLE(data, gnmHeaderSize)
+	}
+	return dataOffsetLE(data, dx11HeaderSize)
+}
+
+// dataOffsetLE é a fórmula comum dos containers LE (DX11/GNM), com o header
+// de 84 ou 88 bytes.
+func dataOffsetLE(data []byte, headerSize int) (uint64, error) {
+	if len(data) < headerSize {
+		return 0, fmt.Errorf("arquivo de %d bytes não cabe no header (%d)", len(data), headerSize)
 	}
 	if !IsPhyre(data) {
-		return 0, fmt.Errorf("não é um .dds.phyre DX11 válido (magic/size/platformId)")
+		return 0, fmt.Errorf("não é um .dds.phyre válido (magic/size/platformId)")
 	}
 
 	nsSize := uint64(mustLE32(data, offNamespaceSize))
@@ -451,7 +500,7 @@ func dataOffsetOf(data []byte) (uint64, error) {
 	userFixupDataSize := uint64(mustLE32(data, offUserFixupDataSize))
 	totalDataSize := uint64(mustLE32(data, offTotalDataSize))
 
-	off := uint64(dx11HeaderSize) + nsSize +
+	off := uint64(headerSize) + nsSize +
 		instCount*instanceDescLen +
 		totalDataSize +
 		userFixupDataSize +
@@ -521,18 +570,27 @@ func (n *namespace) textureMembers() (textureMemberOffsets, error) {
 }
 
 // ExtractToDDS monta o arquivo DDS: header de 128 bytes preparado a partir
-// dos metadados + payload bruto a partir de dataOffset (já é DDS).
+// dos metadados + payload na ordem linear (o GNM é desembaralhado; o GCM
+// usa o Morton do RSX).
 func (t *Texture) ExtractToDDS() ([]byte, error) {
 	if t.gcm != nil {
 		return t.gcm.ExtractToDDS()
+	}
+	payload := t.Payload
+	if t.Platform == "GNM" {
+		var err error
+		payload, err = gnmUnswizzle(t.Payload, t.Width, t.Height, t.MipmapCount, t.Format)
+		if err != nil {
+			return nil, err
+		}
 	}
 	header, err := prepareDDSHeader(t.Format, t.Width, t.Height, t.MipmapCount)
 	if err != nil {
 		return nil, err
 	}
-	out := make([]byte, 0, len(header)+len(t.Payload))
+	out := make([]byte, 0, len(header)+len(payload))
 	out = append(out, header...)
-	out = append(out, t.Payload...)
+	out = append(out, payload...)
 	return out, nil
 }
 
@@ -569,11 +627,33 @@ func PackDDS(original, dds []byte) ([]byte, error) {
 	}
 
 	payload := dds[ddsHeaderLen:]
+	if t.Platform == "GNM" {
+		if hdr.width != t.Width || hdr.height != t.Height {
+			return nil, fmt.Errorf(
+				"gnm: dimensões diferentes (container %dx%d, DDS %dx%d)",
+				t.Width, t.Height, hdr.width, hdr.height,
+			)
+		}
+		fixed := hdr.mips
+		if fixed > 1 {
+			fixed--
+		} else {
+			fixed = 0
+		}
+		if fixed != t.MipmapCount {
+			return nil, fmt.Errorf("gnm: mips diferentes (container %d, DDS %d)", t.MipmapCount, fixed)
+		}
+		swizzled, serr := gnmSwizzle(payload, t.Width, t.Height, t.MipmapCount, t.Format)
+		if serr != nil {
+			return nil, serr
+		}
+		payload = swizzled
+	}
 	out := make([]byte, 0, int(t.DataOffset)+len(payload))
 	out = append(out, original[:int(t.DataOffset)]...)
 	out = append(out, payload...)
 
-	// maxTextureBufferSize do header DX11 (equivalente ao do tool C++).
+	// maxTextureBufferSize do header DX11/GNM (equivalente ao do tool C++).
 	put32(out, offMaxTextureBufSize, bufferSizeByFormat(format, hdr.width, hdr.height))
 
 	// Contagem de mips: DDS conta a textura base como mipmap, phyre não.
@@ -586,7 +666,11 @@ func PackDDS(original, dds []byte) ([]byte, error) {
 	put32(out, t.InfoOffset+t.widthOffset, hdr.width)
 	put32(out, t.InfoOffset+t.heightOffset, hdr.height)
 	put32(out, t.InfoOffset+t.mipmapCountOffset, fixedMips)
-	put32(out, t.InfoOffset+t.maxMipmapLevelOffs, fixedMips)
+	if t.Platform != "GNM" {
+		// No GNM, m_maxMipLevel é um limite de nível (9 nos assets medidos),
+		// não a contagem de mips extras: preserva o valor do container.
+		put32(out, t.InfoOffset+t.maxMipmapLevelOffs, fixedMips)
+	}
 	// textureFlags fica intacto (mesmo valor) — não é reescrito.
 
 	return out, nil

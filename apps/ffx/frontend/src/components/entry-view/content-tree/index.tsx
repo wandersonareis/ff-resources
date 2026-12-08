@@ -2,7 +2,7 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchControl } from '@/components/entry-view/content-tree/search-control';
 import {
   ContentTreeProvider,
@@ -158,35 +158,47 @@ export function ContentTree({ view }: { view: EntryView }) {
   }, [revealedNodeId, actions]);
 
   const appConfig = useAppConfig();
-  const isPS3 = appConfig.platform === 'ps3';
+  const isConsole = appConfig.platform === 'ps3' || appConfig.platform === 'ps4';
   const psarcName = appConfig.psarcPath.split(/[\\/]/).pop() ?? '';
-  // O PS3 não tem .vbf: o mesmo grupo da sidebar passa a mostrar a árvore do
-  // PSARC ativo (ffx_data/, ffx_ps2/…), somente leitura.
-  const containerGroupLabel = isPS3
-    ? psarcName !== ''
-      ? `PSARC (${psarcName})`
-      : 'Conteúdo do PSARC'
-    : 'Containers .vbf';
-  const vbfExpected = hasOwnVbfContainer(version) && !isPS3;
+  // PS3/PS4 não têm .vbf: o mesmo grupo da sidebar passa a mostrar a árvore
+  // do PSARC ativo (ffx_data/, ffx_ps2/…), somente leitura. No PS4 o nome é
+  // a P1 e o total de partes vem do snapshot.
+  let containerGroupLabel = 'Containers .vbf';
+  if (isConsole) {
+    containerGroupLabel = 'Conteúdo do PSARC';
+    if (psarcName !== '') {
+      let partsSuffix = '';
+      if (appConfig.psarcParts > 1) {
+        partsSuffix = `, ${appConfig.psarcParts} partes`;
+      }
+      containerGroupLabel = `PSARC (${psarcName}${partsSuffix})`;
+    }
+  }
+  const vbfExpected = hasOwnVbfContainer(version) && !isConsole;
+  let vbfEmptyContent: ReactNode;
+  if (vbfStatus === 'ready' && isConsole && vbfRoots.length === 0) {
+    vbfEmptyContent = <PsarcMissing />;
+  }
+  if (vbfStatus === 'ready' && !isConsole && vbfExpected) {
+    vbfEmptyContent = <VbfMissing />;
+  }
+  let dataGroupLabel: string | undefined;
+  if (vbfRoots.length > 0) {
+    dataGroupLabel = 'Arquivos de data/';
+    if (isConsole) {
+      dataGroupLabel = 'Arquivos do jogo (data/)';
+    }
+  }
   const groups: TreeGroup[] = [
     {
       id: 'vbf',
       label: containerGroupLabel,
       nodes: vbfRoots,
-      emptyContent:
-        vbfStatus === 'ready'
-          ? isPS3
-            ? vbfRoots.length === 0
-              ? <PsarcMissing />
-              : undefined
-            : vbfExpected
-              ? <VbfMissing />
-              : undefined
-          : undefined,
+      emptyContent: vbfEmptyContent,
     },
     {
       id: 'data',
-      label: vbfRoots.length > 0 ? (isPS3 ? 'Arquivos do jogo (data/)' : 'Arquivos de data/') : undefined,
+      label: dataGroupLabel,
       nodes: contentRoots,
     },
   ];

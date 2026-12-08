@@ -17,7 +17,6 @@ package services
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -26,27 +25,25 @@ import (
 	"ffresources/internal/shared/dto"
 )
 
-// psarcTreeRoot devolve a raiz sintética do PSARC ativo (PS3). ok=false
-// quando a plataforma não é PS3 ou não há overlay aberto.
+// psarcTreeRoot devolve a raiz sintética do PSARC ativo (PS3/PS4). ok=false
+// quando a plataforma é Steam ou não há overlay aberto.
 func psarcTreeRoot() (common.VbfRoot, bool) {
-	if common.CurrentPlatform() != common.PlatformPS3 {
+	platform := common.CurrentPlatform()
+	if platform != common.PlatformPS3 && platform != common.PlatformPS4 {
 		return common.VbfRoot{}, false
 	}
 	info := common.CurrentPsarcInfo()
 	if !info.Active {
 		return common.VbfRoot{}, false
 	}
-	var size int64
-	if st, err := os.Stat(info.Path); err == nil {
-		size = st.Size()
-	}
 	name := filepath.Base(info.Path)
 	return common.VbfRoot{
 		Name:    name,
 		Path:    info.Path,
 		Version: vbfVersionOf(name, "").String(),
-		Size:    size,
+		Size:    info.Size,
 		Entries: int(info.Entries),
+		Parts:   info.Parts,
 	}, true
 }
 

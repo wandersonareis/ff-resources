@@ -89,6 +89,51 @@ const GAME_EXE_NAMES = new Set(['ffx.exe', 'ffx-2.exe']);
 /** Nome do arquivo de um caminho (Windows ou POSIX). */
 const basename = (p: string): string => p.split(/[\\/]/).pop() ?? '';
 
+interface PsarcStatusConfig {
+  platform: string;
+  psarcActive: boolean;
+  psarcPath: string;
+  psarcParts: number;
+  psarcEntries: number;
+}
+
+/** Texto do estado do overlay PSARC (chaves com if, sem ternário encadeado). */
+function psarcStatusText(config: PsarcStatusConfig): string {
+  if (config.psarcActive) {
+    let parts = '';
+    if (config.psarcParts > 1) {
+      parts = `, ${config.psarcParts} partes`;
+    }
+    return `PSARC ativo: ${basename(config.psarcPath)} (${config.psarcEntries} entradas${parts}).`;
+  }
+  if (config.platform === 'ps4') {
+    return 'Nenhum FFX_Data_P*.psarc/FFX-2_Data_P*.psarc na pasta apontada.';
+  }
+  return 'Nenhum FFX_Data.psarc/FFX-2_Data.psarc na pasta apontada.';
+}
+
+function gameFilesPlaceholder(platform: string): string {
+  switch (platform) {
+    case 'ps3':
+      return 'Ex.: D:\\…\\PS3_GAME\\USRDIR';
+    case 'ps4':
+      return 'Ex.: D:\\…\\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE';
+    default:
+      return 'Ex.: C:\\…\\FINAL FANTASY X&X-2 HD Remaster\\data';
+  }
+}
+
+function gameFilesHint(platform: string): string {
+  switch (platform) {
+    case 'ps3':
+      return 'PS3: pasta original do jogo (PS3_GAME/USRDIR). O app lê o FFX_Data.psarc direto, sem extrair; as pastas soltas (LocKit, Sound, Video) são mescladas. Cada plataforma lembra o seu caminho.';
+    case 'ps4':
+      return 'PS4: pasta do dump (eboot.bin + FFX_Data_P1..P13.psarc). O app abre todas as partes como uma árvore só, sem extrair; as edições ficam em mods/ps4. Cada plataforma lembra o seu caminho.';
+    default:
+      return 'Steam: pasta data/ do jogo (ou a extraída do .vbf). Cada plataforma lembra o seu caminho.';
+  }
+}
+
 /**
  * Diálogo de diretórios: apenas gamefiles e translated (fonte do
  * reimport, <game>/mods/translated por padrão). Extract/reimport são
@@ -153,7 +198,9 @@ export function ConfigDialogContent() {
 
   useEffect(() => {
     let alive = true;
-    if (config.platform === 'ps3' || config.gameExeLocation === '') {
+    const hasPath =
+      config.platform === 'steam' ? config.gameExeLocation !== '' : config.gameFilesLocation !== '';
+    if (!hasPath) {
       setInstallValidation(null);
       return;
     }
@@ -167,7 +214,7 @@ export function ConfigDialogContent() {
     return () => {
       alive = false;
     };
-  }, [config.gameExeLocation, config.platform]);
+  }, [config.gameExeLocation, config.gameFilesLocation, config.platform]);
 
   const hasInstallError = Boolean(installValidation?.configured && !installValidation.ok);
 
@@ -355,20 +402,25 @@ export function ConfigDialogContent() {
             >
               PlayStation 3
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={config.platform === 'ps4' ? 'default' : 'outline'}
+              onClick={() => void commitPlatform('ps4')}
+            >
+              PlayStation 4
+            </Button>
           </div>
           <p className="text-xs text-muted-foreground">
             A pasta do jogo é por plataforma: trocar a plataforma carrega o último caminho apontado
             nela. PS3: aponte a pasta ORIGINAL do jogo (<code>PS3_GAME/USRDIR</code>, com o{' '}
-            <code>FFX_Data.psarc</code> e as pastas soltas) — o app lê o PSARC direto,{' '}
+            <code>FFX_Data.psarc</code> e as pastas soltas). PS4: aponte a pasta do dump (
+            <code>eboot.bin</code> + <code>FFX_Data_P1..P13.psarc</code>). O app lê o PSARC direto,{' '}
             <strong>sem extrair</strong>. Steam: texturas DX11, <code>.vbf</code> e o executável.
           </p>
-          {config.platform === 'ps3' ? (
+          {config.platform !== 'steam' ? (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <p className="text-xs text-muted-foreground">
-                {config.psarcActive
-                  ? `PSARC ativo: ${config.psarcPath.split(/[\\/]/).pop()} (${config.psarcEntries} entradas).`
-                  : 'Nenhum FFX_Data.psarc/FFX-2_Data.psarc na pasta apontada.'}
-              </p>
+              <p className="text-xs text-muted-foreground">{psarcStatusText(config)}</p>
               {/*
                 TODO(ps3): repack do PSARC ("Build PSARC"), aplicando mods/ no
                 archive. Hoje o PSARC é somente leitura: as edições vão para
@@ -386,15 +438,15 @@ export function ConfigDialogContent() {
               </Button>
             </div>
           ) : null}
-          {config.platform === 'ps3' ? (
+          {config.platform !== 'steam' ? (
             <p className="text-xs text-muted-foreground" data-shared-text-mods="">
-              Texto: a tradução existente é lida do store de mods do Steam (somente leitura por
-              enquanto). Salvar edições desse store no PS3 ainda é TODO — exige reconstruir o
-              binário da plataforma. Imagens continuam por plataforma (GCM × DX11).
+              Texto: a tradução existente é lida do store de mods compartilhado (somente leitura por
+              enquanto). Salvar edições desse store no PS3/PS4 ainda é TODO — exige reconstruir o
+              binário da plataforma. Imagens continuam por plataforma (GCM × GNM × DX11).
             </p>
           ) : null}
         </div>
-        {config.platform !== 'ps3' ? (
+        {config.platform === 'steam' ? (
           <div className="flex items-center gap-2 pt-2">
             <div className="grid flex-1 gap-1.5">
               <Label htmlFor="GameExeLocation">Executável do jogo</Label>
@@ -466,6 +518,32 @@ export function ConfigDialogContent() {
             </Button>
           </div>
         ) : null}
+        {config.platform !== 'steam' && installValidation ? (
+          <div className="grid gap-0.5 pt-2 text-xs" aria-live="polite">
+            {hasInstallError ? (
+              <ul className="grid gap-0.5 text-destructive">
+                {(installValidation.errors ?? []).map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            ) : null}
+            {installValidation.warnings?.length ? (
+              <ul className="grid gap-0.5 text-muted-foreground">
+                {installValidation.warnings.map((warning) => (
+                  <li key={warning}>{warning}</li>
+                ))}
+              </ul>
+            ) : null}
+            {installValidation.containers?.length ? (
+              <p className="text-muted-foreground">
+                Containers:{' '}
+                {installValidation.containers
+                  .map((container) => `${container.name}${container.ok ? '' : ' (inválido)'}`)
+                  .join(', ')}
+              </p>
+            ) : null}
+          </div>
+        ) : null}
         {DIRECTORY_FIELDS.map((field) => (
           <div key={field.key} className="flex items-center gap-2">
             <div className="grid flex-1 gap-1.5">
@@ -474,11 +552,7 @@ export function ConfigDialogContent() {
                 id={field.key}
                 value={shownValue(field.key)}
                 placeholder={
-                  field.key === 'gameFiles'
-                    ? config.platform === 'ps3'
-                      ? 'Ex.: D:\\…\\PS3_GAME\\USRDIR'
-                      : 'Ex.: C:\\…\\FINAL FANTASY X&X-2 HD Remaster\\data'
-                    : undefined
+                  field.key === 'gameFiles' ? gameFilesPlaceholder(config.platform) : undefined
                 }
                 onChange={(e) => setEditing({ key: field.key, text: e.target.value })}
                 onBlur={() => onFieldBlur(field.key)}
@@ -490,11 +564,7 @@ export function ConfigDialogContent() {
                 }}
               />
               <p className="text-xs text-muted-foreground">
-                {field.key === 'gameFiles'
-                  ? config.platform === 'ps3'
-                    ? 'PS3: pasta original do jogo (PS3_GAME/USRDIR). O app lê o FFX_Data.psarc direto, sem extrair; as pastas soltas (LocKit, Sound, Video) são mescladas. Cada plataforma lembra o seu caminho.'
-                    : 'Steam: pasta data/ do jogo (ou a extraída do .vbf). Cada plataforma lembra o seu caminho.'
-                  : field.hint}
+                {field.key === 'gameFiles' ? gameFilesHint(config.platform) : field.hint}
               </p>
             </div>
             <Button

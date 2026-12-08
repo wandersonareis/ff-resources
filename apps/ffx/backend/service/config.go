@@ -41,6 +41,7 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 		PS4GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS4),
 		PsarcActive:            psarc.Active,
 		PsarcPath:              psarc.Path,
+		PsarcParts:             psarc.Parts,
 		PsarcEntries:           psarc.Entries,
 		DefaultLanguage:        common.DefaultLocalization,
 		TargetLanguage:         common.DefaultTargetLocalization,
