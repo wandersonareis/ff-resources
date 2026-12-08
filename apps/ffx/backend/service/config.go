@@ -30,6 +30,7 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 	psarc := common.CurrentPsarcInfo()
 	return dto.AppConfigSnapshot{
 		GameFilesLocation:      config.GetLocation("GameFilesLocation"),
+		ModsLocation:           config.GetLocation("ModsLocation"),
 		TranslateLocation:      service.TranslateLocation.GetTargetDirectory(),
 		GameExeLocation:        config.GetGameExeLocation(),
 		EnableMods:             config.GetEnableMods(),
@@ -174,7 +175,8 @@ func (c *ConfigService) SetPlatform(platform string) error {
 	p := common.ParsePlatform(platform)
 
 	oldPath := cfg.GetLocation("GameFilesLocation")
-	oldDefaultTranslate := common.DefaultTranslatedDir(oldPath)
+	oldMods := cfg.GetLocation("ModsLocation")
+	oldDefaultTranslate := common.DefaultTranslatedDir(oldMods)
 
 	cfg.SetPlatform(p) // persiste Platform e aplica SetCurrentPlatform
 	newPath := cfg.GetLocation("GameFilesLocation")
@@ -191,13 +193,20 @@ func (c *ConfigService) SetPlatform(platform string) error {
 		common.GameFilesRoot = ""
 		common.ClosePsarcArchive()
 	}
-	// O translated derivado acompanha a troca de pasta; um valor customizado
-	// do usuário nunca é sobrescrito.
-	if oldPath != "" && newPath != "" && service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
-		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(newPath))
+	// Se o ModsRoot ainda apontava para o default derivado do gamefiles
+	// anterior, acompanha o novo gamefiles (o subtree da plataforma muda
+	// sozinho pelo CurrentPlatform; a RAIZ é a mesma das duas).
+	if oldPath != "" && newPath != "" && oldMods == filepath.Join(oldPath, common.ModsFolderName) {
+		cfg.SetLocation("ModsLocation", filepath.Join(newPath, common.ModsFolderName))
 	}
-	// PS3/PS4: texto compartilha o store de mods do Steam (imagens não).
-	service.ApplySharedTextModsRoot()
+	common.SetModsRoot(cfg.GetLocation("ModsLocation"))
+	// O translated derivado acompanha a troca de mods; um valor customizado
+	// do usuário nunca é sobrescrito.
+	if newMods := cfg.GetLocation("ModsLocation"); newMods != "" &&
+		service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
+		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(newMods))
+	}
+
 	services.InvalidateViewCaches()
 	c.emitConfigChanged()
 	return nil
@@ -213,7 +222,8 @@ func (c *ConfigService) SetGameLocation(path string) error {
 	// .psarc); o input/config passa a mostrar a pasta efetiva.
 	path = common.EffectiveRoot(path, cfg.GetPlatform())
 	oldGameDir := cfg.GetLocation("GameFilesLocation")
-	oldDefaultTranslate := common.DefaultTranslatedDir(oldGameDir)
+	oldMods := cfg.GetLocation("ModsLocation")
+	oldDefaultTranslate := common.DefaultTranslatedDir(oldMods)
 
 	// SetTargetDirectory grava GameFilesLocation (que, no AppConfig, também
 	// grava a chave da plataforma ativa) e sincroniza GameFilesRoot.
@@ -224,16 +234,45 @@ func (c *ConfigService) SetGameLocation(path string) error {
 	common.ReopenPsarcForRoot(path, common.CurrentGameVersion())
 	services.InvalidateViewCaches()
 
-	// Se o translated ainda apontava para o default derivado do gamefiles anterior,
-	// acompanha o novo gamefiles.
-	if service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
-		newDefaultTranslate := common.DefaultTranslatedDir(path)
-		_ = service.TranslateLocation.SetTargetDirectory(newDefaultTranslate)
+	// Se o ModsRoot ainda apontava para o default derivado do gamefiles
+	// anterior, acompanha o novo gamefiles (a árvore pode ser somente
+	// leitura; o fallback é o <game>/mods dentro dela).
+	newMods := oldMods
+	if oldGameDir != "" && oldMods == filepath.Join(oldGameDir, common.ModsFolderName) {
+		newMods = filepath.Join(path, common.ModsFolderName)
+		cfg.SetLocation("ModsLocation", newMods)
 	}
-	// O root compartilhado de texto pode ter mudado (caminho do Steam/translated).
-	service.ApplySharedTextModsRoot()
+	common.SetModsRoot(newMods)
+
+	// Se o translated ainda apontava para o default derivado do mods
+	// anterior, acompanha o novo.
+	if service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
+		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(newMods))
+	}
+
 	// Eco DEPOIS da derivação: o translated acompanhado chega no mesmo
 	// snapshot, sem segunda consulta.
+	c.emitConfigChanged()
+	return nil
+}
+
+// SetModsLocation persiste a raiz dos artefatos/binários de tradução
+// (ModsLocation) e aplica no processo. O subtree da plataforma ativa
+// (<mods>/<plataforma>) passa a ser a origem/destino dos binários; os
+// artefatos de tradução (translated/) seguem o novo root quando ainda
+// apontavam para o default derivado.
+func (c *ConfigService) SetModsLocation(path string) error {
+	service := interactions.NewInteractionService()
+	cfg := service.FFXAppConfig()
+	oldMods := cfg.GetLocation("ModsLocation")
+	oldDefaultTranslate := common.DefaultTranslatedDir(oldMods)
+
+	cfg.SetLocation("ModsLocation", path)
+	common.SetModsRoot(path)
+	if service.TranslateLocation.GetTargetDirectory() == oldDefaultTranslate {
+		_ = service.TranslateLocation.SetTargetDirectory(common.DefaultTranslatedDir(path))
+	}
+	services.InvalidateViewCaches()
 	c.emitConfigChanged()
 	return nil
 }
@@ -245,7 +284,7 @@ func (c *ConfigService) SetTranslateLocation(path string) error {
 		return err
 	}
 	// O translated também é candidato a root compartilhado de texto no PS3.
-	service.ApplySharedTextModsRoot()
+
 	c.emitConfigChanged()
 	return nil
 }

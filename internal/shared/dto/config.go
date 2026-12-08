@@ -11,6 +11,9 @@ package dto
 // acompanham a mudança na mesma resposta.
 type AppConfigSnapshot struct {
 	GameFilesLocation string `json:"game_files_location"`
+	// ModsLocation é a raiz dos artefatos/binários de tradução (separada da
+	// árvore do jogo): <mods>/<plataforma>/… + translated/ e images/.
+	ModsLocation      string `json:"mods_location"`
 	TranslateLocation string `json:"translate_location"`
 	GameExeLocation   string `json:"game_exe_location"`
 	EnableMods        bool   `json:"enable_mods"`

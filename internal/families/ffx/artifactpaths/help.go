@@ -16,7 +16,7 @@ import (
 // [_<versão>].json. prefix não vazio marca a origem do artefato (a
 // seleção completa da árvore) sem colidir com o canônico.
 func HelpJSONPath(version common.GameVersion, prefix string) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	editsPath := common.ModsEditsDir()
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}

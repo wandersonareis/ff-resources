@@ -294,7 +294,7 @@ func (s *MetadataService) checkVbfSync(roots []common.VbfRoot) {
 	}
 	scope := strings.Join(keys, "\n")
 
-	modsRoot := filepath.Join(common.GameFilesRoot, common.ModsFolder)
+	modsRoot := common.ModsDirFor()
 	if info, err := os.Stat(modsRoot); err != nil || !info.IsDir() {
 		return // mods/ ainda não existe: nada a comparar
 	}

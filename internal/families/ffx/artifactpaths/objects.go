@@ -14,7 +14,7 @@ import (
 // ObjectsJSONPath resolve o caminho do JSON de um arquivo de objetos em
 // edits/: <chave>_all_localizations.json (chave = basename sem extensão).
 func ObjectsJSONPath(key string, version common.GameVersion) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	editsPath := common.ModsEditsDir()
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}

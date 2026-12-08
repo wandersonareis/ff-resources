@@ -179,7 +179,7 @@ func TestVbfSessionApplyPropagatesToOpenedCopies(t *testing.T) {
 	// Binários dos 3 lados tocados: mods/ recebeu a tradução replicada.
 	for _, id := range []string{"bika07_236", "bika07_237"} {
 		rel, _ := eventtable.RelPathLoc(version, common.DefaultLocalization, KindBattleText, id)
-		data, err := os.ReadFile(filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(rel)))
+		data, err := os.ReadFile(filepath.Join(common.ModsDirFor(), filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatalf("%s: mods/%s: %v", id, rel, err)
 		}

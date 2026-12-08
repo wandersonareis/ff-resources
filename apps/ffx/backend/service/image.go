@@ -4,7 +4,6 @@ import (
 	"ffresources/apps/ffx/backend/dialog"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
@@ -182,7 +181,7 @@ func (s *ImageService) SelectImageExportDir() string {
 // de imagem (árvore data/ e .vbf): abre na raiz de mods/images, o destino
 // padrão, para o caminho interno ser somado abaixo da RAIZ escolhida.
 func pickImageExportDir() string {
-	defaultDir := filepath.Join(common.GameFilesRoot, common.ModsFolder, common.ModsImagesDir)
+	defaultDir := common.ModsImagesRoot()
 	// O delete poda ramos vazios até GameFilesRoot: garante a raiz para o
 	// picker não abrir em pasta fallback (ImageWorkDir faz o mesmo nos
 	// pickers de arquivo).

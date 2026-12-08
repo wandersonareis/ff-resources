@@ -54,7 +54,7 @@ func seedVbfEditRoot(t *testing.T) string {
 // fora de mods/: o retrato do "original intocado".
 func snapshotOutsideMods(t *testing.T, root string) map[string]string {
 	t.Helper()
-	mods := filepath.Join(root, common.ModsFolder)
+	mods := filepath.Join(root, common.ModsFolderName)
 	out := map[string]string{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

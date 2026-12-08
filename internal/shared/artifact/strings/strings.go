@@ -3,15 +3,19 @@
 // que vive ao lado do JSON: os builders montam o mesmo DTO
 // (backend/dto) e cada formatter o serializa à sua maneira.
 //
-// Gramática (v2 — o que o app ESCREVE):
+// Gramática:
 //
 //	<entry-block> := <header> <line>+
-//	<header>      := "/*key=" <key> " row_count=" <n> " version=2 source=us target=br*/"
+//	<header>      := "/*key=" <key> " row_count=" <n> " version=3 source=us target=br*/"
 //	<line>        := <keyfields> "║" "$" <hash16> " " "=" " " <value>
-//	<keyfields>   := [<prefix> ":"]... <id> [":" <name>] ":" <index> ":" <lang>
+//	<keyfields>   := [<prefix> ":"]... <id> [":" <name>] [":k=" <rowkey>] ":" <index> ":" <lang>
 //	<value>       := <literal> | "$" <hash16>          // def | ref
 //
-// O par CAT (source/target) não existe mais como campo na linha: cada um
+// A ESCRITA é sempre v3 (o campo k=<rowkey> carrega a chave estável da row);
+// a LEITURA aceita v1, v2 e v3 pelo header de cada bloco (ver o parágrafo
+// v1 no fim).
+//
+// O par CAT (source/target) não existe como campo na linha: cada um
 // virou a PRÓPRIA LINHA do seu idioma, e o mapa vivo no header diz qual é
 // qual. A linha do idioma FONTE (source=us) carrega o pristine de data/ no
 // próprio valor; a linha do idioma ALVO (target=br) carrega a tradução de
@@ -20,8 +24,9 @@
 //
 // Regras da linha alvo: sai sempre que há tradução (target != ""), é SEMPRE
 // literal (nunca colapsa em ref "$hash" — tradução repetida não vira ponteiro)
-// e acompanha a linha do idioma fonte: com filtro de idiomas que exclui o
-// fonte, a tradução não é exportada.
+// e o par fonte/target do v3 é sempre exportado: o filtro de idiomas corta só
+// as referências extras, nunca o pristine nem a tradução. A linha do fonte só
+// não existe quando o pristine é vazio (não há o que escrever).
 //
 // ORDEM DAS LINHAS de uma row: os idiomas de jogo (incluindo o fonte) em ordem
 // alfabética e, por último, a linha do idioma alvo. A ordem alfabética ajuda a
@@ -64,9 +69,15 @@ import (
 // extensionStrings é a extensão produzida pelo formatter Strings.
 const extensionStrings = ".strings"
 
-// formatVersion é a versão do formato que o app ESCREVE. Vivendo no header,
-// o parser escolhe a gramática: ausente = 1 (legado), 2 = par por linha.
-const formatVersion = 2
+// formatVersion é a versão do formato que o app ESCREVE (v3: par source/target
+// por linha + campo k=<chave da row>). pairVersion é a versão que introduziu o
+// mapa source/target no header — a gramática de v2 e v3 é a mesma, então o
+// parser compara com pairVersion (e não com formatVersion) para reconhecer o
+// par.
+const (
+	formatVersion = 3
+	pairVersion   = 2
+)
 
 // opts.Source()/opts.Target() são os códigos do par CAT no formato v2 — declarados
 // no header de cada bloco e usados pelo parser para saber qual linha é o
@@ -118,7 +129,7 @@ func MarshalLangs(c dto.Collection, langs []string) ([]byte, error) {
 
 // marshalLangsOpt é o motor único do Marshal/MarshalNoDedup: dedup=false
 // desliga só o colapso do TEXTO repetido em ref "$hash" — o hash de
-// identidade da linha permanece em qualquer modo. A saída é sempre v2.
+// identidade da linha permanece em qualquer modo. A saída é sempre v3.
 func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 	var out stdstrings.Builder
 	seen := make(map[string]string) // hashHex bare -> texto (só idioma fonte)
@@ -141,7 +152,13 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		id := lineID(entry.Metadata, k)
 		for _, row := range rows {
 			name := formatters.RowIdentityName(row, opts)
-			sourceAllowed := opts.Includes(opts.Source())
+			// A chave da row (v3) é a do texto-fonte no modo posicional
+			// (FFX). No modo Key (FF13) a própria identidade da linha já é a
+			// chave; não duplicamos.
+			keyField := ""
+			if opts.IdentityOf() == dto.IdentityIndex {
+				keyField = row.Key
+			}
 			source := row.Text[opts.Source()]
 			if source == "" {
 				source = row.Source
@@ -149,9 +166,11 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 
 			// Linhas dos idiomas de jogo em ORDEM ALFABÉTICA: o próprio
 			// idioma fonte entra na posição dele (o texto pode vir de
-			// row.Source quando o mapa Text não o traz).
+			// row.Source quando o mapa Text não o traz). O par source/target
+			// do v3 é SEMPRE escrito — o filtro de idiomas só corta as
+			// referências extras. Pristine vazio não gera linha do fonte.
 			langs := rowLangs(row, opts)
-			if sourceAllowed && source != "" {
+			if source != "" {
 				langs = append(langs, opts.Source())
 				sort.Strings(langs)
 			}
@@ -165,7 +184,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 					if h == "" {
 						h = hash.Sum64Hex(source)
 					}
-					writeLine(&out, id, name, row, lang, hash.Prefix(h), dedupValue(opts.DedupEnabled(), seen, h, source, row))
+					writeLine(&out, id, name, keyField, row, lang, hash.Prefix(h), dedupValue(opts.DedupEnabled(), seen, h, source, row))
 					continue
 				}
 				text := row.Text[lang]
@@ -176,17 +195,17 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 				if h == "" {
 					h = hash.Sum64Hex(text)
 				}
-				writeLine(&out, id, name, row, lang, hash.Prefix(h), escapeValue(text))
+				writeLine(&out, id, name, keyField, row, lang, hash.Prefix(h), escapeValue(text))
 			}
 
 			// Linha do idioma ALVO: a tradução de mods/ — o único texto que
 			// o import aplica. Sempre a ÚLTIMA linha da row, sempre literal
 			// (nunca ref) e sempre que existe (target != ""), mesmo igual à
-			// fonte. Acompanha a linha do fonte: com filtro que exclui o
-			// fonte, a tradução não é exportada.
-			if sourceAllowed && row.Target != "" {
+			// fonte. Sai mesmo sem a linha do fonte (pristine vazio) e com
+			// filtro de idiomas que exclui o fonte: o par é o que se importa.
+			if row.Target != "" {
 				th := hash.Sum64Hex(row.Target)
-				writeLine(&out, id, name, row, opts.Target(), hash.Prefix(th), escapeValue(row.Target))
+				writeLine(&out, id, name, keyField, row, opts.Target(), hash.Prefix(th), escapeValue(row.Target))
 			}
 		}
 	}
@@ -194,14 +213,18 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 }
 
 // writeLine emite UMA linha do formato:
-// <id>[:<name>]:<index>:<lang>║$<hash> = <valor>
+// <id>[:<name>][:k=<rowKey>]:<index>:<lang>║$<hash> = <valor>
 // O valor vem pronto (escapado, com ou sem ref) — quem decide o escape é o
-// chamador.
-func writeLine(out *stdstrings.Builder, id, name string, row dto.TextRow, lang, hashPrefix, value string) {
+// chamador. O campo k= só existe na v3 e é omitido quando a row não tem chave.
+func writeLine(out *stdstrings.Builder, id, name, rowKey string, row dto.TextRow, lang, hashPrefix, value string) {
 	out.WriteString(id)
 	if name != "" {
 		out.WriteString(":")
 		out.WriteString(name)
+	}
+	if rowKey != "" {
+		out.WriteString(":k=")
+		out.WriteString(rowKey)
 	}
 	out.WriteString(":")
 	out.WriteString(strconv.Itoa(row.Index))

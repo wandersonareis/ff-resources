@@ -217,12 +217,14 @@ func importLanguages(c dto.Collection) []string {
 const (
 	logImportUnmatched = "import %s: origem não encontrada — hash %q target %q"
 	logImportTagLost   = "import %s: tag de controle divergente — hash %q target %q %v"
+	logImportKeyMiss   = "import %s: chave %q não existe no pristine desta plataforma — target %q"
 	logImportInserted  = "import %s: %d/%d linha(s) inserida(s)"
 
 	// Reasons do ImportRowIssue: rótulos curtos exibidos no modal de
 	// detalhes — o mesmo diagnóstico dos LogWarning, sem o texto longo.
-	reasonUnmatched = "origem não encontrada"
-	reasonTagLost   = "tag de controle divergente"
+	reasonUnmatched  = "origem não encontrada"
+	reasonTagLost    = "tag de controle divergente"
+	reasonKeyMissing = "chave não encontrada no pristine desta plataforma"
 )
 
 // truncateRowIssue encurta o texto da row para o resumo do modal: linhas de
@@ -364,6 +366,78 @@ func matchImportEntry(imp, se dto.FileEntry, orig *dto.FileEntry, lint func(dto.
 	}
 	m.inserted = len(m.pairs)
 	return m
+}
+
+// reconcileImportEntryKeys reescreve as rows do artefato na COORDENADA do
+// pristine DESTA plataforma usando a chave estável (hash do `us` +
+// ocorrência, ver common.SourceKey). É o casamento entre plataformas: o PS3
+// tem textos que o Steam não tem (e vice-versa), então o índice do artefato
+// não serve de identidade — a chave sim.
+//
+// Rows sem chave (fonte vazia, ou artefato v1/v2) seguem posicionais. Chave
+// ausente no pristine NÃO cai no índice: a row volta em missing e o chamador
+// a registra em Skipped — aplicar a tradução na posição errada é pior do que
+// não aplicar.
+//
+// ok=false quando não há o que reconciliar (nenhuma row com chave) ou quando
+// o pristine não está disponível: a entrada volta intacta e o chamador avisa
+// que o casamento por chave ficou desativado.
+func reconcileImportEntryKeys(imp dto.FileEntry, orig *dto.FileEntry) (dto.FileEntry, []dto.TextRow, bool) {
+	if orig == nil || len(orig.Rows) == 0 || !entryHasSourceKeys(imp.Rows) {
+		return imp, nil, false
+	}
+	// O dicionário do pristine usa a MESMA contagem de ocorrência do export
+	// (arquivo completo, ordem das rows): chave do artefato == chave daqui.
+	byKey := make(map[string]dto.TextRow, len(orig.Rows))
+	counts := make(map[string]int, len(orig.Rows))
+	for _, r := range orig.Rows {
+		src := usText(r)
+		if src == "" {
+			src = r.Source
+		}
+		if key := common.SourceKey(src, r.Name, counts); key != "" {
+			byKey[key] = r
+		}
+	}
+	rows := make([]dto.TextRow, 0, len(imp.Rows))
+	var missing []dto.TextRow
+	for _, r := range imp.Rows {
+		if r.Key == "" {
+			rows = append(rows, r)
+			continue
+		}
+		pristine, found := byKey[r.Key]
+		if !found {
+			missing = append(missing, r)
+			continue
+		}
+		nr := r
+		nr.Index = pristine.Index
+		nr.Name = pristine.Name
+		// A referência passa a ser a do pristine DAQUI: é ela que o
+		// matchRows compara (staleness) e que o lint de tags usa.
+		src := usText(pristine)
+		nr.Source = src
+		if src != "" {
+			if nr.Hash == nil {
+				nr.Hash = make(map[string]string, 1)
+			}
+			nr.Hash[common.DefaultLocalization] = hash.Sum64Hex(src)
+		}
+		rows = append(rows, nr)
+	}
+	imp.Rows = rows
+	return imp, missing, true
+}
+
+// entryHasSourceKeys diz se a entrada carrega a chave estável das rows (v3).
+func entryHasSourceKeys(rows []dto.TextRow) bool {
+	for _, r := range rows {
+		if r.Key != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // originalRowTexts devolve (coordenada binário → texto 'us' original) da
@@ -918,6 +992,9 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	matched := make(map[string][]rowPair, len(known))
 	lintOpts := ffxLintOptions(version)
 	var totalChanged, totalIndices int
+	// Casamento por chave sem pristine (data/ incompleto ou VBF ausente):
+	// avisa UMA vez, não por entrada.
+	keyMatchDisabled := false
 	for _, id := range imported.SortedKeys() {
 		imp := imported[id]
 		info := dto.ImportEntryInfo{
@@ -942,7 +1019,15 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 		lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
 			return lintImportRowFFX(path, id, row, lintOpts)
 		}
-		m := matchImportEntry(imp, se, s.originalEntryFor(kind, id, version), lintRow)
+		// Casamento entre plataformas: a chave do artefato v3 reescreve a
+		// row na coordenada do pristine daqui (o índice do artefato é só
+		// dica). Sem pristine, o casamento por chave fica desativado.
+		orig := s.originalEntryFor(kind, id, version)
+		imp, missingKeys, reconciled := reconcileImportEntryKeys(imp, orig)
+		if !reconciled && orig == nil && entryHasSourceKeys(imp.Rows) {
+			keyMatchDisabled = true
+		}
+		m := matchImportEntry(imp, se, orig, lintRow)
 		info.ChangedTexts = m.changed
 		totalChanged += m.changed
 
@@ -972,6 +1057,19 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 				Reason: reasonTagLost + fmt.Sprint(v.issues),
 			})
 		}
+		// Chave do artefato sem correspondência no pristine daqui: a row não
+		// é aplicada de jeito nenhum (o índice é de outra plataforma).
+		for _, r := range missingKeys {
+			common.LogWarning(logImportKeyMiss, id, r.Key, importText(r))
+			skippedRows++
+			summary.Skipped = append(summary.Skipped, dto.ImportRowIssue{
+				ID:     id,
+				Index:  r.Index,
+				Hash:   sourceHash(r),
+				Text:   truncateRowIssue(importText(r)),
+				Reason: reasonKeyMissing,
+			})
+		}
 		for _, issue := range m.lint {
 			skippedRows++
 			summary.Skipped = append(summary.Skipped, issue)
@@ -982,6 +1080,10 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 		valid[id] = se
 		matched[id] = m.pairs
 		summary.Entries = append(summary.Entries, info)
+	}
+	if keyMatchDisabled {
+		summary.Warnings = append(summary.Warnings,
+			"pristine desta plataforma indisponível: as rows com chave caíram no casamento posicional")
 	}
 	summary.EntryCount = len(imported)
 	summary.TotalIndices = totalIndices
@@ -1065,16 +1167,6 @@ func (s *MetadataService) PreviewImport(path string, version common.GameVersion)
 // quais binários foram recompilados e em que destino de mods/ (ver
 // import_log.go) — nenhum binário escrito ou falhado fica de fora do log.
 func (s *MetadataService) ImportFile(path string, version common.GameVersion) (changed int, retErr error) {
-	// Import com o store de texto compartilhado do Steam é somente leitura:
-	// gravar aqui usaria estrutura/charset da outra plataforma (acentos já
-	// corromperam num teste). Importar por CHAVE e reconstruir o binário da
-	// plataforma é TODO; até lá, importação só na plataforma Steam (ou no
-	// PS3 com um store local próprio, sem o compartilhado configurado).
-	if common.CurrentPlatform() != common.PlatformSteam && common.SharedTextModsRoot() != "" {
-		return 0, fmt.Errorf(
-			"importação no PS3 com o store de texto compartilhado do Steam ainda não é suportada — importe na plataforma Steam ou use um store local (TODO: import por chave + rebuild do binário PS3)",
-		)
-	}
 	op := logging.StartLongOperation("text.import.apply", textOperationFields(version, "artifact", detectImportFormat(path), nil))
 	written := 0
 	defer func() {

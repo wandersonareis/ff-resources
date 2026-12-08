@@ -4,6 +4,7 @@ import {
   SetEnableMods,
   SetGameExeLocation,
   SetGameLocation,
+  SetModsLocation,
   SetPlatform,
   SetTranslateLocation,
 } from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
@@ -26,13 +27,16 @@ export interface AppConfig {
   steamGameFilesLocation: string;
   ps3GameFilesLocation: string;
   ps4GameFilesLocation: string;
+  /** Raiz dos artefatos/binários de tradução (translated/ e <plataforma>/). */
+  modsLocation: string;
   translateLocation: string;
   gameExeLocation: string;
   enableMods: boolean;
   gameVersion: string;
-  /** Estado do overlay PSARC (PS3). */
+  /** Estado do overlay PSARC (PS3/PS4). */
   psarcActive: boolean;
   psarcPath: string;
+  psarcParts: number;
   psarcEntries: number;
   /** Plataforma ativa: 'steam' | 'ps3' | 'ps4'. */
   platform: string;
@@ -44,6 +48,7 @@ interface AppConfigWire {
   steam_game_files_location?: string;
   ps3_game_files_location?: string;
   ps4_game_files_location?: string;
+  mods_location?: string;
   translate_location?: string;
   game_exe_location?: string;
   enable_mods?: boolean;
@@ -51,6 +56,7 @@ interface AppConfigWire {
   platform?: string;
   psarc_active?: boolean;
   psarc_path?: string;
+  psarc_parts?: number;
   psarc_entries?: number;
 }
 
@@ -87,6 +93,7 @@ export const configStore = createStore<AppConfig>({
   steamGameFilesLocation: '',
   ps3GameFilesLocation: '',
   ps4GameFilesLocation: '',
+  modsLocation: '',
   translateLocation: '',
   gameExeLocation: '',
   enableMods: true, // mods-first é o comportamento padrão do backend
@@ -94,6 +101,7 @@ export const configStore = createStore<AppConfig>({
   platform: 'steam',
   psarcActive: false,
   psarcPath: '',
+  psarcParts: 0,
   psarcEntries: 0,
 });
 
@@ -119,6 +127,7 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
     steamGameFilesLocation: s.steam_game_files_location ?? '',
     ps3GameFilesLocation: s.ps3_game_files_location ?? '',
     ps4GameFilesLocation: s.ps4_game_files_location ?? '',
+    modsLocation: s.mods_location ?? '',
     translateLocation: s.translate_location ?? '',
     gameExeLocation: nextExe,
     enableMods: nextMods,
@@ -126,6 +135,7 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
     platform: s.platform ?? 'steam',
     psarcActive: Boolean(s.psarc_active),
     psarcPath: s.psarc_path ?? '',
+    psarcParts: Number(s.psarc_parts ?? 0),
     psarcEntries: Number(s.psarc_entries ?? 0),
   }));
   // Troca de executável muda as raízes .vbf. Este store é POR JANELA (cada
@@ -182,6 +192,11 @@ export function commitGameLocation(path: string): Promise<void> {
   return commit({ gameFilesLocation: path }, () => SetGameLocation(path));
 }
 
+/** Raiz dos artefatos/binários de tradução (ModsLocation). */
+export function commitModsLocation(path: string): Promise<void> {
+  return commit({ modsLocation: path }, () => SetModsLocation(path));
+}
+
 export function commitTranslateLocation(path: string): Promise<void> {
   return commit({ translateLocation: path }, () => SetTranslateLocation(path));
 }
@@ -201,12 +216,13 @@ export function commitEnableMods(enabled: boolean): Promise<void> {
  * caminho apontado nela (otimista) e o backend confirma pelo snapshot. */
 export function commitPlatform(platform: string): Promise<void> {
   const state = configStore.state;
-  const nextPath =
-    platform === 'ps3'
-      ? state.ps3GameFilesLocation
-      : platform === 'ps4'
-        ? state.ps4GameFilesLocation
-        : state.steamGameFilesLocation;
+  let nextPath = state.steamGameFilesLocation;
+  if (platform === 'ps3') {
+    nextPath = state.ps3GameFilesLocation;
+  }
+  if (platform === 'ps4') {
+    nextPath = state.ps4GameFilesLocation;
+  }
   return commit({ platform, gameFilesLocation: nextPath }, () => SetPlatform(platform));
 }
 
@@ -214,4 +230,3 @@ export function commitPlatform(platform: string): Promise<void> {
 export function useAppConfig(): AppConfig {
   return useSelector(configStore, (s) => s);
 }
-

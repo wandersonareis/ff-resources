@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
+	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
@@ -73,7 +74,7 @@ func TestJSONEventsFormatterShapesOutput(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	out := string(raw)
-	for _, want := range []string{`"rows"`, `"metadata"`, `"key"`, `"id"`, `"hash"`, "ev001", "Tom & Jerry"} {
+	for _, want := range []string{`"rows"`, `"metadata"`, `"format_version": 3`, `"source_lang": "us"`, `"target_lang": "br"`, `"key"`, `"id"`, `"source"`, "ev001", "Tom & Jerry"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected output to contain %s:\n%s", want, out)
 		}
@@ -359,8 +360,7 @@ func dedupCollection() dto.Collection {
 }
 
 func TestMarshalDedupsDefaultLangRepeats(t *testing.T) {
-	f := json.JSONFormatter{}
-	raw, err := f.Marshal(dedupCollection())
+	raw, err := json.MarshalV2(dedupCollection(), formatters.DefaultOptions())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -391,7 +391,7 @@ func TestMarshalDedupsDefaultLangRepeats(t *testing.T) {
 	if rows[2].Text["sp"] != long {
 		t.Fatalf("non-default text must stay literal: %q", rows[2].Text["sp"])
 	}
-	back, err := f.Unmarshal(raw)
+	back, err := json.JSONFormatter{}.Unmarshal(raw)
 	if err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
@@ -425,7 +425,7 @@ func TestMarshalKeepsDivergentCopyLiteralAndCanonicalizesRefs(t *testing.T) {
 			Index: 0, Hash: map[string]string{"us": bare}, Text: map[string]string{"us": original},
 		}}},
 	}
-	raw, err := json.JSONFormatter{}.Marshal(c)
+	raw, err := json.MarshalV2(c, formatters.DefaultOptions())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -598,7 +598,9 @@ func TestMarshalNoEscapeKeepsAmpersand(t *testing.T) {
 }
 
 func TestMarshalLangsFilter(t *testing.T) {
-	raw, err := json.JSONFormatter{}.MarshalLangs(sampleCollection(), []string{"us"})
+	opts := formatters.DefaultOptions()
+	opts.Languages = []string{"us"}
+	raw, err := json.MarshalV2(sampleCollection(), opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -619,8 +621,9 @@ func TestMarshalLangsFilter(t *testing.T) {
 	if back["ev001"].Rows[0].Text["us"] != "Tom & Jerry" {
 		t.Fatalf("us lost: %+v", back["ev001"].Rows[0])
 	}
-	// nil = todos (compatível com Marshal).
-	full, err := json.JSONFormatter{}.MarshalLangs(sampleCollection(), nil)
+	// nil = todos (compatível com a gramática v2).
+	opts.Languages = nil
+	full, err := json.MarshalV2(sampleCollection(), opts)
 	if err != nil {
 		t.Fatalf("marshal nil langs: %v", err)
 	}

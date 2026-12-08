@@ -20,5 +20,6 @@ func ArtifactOptions(langs []string) formatters.Options {
 		StrictSource:        true,
 		CheckWrite:          CheckWritablePath,
 		ReservedKeyPrefixes: []string{"ffx", "ffx2", "lastmiss", "eternalcalm"},
+		Platform:            CurrentPlatform().String(),
 	}
 }

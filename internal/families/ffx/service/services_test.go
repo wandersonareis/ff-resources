@@ -199,7 +199,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred())
 		binary, err := accessor.ReadBytes()
 		Expect(err).NotTo(HaveOccurred())
-		modsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, rel)
+		modsPath := filepath.Join(common.ModsDirFor(), rel)
 		Expect(os.MkdirAll(filepath.Dir(modsPath), 0o755)).To(Succeed())
 		Expect(os.WriteFile(modsPath, binary, 0o644)).To(Succeed())
 		defer os.Remove(modsPath)
@@ -370,7 +370,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		p, ok := dto.ParseKey(entry.Metadata.Key)
 		Expect(ok).To(BeTrue())
 		Expect(p.LocalizationPattern).NotTo(BeEmpty())
-		modBinary := filepath.Join(gameLocation, "mods", "ffx_ps2", "ffx2", "master",
+		modBinary := filepath.Join(common.ModsDirFor(), "ffx_ps2", "ffx2", "master",
 			"new_uspc", filepath.FromSlash(p.LocalizationPattern))
 		_, statErr := os.Stat(modBinary)
 		Expect(statErr).NotTo(HaveOccurred(),
@@ -489,7 +489,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		rel := filepath.FromSlash("ffx-2_data/gamedata/ps3data/lockit/ffx2_loc_kit_ps3_us.bin")
 		orig, err := os.ReadFile(filepath.Join(gameLocation, rel))
 		Expect(err).NotTo(HaveOccurred())
-		mod, err := os.ReadFile(filepath.Join(gameLocation, "mods", rel))
+		mod, err := os.ReadFile(filepath.Join(common.ModsDirFor(), rel))
 		Expect(err).NotTo(HaveOccurred())
 		origLines := bytes.Split(orig, []byte("\n"))
 		modLines := bytes.Split(mod, []byte("\n"))

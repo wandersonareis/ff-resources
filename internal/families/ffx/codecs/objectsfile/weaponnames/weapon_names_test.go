@@ -47,18 +47,25 @@ func projectRoot() string {
 	return fixtures.RepoRoot()
 }
 
-// readReference lê o w_name.bin de referência (build/bin/data é a fonte
-// primária; testData/ e examples/ são fallbacks gitignored).
+// readReference lê o w_name.bin de referência (apps/ffx/bin/data e build/ são
+// as fontes do app; testData/ e examples/ são fallbacks gitignored). O
+// candidato pode já ser ABSOLUTO (FFX_TESTDATA_ROOT) — nesse caso o root do
+// projeto não entra no caminho.
 func readReference(t *testing.T) []byte {
 	t.Helper()
 	suffix := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", filepath.FromSlash(weaponnames.Pattern))
 	candidates := []string{
+		filepath.Join("apps", "ffx", "bin", "data", suffix),
 		filepath.Join("apps", "ffx", "build", "bin", "data", suffix),
 		fixtures.Path("FFX", "binary", suffix),
 		filepath.Join("examples", filepath.FromSlash(weaponnames.Pattern)),
 	}
-	for _, rel := range candidates {
-		data, err := os.ReadFile(filepath.Join(projectRoot(), rel))
+	for _, candidate := range candidates {
+		path := candidate
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(projectRoot(), candidate)
+		}
+		data, err := os.ReadFile(path)
 		if err == nil {
 			return data
 		}

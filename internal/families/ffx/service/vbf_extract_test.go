@@ -376,7 +376,7 @@ func TestReplicateVbfImageWritesOnlyModsForOpenedDuplicates(t *testing.T) {
 	if !ok {
 		t.Fatal("path de imagem não reconhecido")
 	}
-	modsPath := filepath.Join(gameRoot, common.ModsFolder, ddsphyre.RelPath(target.Version, target.ID))
+	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
 	if _, err := os.Stat(modsPath); err != nil {
 		t.Fatalf("réplica deveria ser gravada em mods/: %v", err)
 	}
@@ -429,7 +429,7 @@ func TestVbfImageImportWritesModsAndSaveReadsVbfImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	modsPath := filepath.Join(gameRoot, common.ModsFolder, ddsphyre.RelPath(target.Version, target.ID))
+	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
 	if _, err := os.Stat(modsPath); err != nil {
 		t.Fatalf("a importação deveria gravar em mods/: %v", err)
 	}

@@ -43,9 +43,11 @@ func helpFilePathIn(root, dir, name string) string {
 	return filepath.Join(root, "ffx_ps2", "ffx", "master", "new_uspc", "help", dir, name+".sps2")
 }
 
-// modsHelpPathIn é o destino de gravação (árvore mods/, padrão dos formatos).
+// modsHelpPathIn é o destino de gravação (árvore mods/ da plataforma ativa,
+// padrão dos formatos). O root do parâmetro é o GameFilesRoot do teste.
 func modsHelpPathIn(root, dir, name string) string {
-	return filepath.Join(root, "mods", "ffx_ps2", "ffx", "master", "new_uspc", "help", dir, name+".sps2")
+	return filepath.Join(root, "mods", common.CurrentPlatform().String(),
+		"ffx_ps2", "ffx", "master", "new_uspc", "help", dir, name+".sps2")
 }
 
 func TestBuildHelpDTOKeysAndRows(t *testing.T) {
@@ -251,7 +253,7 @@ func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 		t.Fatalf("write strings: %v", err)
 	}
 	// Artefato ÚNICO por versão: 1 JSON + 1 .strings com os 6 painéis.
-	editsDir := filepath.Join(root, "mods", "edits")
+	editsDir := common.ModsEditsDir()
 	for _, p := range []string{jp, sp} {
 		if filepath.Dir(p) != editsDir {
 			t.Fatalf("artefato fora de mods/edits: %s", p)

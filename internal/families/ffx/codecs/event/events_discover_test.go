@@ -33,7 +33,7 @@ func seedEventOnDisk(t *testing.T, version common.GameVersion, id string, texts 
 		t.Fatalf("relpath %s: %v", id, err)
 	}
 	lroot := common.GetLocalizationRootForVersion(version, common.DefaultLocalization)
-	src := filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, rel)
+	src := filepath.Join(common.ModsDirFor(), lroot, rel)
 	dst := filepath.Join(common.GameFilesRoot, lroot, rel)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		t.Fatal(err)

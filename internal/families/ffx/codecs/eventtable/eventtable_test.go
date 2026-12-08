@@ -225,7 +225,7 @@ func TestSave(t *testing.T) {
 	for _, loc := range common.SupportedLanguageCodes() {
 		for _, bin := range f.Bins {
 			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(f.Version, loc), bin.Rel))
-			target := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(localeRel))
+			target := filepath.Join(common.ModsDirFor(), filepath.FromSlash(localeRel))
 			if _, err := os.Stat(target); err != nil {
 				t.Errorf("Saved file not found for %s: %v", loc, err)
 			}

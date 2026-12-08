@@ -16,7 +16,7 @@ func TestRecordWritesCapturaDestino(t *testing.T) {
 	root := tempdir.TempDir(t)
 	withGameFilesRoot(t, root)
 
-	target := filepath.Join(root, ModsFolder, "ffx_ps2", "ffx2", "master",
+	target := filepath.Join(ModsDirFor(), "ffx_ps2", "ffx2", "master",
 		"new_uspc", "event", "obj_ps3", "ev", "ev001", "ev001.bin")
 	payload := []byte("binario de teste")
 
@@ -79,7 +79,7 @@ func TestRecordWritesVazioSemGravador(t *testing.T) {
 	root := tempdir.TempDir(t)
 	withGameFilesRoot(t, root)
 
-	target := filepath.Join(root, ModsFolder, "qualquer.bin")
+	target := filepath.Join(ModsDirFor(), "qualquer.bin")
 	if err := WriteBytesToFile(target, []byte("y")); err != nil {
 		t.Fatalf("gravação sem gravador deveria funcionar: %v", err)
 	}
@@ -95,8 +95,8 @@ func TestRecordWritesAninhado(t *testing.T) {
 	root := tempdir.TempDir(t)
 	withGameFilesRoot(t, root)
 
-	inner := filepath.Join(root, ModsFolder, "inner.bin")
-	outer := filepath.Join(root, ModsFolder, "outer.bin")
+	inner := filepath.Join(ModsDirFor(), "inner.bin")
+	outer := filepath.Join(ModsDirFor(), "outer.bin")
 
 	var innerRecords []WriteRecord
 	outerRecords := RecordWrites(func() {
@@ -137,7 +137,7 @@ func TestModsRelative(t *testing.T) {
 	root := tempdir.TempDir(t)
 	withGameFilesRoot(t, root)
 
-	us := filepath.Join(root, ModsFolder,
+	us := filepath.Join(ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX2, "us")),
 		filepath.FromSlash("event/obj_ps3/ev/ev001/ev001.bin"))
 	loc, pattern := ModsRelative(GameVersionFFX2, us)
@@ -145,7 +145,7 @@ func TestModsRelative(t *testing.T) {
 		t.Fatalf("us: loc=%q pattern=%q", loc, pattern)
 	}
 
-	jp := filepath.Join(root, ModsFolder,
+	jp := filepath.Join(ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX2, "jp")),
 		filepath.FromSlash("event/obj_ps3/ev/ev001/ev001.bin"))
 	loc, pattern = ModsRelative(GameVersionFFX2, jp)
@@ -155,7 +155,7 @@ func TestModsRelative(t *testing.T) {
 
 	// Raiz do jogo-pai não casa com a versão pedida (lastmiss usa ffx2): o
 	// caminho volta inteiro, sem agrupar.
-	ffx := filepath.Join(root, ModsFolder,
+	ffx := filepath.Join(ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX, "us")),
 		"scene1000.bin")
 	loc, pattern = ModsRelative(GameVersionLastMiss, ffx)
@@ -165,7 +165,7 @@ func TestModsRelative(t *testing.T) {
 
 	// Prefixo que não é componente inteiro (new_uspcX) não pode casa: o
 	// destino voltaria agrupado debaixo do binário errado.
-	quaseRoot := filepath.Join(root, ModsFolder,
+	quaseRoot := filepath.Join(ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX2, "us"))+"X",
 		filepath.FromSlash("event/obj_ps3/ev/ev001/ev001.bin"))
 	loc, pattern = ModsRelative(GameVersionFFX2, quaseRoot)

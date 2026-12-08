@@ -23,7 +23,7 @@ func eventsJSONFileName(keys []string, langSuffix string) string {
 }
 
 func EventsJSONPath(c dto.Collection, version common.GameVersion) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	editsPath := common.ModsEditsDir()
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}
@@ -49,7 +49,7 @@ func EventsJSONReadPath(c dto.Collection, version common.GameVersion) (string, e
 }
 
 func DefaultEventsJSONPath(version common.GameVersion) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	editsPath := common.ModsEditsDir()
 	if !common.IsPathExists(editsPath) {
 		return "", fmt.Errorf("edits directory not found: %s", editsPath)
 	}

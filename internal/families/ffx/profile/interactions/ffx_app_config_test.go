@@ -15,7 +15,7 @@ func TestDefaultLocationsDerivesTranslatedFromGameFiles(t *testing.T) {
 	locations := defaultLocations()
 
 	wantGame := filepath.Join(execDir, common.DirData)
-	wantTranslate := common.DefaultTranslatedDir(wantGame)
+	wantTranslate := common.DefaultTranslatedDir(filepath.Join(wantGame, common.ModsFolderName))
 
 	if locations["GameFilesLocation"] != wantGame {
 		t.Fatalf("GameFilesLocation = %q, want %q", locations["GameFilesLocation"], wantGame)
@@ -41,7 +41,7 @@ func TestValidateConfigDerivesTranslatedFromCustomGameFiles(t *testing.T) {
 		t.Fatalf("validateConfig() error = %v", err)
 	}
 
-	want := common.DefaultTranslatedDir(gameDir)
+	want := common.DefaultTranslatedDir(filepath.Join(gameDir, common.ModsFolderName))
 	if got := config.GetLocation("TranslateLocation"); got != want {
 		t.Fatalf("TranslateLocation = %q, want %q", got, want)
 	}
@@ -87,7 +87,7 @@ func TestUnmarshalDerivesTranslatedWhenMissing(t *testing.T) {
 		t.Fatalf("unmarshal error = %v", err)
 	}
 
-	want := common.DefaultTranslatedDir(gameDir)
+	want := common.DefaultTranslatedDir(filepath.Join(gameDir, common.ModsFolderName))
 	if got := config.GetLocation("TranslateLocation"); got != want {
 		t.Fatalf("TranslateLocation = %q, want derived %q", got, want)
 	}

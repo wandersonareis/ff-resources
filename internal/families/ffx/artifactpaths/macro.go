@@ -20,7 +20,7 @@ func macroJSONFileName(langSuffix string) string {
 }
 
 func macroEditsPath() (string, error) {
-	path := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
+	path := filepath.Join(common.ModsEditsDir(), "macrodic")
 	if err := common.EnsurePathExists(path); err != nil {
 		return "", fmt.Errorf("error creating macro edits directory: %w", err)
 	}
@@ -40,7 +40,7 @@ func MacroJSONPath(version common.GameVersion) (string, error) {
 }
 
 func DefaultMacroJSONPath(version common.GameVersion) (string, error) {
-	dir := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
+	dir := filepath.Join(common.ModsEditsDir(), "macrodic")
 	if !common.IsPathExists(dir) {
 		return "", fmt.Errorf("macro edits directory not found: %s", dir)
 	}

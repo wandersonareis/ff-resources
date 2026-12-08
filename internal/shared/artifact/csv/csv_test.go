@@ -111,13 +111,13 @@ func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 	if len(lines) != 6 {
 		t.Fatalf("linhas = %d, queria header + 5 idiomas (4 de jogo + alvo):\n%s", len(lines), raw)
 	}
-	if lines[0] != strings.Join(tabular.HeaderV2, ",") {
-		t.Fatalf("header v2 = %q", lines[0])
+	if lines[0] != strings.Join(tabular.HeaderV3, ",") {
+		t.Fatalf("header v3 = %q", lines[0])
 	}
 	var got []string
 	for _, line := range lines[1:] {
 		fields := strings.Split(line, ",")
-		if len(fields) < tabular.ColCount {
+		if len(fields) < tabular.ColCountV3 {
 			t.Fatalf("linha malformada: %q", line)
 		}
 		got = append(got, fields[tabular.ColLang])

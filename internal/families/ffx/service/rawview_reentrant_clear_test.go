@@ -71,7 +71,7 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 		common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization),
 		rel,
 	)
-	modsBin := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(locRel))
+	modsBin := filepath.Join(common.ModsDirFor(), filepath.FromSlash(locRel))
 	if _, err := os.Stat(modsBin); err != nil {
 		t.Fatalf("binário do apply deveria existir em %s: %v", modsBin, err)
 	}

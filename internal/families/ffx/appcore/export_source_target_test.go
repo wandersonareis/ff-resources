@@ -65,7 +65,7 @@ func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reconstruir mods/: %v", err)
 	}
-	modsPath := filepath.Join(root, common.ModsFolder, rel)
+	modsPath := filepath.Join(common.ModsDirFor(), rel)
 	if err := os.MkdirAll(filepath.Dir(modsPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

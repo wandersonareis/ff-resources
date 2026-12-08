@@ -206,10 +206,10 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 
 	root := tempdir.TempDir(t)
 	common.GameFilesRoot = root
-	writeTreeFile(t, filepath.Join(root, common.ModsFolder, filepath.FromSlash(real)), []byte("ok"))
-	writeTreeFile(t, filepath.Join(root, common.ModsFolder, "nao_existe_no_container.bin"), []byte("orfao"))
-	writeTreeFile(t, filepath.Join(root, common.ModsFolder, "edits", "qualquer.json"), []byte("{}"))
-	writeTreeFile(t, filepath.Join(root, common.ModsFolder, "translated", "qualquer.bin"), []byte("x"))
+	writeTreeFile(t, filepath.Join(common.ModsDirFor(), filepath.FromSlash(real)), []byte("ok"))
+	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "nao_existe_no_container.bin"), []byte("orfao"))
+	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "edits", "qualquer.json"), []byte("{}"))
+	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "translated", "qualquer.bin"), []byte("x"))
 
 	fake := &fakeNotifier{}
 	svc := NewMetadataService(fake)
@@ -236,17 +236,17 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	}
 
 	// Estado novo (outro Ã³rfÃ£o) â†’ novo alerta.
-	writeTreeFile(t, filepath.Join(root, common.ModsFolder, "outro_orfao.bin"), []byte("orfao2"))
+	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "outro_orfao.bin"), []byte("orfao2"))
 	svc.checkVbfSync(roots)
 	if len(fake.warns) != 2 {
 		t.Fatalf("alerta de estado novo ausente: %v", fake.warns)
 	}
 
 	// Estado limpo â†’ sÃ³ o diagnÃ³stico, sem alerta.
-	if err := os.RemoveAll(filepath.Join(root, common.ModsFolder, "nao_existe_no_container.bin")); err != nil {
+	if err := os.RemoveAll(filepath.Join(common.ModsDirFor(), "nao_existe_no_container.bin")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Join(root, common.ModsFolder, "outro_orfao.bin")); err != nil {
+	if err := os.RemoveAll(filepath.Join(common.ModsDirFor(), "outro_orfao.bin")); err != nil {
 		t.Fatal(err)
 	}
 	svc.checkVbfSync(roots)

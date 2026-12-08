@@ -63,7 +63,7 @@ func seedEventsData(t *testing.T, version common.GameVersion, id string) {
 	}
 	for loc := range common.SupportedLanguages {
 		lroot := common.GetLocalizationRootForVersion(version, loc)
-		modsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, rel)
+		modsPath := filepath.Join(common.ModsDirFor(), lroot, rel)
 		dataPath := filepath.Join(common.GameFilesRoot, lroot, rel)
 		b, rerr := os.ReadFile(modsPath)
 		if rerr != nil {
@@ -213,7 +213,7 @@ func stripEventMods(t *testing.T, version common.GameVersion, id string) {
 	}
 	for loc := range common.SupportedLanguages {
 		lroot := common.GetLocalizationRootForVersion(version, loc)
-		modsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, rel)
+		modsPath := filepath.Join(common.ModsDirFor(), lroot, rel)
 		if err := os.Remove(modsPath); err != nil && !os.IsNotExist(err) {
 			t.Fatalf("remover mods %s: %v", modsPath, err)
 		}

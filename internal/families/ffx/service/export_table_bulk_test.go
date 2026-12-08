@@ -354,7 +354,7 @@ func bulkImportRoundtripScenario(t *testing.T, format string) {
 	if err != nil {
 		t.Fatalf("original de data/: %v", err)
 	}
-	modData, err := os.ReadFile(filepath.Join(common.GameFilesRoot, common.ModsFolder, locRoot, "battle", "btl", editID, editID+".bin"))
+	modData, err := os.ReadFile(filepath.Join(common.ModsDirFor(), locRoot, "battle", "btl", editID, editID+".bin"))
 	if err != nil {
 		t.Fatalf("binário de mods/: %v", err)
 	}
@@ -474,7 +474,7 @@ func pickBulkEditableRow(t *testing.T, c dto.Collection) (id string, index int, 
 func modsBinFiles(t *testing.T) []string {
 	t.Helper()
 	var out []string
-	_ = filepath.WalkDir(filepath.Join(common.GameFilesRoot, common.ModsFolder),
+	_ = filepath.WalkDir(common.ModsDirFor(),
 		func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d == nil || d.IsDir() {
 				return nil

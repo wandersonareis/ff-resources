@@ -95,9 +95,9 @@ func TestMarshalShapesOutput(t *testing.T) {
 	}
 	out := string(raw)
 	for _, want := range []string{
-		"/*key=ffx/event/obj_ps3/az/azit0000/azit0000.bin row_count=2 version=2 source=us target=br*/",
-		"/*key=ffx/battle/kernel/command.bin row_count=2 version=2 source=us target=br*/",
-		"/*key=ffx/menu/macrodic.dcp row_count=1 version=2 source=us target=br*/",
+		"/*key=ffx/event/obj_ps3/az/azit0000/azit0000.bin row_count=2 version=3 source=us target=br*/",
+		"/*key=ffx/battle/kernel/command.bin row_count=2 version=3 source=us target=br*/",
+		"/*key=ffx/menu/macrodic.dcp row_count=1 version=3 source=us target=br*/",
 		"azit0000:0:us║$",
 		"azit0000:0:sp║$",
 		"command:name:0:us║$",
@@ -447,7 +447,7 @@ func TestMarshalV2SourceTargetAsLines(t *testing.T) {
 		t.Fatalf("Marshal: %v", err)
 	}
 	out := string(data)
-	wantHeader := "/*key=ffx/event/obj_ps3/te/test0000/test0000.bin row_count=1 version=2 source=us target=br*/"
+	wantHeader := "/*key=ffx/event/obj_ps3/te/test0000/test0000.bin row_count=1 version=3 source=us target=br*/"
 	if !strings.HasPrefix(out, wantHeader+"\n") {
 		t.Fatalf("header v2 ausente:\n%s", out)
 	}
@@ -493,6 +493,46 @@ func escape(s string) string {
 	s = strings.ReplaceAll(s, "\r", `\r`)
 	s = strings.ReplaceAll(s, "\n", `\n`)
 	return strings.ReplaceAll(s, "║", `\║`)
+}
+
+// A v3 carrega a chave estável da row no campo k=<hash#n[|name]>, emitida na
+// linha do fonte E na do alvo: é por ela que o import casa as rows entre
+// plataformas, nunca pelo index.
+func TestV3RowKeyFieldRoundTrip(t *testing.T) {
+	key := "0a75a91375b27d44#1|azit0000"
+	collection := dto.Collection{
+		"azit0000": {
+			Metadata: ffxmetadata.NewEventMetadata("azit0000", common.GameVersionFFX).WithRowCount(1),
+			Rows: []dto.TextRow{{
+				Index:  0,
+				Key:    key,
+				Hash:   hash.Texts(map[string]string{"us": "Hello"}),
+				Text:   map[string]string{"us": "Hello"},
+				Source: "Hello",
+				Target: "Ola",
+			}},
+		},
+	}
+	data, err := fmtstrings.Marshal(collection)
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	out := string(data)
+	for _, want := range []string{
+		"azit0000:k=" + key + ":0:us║$" + hash.Sum64Hex("Hello") + " = Hello\n",
+		"azit0000:k=" + key + ":0:br║$" + hash.Sum64Hex("Ola") + " = Ola\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("esperado %q:\n%s", want, out)
+		}
+	}
+	parsed, err := fmtstrings.Unmarshal(data)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	if got := parsed["azit0000"].Rows[0].Key; got != key {
+		t.Fatalf("chave da row perdida no round-trip: %q", got)
+	}
 }
 
 // Roundtrip completo do v2: source e target voltam pelo parse (a linha do
@@ -638,9 +678,9 @@ func TestV2TargetLineRules(t *testing.T) {
 	}
 }
 
-// O filtro de idiomas só filtra os idiomas de jogo: a linha do idioma-alvo
-// acompanha a do idioma-fonte (some com ela quando o filtro exclui o fonte).
-func TestV2LangsFilter(t *testing.T) {
+// O filtro de idiomas corta só as referências extras: o par source/target do
+// v3 sai SEMPRE (é o que o import aplica), independente do filtro.
+func TestV3LangsFilterKeepsPair(t *testing.T) {
 	collection := dto.Collection{
 		"ev001": {
 			Metadata: ffxmetadata.NewEventMetadata("ev001", common.GameVersionFFX).WithRowCount(1),
@@ -672,8 +712,8 @@ func TestV2LangsFilter(t *testing.T) {
 	if !strings.Contains(out, ":sp║$"+hash.Sum64Hex("Hola")+" = Hola") {
 		t.Fatalf("sp perdido:\n%s", out)
 	}
-	if strings.Contains(out, ":us║") || strings.Contains(out, ":br║") {
-		t.Fatalf("sem a linha do fonte, a tradução não é exportada:\n%s", out)
+	if !strings.Contains(out, ":us║") || !strings.Contains(out, ":br║") {
+		t.Fatalf("o par fonte/alvo não pode depender do filtro:\n%s", out)
 	}
 }
 
@@ -766,7 +806,7 @@ func TestArtifactLineTarget(t *testing.T) {
 // parsear errado em silêncio.
 func TestRejectsBadHeaders(t *testing.T) {
 	for _, line := range []string{
-		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=3 source=us target=br*/",
+		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=4 source=us target=br*/",
 		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=2*/",
 		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=2 source=us*/",
 		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=2 source=us target=us*/",

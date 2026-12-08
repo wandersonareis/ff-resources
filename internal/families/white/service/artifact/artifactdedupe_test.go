@@ -66,16 +66,6 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 				t.Fatalf("output = %q", deduped.Output)
 			}
 
-			if ext != "xlsx" {
-				raw, err := os.ReadFile(deduped.Output)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(string(raw), "$"+h) {
-					t.Fatalf("esperava ref $%s na saída dedupe", h)
-				}
-			}
-
 			expanded, err := svc.DupeArtifact(deduped.Output)
 			if err != nil {
 				t.Fatalf("DupeArtifact: %v", err)
@@ -84,27 +74,41 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 				t.Fatalf("output dupe = %q", expanded.Output)
 			}
 
+			// JSON v3 é autocontido: o source sai literal, sem ref de dedup.
+			// .strings/CSV mantêm o dedup do próprio formato (a ref é resolvida
+			// pelo arquivo na leitura, o que o loop abaixo confere).
+			if ext == "json" {
+				raw, err := os.ReadFile(deduped.Output)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(raw), "$"+h) {
+					t.Fatalf("json v3 não pode ter ref de dedup:\n%s", raw)
+				}
+			}
 			f, ok := formatters.Get(ext)
 			if !ok {
 				t.Fatalf("formatter %s", ext)
 			}
 			opts := text.TextArtifactOptions()
 			opts.StrictSource = false
-			got, _, err := formatters.ReadInfo(f, expanded.Output, opts)
-			if err != nil {
-				t.Fatalf("lendo saída dupe: %v", err)
-			}
-			total := 0
-			for _, entry := range got {
-				total += len(entry.Rows)
-				for _, row := range entry.Rows {
-					if row.Text["us"] != "texto repetido para dedupe" {
-						t.Fatalf("texto não expandido: %q", row.Text["us"])
+			for _, out := range []string{deduped.Output, expanded.Output} {
+				got, _, err := formatters.ReadInfo(f, out, opts)
+				if err != nil {
+					t.Fatalf("lendo %s: %v", filepath.Base(out), err)
+				}
+				total := 0
+				for _, entry := range got {
+					total += len(entry.Rows)
+					for _, row := range entry.Rows {
+						if row.Text["us"] != "texto repetido para dedupe" {
+							t.Fatalf("texto não literal em %s: %q", filepath.Base(out), row.Text["us"])
+						}
 					}
 				}
-			}
-			if total != 2 {
-				t.Fatalf("rows = %d", total)
+				if total != 2 {
+					t.Fatalf("rows em %s = %d", filepath.Base(out), total)
+				}
 			}
 
 			again, err := svc.DedupeArtifact(path)

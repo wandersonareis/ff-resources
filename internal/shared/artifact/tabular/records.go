@@ -56,9 +56,22 @@ func BuildV1(c dto.Collection, opts formatters.Options) [][]string {
 // alvo (sempre literal). O primeiro fonte emitido leva source=true e o primeiro
 // alvo leva target=true (declaração do arquivo); as demais linhas ficam false.
 func BuildV2(c dto.Collection, opts formatters.Options) [][]string {
+	return buildRows(c, opts, false)
+}
+
+// BuildV3 é a v2 + a coluna row_key no fim de cada linha (a chave estável da
+// row, preenchida no export por builders.AssignSourceKeys).
+func BuildV3(c dto.Collection, opts formatters.Options) [][]string {
+	return buildRows(c, opts, true)
+}
+
+func buildRows(c dto.Collection, opts formatters.Options, withKey bool) [][]string {
 	seen := make(map[string]string) // hashHex bare -> texto (só idioma fonte)
 	out := make([][]string, 0)
 	sourceAllowed := opts.Includes(opts.Source())
+	// v3 sempre grava o par source/target (a chave e a referência precisam
+	// dele); o filtro de idiomas corta só as referências extras.
+	includeSource := sourceAllowed || withKey
 	sourceDeclared, targetDeclared := false, false
 	for _, k := range c.SortedKeys() {
 		entry := c[k]
@@ -73,7 +86,7 @@ func BuildV2(c dto.Collection, opts formatters.Options) [][]string {
 			// O fonte é emitido quando há texto OU quando há alvo (mesmo com
 			// original vazio): a linha do fonte é a declaração source=true e o
 			// alvo precisa dela para existir no arquivo.
-			if sourceAllowed && (src != "" || row.Target != "") {
+			if includeSource && (src != "" || row.Target != "") {
 				langs = append(langs, opts.Source())
 				sort.Strings(langs)
 			}
@@ -100,10 +113,10 @@ func BuildV2(c dto.Collection, opts formatters.Options) [][]string {
 						isSource = "true"
 						sourceDeclared = true
 					}
-					out = append(out, []string{
+					out = append(out, withRowKey([]string{
 						key, id, name, strconv.Itoa(row.Index), lang,
 						hash.Prefix(h), value, divergent, isSource, "false",
-					})
+					}, row.Key, withKey))
 					continue
 				}
 				text := row.Text[lang]
@@ -114,24 +127,32 @@ func BuildV2(c dto.Collection, opts formatters.Options) [][]string {
 				if h == "" {
 					h = hash.Sum64Hex(text)
 				}
-				out = append(out, []string{
+				out = append(out, withRowKey([]string{
 					key, id, name, strconv.Itoa(row.Index), lang,
 					hash.Prefix(h), text, "false", "false", "false",
-				})
+				}, row.Key, withKey))
 			}
-			if sourceAllowed && row.Target != "" {
+			if includeSource && row.Target != "" {
 				th := hash.Sum64Hex(row.Target)
 				isTarget := "false"
 				if !targetDeclared {
 					isTarget = "true"
 					targetDeclared = true
 				}
-				out = append(out, []string{
+				out = append(out, withRowKey([]string{
 					key, id, name, strconv.Itoa(row.Index), opts.Target(),
 					hash.Prefix(th), row.Target, "false", "false", isTarget,
-				})
+				}, row.Key, withKey))
 			}
 		}
 	}
 	return out
+}
+
+// withRowKey acrescenta a coluna row_key (v3) à linha de dados.
+func withRowKey(rec []string, key string, withKey bool) []string {
+	if !withKey {
+		return rec
+	}
+	return append(rec, key)
 }

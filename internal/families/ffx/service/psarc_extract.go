@@ -218,7 +218,7 @@ func (s *MetadataService) extractPsarcImagesSelection(paths []string, destRoot s
 		return out, nil
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = filepath.Join(common.GameFilesRoot, common.ModsFolder, common.ModsImagesDir)
+		destRoot = common.ModsImagesRoot()
 	}
 	if err := common.EnsurePathExists(destRoot); err != nil {
 		return dto.BatchResult{}, fmt.Errorf("criando destino %s: %w", destRoot, err)

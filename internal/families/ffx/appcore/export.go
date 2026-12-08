@@ -138,6 +138,11 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 		}
 	}
 
+	// Chave estável do texto-fonte (hash do us + ocorrência) para o artefato
+	// portátil. Depois de applySourceTexts: o Source das rows de um arquivo
+	// em outro idioma só existe depois da leitura do par `us`.
+	c = builders.AssignSourceKeys(c)
+
 	raw, err := marshalArtifact(req.Format, req.Langs, c)
 	if err != nil {
 		outcome.Reason = fmt.Sprintf("serializando artefato: %v", err)
@@ -174,17 +179,43 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 }
 
 // exportPair resolve os pares data/ e mods/ do binário apontado. O caminho
-// relativo é o de GameFilesRoot (aceitando o prefixo mods/ quando o usuário
-// aponta o próprio arquivo traduzido). Fora de GameFilesRoot não há par.
+// relativo vem do subtree da plataforma ativa no ModsRoot (o destino da
+// tradução) ou da árvore do jogo — aceitando o prefixo mods/ quando o usuário
+// aponta o próprio arquivo traduzido no layout antigo. Fora das duas árvores
+// não há par.
 func exportPair(input string) (dataPath, modsPath string, ok bool) {
-	root := filepath.Clean(common.GameFilesRoot)
 	abs := filepath.Clean(input)
-	rel, err := filepath.Rel(root, abs)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	// ModsRoot primeiro: quando ele vive DENTRO da árvore do jogo
+	// (<gamefiles>/mods), o caminho casaria as duas árvores e a relativa
+	// sairia com o prefixo mods/ da plataforma.
+	rel, ok := relUnder(common.ModsDirFor(), abs)
+	if !ok {
+		rel, ok = relUnder(common.GameFilesRoot, abs)
+		if ok {
+			rel = filepath.FromSlash(strings.TrimPrefix(filepath.ToSlash(rel), "mods/"))
+			// Layout antigo: <gamefiles>/mods/<plataforma>/<rel>.
+			if p := common.CurrentPlatform().String() + "/"; strings.HasPrefix(rel, p) {
+				rel = strings.TrimPrefix(rel, p)
+			}
+		}
+	}
+	if !ok {
 		return "", "", false
 	}
-	rel = filepath.FromSlash(strings.TrimPrefix(filepath.ToSlash(rel), "mods/"))
-	return filepath.Join(root, rel), filepath.Join(root, common.ModsFolder, rel), true
+	return filepath.Join(common.GameFilesRoot, rel), common.ModsPathFor(rel), true
+}
+
+// relUnder devolve o caminho de target relativo a dir (ok=false quando
+// target não está dentro de dir).
+func relUnder(dir, target string) (string, bool) {
+	if dir == "" {
+		return "", false
+	}
+	rel, err := filepath.Rel(filepath.Clean(dir), target)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
 }
 
 // readExportOrigin resolve e lê o binário de ORIGEM (data/) do arquivo

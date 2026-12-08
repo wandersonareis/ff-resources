@@ -82,7 +82,7 @@ func TestListEntriesHidesDuplicateCopies(t *testing.T) {
 func TestRevealTargetPathPrefersMods(t *testing.T) {
 	root, idA, _, idC := dupTreeFixture(t)
 
-	modsPath := filepath.Join(root, common.ModsFolder, ddsphyre.RelPath(common.GameVersionFFX, idA))
+	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idA))
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
 	}
@@ -309,7 +309,7 @@ func TestReplicateImageCopiesOpenedTexture(t *testing.T) {
 	svc := NewMetadataService(nil)
 
 	// Origem importada (mods/ tem o container): é ela que deve ser lida.
-	srcMods := filepath.Join(root, common.ModsFolder, ddsphyre.RelPath(common.GameVersionFFX, idA))
+	srcMods := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idA))
 	if err := common.EnsurePathExists(srcMods); err != nil {
 		t.Fatalf("criando mods/ da origem: %v", err)
 	}
@@ -330,7 +330,7 @@ func TestReplicateImageCopiesOpenedTexture(t *testing.T) {
 	}
 
 	// A cópia recebeu o arquivo e passou a contar como importada…
-	copiedMods := filepath.Join(root, common.ModsFolder, ddsphyre.RelPath(common.GameVersionFFX, idB))
+	copiedMods := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idB))
 	if _, err := os.Stat(copiedMods); err != nil {
 		t.Fatalf("cópia não recebeu o arquivo em mods/: %v", err)
 	}
@@ -369,7 +369,7 @@ func TestDeleteImagesRespectsScopeAndConfirmedCopies(t *testing.T) {
 		return filepath.Join(root, ddsphyre.RelPath(common.GameVersionFFX, id))
 	}
 	modsPathOf := func(id string) string {
-		return filepath.Join(root, common.ModsFolder, ddsphyre.RelPath(common.GameVersionFFX, id))
+		return filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, id))
 	}
 	exists := func(path string) bool {
 		_, err := os.Stat(path)

@@ -129,7 +129,7 @@ func main() {
 		return
 	}
 
-	outDir := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	outDir := common.ModsEditsDir()
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		panic(err)
 	}

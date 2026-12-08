@@ -38,7 +38,7 @@ func hasBulkArtifact(kind string) bool {
 //
 // prefix só vale no ramo bulk: subconjunto nunca carrega prefixo.
 func eventsExportPath(version common.GameVersion, ids []string, prefix string) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	editsPath := common.ModsEditsDir()
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}
@@ -61,7 +61,7 @@ func eventsExportPath(version common.GameVersion, ids []string, prefix string) (
 // objectsBulkPath resolve o caminho do artefato JSON ÚNICO de objects
 // (export completo): [<prefix>]objects_all_localizations[_<v>].json em edits/.
 func objectsBulkPath(version common.GameVersion, prefix string) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	editsPath := common.ModsEditsDir()
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}
@@ -100,7 +100,7 @@ func tableBulkPath(kind string, version common.GameVersion, prefix string) (stri
 	if !ok {
 		return "", fmt.Errorf("sem nome bulk registrado para o kind: %s", kind)
 	}
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
+	editsPath := common.ModsEditsDir()
 	if err := common.EnsurePathExists(editsPath); err != nil {
 		return "", fmt.Errorf("error creating edits directory: %w", err)
 	}

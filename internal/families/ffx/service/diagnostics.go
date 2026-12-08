@@ -294,7 +294,7 @@ func (s *MetadataService) emitTreeDiag(kind string, version common.GameVersion, 
 // e denunciava arquivos que não são entradas de evento.
 func modsOnlyFilesForEvents(version common.GameVersion) []string {
 	lroot := common.GetLocalizationRootForVersion(version, common.DefaultLocalization)
-	modsRoot := filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, "event", "obj_ps3")
+	modsRoot := filepath.Join(common.ModsDirFor(), lroot, "event", "obj_ps3")
 
 	dataIDs, err := event.DiscoverEventIDsFromData(version)
 	if err != nil {
@@ -321,7 +321,7 @@ func modsOnlyFilesForEvents(version common.GameVersion) []string {
 		if dataSet[strings.ToLower(id)] {
 			return nil
 		}
-		rel, rerr := filepath.Rel(filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot), path)
+		rel, rerr := filepath.Rel(filepath.Join(common.ModsDirFor(), lroot), path)
 		if rerr != nil {
 			rel = path
 		}

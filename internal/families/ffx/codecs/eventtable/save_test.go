@@ -50,7 +50,7 @@ func TestCloudSaveWritesBothBins(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"cloud.bin", "cloudv.bin"} {
-		p := filepath.Join(tmp, "mods", "ffx_ps2", "ffx2", "master", "new_uspc", "cloudsave", name)
+		p := filepath.Join(common.ModsDirFor(), "ffx_ps2", "ffx2", "master", "new_uspc", "cloudsave", name)
 		fi, err := os.Stat(p)
 		if err != nil || fi.Size() < 64 {
 			t.Errorf("binário ausente ou vazio: %s (%v)", p, err)

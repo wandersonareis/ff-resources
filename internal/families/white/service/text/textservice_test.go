@@ -15,8 +15,10 @@ import (
 // TestTextServiceSmoke valida o caminho <bin>/data/partN -> TextService -> DTO.
 // A árvore fica RELATIVA AO EXECUTÁVEL (bin/data), como no projeto FFX antigo;
 // no teste o executável é temporário, então apontamos as envs para o bin/data
-// do app (cwd = apps/ff13).
+// do app (cwd = apps/ff13). Sem o fixture (pasta ausente/vazia) o teste é
+// SKIPPADO pelo PartDataRoot, como os demais do pacote.
 func TestTextServiceSmoke(t *testing.T) {
+	servicetest.PartDataRoot(t, "part1")
 	data := filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data")
 	t.Setenv("FF_RESOURCES_DATA", data)
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(data, "mods"))

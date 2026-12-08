@@ -3,7 +3,6 @@ package ddsphyre
 import (
 	"bytes"
 	"os"
-	"path/filepath"
 	"testing"
 
 	"ffresources/testdata/ffx/tempdir"
@@ -32,7 +31,7 @@ func withToggleTree(t *testing.T) (id string, pristine, modded []byte) {
 	modded[int(off)] ^= 0xFF
 
 	writePhyre(t, root, id, pristine)
-	writePhyre(t, filepath.Join(root, common.ModsFolder), id, modded)
+	writePhyre(t, common.ModsDirFor(), id, modded)
 	return id, pristine, modded
 }
 
@@ -199,9 +198,8 @@ func TestExtractFollowsToggleAndEffectiveDoesNot(t *testing.T) {
 // árvore invisível não é consultada e o erro nomeia o toggle.
 func TestResolveModsOnlyTextureWithToggleOff(t *testing.T) {
 	_, pristine, _ := withToggleTree(t)
-	root := common.GameFilesRoot
 	id := "gamedata/ps3data/toggle/only"
-	writePhyre(t, filepath.Join(root, common.ModsFolder), id, pristine)
+	writePhyre(t, common.ModsDirFor(), id, pristine)
 	version := common.GameVersionFFX
 
 	if _, err := Resolve(version, id); err != nil {

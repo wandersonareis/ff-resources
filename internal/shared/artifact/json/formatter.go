@@ -1,7 +1,7 @@
 // JSONFormatter e JSONNoDedupFormatter são os ÚNICOS formatters JSON do pacote.
-// O export grava SEMPRE v2 (metadata + alvo no text); a leitura aceita v1 e v2,
-// escolhidas por metadata.format_version. Ambos se registram no registry pelas
-// chaves "json" e "json-no-dedup".
+// O export grava SEMPRE v3 (metadata + key/source/target); a leitura aceita
+// v1, v2 e v3, escolhidas por metadata.format_version. Ambos se registram no
+// registry pelas chaves "json" e "json-no-dedup".
 package json
 
 import (
@@ -19,20 +19,20 @@ func (JSONFormatter) Extension() string {
 
 // Marshal organiza a Collection pronta no JSON de saída (todos os idiomas).
 func (JSONFormatter) Marshal(c dto.Collection) ([]byte, error) {
-	return marshalV2(c, formatters.DefaultOptions())
+	return marshalV3(c, formatters.DefaultOptions())
 }
 
 // MarshalLangs organiza a Collection pronta contendo só os idiomas pedidos
-// (nil/vazio = todos).
+// (nil/vazio = todos). No v3 o par source/target é sempre escrito.
 func (JSONFormatter) MarshalLangs(c dto.Collection, langs []string) ([]byte, error) {
 	opts := formatters.DefaultOptions()
 	opts.Languages = langs
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
 func (JSONFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // Unmarshal parseia o JSON de volta para a Collection (DTO).
@@ -47,10 +47,14 @@ func (JSONFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto
 	if err != nil {
 		return nil, err
 	}
-	if info.Version >= formatVersion {
+	switch {
+	case info.Version >= formatVersion:
+		return unmarshalV3(data, opts, info)
+	case info.Version == formatVersionV2:
 		return unmarshalV2(data, opts, info)
+	default:
+		return unmarshalV1(data, opts)
 	}
-	return unmarshalV1(data, opts)
 }
 
 func (JSONFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
@@ -58,23 +62,36 @@ func (JSONFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) 
 	if err != nil {
 		return nil, formatters.DocumentInfo{}, err
 	}
-	if info.Version >= formatVersion {
+	switch {
+	case info.Version >= formatVersion:
+		c, err := unmarshalV3(data, opts, info)
+		if err != nil {
+			return nil, formatters.DocumentInfo{}, err
+		}
+		return c, documentInfoOf(info), nil
+	case info.Version == formatVersionV2:
 		c, err := unmarshalV2(data, opts, info)
 		if err != nil {
 			return nil, formatters.DocumentInfo{}, err
 		}
-		return c, formatters.DocumentInfo{
-			FormatVersion: info.Version,
-			SourceLang:    info.SourceLang,
-			TargetLang:    info.TargetLang,
-			Declared:      true,
-		}, nil
+		return c, documentInfoOf(info), nil
+	default:
+		c, err := unmarshalV1(data, opts)
+		if err != nil {
+			return nil, formatters.DocumentInfo{}, err
+		}
+		return c, formatters.DocumentInfo{}, nil
 	}
-	c, err := unmarshalV1(data, opts)
-	if err != nil {
-		return nil, formatters.DocumentInfo{}, err
+}
+
+func documentInfoOf(info versionInfo) formatters.DocumentInfo {
+	return formatters.DocumentInfo{
+		FormatVersion: info.Version,
+		SourceLang:    info.SourceLang,
+		TargetLang:    info.TargetLang,
+		Platform:      info.Platform,
+		Declared:      true,
 	}
-	return c, formatters.DocumentInfo{}, nil
 }
 
 // JSONNoDedupFormatter serializa SEM o dedup de conteúdo.
@@ -85,7 +102,7 @@ func (JSONNoDedupFormatter) Extension() string {
 	return extensionJSON
 }
 
-// Marshal serializa SEM dedup (todo texto literal, todos os idiomas).
+// Marshal serializa SEM dedup (no v3 o texto já é literal, todos os idiomas).
 func (JSONNoDedupFormatter) Marshal(c dto.Collection) ([]byte, error) {
 	return MarshalNoDedup(c)
 }
@@ -98,7 +115,7 @@ func (JSONNoDedupFormatter) MarshalLangs(c dto.Collection, langs []string) ([]by
 // MarshalOptions serializa SEM dedup, com o perfil neutro.
 func (JSONNoDedupFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 	opts.DisableDedup = true
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // Unmarshal parseia o JSON de volta para a Collection (DTO).

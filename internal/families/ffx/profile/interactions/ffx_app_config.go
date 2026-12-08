@@ -90,12 +90,13 @@ func NewAppConfig() *AppConfig {
 }
 
 // defaultLocations monta os diretórios padrão a partir do diretório do
-// executável e dos nomes em common. GameFiles = <exec>/data;
-// Translate é derivado: <gamefiles>/mods/translated — é a raiz do import
-// de texto e de imagens.
+// executável e dos nomes em common. GameFiles = <exec>/data; Mods =
+// <gamefiles>/mods; Translate é derivado: <mods>/translated — é a raiz do
+// import de texto e de imagens.
 func defaultLocations() map[string]string {
 	execDir := common.GetExecDir()
 	gameDir := filepath.Join(execDir, common.DirData)
+	modsDir := filepath.Join(gameDir, common.ModsFolderName)
 	return map[string]string{
 		"GameFilesLocation": gameDir,
 		// Um caminho por plataforma: o input da pasta do jogo muda com a
@@ -105,22 +106,49 @@ func defaultLocations() map[string]string {
 		"SteamGameFilesLocation": gameDir,
 		"PS3GameFilesLocation":   "",
 		"PS4GameFilesLocation":   "",
-		"TranslateLocation":      common.DefaultTranslatedDir(gameDir),
+		// ModsLocation é a raiz dos artefatos/binários de tradução, SEPARADA
+		// da árvore do jogo (que pode ser somente leitura). Steam e PS3
+		// convivem nela: <mods>/<plataforma>/… + <mods>/translated e
+		// <mods>/images compartilhados.
+		"ModsLocation":      modsDir,
+		"TranslateLocation": common.DefaultTranslatedDir(modsDir),
 	}
 }
 
-// ensureTranslateDerived preenche TranslateLocation derivando do
-// GameFilesLocation atual quando a chave está ausente/vazia.
-// Valores customizados do usuário nunca são sobrescritos.
-func ensureTranslateDerived(locations map[string]string) {
-	if strings.TrimSpace(locations["TranslateLocation"]) != "" {
-		return
+// deriveModsLocation deriva o ModsRoot de um config antigo (sem a chave):
+// o pai do TranslateLocation quando ele é um …/translated (a raiz portátil),
+// senão <GameFilesLocation>/mods.
+func deriveModsLocation(locations map[string]string) string {
+	if tl := strings.TrimSpace(locations["TranslateLocation"]); tl != "" &&
+		strings.EqualFold(filepath.Base(tl), common.ModsTranslatedDir) {
+		return filepath.Dir(tl)
 	}
 	gameDir := strings.TrimSpace(locations["GameFilesLocation"])
 	if gameDir == "" {
 		gameDir = filepath.Join(common.GetExecDir(), common.DirData)
 	}
-	locations["TranslateLocation"] = common.DefaultTranslatedDir(gameDir)
+	return filepath.Join(gameDir, common.ModsFolderName)
+}
+
+// ensureModsDerived preenche ModsLocation quando a chave está ausente/vazia.
+// Valores customizados do usuário nunca são sobrescritos.
+func ensureModsDerived(locations map[string]string) {
+	if strings.TrimSpace(locations["ModsLocation"]) != "" {
+		return
+	}
+	locations["ModsLocation"] = deriveModsLocation(locations)
+}
+
+// ensureTranslateDerived preenche TranslateLocation derivando do ModsLocation
+// atual quando a chave está ausente/vazia. Valores customizados do usuário
+// nunca são sobrescritos.
+func ensureTranslateDerived(locations map[string]string) {
+	if strings.TrimSpace(locations["TranslateLocation"]) != "" {
+		return
+	}
+	ensureModsDerived(locations)
+	locations["TranslateLocation"] = common.DefaultTranslatedDir(
+		strings.TrimSpace(locations["ModsLocation"]))
 }
 
 func (c *AppConfig) validateConfig() error {
@@ -132,7 +160,7 @@ func (c *AppConfig) validateConfig() error {
 	} else {
 		// Preenche chaves ausentes sem sobrescrever as definidas pelo usuário.
 		for key, defPath := range defaultLocations() {
-			if key == "TranslateLocation" {
+			if key == "TranslateLocation" || key == "ModsLocation" {
 				continue
 			}
 			current, exists := c.locations[key]
@@ -148,7 +176,12 @@ func (c *AppConfig) validateConfig() error {
 				changed = true
 			}
 		}
-		// Translate deriva do gamefiles atual, não de constante fixa.
+		// Mods e Translate derivam do gamefiles atual, não de constante fixa.
+		beforeMods := strings.TrimSpace(c.locations["ModsLocation"])
+		ensureModsDerived(c.locations)
+		if strings.TrimSpace(c.locations["ModsLocation"]) != beforeMods {
+			changed = true
+		}
 		before := strings.TrimSpace(c.locations["TranslateLocation"])
 		ensureTranslateDerived(c.locations)
 		if strings.TrimSpace(c.locations["TranslateLocation"]) != before {
@@ -203,13 +236,14 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	}
 	// Mescla sobre os defaults: chaves ausentes/vazias no arquivo
 	// mantêm os diretórios padrão em vez de zerarem a config.
-	// Translate vazio deriva do gamefiles (<game>/mods/translated).
+	// Translate vazio deriva do ModsLocation (<mods>/translated).
 	merged := defaultLocations()
-	// Remove o translate pré-derivado do default para que ele seja
-	// recalculado a partir do GameFilesLocation efetivo (arquivo ou default).
+	// Remove os pré-derivados do default para serem recalculados a partir do
+	// GameFilesLocation/TranslateLocation efetivos (arquivo ou default).
 	delete(merged, "TranslateLocation")
+	delete(merged, "ModsLocation")
 	for key, path := range aux.Locations {
-		if key == "TranslateLocation" {
+		if key == "TranslateLocation" || key == "ModsLocation" {
 			continue
 		}
 		// Só entra o que o schema atual conhece (merged nasce com os
@@ -222,6 +256,13 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 		if strings.TrimSpace(path) != "" {
 			merged[key] = path
 		}
+	}
+	// Config antigo sem ModsLocation: deriva do TranslateLocation (o pai de
+	// …/translated, a raiz portátil) ou de <GameFilesLocation>/mods.
+	if p := strings.TrimSpace(aux.Locations["ModsLocation"]); p != "" {
+		merged["ModsLocation"] = p
+	} else {
+		ensureModsDerived(merged)
 	}
 	if p := strings.TrimSpace(aux.Locations["TranslateLocation"]); p != "" {
 		merged["TranslateLocation"] = p

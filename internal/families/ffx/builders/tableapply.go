@@ -55,12 +55,9 @@ type applyTarget struct {
 }
 
 // applySlot devolve o índice FÍSICO no arquivo traduzido onde a row grava.
-// SaveIndex (ponte por hash) manda quando presente; row marcada como ausente
-// na tradução não tem slot (não dá para inserir linha no binário).
+// Row marcada como ausente na tradução não tem slot (não dá para inserir
+// linha no binário).
 func applySlot(row dto.TextRow) (int, bool) {
-	if row.SaveIndex != nil {
-		return *row.SaveIndex, true
-	}
 	if row.MissingInTranslated {
 		return 0, false
 	}
@@ -216,20 +213,6 @@ func applyTextDTO(label string, c dto.Collection, ids []string, scope TableApply
 // row e filtrados dos alvos de grupo das edições normais.
 func collectTableChanges(fileID string, strings []*event.LocalizedFieldStringObject, entry dto.FileEntry, defs map[string]string, index map[string][]applyTarget, divergent map[*event.FieldString]bool) (usChanges, dirChanges []applyChange, err error) {
 	dto.SortRows(entry.Rows)
-
-	// Entrada projetada por CHAVE de outra plataforma (SaveIndex preenchido):
-	// o store é o binário do Steam, mas a identidade é a do original do PS3.
-	// Gravar aqui sobrescreveria o store compartilhado com estrutura/charset
-	// da outra plataforma (acentos corrompem). Salvar exige reconstruir o
-	// binário da plataforma — TODO. Bloqueia ANTES de qualquer escrita.
-	for _, row := range entry.Rows {
-		if row.SaveIndex != nil {
-			return nil, nil, fmt.Errorf(
-				"entrada %q: tradução alinhada por chave veio do store compartilhado de outra plataforma — salvar ainda não é suportado (TODO: reconstruir o binário da plataforma)",
-				fileID,
-			)
-		}
-	}
 
 	// Fase 1 — validação estrutural.
 	for _, row := range entry.Rows {

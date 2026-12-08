@@ -72,7 +72,7 @@ func TestTreeDiagCountsParallelDeterministic(t *testing.T) {
 	// remove mods/ do zev002: arquivo em data/ sem tradução.
 	lroot := common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)
 	rel, _ := event.EventRelPath("zev002")
-	if err := os.Remove(filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, rel)); err != nil {
+	if err := os.Remove(filepath.Join(common.ModsDirFor(), lroot, rel)); err != nil {
 		t.Fatalf("remover mods: %v", err)
 	}
 

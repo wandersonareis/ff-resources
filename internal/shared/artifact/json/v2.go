@@ -27,6 +27,13 @@ type jsonMetadata struct {
 	TargetLang    string `json:"target_lang,omitempty"`
 }
 
+// MarshalV2 é o writer da gramática v2 (metadata + text/hash + dedup),
+// mantido para testes/fixtures de compatibilidade. O APP GRAVA v3; use
+// Marshal/MarshalOptions para o formato atual.
+func MarshalV2(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	return marshalV2(c, opts)
+}
+
 // marshalV2 grava o formato novo: a tradução entra no próprio `text`, no
 // idioma alvo (sempre literal), e o `metadata` declara source_lang/target_lang.
 func marshalV2(c dto.Collection, opts formatters.Options) ([]byte, error) {
@@ -105,7 +112,7 @@ func marshalV2(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		ordered[k] = jsonEntry{
 			Metadata: jsonMetadata{
 				Metadata:      entry.Metadata,
-				FormatVersion: formatVersion,
+				FormatVersion: formatVersionV2,
 				SourceLang:    sourceLang,
 				TargetLang:    targetLang,
 			},

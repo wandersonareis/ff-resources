@@ -156,6 +156,13 @@ func ResolvePathCI(rel string) (string, bool) {
 	return resolvePathCIFrom(GameFilesRoot, rel)
 }
 
+// ResolvePathCIFrom resolve rel a partir de root mantendo a CAIXA REAL de
+// cada componente (ver ResolvePathCI). É o mesmo usado para as raízes do
+// ModsRoot da plataforma (ffx_data × FFX_Data).
+func ResolvePathCIFrom(root, rel string) (string, bool) {
+	return resolvePathCIFrom(root, rel)
+}
+
 // resolvePathCIFrom resolve rel a partir de root mantendo a CAIXA REAL de
 // cada componente (ver ResolvePathCI).
 func resolvePathCIFrom(root, rel string) (string, bool) {

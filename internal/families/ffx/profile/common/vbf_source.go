@@ -133,7 +133,7 @@ func newVbfAccessor(p string, src FileSource) (FileAccessor, error) {
 	acc := FileAccessor{RootPath: p, ResolvedPath: vbfPathFor(p), source: src, vbf: true}
 
 	if src == SourceVbfPreferred && !DisableMods {
-		modsPath := filepath.Join(GameFilesRoot, ModsFolder, filepath.FromSlash(p))
+		modsPath := getModdedFile(filepath.FromSlash(p))
 		if info, err := os.Stat(modsPath); err == nil && !info.IsDir() {
 			acc.ResolvedPath = modsPath
 			acc.Info = info

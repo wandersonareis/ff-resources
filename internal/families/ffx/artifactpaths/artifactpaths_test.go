@@ -15,7 +15,7 @@ func TestDefaultEventsJSONPathPrefersNewAndFallsBack(t *testing.T) {
 	common.GameFilesRoot = root
 	t.Cleanup(func() { common.GameFilesRoot = prev })
 
-	edits := filepath.Join(root, common.ModsFolder, "edits")
+	edits := filepath.Join(common.ModsDirFor(), "edits")
 	if err := os.MkdirAll(edits, 0o755); err != nil {
 		t.Fatal(err)
 	}

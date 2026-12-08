@@ -32,6 +32,7 @@ import {
   commitEnableMods,
   commitGameExeLocation,
   commitGameLocation,
+  commitModsLocation,
   commitPlatform,
   commitTranslateLocation,
   useAppConfig,
@@ -39,8 +40,8 @@ import {
 import { editDraft } from '@/lib/ffx/edit-draft';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 
-type FieldKey = 'gameExe' | 'gameFiles' | 'translate';
-type DirectoryKey = Extract<FieldKey, 'gameFiles' | 'translate'>;
+type FieldKey = 'gameExe' | 'gameFiles' | 'mods' | 'translate';
+type DirectoryKey = Extract<FieldKey, 'gameFiles' | 'mods' | 'translate'>;
 
 interface DirectoryField {
   key: DirectoryKey;
@@ -52,6 +53,7 @@ interface DirectoryField {
 /** Commits por campo — actions do store (otimista + eco do backend). */
 const COMMIT: Record<DirectoryKey, (path: string) => Promise<void>> = {
   gameFiles: commitGameLocation,
+  mods: commitModsLocation,
   translate: commitTranslateLocation,
 };
 
@@ -63,9 +65,15 @@ const DIRECTORY_FIELDS: DirectoryField[] = [
     dialogTitle: 'Selecione a pasta dos arquivos originais do jogo',
   },
   {
+    key: 'mods',
+    label: 'Artefatos de tradução (mods)',
+    hint: 'Padrão: <jogo>/mods',
+    dialogTitle: 'Selecione a pasta dos artefatos de tradução',
+  },
+  {
     key: 'translate',
     label: 'Arquivos traduzidos (reimport)',
-    hint: 'Padrão: <jogo>/mods/translated',
+    hint: 'Padrão: <mods>/translated',
     dialogTitle: 'Selecione a pasta dos arquivos traduzidos',
   },
 ];
@@ -181,6 +189,7 @@ export function ConfigDialogContent() {
   const storeValue: Record<FieldKey, string> = {
     gameExe: config.gameExeLocation,
     gameFiles: config.gameFilesLocation,
+    mods: config.modsLocation,
     translate: config.translateLocation,
   };
 

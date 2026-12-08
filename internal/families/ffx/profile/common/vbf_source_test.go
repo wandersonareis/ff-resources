@@ -129,9 +129,9 @@ func TestWithVbfSourceReader_DecodificadorDeReservaSoNoMiss(t *testing.T) {
 // SourceVbfPreferred mantém mods-first: o arquivo traduzido vence o
 // container; sem ele, o container.
 func TestWithVbfSourceReader_PreferredModsFirst(t *testing.T) {
-	root := vbfTestRoot(t)
+	vbfTestRoot(t)
 	rel := filepath.FromSlash("ffx_data/menu/x.bin")
-	writeFile(t, filepath.Join(root, ModsFolder, rel), []byte("de-mods"))
+	writeFile(t, filepath.Join(ModsDirFor(), rel), []byte("de-mods"))
 	overlay := map[string][]byte{rel: []byte("do-container")}
 
 	err := WithVbfSourceReader(overlay, nil, func() error {
@@ -151,7 +151,7 @@ func TestWithVbfSourceReader_PreferredModsFirst(t *testing.T) {
 		}
 
 		// Sem o arquivo em mods/, o mesmo caminho cai no container.
-		if err := os.Remove(filepath.Join(root, ModsFolder, rel)); err != nil {
+		if err := os.Remove(filepath.Join(ModsDirFor(), rel)); err != nil {
 			t.Fatalf("removendo mods: %v", err)
 		}
 		acc2, aerr2 := NewFileAccessorFrom(rel, SourceVbfPreferred)

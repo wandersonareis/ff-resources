@@ -176,7 +176,7 @@ func TestIndexGroupsCopiesByPayload(t *testing.T) {
 }
 
 func TestIndexTracksModsFirst(t *testing.T) {
-	root, a, b, _, sample := withDupTree(t)
+	_, a, b, _, sample := withDupTree(t)
 
 	// Importa uma imagem NOVA em cima da cópia b: o original continua igual
 	// (grupo de propagação intacto), mas o efetivo divergiu.
@@ -186,7 +186,7 @@ func TestIndexTracksModsFirst(t *testing.T) {
 		t.Fatalf("dataOffsetOf: %v", err)
 	}
 	modsRaw[int(off)] ^= 0xFF
-	modsPath := filepath.Join(root, common.ModsFolder, RelPath(common.GameVersionFFX, b))
+	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, b))
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
 	}
@@ -312,11 +312,11 @@ func TestIndexOnRealTree(t *testing.T) {
 // mostra na árvore) — é essa premissa que mantém grupo ⊆ árvore, de onde o
 // filtro de representantes do ListEntries tira o representante.
 func TestIndexPairsOnlyWithinData(t *testing.T) {
-	root, a, b, _, sample := withDupTree(t)
+	_, a, b, _, sample := withDupTree(t)
 
 	// Cópia de a gravada SÓ em mods/ (sem original em data/).
 	onlyMods := "gamedata/ps3data/dup/soemods"
-	modsPath := filepath.Join(root, common.ModsFolder, RelPath(common.GameVersionFFX, onlyMods))
+	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, onlyMods))
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
 	}

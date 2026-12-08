@@ -60,6 +60,7 @@ func TestMarshalShape(t *testing.T) {
 		"\"Content-Type: text/plain; charset=UTF-8\\n\"\n" +
 		"\"Content-Transfer-Encoding: 8bit\\n\"\n" +
 		"\"Language: pt-BR\\n\"\n" +
+		"\"X-Format-Version: 3\\n\"\n" +
 		"\"X-Source-Language: us\\n\"\n" +
 		"\"X-Target-Language: br\\n\"\n" +
 		"\n" +
@@ -237,6 +238,62 @@ func TestUnmarshalMetadata(t *testing.T) {
 	}
 	if row.Text[common.DefaultLocalization] != "Whew!" {
 		t.Fatalf("text[us] errado: %q", row.Text[common.DefaultLocalization])
+	}
+}
+
+// TestMarshalEmitsKeyAndVersion: o PO v3 carrega a versão no header e a
+// chave estável da row no JSON de metadados (`key`), que é o que o import
+// usa para casar entre plataformas.
+func TestMarshalEmitsKeyAndVersion(t *testing.T) {
+	key := "0a75a91375b27d44#1|bika00_10"
+	c := sampleCollection()
+	row := c["bika00_10"].Rows[0]
+	row.Key = key
+	entry := c["bika00_10"]
+	entry.Rows = []dto.TextRow{row}
+	c["bika00_10"] = entry
+
+	raw, err := POFormatter{}.Marshal(c)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	out := string(raw)
+	if !strings.Contains(out, "X-Format-Version: 3") {
+		t.Fatalf("header sem X-Format-Version 3:\n%s", out)
+	}
+	if !strings.Contains(out, `"key":"`+key+`"`) {
+		t.Fatalf("metadata sem a chave da row:\n%s", out)
+	}
+
+	// O leitor devolve a chave no DTO (é ela que o import usa).
+	back, err := POFormatter{}.Unmarshal(raw)
+	if err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got := back["bika00_10"].Rows[0].Key; got != key {
+		t.Fatalf("Key perdida no round-trip: %q", got)
+	}
+}
+
+// TestUnmarshalLegacyWithoutVersion: PO antigo (sem X-Format-Version e sem
+// `key`) continua legível e a row fica sem chave — o import cai no
+// posicional, como nos demais formatos.
+func TestUnmarshalLegacyWithoutVersion(t *testing.T) {
+	raw := []byte(fmt.Sprintf("#. import: {\"file\":\"ffx/battle/btl/bika00_10/bika00_10.bin\",\"name\":\"bika00_10\",\"index\":3,\"lang\":\"us\",\"hash\":\"$%s\"}\n", hash.Sum64Hex("Whew!")) +
+		"#: ffx/battle/btl/bika00_10/bika00_10.bin:3\n" +
+		"msgctxt \"bika00_10|3\"\n" +
+		"msgid \"Whew!\"\n" +
+		"msgstr \"Ufa!\"\n")
+	c, err := POFormatter{}.Unmarshal(raw)
+	if err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	row := c["bika00_10"].Rows[0]
+	if row.Key != "" {
+		t.Fatalf("PO legado não tem chave: %q", row.Key)
+	}
+	if row.Source != "Whew!" || row.Target != "Ufa!" {
+		t.Fatalf("par legado: %+v", row)
 	}
 }
 

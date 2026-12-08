@@ -11,11 +11,11 @@ import (
 	"ffresources/internal/shared/dto"
 )
 
-// TestExportArtifactBatchTabularV2 fecha o ciclo dos formatos novos do FF13:
-// json/csv/xlsx exportam v2 (JSON com metadata; CSV/XLSX com a linha do alvo e
+// TestExportArtifactBatchTabularV3 fecha o ciclo dos formatos do FF13:
+// json/csv/xlsx exportam v3 (JSON com metadata; CSV/XLSX com a linha do alvo e
 // os booleanos source/target) e a releitura pelo formatter devolve Source
 // (data/) e Target (mods/) — sem o alvo entrar em Text.
-func TestExportArtifactBatchTabularV2(t *testing.T) {
+func TestExportArtifactBatchTabularV3(t *testing.T) {
 	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
@@ -40,10 +40,15 @@ func TestExportArtifactBatchTabularV2(t *testing.T) {
 			}
 			if format == "json" {
 				out := string(raw)
-				if !strings.Contains(out, `"format_version": 2`) ||
+				if !strings.Contains(out, `"format_version": 3`) ||
 					!strings.Contains(out, `"source_lang": "us"`) ||
 					!strings.Contains(out, `"target_lang": "br"`) {
-					t.Fatalf("declaração v2 ausente:\n%s", out)
+					t.Fatalf("declaração v3 ausente:\n%s", out)
+				}
+			}
+			if format == "csv" {
+				if !strings.Contains(string(raw), "row_key") {
+					t.Fatalf("header v3 sem a coluna row_key:\n%s", raw)
 				}
 			}
 			f, ok := formatters.Get(format)

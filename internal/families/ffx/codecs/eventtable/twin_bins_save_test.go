@@ -110,7 +110,7 @@ func TestTuto0000SalvaOsDoisGemeos(t *testing.T) {
 		t.Fatalf("save: %v", err)
 	}
 
-	modsDir := filepath.Join(tmp, common.ModsFolder, usRel, "battle", "btl", "tuto0000")
+	modsDir := filepath.Join(common.ModsDirFor(), usRel, "battle", "btl", "tuto0000")
 	bin1, err1 := os.ReadFile(filepath.Join(modsDir, "tuto0000.bin"))
 	bin2, err2 := os.ReadFile(filepath.Join(modsDir, "tutorial.msb"))
 	if err1 != nil || err2 != nil {

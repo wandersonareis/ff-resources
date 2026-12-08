@@ -246,13 +246,16 @@ func sampleDedupeCollection(t *testing.T) dto.Collection {
 	return c
 }
 
+// No v3 não existe ref "$hash": o artefato é autocontido, então dedupe e
+// dupe convergem para o mesmo conteúdo literal. O dupe continua útil para
+// expandir um v2 antigo (as refs do arquivo de entrada saem resolvidas).
 func TestDedupeDupeRoundTrip(t *testing.T) {
 	dir := tempdir.TempDir(t)
 	ctx := context.Background()
 
 	c := sampleDedupeCollection(t)
 
-	// Artefato ORIGINAL: sem dedup (texto literal em todas as rows).
+	// Artefato ORIGINAL: v3 já é literal (o no-dedup equivale ao padrão).
 	original, err := jsonfmt.MarshalNoDedup(c)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -262,7 +265,7 @@ func TestDedupeDupeRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// DEDUPE: a repetição vira ref "$hash".
+	// DEDUPE: lê e reescreve em v3 — sem refs, o texto repetido fica literal.
 	out, err := DedupeArtifact(ctx, ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
@@ -277,11 +280,14 @@ func TestDedupeDupeRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(deduped), "$aaaa1111aaaa1111") {
-		t.Errorf("esperava ref $hash na saída dedupe:\n%s", string(deduped))
+	if strings.Contains(string(deduped), "$") {
+		t.Errorf("v3 não pode ter refs de conteúdo:\n%s", string(deduped))
+	}
+	if got := strings.Count(string(deduped), "Frase longa o bastante para dedupe"); got != 2 {
+		t.Errorf("texto repetido deveria ficar literal nas duas rows (got %d):\n%s", got, string(deduped))
 	}
 
-	// DUPE: o hash de conteúdo resolve de volta ao texto completo.
+	// DUPE: em v3 nada a resolver — o conteúdo continua literal e idêntico.
 	out, err = DupeArtifact(ctx, ArtifactRequest{Path: out.Output})
 	if err != nil {
 		t.Fatalf("dupe: %v", err)
@@ -298,12 +304,13 @@ func TestDedupeDupeRoundTrip(t *testing.T) {
 	}
 
 	// O dupe devolve o MESMO conteúdo do original (identidade textual).
-	var want, got map[string]dto.FileEntry
-	if err := json.Unmarshal(original, &want); err != nil {
-		t.Fatal(err)
+	want, err := jsonfmt.JSONFormatter{}.Unmarshal(original)
+	if err != nil {
+		t.Fatalf("unmarshal original: %v", err)
 	}
-	if err := json.Unmarshal(expanded, &got); err != nil {
-		t.Fatal(err)
+	got, err := jsonfmt.JSONFormatter{}.Unmarshal(expanded)
+	if err != nil {
+		t.Fatalf("unmarshal dupe: %v", err)
 	}
 	for id, wantEntry := range want {
 		gotEntry, ok := got[id]
@@ -354,6 +361,64 @@ func TestExportTextEvents(t *testing.T) {
 	_ = root
 }
 
+// TestExportDome0100V3Keys: o caso real do plano — `dome0100` tem linhas no
+// Steam que o PS3 NÃO tem (e vice-versa), então o índice não serve de
+// identidade. O artefato v3 sai com uma chave estável por row, na ordem do
+// pristine, e o `source` literal de cada uma: é esse arquivo que, importado
+// na outra plataforma, casa as linhas comuns e reporta as ausentes.
+func TestExportDome0100V3Keys(t *testing.T) {
+	useFFXRoot(t)
+	out := tempdir.TempDir(t)
+
+	res, err := ExportText(context.Background(), ExportRequest{
+		Inputs:    []string{ffxFixture(t, "event/obj_ps3/do/dome0100/dome0100.bin")},
+		Kind:      services.KindEvents,
+		Format:    FormatJSON,
+		Version:   VersionRequest{Known: true, V: common.GameVersionFFX},
+		OutDir:    out,
+		Collision: CollisionFail,
+	})
+	if err != nil || len(res.Outcomes) != 1 {
+		t.Fatalf("export: %v (%v)", err, res.Outcomes)
+	}
+	o := res.Outcomes[0]
+	if o.Status != StatusWritten {
+		t.Fatalf("status = %v (%s)", o.Status, o.Reason)
+	}
+	raw, err := os.ReadFile(o.Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := jsonfmt.JSONFormatter{}.Unmarshal(raw)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	entry, ok := c["dome0100"]
+	// Fixture do Steam: 31 rows, todas com texto.
+	if !ok || len(entry.Rows) != 31 {
+		t.Fatalf("dome0100: %d rows (esperado 31 no fixture do Steam)", len(entry.Rows))
+	}
+	seen := make(map[string]bool, len(entry.Rows))
+	for i, row := range entry.Rows {
+		if row.Key == "" {
+			t.Fatalf("row %d sem chave", i)
+		}
+		if seen[row.Key] {
+			t.Fatalf("chave duplicada no arquivo: %q", row.Key)
+		}
+		seen[row.Key] = true
+		if !strings.Contains(row.Key, "#") {
+			t.Fatalf("chave sem ocorrência: %q", row.Key)
+		}
+		if row.Source == "" {
+			t.Fatalf("row %d sem source literal (v3 é autocontido)", i)
+		}
+	}
+	if !strings.Contains(string(raw), `"format_version": 3`) {
+		t.Fatalf("artefato sem format_version 3")
+	}
+}
+
 func TestExportTextKindDivergente(t *testing.T) {
 	useFFXRoot(t)
 	out := tempdir.TempDir(t)
@@ -399,7 +464,8 @@ func TestImportTextEventsRoundTrip(t *testing.T) {
 	}
 	artifact := res.Outcomes[0].Output
 
-	// (2) Edita o artefato: todas as rows do 'us' ganham texto único.
+	// (2) Edita o artefato: todas as rows ganham tradução única no alvo — é
+	// o Target que o import aplica (o `source` do v3 é referência).
 	raw, err := os.ReadFile(artifact)
 	if err != nil {
 		t.Fatal(err)
@@ -413,7 +479,7 @@ func TestImportTextEventsRoundTrip(t *testing.T) {
 		entry := c[id]
 		for i := range entry.Rows {
 			want := "TEXTO EDITADO " + strings.ToUpper(id) + " " + itoa(i)
-			entry.Rows[i].Text["us"] = want
+			entry.Rows[i].Target = want
 			edited[itoa(int(entry.Rows[i].Index))] = want
 		}
 		c[id] = entry

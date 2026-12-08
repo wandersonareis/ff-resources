@@ -98,8 +98,8 @@ func TestInventarioEventsIgnoraObjPSV(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, rel)
-	dst := filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot,
+	src := filepath.Join(common.ModsDirFor(), lroot, rel)
+	dst := filepath.Join(common.ModsDirFor(), lroot,
 		strings.Replace(rel, "obj_ps3", "obj_psv", 1))
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		t.Fatal(err)
@@ -147,7 +147,7 @@ func TestInventarioEventsIgnoraListaDeSkip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, rel)
+	src := filepath.Join(common.ModsDirFor(), lroot, rel)
 	data, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatal(err)
