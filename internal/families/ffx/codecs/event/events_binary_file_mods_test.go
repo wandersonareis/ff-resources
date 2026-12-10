@@ -8,9 +8,12 @@ import (
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
+	testcommon "ffresources/testdata/ffx"
 	"ffresources/testdata/ffx/tempdir"
-	"ffresources/testdata/fixtures"
 )
+
+// testcommonTreeFor é o atalho local para a árvore de um jogo nos fixtures.
+func testcommonTreeFor(game string) string { return testcommon.TreeFor(game) }
 
 // TestLoadFromBinaryModsPerFile valida o fluxo de carga com mods:
 //   - a descoberta de eventos acontece na árvore ORIGINAL (gamefiles) — um
@@ -24,10 +27,15 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 		common.SetModsEnabled(prevMods)
 	}()
 
-	// Copia a árvore de eventos do FFX-2 para um temp.
-	root := fixtures.Root()
+	// Copia a árvore de eventos do FFX-2 para um temp. Sem fixture, o teste
+	// ABORTA — a falha por arquivo ausente seria ruído.
+	srcTree := testcommonTreeFor("FFX-2")
+	if srcTree == "" {
+		t.Skip("fixtures do FFX-2 indisponíveis")
+	}
+	root := srcTree
 	game := tempdir.TempDir(t)
-	src := filepath.Join(root, "FFX-2", "binary", "ffx_ps2", "ffx2", "master", "new_uspc")
+	src := filepath.Join(root, "ffx_ps2", "ffx2", "master", "new_uspc")
 	dst := filepath.Join(game, "ffx_ps2", "ffx2", "master", "new_uspc")
 	if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
 		t.Fatal(err)

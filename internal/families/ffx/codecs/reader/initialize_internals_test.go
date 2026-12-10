@@ -1,12 +1,10 @@
 package reader_test
 
 import (
-	"path/filepath"
-
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	testcommon "ffresources/testdata/ffx"
 
@@ -31,9 +29,9 @@ var _ = Describe("InitializeInternals", Ordered, func() {
 	BeforeEach(func() {
 		originalResourcesRoot = common.ResourcesRoot
 
-		rootDir = testcommon.GetTestDataRootDirectory()
-		Expect(rootDir).NotTo(BeEmpty(), "Project root directory should not be empty")
-		common.SetGameFilesRoot(filepath.Join(rootDir, "FFX", "binary"))
+		rootDir = testcommon.TreeFor("FFX")
+		Expect(rootDir).NotTo(BeEmpty(), "árvore de fixtures do FFX deveria existir")
+		common.SetGameFilesRoot(rootDir)
 	})
 
 	AfterEach(func() {

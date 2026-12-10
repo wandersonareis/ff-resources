@@ -9,6 +9,7 @@ import (
 	"ffresources/internal/families/ffx/codecs/macrodic"
 	ffxstr "ffresources/internal/families/ffx/codecs/strings"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/fixtures"
 )
 
 /*
@@ -23,32 +24,35 @@ Só contagem, aqui: quantos refs caem no meio de um bloco ou fora do chunk.
 É a medição que decide se a guarda entra neste leitor.
 */
 
-// raizDados sobe do diretório do pacote até achar build/bin/data (ou
-// testData, na falta dele).
+// raizDados devolve a pasta que CONTÉM as árvores do jogo (ffx_ps2/…), seja
+// a extração do app (data/steam), a raiz plana data/ ou os fixtures. Sem
+// nenhuma, o teste ABORTA — medição sem dado não decide nada.
 func raizDados(t *testing.T) string {
 	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatalf("wd: %v", err)
+	if root := gameTreeRoot(); root != "" {
+		return root
 	}
-	for i := 0; i < 8; i++ {
-		for _, cand := range []string{
-			filepath.Join(dir, "build", "bin", "data"),
-			filepath.Join(dir, "apps", "ffx", "build", "bin", "data"),
-			filepath.Join(dir, "apps", "ffx", "bin", "data"),
-			filepath.Join(dir, "testData"),
-		} {
-			if _, err := os.Stat(cand); err == nil {
-				return cand
+	t.Skip("nenhuma árvore de jogo encontrada (data/steam, data/ ou fixtures)")
+	return ""
+}
+
+// gameTreeRoot procura as árvores do jogo nos candidatos conhecidos, na
+// ordem: dados extraídos do app (por plataforma), raiz plana e fixtures.
+func gameTreeRoot() string {
+	for _, candidate := range fixtures.AppDataDirs() {
+		if _, err := os.Stat(filepath.Join(candidate, "ffx_ps2")); err == nil {
+			return candidate
+		}
+		for _, platform := range []string{"steam", "ps3", "ps4"} {
+			dir := filepath.Join(candidate, platform)
+			if _, err := os.Stat(filepath.Join(dir, "ffx_ps2")); err == nil {
+				return dir
 			}
 		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			break
-		}
-		dir = parent
 	}
-	t.Skip("build/bin/data/testData não encontrado — sem dado real para medir")
+	if root := fixtures.Root(); root != "" {
+		return root
+	}
 	return ""
 }
 

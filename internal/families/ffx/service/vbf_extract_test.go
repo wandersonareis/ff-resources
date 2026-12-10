@@ -590,10 +590,7 @@ func TestVbfExportSelecaoIgnoraForaDeEscopo(t *testing.T) {
 func TestVbfExportSelecaoCaminhoDeTexto(t *testing.T) {
 	// Integração real: exporta o arquivo de evento carregado DO CONTAINER
 	// (não de data/) para o mesmo mods/exports dos exports normais.
-	fixtureRoot, err := filepath.Abs(fixtures.Path("FFX", "binary"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	fixtureRoot := fixtures.RequireTree(t, "FFX")
 	gameRoot := tempdir.TempDir(t)
 	if err := os.CopyFS(gameRoot, os.DirFS(fixtureRoot)); err != nil {
 		t.Fatalf("copiando fixtures: %v", err)

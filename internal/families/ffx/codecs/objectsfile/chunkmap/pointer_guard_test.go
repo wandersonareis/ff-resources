@@ -64,6 +64,9 @@ func readPointerGuardBinary(t *testing.T, version common.GameVersion, pattern st
 		filepath.Join("build", "bin", "data", suffix),
 		filepath.Join("apps", "ffx", "build", "bin", "data", suffix),
 		filepath.Join("apps", "ffx", "bin", "data", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "steam", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "ps3", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "ps4", suffix),
 		fixtures.Path(arvore, "binary", suffix),
 		filepath.Join("examples", filepath.FromSlash(pattern)),
 	}

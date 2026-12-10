@@ -21,12 +21,33 @@ func projectRoot() string {
 	return fixtures.RepoRoot()
 }
 
-// srcDataRoot devolve a pasta de dados extraídos do app FFX no monorepo
-// (apps/ffx/build/bin/data ou apps/ffx/bin/data).
+// srcDataRoot devolve a pasta que CONTÉM as árvores do jogo (ffx_ps2,
+// ffx_data, ffx-2_data) para os testes copiarem dela. A árvore pristine vive
+// em data/<plataforma> (data/steam no Steam); a raiz plana data/ só vale em
+// instalações antigas. Sem nenhuma das duas, os fixtures do jogo entram como
+// último candidato.
 func srcDataRoot() string {
 	for _, candidate := range fixtures.AppDataDirs() {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
+		if dir := gameTreeRootIn(candidate); dir != "" {
+			return dir
+		}
+	}
+	if root := fixtures.Root(); root != "" {
+		return root
+	}
+	return ""
+}
+
+// gameTreeRootIn devolve a subpasta de base que tem as árvores do jogo, ou
+// "" quando base não as tem (nem em data/<plataforma>).
+func gameTreeRootIn(base string) string {
+	if _, err := os.Stat(filepath.Join(base, "ffx_ps2")); err == nil {
+		return base
+	}
+	for _, platform := range []string{"steam", "ps3", "ps4"} {
+		dir := filepath.Join(base, platform)
+		if _, err := os.Stat(filepath.Join(dir, "ffx_ps2")); err == nil {
+			return dir
 		}
 	}
 	return ""

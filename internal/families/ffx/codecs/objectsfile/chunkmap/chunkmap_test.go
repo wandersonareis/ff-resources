@@ -88,6 +88,9 @@ func binaryCandidates(version common.GameVersion, patternPath string) []string {
 		filepath.Join("build", "bin", "data", suffix),
 		filepath.Join("apps", "ffx", "build", "bin", "data", suffix),
 		filepath.Join("apps", "ffx", "bin", "data", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "steam", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "ps3", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "ps4", suffix),
 		fixtures.Path(arvore, "binary", filepath.FromSlash(suffix)),
 	}
 	return append(candidates, filepath.Join("examples", patternPath))

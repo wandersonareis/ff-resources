@@ -57,6 +57,9 @@ func readReference(t *testing.T) []byte {
 	candidates := []string{
 		filepath.Join("apps", "ffx", "bin", "data", suffix),
 		filepath.Join("apps", "ffx", "build", "bin", "data", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "steam", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "ps3", suffix),
+		filepath.Join("apps", "ffx", "bin", "data", "ps4", suffix),
 		fixtures.Path("FFX", "binary", suffix),
 		filepath.Join("examples", filepath.FromSlash(weaponnames.Pattern)),
 	}

@@ -65,7 +65,7 @@ func TestCodecRoundTripCorpusDisponivel(t *testing.T) {
 
 	testados := 0
 	for _, arvore := range arvores {
-		binRoot := filepath.Join(testcommon.GetTestDataRootDirectory(), arvore.dir, "binary")
+		binRoot := testcommon.TreeFor(arvore.dir)
 		if _, err := os.Stat(binRoot); err != nil {
 			continue // árvore ausente: o que estiver disponível, testa
 		}

@@ -36,10 +36,12 @@ import (
 func setupGameInternals(t *testing.T) {
 	t.Helper()
 
-	root := testcommon.GetTestDataRootDirectory()
-	gameRoot := filepath.Join(root, "FFX", "binary")
-	if _, err := os.Stat(gameRoot); err != nil {
-		t.Skipf("testData/FFX/binary indisponível: %v", err)
+	// A árvore do FFX já vem resolvida (sem o wrapper "FFX/binary") pelo
+	// resolvedor de fixtures: ambiente → data/steam → extração do container
+	// → data/ → fixtures legados. Sem nenhuma fonte, o teste ABORTA.
+	gameRoot := testcommon.TreeFor("FFX")
+	if gameRoot == "" {
+		t.Skip("fixtures do FFX indisponíveis (nenhuma árvore de jogo encontrada)")
 	}
 
 	prevRoot := common.GameFilesRoot

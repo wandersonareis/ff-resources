@@ -23,7 +23,8 @@ import (
 // edita e regrava os binários sem tocar nos fixtures.
 func seedTempHelpRoot(t *testing.T) string {
 	t.Helper()
-	fixtureRoot := fixtures.Path("FFX", "binary")
+	fixtureRoot := fixtures.RequireTree(t, "FFX")
+
 	tempRoot := tempdir.TempDir(t)
 	if err := os.CopyFS(tempRoot, os.DirFS(fixtureRoot)); err != nil {
 		t.Fatalf("copy fixture: %v", err)

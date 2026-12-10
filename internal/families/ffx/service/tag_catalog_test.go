@@ -1,7 +1,6 @@
 package services_test
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,7 +18,7 @@ func TestTagCatalogRoundTrip(t *testing.T) {
 	prevRoot := common.GameFilesRoot
 	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
 
-	common.SetGameFilesRoot(filepath.Join(testcommon.GetTestDataRootDirectory(), "FFX", "binary"))
+	common.SetGameFilesRoot(testcommon.TreeFor("FFX"))
 
 	// ensureVersionReady memoiza por processo; prepara direto para garantir os
 	// macros do testData mesmo que outro teste já tenha marcado a versão.
@@ -103,7 +102,7 @@ func TestTagCatalogMCRCoverage(t *testing.T) {
 	prevRoot := common.GameFilesRoot
 	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
 
-	common.SetGameFilesRoot(filepath.Join(testcommon.GetTestDataRootDirectory(), "FFX", "binary"))
+	common.SetGameFilesRoot(testcommon.TreeFor("FFX"))
 	if err := reader.PrepareVersion(common.GameVersionFFX); err != nil {
 		t.Fatalf("PrepareVersion: %v", err)
 	}

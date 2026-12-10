@@ -40,10 +40,12 @@ var _ = Describe("MetadataService", Ordered, func() {
 		Expect(testcommon.SetBuildBinPath()).To(Succeed())
 		common.SetCurrentGameVersion(common.GameVersionFFX2)
 
-		rootDir = testcommon.GetTestDataRootDirectory()
-		Expect(rootDir).NotTo(BeEmpty(), "Project root directory should not be empty")
+		rootDir = testcommon.TreeFor("FFX-2")
+		if rootDir == "" {
+			Skip("fixtures do FFX-2 indisponíveis — suite abortada (nenhuma árvore de jogo encontrada)")
+		}
 
-		srcTree := filepath.Join(rootDir, "FFX-2", "binary")
+		srcTree := rootDir
 
 		var err error
 		tmpRoot, err = os.MkdirTemp("", "metadata_service")
@@ -64,7 +66,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		// Copia a árvore do FFX (jogo-pai do eternalcalm) e semeia um
 		// evento no grupo "sc" (sc/scene*.bin — Eternal Calm) para cobrir
 		// a régua espelhada: ffx esconde "sc", eternalcalm só o mostra.
-		ffxSrc := filepath.Join(rootDir, "FFX", "binary", "ffx_ps2")
+		ffxSrc := filepath.Join(testcommon.TreeFor("FFX"), "ffx_ps2")
 		Expect(os.CopyFS(filepath.Join(gameLocation, "ffx_ps2"), os.DirFS(ffxSrc))).To(Succeed())
 		ffxObjRoot := filepath.Join(gameLocation, "ffx_ps2", "ffx", "master", "new_uspc", "event", "obj_ps3")
 		sceneData, err := os.ReadFile(filepath.Join(ffxObjRoot, "az", "azit0000", "azit0000.bin"))

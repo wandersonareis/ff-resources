@@ -24,7 +24,8 @@ import (
 // lockit e afins são lidos da árvore pelo runtime de texto).
 func useFFXRoot(t *testing.T) string {
 	t.Helper()
-	root := abs(t, fixtures.Path("FFX", "binary"))
+	root := fixtures.RequireTree(t, "FFX")
+
 	prev, prevMods := common.GameFilesRoot, common.DisableMods
 	common.GameFilesRoot = root
 	t.Cleanup(func() {
@@ -37,7 +38,10 @@ func useFFXRoot(t *testing.T) string {
 // useFFX2Root é o useFFXRoot da árvore do FFX-2.
 func useFFX2Root(t *testing.T) string {
 	t.Helper()
-	root := abs(t, fixtures.Path("FFX-2", "binary"))
+	root := fixtures.Tree("FFX-2")
+	if root == "" {
+		t.Skip("fixtures do FFX-2 indisponíveis")
+	}
 	prev, prevMods := common.GameFilesRoot, common.DisableMods
 	common.GameFilesRoot = root
 	t.Cleanup(func() {
@@ -669,7 +673,8 @@ func TestExportTextObjectsLockitMacroHelp(t *testing.T) {
 // escritores do frontend (common.WriteBytesToFile), não do appcore.
 func TestExportTextoLivreDentroDaArvore(t *testing.T) {
 	ctx := context.Background()
-	fxRoot := fixtures.Path("FFX", "binary")
+	fxRoot := fixtures.RequireTree(t, "FFX")
+
 	macrodic := filepath.Join(fxRoot, "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
 	src := filepath.Join(fxRoot, "ffx_ps2", "ffx", "master", "new_uspc", "event", "obj_ps3", "az", "azit0000", "azit0000.bin")
 
