@@ -11,7 +11,7 @@ import (
 )
 
 // TestReadFilelistBytesStrict garante que a fonte filelist lê o white bin em
-// memória e não cai para data/partN.
+// memória e não cai para data/steam/partN.
 func TestReadFilelistBytesStrict(t *testing.T) {
 	gameRoot, _ := setupInsertEnv(t)
 	unitID := "txtres/resident/book/txtres"

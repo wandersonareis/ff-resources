@@ -18,7 +18,7 @@ func TestImportNodeTextKeys(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 	art := filepath.Join(root, "in.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
@@ -42,7 +42,7 @@ func TestImportNodeBinaryNoKeysIsIncompatible(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"real1"}, []string{"Hello"}))
 	imp := filepath.Join(root, "other.ztr")
 	servicetest.WriteFile(t, imp, testZtrBlob(t, []string{"other"}, []string{"World"}))
@@ -64,7 +64,7 @@ func TestImportNodeBinarySizeWarning(t *testing.T) {
 	unitID := "txtres/resident/book/txtres"
 	keys := []string{"id1", "id2", "id3", "id4", "id5", "id6", "id7", "id8", "id9", "id10"}
 	texts := []string{"Hello", "World", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, keys, texts))
 	small := filepath.Join(root, "tiny.ztr")
 	servicetest.WriteFile(t, small, testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
@@ -78,7 +78,7 @@ func TestImportNodeBinarySizeWarning(t *testing.T) {
 }
 
 // TestImportNodeTextWritesModsCreatesDirs fecha o "Comprimir" do import por
-// nó: o binário reconstruído vai para mods/partN/<caminho interno> e as pastas
+// nó: o binário reconstruído vai para mods/steam/partN/<caminho interno> e as pastas
 // intermediárias são criadas.
 func TestImportNodeTextWritesModsCreatesDirs(t *testing.T) {
 	root := servicetest.TempDir(t)
@@ -87,7 +87,7 @@ func TestImportNodeTextWritesModsCreatesDirs(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 	art := filepath.Join(root, "in.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
@@ -103,7 +103,7 @@ func TestImportNodeTextWritesModsCreatesDirs(t *testing.T) {
 		t.Fatalf("summary = %+v", got)
 	}
 
-	mods := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
 	raw, err := os.ReadFile(mods)
 	if err != nil {
 		t.Fatalf("mods não criado em %s: %v", mods, err)
@@ -122,7 +122,7 @@ func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	art := filepath.Join(root, "in.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
@@ -146,7 +146,7 @@ func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
 	if _, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true}); err != nil {
 		t.Fatal(err)
 	}
-	mods := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
 	if _, err := os.Stat(mods); !os.IsNotExist(err) {
 		t.Fatalf("mods não deveria ser criado para row bloqueada: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestImportNodeTextAcceptsTextNormalAlias(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	art := filepath.Join(root, "in.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
@@ -179,7 +179,7 @@ func TestImportNodeTextAcceptsTextNormalAlias(t *testing.T) {
 	if len(got.Skipped) != 0 {
 		t.Fatalf("TEXT_NORMAL não deveria bloquear: %+v", got.Skipped)
 	}
-	mods := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
 	if _, err := os.Stat(mods); err != nil {
 		t.Fatalf("mods deveria ser criado: %v", err)
 	}
@@ -194,14 +194,14 @@ func TestImportNodeTextModsWriteFailureSurfaces(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "none.json"))
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	art := filepath.Join(root, "in.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
 	))
 
-	target := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	target := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}

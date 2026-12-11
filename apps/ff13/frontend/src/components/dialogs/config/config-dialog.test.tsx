@@ -16,6 +16,7 @@ import { ConfigDialogContent } from './config-dialog';
 const {
   ValidateGameRoot,
   SelectGameExeForPart,
+  SetPlatform,
   EnsureGameRootResolved,
   DetectAndApplyGameRoot,
   toastError,
@@ -23,6 +24,7 @@ const {
 } = vi.hoisted(() => ({
   ValidateGameRoot: vi.fn(),
   SelectGameExeForPart: vi.fn(),
+  SetPlatform: vi.fn(),
   EnsureGameRootResolved: vi.fn(async () => undefined),
   DetectAndApplyGameRoot: vi.fn(),
   toastError: vi.fn(),
@@ -32,6 +34,7 @@ const {
 vi.mock('@/adapters/ffxresources/configservice', () => ({
   ValidateGameRoot,
   SelectGameExeForPart,
+  SetPlatform,
   ResolveEnableModsChange: vi.fn(async () => undefined),
 }));
 
@@ -56,15 +59,28 @@ vi.mock('@/lib/ffx/toast-logged', () => ({
 }));
 
 vi.mock('@/lib/parts/local-config', () => ({
-  loadLocalConfig: vi.fn(async () => ({ path: 'ff13.config.json', roots, binaries: {} })),
-  reloadLocalConfig: vi.fn(async () => ({ path: 'ff13.config.json', roots, binaries: {} })),
-  localRoot: (cfg: { roots?: Record<string, string> } | null, part: string) =>
-    cfg?.roots?.[part] ?? '',
+  loadLocalConfig: vi.fn(async () => ({
+    path: 'ff13.config.json',
+    platform: 'win32',
+    roots,
+    binaries: {},
+  })),
+  reloadLocalConfig: vi.fn(async () => ({
+    path: 'ff13.config.json',
+    platform: 'win32',
+    roots,
+    binaries: {},
+  })),
+  invalidateLocalConfig: vi.fn(),
+  localRoot: (cfg: { roots?: Record<string, string> } | null, part: string, platform = 'win32') =>
+    cfg?.roots?.[platform === 'win32' || platform === 'steam' ? `${part}|steam` : `${part}|${platform}`] ?? '',
 }));
 
 beforeEach(() => {
   ValidateGameRoot.mockReset();
   SelectGameExeForPart.mockReset();
+  SetPlatform.mockReset();
+  SetPlatform.mockResolvedValue(undefined);
   EnsureGameRootResolved.mockReset();
   EnsureGameRootResolved.mockResolvedValue(undefined);
   DetectAndApplyGameRoot.mockReset();
@@ -94,8 +110,23 @@ describe('ConfigDialogContent: validação da instalação', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
-  it('checkbox de pular linhas idênticas começa desmarcado e alterna', () => {
-    localStorage.removeItem('ff13.skipIdenticalText');
+  it('troca de plataforma persiste a escolha no backend', async () => {
+    ValidateGameRoot.mockResolvedValue({
+      part: 'part1',
+      root: '',
+      configured: false,
+      ok: true,
+      errors: [],
+    });
+
+    render(<ConfigDialogContent />);
+
+    fireEvent.change(screen.getByLabelText('Plataforma'), { target: { value: 'ps3' } });
+
+    await waitFor(() => expect(SetPlatform).toHaveBeenCalledWith('ps3'));
+  });
+
+  it('checkbox de pular linhas idênticas começa desmarcado e alterna', () => {    localStorage.removeItem('ff13.skipIdenticalText');
     render(<ConfigDialogContent />);
 
     const checkbox = screen.getByRole('checkbox', { name: /Pular linhas idênticas/ });
@@ -108,7 +139,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
   });
 
   it('caminho configurado e inválido pinta o input e notifica', async () => {
-    roots.part1 = 'D:\\Jogo\\Errado';
+    roots['part1|steam'] = 'D:\\Jogo\\Errado';
     ValidateGameRoot.mockResolvedValue({
       part: 'part1',
       root: 'D:\\Jogo\\Errado',
@@ -131,7 +162,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
   });
 
   it('caminho configurado e válido fica neutro', async () => {
-    roots.part1 = 'D:\\Jogo';
+    roots['part1|steam'] = 'D:\\Jogo';
     ValidateGameRoot.mockResolvedValue({
       part: 'part1',
       root: 'D:\\Jogo',

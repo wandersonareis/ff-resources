@@ -182,7 +182,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 	}
 	raw, err := core.ReadDataOnlyFile(part, containerRel)
 	if err != nil {
-		return nil, containerOutsideData{msg: containerMissingMessage(containerRel)}
+		return nil, containerOutsideData{msg: containerMissingMessage(containerRel, part)}
 	}
 	ref := core.ImageRef{Source: "data", Path: containerRel, Platform: core.ImagePlatformOf(containerRel)}
 	nodes, err := core.ListContainerNodes(part, ref, raw)
@@ -216,7 +216,8 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 	if strings.TrimSpace(found.Pair) != "" {
 		payload, perr := core.ReadDataOnlyFile(part, found.Pair)
 		if perr != nil {
-			return nil, fmt.Errorf("payload %s não encontrado em data/partN", found.Pair)
+			return nil, fmt.Errorf("payload %s não encontrado em %s", found.Pair,
+			common.AppDataDir(part))
 		}
 		target.payload = payload
 	}
@@ -336,6 +337,11 @@ func prepareImageMips(target *imageImportTarget, dds []byte) ([][]byte, error) {
 	if target.swizzled {
 		return nil, fmt.Errorf("textura PS3 swizzled (A8R8G8B8 classic-console) não é suportada no import")
 	}
+	if target.platform == imgbcore.PlatformX360 {
+		if err := x360Convertible(target.gtex); err != nil {
+			return nil, err
+		}
+	}
 
 	expected := 0
 	for _, m := range target.mips {
@@ -357,6 +363,15 @@ func prepareImageMips(target *imageImportTarget, dds []byte) ([][]byte, error) {
 		// a involução desfaz exatamente na importação.
 		if target.platform == imgbcore.PlatformPS3 && !target.gtex.Format.IsCompressed() {
 			chunk = imgbcore.ColorAsBGRA(chunk)
+		}
+		// X360: o DDS que a UI entrega vem LINEAR (foi até ela pelo untile do
+		// export). Aqui devolvemos o mip ao layout tiled do Xenos — é a
+		// involução exata de ProcessX360ImageData — e voltamos o endian para
+		// big-endian. Fora do regime suportado o TileX360 repassa intacto, e o
+		// guard de cima (imageTargetFromSection) já barrou.
+		if target.platform == imgbcore.PlatformX360 {
+			w, h := imgbcore.MipDimensions(target.gtex, i)
+			chunk = imgbcore.RestoreX360ImageData(target.gtex, w, h, chunk)
 		}
 		chunks[i] = chunk
 	}

@@ -39,7 +39,7 @@ func TestImageImportBatchWritesVariantDirectories(t *testing.T) {
 	if len(updated) != 2 {
 		t.Fatalf("updated = %v", updated)
 	}
-	for rel, want := range map[string]string{"part1_u": "u", "part1_c": "c"} {
+	for rel, want := range map[string]string{"steam/part1_u": "u", "steam/part1_c": "c"} {
 		path := filepath.Join(mods, rel, "gui", "a.dds.phyre")
 		raw, err := os.ReadFile(path)
 		if err != nil {
@@ -55,7 +55,7 @@ func TestImageRelFromPathDetectsVariant(t *testing.T) {
 	mods := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_MODS", mods)
 
-	path := filepath.Join(mods, "part1_u", "gui", "resident", "title0.win32.xgr")
+	path := filepath.Join(mods, "steam", "part1_u", "gui", "resident", "title0.win32.xgr")
 	writeImageFile(t, path)
 	ref, err := (&ImageService{}).ImageRefFromPath("part1", path)
 	if err != nil {

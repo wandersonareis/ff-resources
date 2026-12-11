@@ -26,6 +26,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 	if err != nil {
 		return dto.ImageEntry{}, err
 	}
+	writable := EnsureImageWritable(r) == nil
 
 	// Arquivo direto .dds/.png.
 	if r.Entry == "" && !core.IsContainerExt(r.Path) {
@@ -56,6 +57,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				PNGData:   core.ImageDataURL("image/png", png),
 				Flipped:   false,
 				Modded:    imageFileInMods(part, f.Rel, r.Variant),
+				Writable:  writable,
 			}, nil
 		}
 		ext := strings.ToLower(filepath.Ext(r.Path))
@@ -76,6 +78,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				PNGData:   core.ImageDataURL("image/png", png),
 				Flipped:   false,
 				Modded:    imageFileInMods(part, f.Rel, r.Variant),
+				Writable:  writable,
 			}, nil
 		case ".png":
 			cfg, _, derr := image.DecodeConfig(bytes.NewReader(raw))
@@ -92,6 +95,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				PNGData:   core.ImageDataURL("image/png", raw),
 				Flipped:   false,
 				Modded:    imageFileInMods(part, f.Rel, r.Variant),
+				Writable:  writable,
 			}, nil
 		}
 		return dto.ImageEntry{}, fmt.Errorf("imagem: extensão não suportada (%s)", ext)
@@ -118,6 +122,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 		Flipped:        false,
 		Modded:         imageRecordInMods(part, r),
 		Duplicates:     nil,
+		Writable:       writable,
 	}, nil
 }
 

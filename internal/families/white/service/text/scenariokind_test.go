@@ -23,7 +23,7 @@ func TestApplyTextCollectionScenarioContainer(t *testing.T) {
 
 	ids := []string{"id1"}
 	// O pristine do scenario é um WPD com o .ztr DENTRO.
-	writeWpd(t, filepath.Join(root, "data", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
+	writeWpd(t, filepath.Join(root, "data", "steam", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
 		[]wpd.Part{
 			{Name: "auto_c01", Extension: "wdb", Data: []byte("WDB-BINARIO")},
 			{Name: "auto_c01_us", Extension: "ztr", Data: testZtrBlob(t, ids, []string{"Cenario"})},
@@ -64,7 +64,7 @@ func TestApplyTextCollectionScenarioContainer(t *testing.T) {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin")
+	dst := filepath.Join(root, "mods", "steam", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin")
 	raw, rerr := os.ReadFile(dst)
 	if rerr != nil {
 		t.Fatalf("leitura do traduzido: %v", rerr)

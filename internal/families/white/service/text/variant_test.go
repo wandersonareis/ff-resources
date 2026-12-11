@@ -70,7 +70,7 @@ func TestInsertBlobsVariantFiltersFilelist(t *testing.T) {
 		t.Fatalf("bin u = %d, esperado 4100", st.Size())
 	}
 
-	led, err := insertledger.Load(filepath.Join(modsRoot, "part1", filelist.InsertLedgerName))
+	led, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1", filelist.InsertLedgerName))
 	if err != nil {
 		t.Fatalf("ledger: %v", err)
 	}
@@ -134,7 +134,7 @@ func TestListImportSourcesDetectsOnlyExisting(t *testing.T) {
 func TestImportBulkSourcesWholeSourcePrecedence(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	neutral := filepath.Join(core.TranslatedTextRootVariant("part1", "neutral"), "book.json")
@@ -149,15 +149,15 @@ func TestImportBulkSourcesWholeSourcePrecedence(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
-	englishOut := filepath.Join(root, "mods", "part1_u", filepath.FromSlash(unitID+"_us.ztr"))
-	neutralOut := filepath.Join(root, "mods", "part1", filepath.FromSlash(unitID+"_us.ztr"))
+	englishOut := filepath.Join(root, "mods", "steam", "part1_u", filepath.FromSlash(unitID+"_us.ztr"))
+	neutralOut := filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(unitID+"_us.ztr"))
 	if _, err := os.Stat(englishOut); err != nil {
 		t.Fatalf("inglês deveria usar a fonte _u: %v", err)
 	}
 	if _, err := os.Stat(neutralOut); err != nil {
 		t.Fatalf("japonês deveria usar o neutro: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "mods", "part1_c", filepath.FromSlash(unitID+"_us.ztr"))); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "mods", "steam", "part1_c", filepath.FromSlash(unitID+"_us.ztr"))); !os.IsNotExist(err) {
 		t.Fatalf("não deveria criar saída _c: %v", err)
 	}
 }

@@ -26,12 +26,33 @@ export function zoneRoot(zone: string): string {
 const rootsCache = new Map<string, Promise<FilelistRoot[]>>();
 const dirCache = new Map<string, Promise<FilelistNode[]>>();
 
+/**
+ * Plataforma ativa, memorizada pelo caller. Entra na chave do cache porque o
+ * MESMO nome de arquivo aponta para dados diferentes em cada plataforma —
+ * sem ela, trocar de plataforma serviria a árvore anterior.
+ */
+let activePlatform = 'win32';
+
+/** A plataforma mudou: descarta o cache (as chaves passam a ser outras). */
+export function setActivePlatform(platform: string): void {
+  if (platform && platform !== activePlatform) {
+    invalidateFilelistCache();
+  }
+  activePlatform = platform || 'win32';
+}
+
+/** Chave de cache: part + plataforma. */
+function cacheKey(part: string): string {
+  return `${part}|${activePlatform}`;
+}
+
 /** Filelists descobertos no game root ou na árvore extraída. */
 export function loadFilelistRoots(part: string): Promise<FilelistRoot[]> {
-  let pending = rootsCache.get(part);
+  const key = cacheKey(part);
+  let pending = rootsCache.get(key);
   if (!pending) {
     pending = ListFilelistRoots(part).then((roots) => roots ?? []);
-    rootsCache.set(part, pending);
+    rootsCache.set(key, pending);
   }
   return pending;
 }
@@ -44,7 +65,7 @@ export function loadFilelistRoots(part: string): Promise<FilelistRoot[]> {
  * ("zone:z000").
  */
 export function loadFilelistDir(part: string, root: string, dir: string): Promise<FilelistNode[]> {
-  const key = `${part}|${root}|${dir.toLowerCase()}`;
+  const key = `${cacheKey(part)}|${root}|${dir.toLowerCase()}`;
   const cached = dirCache.get(key);
   if (cached) return cached;
   const pending = ListFilelistDir(part, root, dir).then((nodes) => nodes ?? []);
@@ -60,7 +81,7 @@ export function loadFilelistDir(part: string, root: string, dir: string): Promis
  * requisição.
  */
 export function loadFilelistZone(part: string, zone: string): Promise<FilelistNode[]> {
-  const key = `${part}|${zoneRoot(zone)}|`;
+  const key = `${cacheKey(part)}|${zoneRoot(zone)}|`;
   const cached = dirCache.get(key);
   if (cached) return cached;
   const pending = ListFilelistZone(part, zone).then((nodes) => nodes ?? []);

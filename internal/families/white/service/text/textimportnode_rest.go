@@ -189,7 +189,7 @@ func (s *TextService) previewImportNodeBinary(part, unitID, path, ext string, op
 	effective, unit, err := resolveBaselineTextUnit(part, unitID, mode, opts.Variant)
 	if err != nil {
 		if effective == dto.ValidationSourceData {
-			summary.Warnings = append(summary.Warnings, missingInDataMessage(unitID))
+			summary.Warnings = append(summary.Warnings, missingInDataMessage(unitID, part))
 			return summary, nil
 		}
 		summary.Compatible = false

@@ -49,7 +49,7 @@ func textUnitCollection(unitID, part string, rows ...dto.TextRow) dto.Collection
 
 func writeDataZtr(t *testing.T, root, unitID string, keys, texts []string) {
 	t.Helper()
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"), testZtrBlob(t, keys, texts))
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"), testZtrBlob(t, keys, texts))
 }
 
 func writeValidationArtifact(t *testing.T, unitID string, rows ...dto.TextRow) string {
@@ -59,13 +59,13 @@ func writeValidationArtifact(t *testing.T, unitID string, rows ...dto.TextRow) s
 	return path
 }
 
-// TestValidateTextDataOnly: o baseline é data/partN; existir só em mods NÃO
+// TestValidateTextDataOnly: o baseline é data/steam/partN; existir só em mods NÃO
 // vale como encontrado.
 func TestValidateTextDataOnly(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
 	// Só em mods/ — o baseline do bulk é data/.
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	art := writeValidationArtifact(t, unitID,
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"})
@@ -79,7 +79,7 @@ func TestValidateTextDataOnly(t *testing.T) {
 	if v.Found || v.Compatible {
 		t.Fatalf("esperado não encontrado em data, veio %+v", v)
 	}
-	if len(v.Warnings) == 0 || !strings.Contains(v.Warnings[0], "data/partN") {
+	if len(v.Warnings) == 0 || !strings.Contains(v.Warnings[0], "data/steam/part1") {
 		t.Fatalf("esperado aviso de data, veio %+v", v.Warnings)
 	}
 }

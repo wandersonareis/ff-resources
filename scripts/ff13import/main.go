@@ -1,24 +1,25 @@
 // Command ff13import importa uma tradução PRONTA (7z ou árvore extraída) para
 // o layout do app FF13: extrai os ORIGINAIS que faltam do filelist/white bin
-// para data/partN e grava os arquivos traduzidos em mods/partN.
+// e grava os arquivos traduzidos em mods/.
 //
-// Layout de destino (decidido com o usuário):
+// O destino segue a plataforma (e o disco, quando há):
 //
-//	data/part1/
+//	data/<plataforma>/[diskN/]partN/
 //	  gui/ txtres/ vfx/            conteúdo GLOBAL (por caminho interno)
-//	  zone/<zona>/txtres/...       conteúdo de ZONA (uma pasta por zona, sem
-//	                               região c/u; todos os idiomas)
-//	mods/part1/                     espelho com os arquivos TRADUZIDOS
+//	  zone/<zona>/txtres/...       conteúdo de ZONA (uma pasta por zona)
+//	mods/<plataforma>/[diskN/]partN/   espelho com os TRADUZIDOS
 //
 // O nome do índice filelist e o white bin par saem do modelo de parts (o
 // mesmo do app), então isto não é um "if part==" espalhado.
 //
 // Uso:
 //
-//	go run ./scripts/ff13import -part part1 ^
-//	  -game "D:\Steam\steamapps\common\FINAL FANTASY XIII" ^
-//	  -7z "D:\MEGA\FF13-1\FF13-1.7z" ^
-//	  -data "<bin>\data\part1" -mods "<bin>\data\mods\part1"
+//	go run ./scripts/ff13import -part part1 -platform ps3 ^
+//	  -game "D:\dumps\PS3_GAME\USRDIR" -root "<bin>" ^
+//	  -7z "D:\MEGA\FF13-1\FF13-1.7z"
+//
+// Sem -data/-mods o destino sai de -root + plataforma. Com -data/-mods
+// explícitos o destino é o que foi dito (comportamento antigo).
 //
 // A tradução é externa: entra só pela linha de comando do utilitário. O app
 // nunca lê de fora de data/, mods/ e da pasta do jogo.
@@ -36,15 +37,57 @@ import (
 	"sort"
 	"strings"
 
-	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/parts"
 )
 
 // extForeign são extensões EXTERNAS ao filelist: nunca entram.
 var extForeign = map[string]bool{
 	".exe": true, ".cmd": true, ".bat": true, ".dll": true,
 	".png": true, ".txt": true, ".psd": true, ".dds": true, ".strings": true,
+}
+
+// platformDataSubdir espelha common.DataSubdir: a subpasta do layout por
+// plataforma ("steam", "ps3", "x360"). Usa o PARMETRO porque no main() o
+// global ainda no foi setado (isso acontece dentro de run()).
+func platformDataSubdir(p common.Platform) string {
+	switch p {
+	case common.PlatformPS3:
+		return "ps3"
+	case common.PlatformX360:
+		return "x360"
+	default:
+		return "steam"
+	}
+}
+
+// discDirName normaliza o nome da pasta de um disco para o componente do
+// caminho: "Final Fantasy XIII Disc 3" -> "disc3". Sem número, o nome base em
+// minúsculas.
+func discDirName(path string) string {
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(path)))
+	if i := strings.Index(base, "disc"); i >= 0 {
+		rest := strings.TrimLeft(base[i+len("disc"):], " .-_")
+		if n := leadingDigits(rest); n != "" {
+			return "disc" + n
+		}
+	}
+	return base
+}
+
+// leadingDigits devolve os dígitos iniciais de s.
+func leadingDigits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // index é um filelist carregado + o white bin par e o mapa caminho->caminho.
@@ -65,6 +108,7 @@ type zone struct {
 
 type manifest struct {
 	Part        string        `json:"part"`
+	Platform    string        `json:"platform"`
 	Translation string        `json:"translation"`
 	GameRoot    string        `json:"gameRoot"`
 	DataDir     string        `json:"dataDir"`
@@ -89,30 +133,89 @@ type manifestRow struct {
 func main() {
 	var (
 		part        = flag.String("part", "", "part1, part2 ou part3")
+		platform    = flag.String("platform", "win32", "win32 (Steam), ps3 ou x360")
 		gameRoot    = flag.String("game", "", "raiz da instalação do jogo")
-		dataDir     = flag.String("data", "", "diretório data/partN (originais)")
-		modsDir     = flag.String("mods", "", "diretório mods/partN (traduzidos)")
+		root        = flag.String("root", ".", "raiz do app (onde ficam data/ e mods/); default: diretório atual")
+		dataDir     = flag.String("data", "", "sobrescreve o destino dos originais (default: <root>/data/<plataforma>/partN)")
+		modsDir     = flag.String("mods", "", "sobrescreve o destino dos traduzidos (default: <root>/data/mods/<plataforma>/partN)")
 		translation = flag.String("translation", "", "árvore da tradução JÁ extraída")
 		sevenZip    = flag.String("7z", "", "arquivo .7z da tradução (extrai sozinho)")
 		force       = flag.Bool("force", false, "reextrair mesmo se o arquivo já existir")
 	)
 	flag.Parse()
-	if *part == "" || *gameRoot == "" || *dataDir == "" || *modsDir == "" {
+	if *part == "" || *gameRoot == "" {
 		flag.Usage()
 		os.Exit(2)
+	}
+	// Sem -data/-mods explícitos, o destino sai de -root + plataforma — o mesmo
+	// layout que o app l (data/<plataforma>/partN, mods/<plataforma>/partN).
+	sub := platformDataSubdir(common.ParsePlatform(*platform))
+	explicit := *dataDir != "" && *modsDir != ""
+	var derived [][2]string
+	if !explicit {
+		// A plataforma precisa estar setada antes de resolver os discos: o
+		// marcador de instalação depende dela (filelistu.win32/.ps3/.x360).
+		common.SetCurrentPlatform(common.ParsePlatform(*platform))
+		discos := config.ResolveDiscos(parts.NormalizedPart(*part), *gameRoot)
+		if len(discos) == 0 {
+			discos = []string{*gameRoot}
+		}
+		// Só o multi-disco ganha o componente no caminho.
+		multi := len(discos) > 1
+		for _, d := range discos {
+			disc := ""
+			if multi {
+				disc = discDirName(d)
+			}
+			derived = append(derived, [2]string{
+				filepath.Join(*root, "data", sub, disc, parts.NormalizedPart(*part)),
+				filepath.Join(*root, "data", "mods", sub, disc, parts.NormalizedPart(*part)),
+			})
+		}
 	}
 	if *translation == "" && *sevenZip == "" {
 		fmt.Fprintln(os.Stderr, "ff13import: informe -translation <dir> ou -7z <arquivo>")
 		os.Exit(2)
 	}
-	if err := run(*part, *gameRoot, *dataDir, *modsDir, *translation, *sevenZip, *force); err != nil {
-		fmt.Fprintln(os.Stderr, "ff13import:", err)
+
+	// Destino explícito (-data e -mods): uma extração só, como antes.
+	if explicit {
+		if err := run(*part, *platform, *gameRoot, *dataDir, *modsDir, *translation, *sevenZip, *force); err != nil {
+			fmt.Fprintln(os.Stderr, "ff13import:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// Um disco por vez: cada um tem o seu destino, e o que veio de qual disco
+	// fica separado (data/<plataforma>/discoN/partN).
+	discos := config.ResolveDiscos(parts.NormalizedPart(*part), *gameRoot)
+	if len(discos) == 0 {
+		discos = []string{*gameRoot}
+	}
+	failed := false
+	for i, disc := range discos {
+		data, mods := derived[i][0], derived[i][1]
+		if len(discos) == 1 {
+			fmt.Printf("ff13import %s [%s]: %s\n", *part, *platform, disc)
+		} else {
+			fmt.Printf("ff13import %s [%s] disco %d/%d: %s\n",
+				*part, *platform, i+1, len(discos), disc)
+		}
+		if err := run(*part, *platform, disc, data, mods, *translation, *sevenZip, *force); err != nil {
+			fmt.Fprintln(os.Stderr, "  erro:", err)
+			failed = true
+			continue
+		}
+	}
+	if failed {
 		os.Exit(1)
 	}
 }
 
-func run(part, gameRoot, dataDir, modsDir, translation, sevenZip string, force bool) error {
+func run(part, platform, gameRoot, dataDir, modsDir, translation, sevenZip string, force bool) error {
 	p := parts.Get(part)
+	common.SetCurrentPlatform(common.ParsePlatform(platform))
 	gameData := p.DataDir(gameRoot)
 	if _, err := os.Stat(gameData); err != nil {
 		return fmt.Errorf("pasta de dados do jogo: %w", err)
@@ -144,8 +247,8 @@ func run(part, gameRoot, dataDir, modsDir, translation, sevenZip string, force b
 
 	// 4) Tradução: resolve a árvore e importa o conteúdo para mods/.
 	m := manifest{
-		Part: part, Translation: translation, GameRoot: gameRoot,
-		DataDir: dataDir, ModsDir: modsDir, DataFiles: dataFiles,
+		Part: part, Platform: common.CurrentPlatform().String(), Translation: translation,
+		GameRoot: gameRoot, DataDir: dataDir, ModsDir: modsDir, DataFiles: dataFiles,
 	}
 	srcRoot := translation
 	if srcRoot == "" {
@@ -183,6 +286,9 @@ func run(part, gameRoot, dataDir, modsDir, translation, sevenZip string, force b
 // ---- descoberta de índices ----
 
 // scanBins indexa os white bins por chave de par, do mesmo jeito que o app.
+// `_img2` NÃO é descartado incondicionalmente: no LR PS3 o bin de texto é
+// `white_img2u` e não existe o gêmeo sem sufixo. Quando os dois existem, o
+// principal (`..._img`) vence.
 func scanBins(p parts.Part, gameData string) map[string]string {
 	out := map[string]string{}
 	_ = filepath.WalkDir(gameData, func(path string, d fs.DirEntry, err error) error {
@@ -196,13 +302,12 @@ func scanBins(p parts.Part, gameData string) map[string]string {
 			strings.HasSuffix(lower, ".bin2") {
 			return nil
 		}
-		// `white_zXXXu_img2.win32.bin` (2º arquivo) NÃO é o bin que o índice
-		// `filelist_zXXXu` descreve, e o PairKey colapsa os dois na mesma
-		// chave. Fica só o bin principal (`..._img.win32.bin`).
-		if strings.Contains(lower, "_img2") {
+		key, ok := p.PairKey(name)
+		if !ok {
 			return nil
 		}
-		if key, ok := p.PairKey(name); ok {
+		current, exists := out[key]
+		if !exists || (strings.Contains(strings.ToLower(current), "_img2") && !strings.Contains(lower, "_img2")) {
 			out[key] = path
 		}
 		return nil
@@ -543,19 +648,26 @@ func isTextPath(path string) bool {
 	return strings.HasSuffix(strings.ToLower(path), ".ztr")
 }
 
-// regionOf devolve a região (u/c) da chave de par ("z004u" -> "u").
+// regionOf devolve a região CANÔNICA (u/c) da chave de par. Os consoles usam
+// outras letras: X360 usa "e"/"j" no lugar de "u"/"c" e o LR usa "2u", "a"/"v".
 func regionOf(key string) string {
 	k := strings.ToLower(key)
-	if strings.HasSuffix(k, "u") || strings.HasSuffix(k, "c") {
-		return k[len(k)-1:]
+	if k == "" {
+		return ""
+	}
+	switch k[len(k)-1] {
+	case 'u', 'e', 'a':
+		return "u"
+	case 'c', 'j', 'v':
+		return "c"
 	}
 	return ""
 }
 
-// zoneID remove a região da chave ("z004u" -> "z004").
+// zoneID remove a região da chave ("z004u"/"z004e" -> "z004").
 func zoneID(key string) string {
 	k := strings.ToLower(key)
-	if strings.HasSuffix(k, "u") || strings.HasSuffix(k, "c") {
+	if regionOf(k) != "" {
 		return k[:len(k)-1]
 	}
 	return k

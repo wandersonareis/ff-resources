@@ -11,7 +11,7 @@ import (
 func TestResidentFaceImage(t *testing.T) {
 	root := servicetest.TempDir(t)
 	rel := "gui/resident/face/face001.win32.imgb"
-	disk := filepath.Join(root, "part2", filepath.FromSlash(rel))
+	disk := filepath.Join(root, "steam", "part2", filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(disk), 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -122,7 +122,7 @@ func TestImagePreviewRealData(t *testing.T) {
 	// abaixo; aqui garantimos que "data" deixa mods intacto).
 	for _, rel := range []string{"gui/resident/title0.win32.xgr", "gui/resident/title0.win32.imgb"} {
 		src := filepath.Join(tmp, "part1", filepath.FromSlash(rel))
-		dst := filepath.Join(tmp, "mods", "part1", filepath.FromSlash(rel))
+		dst := filepath.Join(tmp, "mods", "steam", "part1", filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +161,7 @@ func TestImagePreviewRealData(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(tmp, "part1", filepath.FromSlash(rel))); !os.IsNotExist(err) {
 			t.Fatalf("%s deveria ter sido apagado de data/", rel)
 		}
-		if _, err := os.Stat(filepath.Join(tmp, "mods", "part1", filepath.FromSlash(rel))); err != nil {
+		if _, err := os.Stat(filepath.Join(tmp, "mods", "steam", "part1", filepath.FromSlash(rel))); err != nil {
 			t.Fatalf("%s deveria permanecer em mods/: %v", rel, err)
 		}
 	}
@@ -173,7 +173,7 @@ func TestImagePreviewRealData(t *testing.T) {
 		t.Fatalf("delete both: %+v", res)
 	}
 	for _, rel := range []string{"gui/resident/title0.win32.xgr", "gui/resident/title0.win32.imgb"} {
-		if _, err := os.Stat(filepath.Join(tmp, "mods", "part1", filepath.FromSlash(rel))); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(tmp, "mods", "steam", "part1", filepath.FromSlash(rel))); !os.IsNotExist(err) {
 			t.Fatalf("%s deveria ter sido apagado de mods/", rel)
 		}
 	}

@@ -17,6 +17,7 @@ import (
 
 	"ffresources/internal/families/white/languages"
 	"ffresources/internal/families/white/profile/appconfig"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 )
 
@@ -38,43 +39,116 @@ func NormalizeInternalPath(id string) string {
 	return id
 }
 
-// DataRoot devolve a raiz de dados do FF13, RELATIVA AO EXECUTÁVEL — a mesma
-// convenção do projeto FFX antigo (bin/data):
-//
-//	<bin>/data/partN        originais (filelist/white bin)
-//	<bin>/data/mods/partN   traduções (7z)
-//
-// Overrides: FF_RESOURCES_DATA (raiz dos originais) e FF_RESOURCES_MODS
-// (raiz das traduções) para uma cópia de release em outra pasta.
-func DataRoot(kind string) (string, error) {
-	if kind == "data" {
-		if env := strings.TrimSpace(os.Getenv("FF_RESOURCES_DATA")); env != "" {
-			return env, nil
-		}
-	} else if kind == "mods" {
-		if env := strings.TrimSpace(os.Getenv("FF_RESOURCES_MODS")); env != "" {
-			return env, nil
-		}
+// Platform devolve a plataforma ativa do config e sincroniza o estado global.
+func Platform() common.Platform {
+	p := common.PlatformWin32
+	if cfg, _, err := appconfig.Load(); err == nil && cfg != nil {
+		p = common.ParsePlatform(cfg.PlatformName())
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		return "", fmt.Errorf("localizando o executável: %w", err)
-	}
-	data := filepath.Join(filepath.Dir(exe), "data")
-	if kind == "mods" {
-		return filepath.Join(data, "mods"), nil
-	}
-	return data, nil
+	common.SetCurrentPlatform(p)
+	return p
 }
 
-// PartRoot garante que <data>/partN e <data>/mods/partN existem e devolve o
+// SetPlatform persiste a plataforma ativa.
+func SetPlatform(platform string) error {
+	p := common.ParsePlatform(platform)
+	cfg, path, err := appconfig.Load()
+	if err != nil {
+		return err
+	}
+	if cfg == nil {
+		cfg = appconfig.Placeholder()
+	}
+	cfg.Platform = p.String()
+	if err := appconfig.Save(path, cfg); err != nil {
+		return err
+	}
+	common.SetCurrentPlatform(p)
+	return nil
+}
+
+// DataRoot devolve a raiz de dados do FF13. Steam mantém o layout histórico
+// (data/, data/mods/); consoles usam a subpasta da plataforma (data/ps3/,
+// data/x360/). Overrides: FF_RESOURCES_DATA e FF_RESOURCES_MODS.
+func DataRoot(kind string) (string, error) {
+	var root string
+	if kind == "data" {
+		root = strings.TrimSpace(os.Getenv("FF_RESOURCES_DATA"))
+	} else if kind == "mods" {
+		root = strings.TrimSpace(os.Getenv("FF_RESOURCES_MODS"))
+	}
+	if root == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return "", fmt.Errorf("localizando o executável: %w", err)
+		}
+		root = filepath.Join(filepath.Dir(exe), "data")
+		if kind == "mods" {
+			root = filepath.Join(root, "mods")
+		}
+	}
+	if sub := common.DataSubdir(Platform()); sub != "" {
+		if !strings.EqualFold(filepath.Base(filepath.Clean(root)), sub) {
+			root = filepath.Join(root, sub)
+		}
+	}
+	return root, nil
+}
+
+// PartRoot garante que data/<plataforma>/[diskN/]partN existem e devolve o
 // diretório.
-func PartRoot(kind, part string) (string, error) {
+//
+// O disco é OPCIONAL e vem por último: PartRoot(kind, part) é o caminho de
+// disco único (data/<plataforma>/partN), e PartRoot(kind, part, "disc1")
+// insere o nível de disco (data/<plataforma>/disc1/partN).
+//
+// A dimensão disco é o que permite saber, em data/ e mods/, de qual disco
+// cada arquivo veio — e portanto o que já foi completado.
+// PlatformPartRoot é o PartRoot de uma plataforma EXPLÍCITA (sem depender da
+// ativa). Serve para comparar/ler árvores de outra plataforma — ex.: a lista
+// de referência em data/steam.
+//
+// Não cria diretório (só leitura): quem vai gravar chama PartRoot/PartRootFor,
+// que criam.
+func PlatformPartRoot(platform, kind, part string, disc ...string) string {
+	sub := common.DataSubdir(common.ParsePlatform(platform))
+	dir := strings.TrimSpace(os.Getenv("FF_RESOURCES_DATA"))
+	if kind == "mods" {
+		dir = strings.TrimSpace(os.Getenv("FF_RESOURCES_MODS"))
+	}
+	if dir == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(filepath.Dir(exe), "data")
+		if kind == "mods" {
+			dir = filepath.Join(dir, "mods")
+		}
+	}
+	if sub != "" && !strings.EqualFold(filepath.Base(filepath.Clean(dir)), sub) {
+		dir = filepath.Join(dir, sub)
+	}
+	if len(disc) > 0 {
+		if d := strings.TrimSpace(disc[0]); d != "" {
+			dir = filepath.Join(dir, d)
+		}
+	}
+	return filepath.Join(dir, NormalizePart(part))
+}
+
+func PartRoot(kind, part string, disc ...string) (string, error) {
 	base, err := DataRoot(kind)
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, NormalizePart(part))
+	dir := base
+	if len(disc) > 0 {
+		if d := strings.TrimSpace(disc[0]); d != "" {
+			dir = filepath.Join(dir, d)
+		}
+	}
+	dir = filepath.Join(dir, NormalizePart(part))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
@@ -90,10 +164,10 @@ func GameRoot(part string) string {
 		return env
 	}
 	cfg, _, err := appconfig.Load()
-	if err != nil {
+	if err != nil || cfg == nil {
 		return ""
 	}
-	return cfg.Root(NormalizePart(part))
+	return cfg.RootFor(NormalizePart(part), Platform().String())
 }
 
 // ConfigSnapshot é o que a interface precisa saber sobre a configuração local:
@@ -101,8 +175,10 @@ func GameRoot(part string) string {
 type ConfigSnapshot struct {
 	// Path do arquivo de config em uso.
 	Path string `json:"path"`
-	// Roots: pasta de instalação por part.
+	// Roots: pasta de instalação por part (e plataforma, para consoles).
 	Roots map[string]string `json:"roots"`
+	// Platform é a plataforma ativa (win32/ps3/x360).
+	Platform string `json:"platform"`
 	// Binaries: nome -> caminho de binários configurados.
 	Binaries map[string]string `json:"binaries"`
 	// DefaultLanguage é o idioma fonte (source) configurado.
@@ -118,6 +194,7 @@ func Snapshot() ConfigSnapshot {
 		Path:            path,
 		Roots:           map[string]string{},
 		Binaries:        map[string]string{},
+		Platform:        Platform().String(),
 		DefaultLanguage: "us",
 		TargetLanguage:  "br",
 	}
@@ -168,15 +245,7 @@ func SetGameRoot(part, root string) error {
 	if cfg == nil {
 		cfg = appconfig.Placeholder()
 	}
-	if cfg.Roots == nil {
-		cfg.Roots = map[string]string{}
-	}
-	root = strings.TrimSpace(root)
-	if root == "" {
-		delete(cfg.Roots, part)
-	} else {
-		cfg.Roots[part] = root
-	}
+	cfg.SetRootFor(part, Platform().String(), root)
 	return appconfig.Save(path, cfg)
 }
 

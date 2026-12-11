@@ -54,6 +54,10 @@ type ImageEntry struct {
 	// DupPayload é o tamanho do payload em bytes: o frontend mostra o
 	// desperdício do grupo como payload × (nº de cópias).
 	DupPayload int64 `json:"dupPayload"`
+	// Writable indica que a plataforma permite reempacotar/exportar esta
+	// textura. Xbox 360 é tiled/swizzled: a prévia não é confiável e o
+	// import é bloqueado nesta versão.
+	Writable bool `json:"writable"`
 }
 
 // ImageDuplicate é uma cópia de mesma imagem (payload original igual).

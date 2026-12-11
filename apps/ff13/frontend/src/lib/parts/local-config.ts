@@ -9,7 +9,9 @@ import { LocalConfig } from '@/bindings/ffresources/apps/ff13/backend/service/ff
 export interface LocalConfigSnapshot {
   /** Caminho do arquivo de config em uso. */
   path: string;
-  /** Raiz de instalação por part ("part1", "part2", "part3"). */
+  /** Plataforma ativa: win32 (Steam), ps3 ou x360. */
+  platform: string;
+  /** Raiz de instalação por part/plataforma ("part1", "part1|ps3"). */
   roots: Record<string, string>;
   /** Binários configurados (nome -> caminho). */
   binaries: Record<string, string>;
@@ -31,6 +33,7 @@ export async function loadLocalConfig(): Promise<LocalConfigSnapshot> {
   }
   cached = {
     path: raw.path ?? '',
+    platform: raw.platform ?? 'win32',
     roots,
     binaries,
   };
@@ -42,14 +45,43 @@ export function invalidateLocalConfig(): void {
   cached = null;
 }
 
+/** Plataforma ativa lida do backend (win32 quando não há config). */
+export async function loadLocalConfigPlatform(): Promise<string> {
+  try {
+    const cfg = await loadLocalConfig();
+    return cfg.platform ?? 'win32';
+  } catch {
+    return 'win32';
+  }
+}
+
 /** Relê a config local ignorando o cache (ex.: depois de trocar a raiz). */
 export async function reloadLocalConfig(): Promise<LocalConfigSnapshot> {
   cached = null;
   return loadLocalConfig();
 }
 
-/** Raiz configurada de uma part ("" quando não configurada). */
-export function localRoot(config: LocalConfigSnapshot | null, part: string): string {
+/** Raiz configurada de uma part/plataforma ("" quando não configurada). */
+export function localRoot(
+  config: LocalConfigSnapshot | null,
+  part: string,
+  platform = 'win32',
+): string {
   if (!config) return '';
-  return config.roots?.[part] ?? '';
+  // A chave é SEMPRE "<part>|<plataforma>" — igual ao backend (rootKey). Sem
+  // exceção para o Steam: ele também tem a sua subpasta.
+  const key = rootKey(part, platform);
+  return config.roots?.[key] ?? '';
+}
+
+/** Normaliza a chave como o appconfig.RootKey do Go. */
+function rootKey(part: string, platform: string): string {
+  switch (platform) {
+    case '':
+    case 'win32':
+    case 'steam':
+      return `${part}|steam`;
+    default:
+      return `${part}|${platform}`;
+  }
 }

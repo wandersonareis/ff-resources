@@ -15,7 +15,7 @@ import (
 // container e o DDS, identifica o registro pelo nome do DDS e valida o par
 // tabela + .imgb. Skips em CI sem os dados do jogo.
 func TestImageImportPairRealData(t *testing.T) {
-	dataRoot, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data"))
+	dataRoot, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data", "steam"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestImageImportPairRealData(t *testing.T) {
 	if _, err := svc.ImportImagePair(part, containerPath, ddsPath, opts); err != nil {
 		t.Fatalf("ImportImagePair: %v", err)
 	}
-	payload := filepath.Join(mods, part, filepath.FromSlash(core.ImagePairPath(containerRel)))
+	payload := filepath.Join(mods, "steam", part, filepath.FromSlash(core.ImagePairPath(containerRel)))
 	if _, err := os.Stat(payload); err != nil {
 		t.Fatalf("payload não gravado em %s: %v", payload, err)
 	}

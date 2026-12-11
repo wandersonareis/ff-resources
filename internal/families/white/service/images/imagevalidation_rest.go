@@ -95,7 +95,7 @@ func (s *ImageService) validateImagesPath(part, source string, items []dto.Image
 			for _, i := range g.indexes {
 				out[i].Source = effective
 				if effective == dto.ValidationSourceData && source != core.ValidationSourceInsertOnly {
-					out[i].Warnings = append(out[i].Warnings, containerMissingMessage(dir))
+					out[i].Warnings = append(out[i].Warnings, containerMissingMessage(dir, part))
 					continue
 				}
 				out[i].Errors = append(out[i].Errors, err.Error())
@@ -275,7 +275,7 @@ func (s *ImageService) validateImagesData(part string, items []dto.ImageValidate
 		g := groups[dir]
 		raw, err := core.ReadDataOnlyFile(part, dir)
 		if err != nil {
-			msg := containerMissingMessage(dir)
+			msg := containerMissingMessage(dir, part)
 			for _, i := range g.indexes {
 				out[i].Warnings = append(out[i].Warnings, msg)
 			}
@@ -371,10 +371,10 @@ func fillImageValidation(v *dto.ImageValidation, target *imageImportTarget, dds 
 	}
 }
 
-func containerMissingMessage(container string) string {
+func containerMissingMessage(container, part string) string {
 	return fmt.Sprintf(
-		"%s: container não encontrado em data/partN — extraia pelo menu de contexto do filelist e importe de novo",
-		container)
+		"%s: container não encontrado em %s — extraia pelo menu de contexto do filelist e importe de novo",
+		container, common.AppDataDir(part))
 }
 
 func imageMissingMessage(name, container string) string {

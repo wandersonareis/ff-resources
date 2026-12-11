@@ -11,6 +11,8 @@ import * as ff13 from '@/bindings/ffresources/apps/ff13/backend/service/ff13serv
 export interface GameRootValidation {
   part: string;
   root: string;
+  /** Plataforma ativa no momento da validação (win32/ps3/x360). */
+  platform?: string;
   /** false = part sem caminho configurado (vazio é válido, não é erro). */
   configured: boolean;
   ok: boolean;
@@ -51,6 +53,11 @@ export function SetDefaultLanguage(lang: string): Promise<void> {
 /** Persiste o idioma alvo (target) dos artefatos. */
 export function SetTargetLanguage(lang: string): Promise<void> {
   return ff13.SetTargetLanguage(lang) as Promise<void>;
+}
+
+/** Persiste a plataforma ativa (win32/ps3/x360) e devolve o snapshot novo. */
+export function SetPlatform(platform: string): Promise<unknown> {
+  return ff13.SetPlatform(platform) as Promise<unknown>;
 }
 
 /**

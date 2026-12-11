@@ -60,10 +60,10 @@ func buildWhiteBin(t *testing.T, vpath string, payload []byte) (string, *fl.Coll
 }
 
 // TestExtractIndexEntriesGlobal confere que um índice global grava em
-// data/partN/<caminho interno>.
+// data/steam/partN/<caminho interno>.
 func TestExtractIndexEntriesGlobal(t *testing.T) {
 	root := servicetest.TempDir(t)
-	dataDir := filepath.Join(root, "data", "part1")
+	dataDir := filepath.Join(root, "data", "steam", "part1")
 	payload := []byte("GLOBAL-CONTENT")
 	vpath := "txtres/resident/book/txtres_us.ztr"
 
@@ -88,10 +88,10 @@ func TestExtractIndexEntriesGlobal(t *testing.T) {
 }
 
 // TestExtractIndexEntriesZone confere que um índice de zona grava em
-// data/partN/zone/<z>/<caminho relativo> — o caminho canônico do app.
+// data/steam/partN/zone/<z>/<caminho relativo> — o caminho canônico do app.
 func TestExtractIndexEntriesZone(t *testing.T) {
 	root := servicetest.TempDir(t)
-	dataDir := filepath.Join(root, "data", "part1")
+	dataDir := filepath.Join(root, "data", "steam", "part1")
 	payload := []byte("ZONE-CONTENT")
 	vpath := "txtres/resident/book/txtres_us.ztr"
 
@@ -118,7 +118,7 @@ func TestExtractIndexEntriesZone(t *testing.T) {
 // TestExtractIndexEntriesSkipsExisting confere o force=false/true.
 func TestExtractIndexEntriesSkipsExisting(t *testing.T) {
 	root := servicetest.TempDir(t)
-	dataDir := filepath.Join(root, "data", "part1")
+	dataDir := filepath.Join(root, "data", "steam", "part1")
 	payload := []byte("ONE")
 	vpath := "txtres/x_us.ztr"
 	bin, coll := buildWhiteBin(t, vpath, payload)

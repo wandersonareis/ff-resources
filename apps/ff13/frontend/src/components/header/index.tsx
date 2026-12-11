@@ -2,6 +2,7 @@
 
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { AppHeaderActions } from './actions';
+import { PlatformChip } from './platform-chip';
 import { AppHeaderTitle } from './title';
 
 /**
@@ -28,7 +29,10 @@ export function AppHeader({
 }) {
   return (
     <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 overflow-hidden bg-chrome px-4 py-2 border-b lg:h-16 lg:flex-nowrap lg:gap-y-0 lg:py-0">
-      <AppHeaderTitle version={version} />
+      <div className="flex min-w-0 items-center gap-2">
+        <AppHeaderTitle version={version} />
+        <PlatformChip />
+      </div>
       <AppHeaderActions onOpenConfig={onOpenConfig} />
     </header>
   );

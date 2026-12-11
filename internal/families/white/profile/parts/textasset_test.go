@@ -1,17 +1,20 @@
 package parts
 
-import "testing"
+import (
+	"testing"
 
-// A lista de pares de TEXTO é estática por part e não pode trocar de par sem
-// que alguém reveja o que é imagem/zona: o part1 valida o filelistu/white_imgu;
-// o part2, o filelist_scru/white_scru (o filelistu dele é só imagem); o part3,
-// o filelista/white_imga.
+	"ffresources/internal/families/white/profile/common"
+)
+
+// A lista de pares de TEXTO é estática por part e plataforma e não pode trocar
+// de par sem que alguém reveja o que é imagem/zona.
 func TestTextAssetOf(t *testing.T) {
 	want := map[string]TextAsset{
 		"part1": {Filelist: "filelistu.win32.bin", WhiteBin: "white_imgu.win32.bin"},
 		"part2": {Filelist: "filelist_scru.win32.bin", WhiteBin: "white_scru.win32.bin"},
 		"part3": {Filelist: "filelista.win32.bin", WhiteBin: "white_imga.win32.bin"},
 	}
+	common.SetCurrentPlatform(common.PlatformWin32)
 	for part, asset := range want {
 		if got := TextAssetOf(part); got != asset {
 			t.Errorf("%s: %+v, quer %+v", part, got, asset)
@@ -21,4 +24,19 @@ func TestTextAssetOf(t *testing.T) {
 	if got := TextAssetOf("lixo"); got != want["part1"] {
 		t.Errorf("id inválido: %+v, quer %+v", got, want["part1"])
 	}
+}
+
+func TestTextAssetOfConsoles(t *testing.T) {
+	common.SetCurrentPlatform(common.PlatformPS3)
+	if got := TextAssetOf("part2"); got.Filelist != "filelistu.ps3.bin" || got.WhiteBin != "white_imgu.ps3.bin" {
+		t.Errorf("part2 ps3: %+v", got)
+	}
+	if got := TextAssetOf("part3"); got.Filelist != "filelist2u.ps3.bin" || got.WhiteBin != "white_img2u.ps3.bin" {
+		t.Errorf("part3 ps3: %+v", got)
+	}
+	common.SetCurrentPlatform(common.PlatformX360)
+	if got := TextAssetOf("part2"); got.Filelist != "filelist_scre.x360.bin" || got.WhiteBin != "white_scre.x360.bin" {
+		t.Errorf("part2 x360: %+v", got)
+	}
+	common.SetCurrentPlatform(common.PlatformWin32)
 }

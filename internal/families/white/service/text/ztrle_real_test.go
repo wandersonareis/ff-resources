@@ -21,7 +21,7 @@ func TestRealPart1TranslationLoads(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(data, "part1", filepath.FromSlash(unit)+"_us.ztr")); err != nil {
 		t.Skipf("sem fixture real do part1: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(data, "mods", "part1", filepath.FromSlash(unit)+"_us.ztr")); err != nil {
+	if _, err := os.Stat(filepath.Join(data, "mods", "steam", "part1", filepath.FromSlash(unit)+"_us.ztr")); err != nil {
 		t.Skipf("sem tradução real do part1 em mods/: %v", err)
 	}
 	t.Setenv("FF_RESOURCES_DATA", mustAbs(t, data))
@@ -49,7 +49,7 @@ func TestRealPart2TranslationLoads(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(data, "part2", "txtres", "ac", "ac_aaea_007", "txtres_us.ztr")); err != nil {
 		t.Skipf("sem fixture real do part2: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(data, "mods", "part2", "txtres", "ac", "ac_aaea_007", "txtres_us.ztr")); err != nil {
+	if _, err := os.Stat(filepath.Join(data, "mods", "steam", "part2", "txtres", "ac", "ac_aaea_007", "txtres_us.ztr")); err != nil {
 		t.Skipf("sem tradução real do part2 em mods/: %v", err)
 	}
 	t.Setenv("FF_RESOURCES_DATA", mustAbs(t, data))
@@ -77,8 +77,8 @@ func TestRealTranslationZtrFormats(t *testing.T) {
 		part string
 		path string
 	}{
-		{"part1", filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods", "part1", "zone", "z004", "txtres", "ac", "ac_bodm_230", "txtres_us.ztr")},
-		{"part2", filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods", "part2", "txtres", "ac", "ac_aaea_007", "txtres_us.ztr")},
+		{"part1", filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods", "steam", "part1", "zone", "z004", "txtres", "ac", "ac_bodm_230", "txtres_us.ztr")},
+		{"part2", filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods", "steam", "part2", "txtres", "ac", "ac_aaea_007", "txtres_us.ztr")},
 	}
 	for _, c := range cases {
 		c := c

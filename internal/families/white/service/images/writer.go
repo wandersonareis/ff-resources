@@ -54,6 +54,10 @@ func (ImageService) ExtractImageFiles(part string, refs []string, destRoot strin
 			res.Failed = append(res.Failed, raw+": "+err.Error())
 			continue
 		}
+		if gerr := EnsureImageWritable(r); gerr != nil {
+			res.Failed = append(res.Failed, r.Path+": "+gerr.Error())
+			continue
+		}
 		if r.Source != "filelist" {
 			res.Failed = append(res.Failed, r.Path+": Extrair só vale para itens do filelist")
 			continue
@@ -121,6 +125,10 @@ func (ImageService) ExtractImageSelection(part string, refs []string, destRoot s
 		r, err := core.DecodeImageRef(ref)
 		if err != nil {
 			res.Failed = append(res.Failed, ref+": "+err.Error())
+			continue
+		}
+		if gerr := EnsureImageWritable(r); gerr != nil {
+			res.Failed = append(res.Failed, r.Path+": "+gerr.Error())
 			continue
 		}
 		target, terr := ImageExtractTarget(part, r, destRoot)

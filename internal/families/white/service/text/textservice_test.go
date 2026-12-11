@@ -12,7 +12,7 @@ import (
 	"ffresources/internal/shared/dto"
 )
 
-// TestTextServiceSmoke valida o caminho <bin>/data/partN -> TextService -> DTO.
+// TestTextServiceSmoke valida o caminho <bin>/data/steam/partN -> TextService -> DTO.
 // A árvore fica RELATIVA AO EXECUTÁVEL (bin/data), como no projeto FFX antigo;
 // no teste o executável é temporário, então apontamos as envs para o bin/data
 // do app (cwd = apps/ff13). Sem o fixture (pasta ausente/vazia) o teste é
@@ -78,12 +78,12 @@ func TestGetTextEntryWithReferences(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1", "id2"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello", "World"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_fr.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_fr.ztr"),
 		testZtrBlob(t, ids, []string{"Bonjour", "Monde"}))
 	// Traducao em mods: e o que a tabela mostra.
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hi", "World"}))
 
 	var svc TextService
@@ -127,7 +127,7 @@ func TestGetTextEntryWithLittleEndianTranslation(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"$id1", "$id2"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello", "World"}))
 
 	ks, err := core.TextCodec("part1")
@@ -142,7 +142,7 @@ func TestGetTextEntryWithLittleEndianTranslation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("WriteLE: %v", err)
 	}
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "resident", "book", "txtres_us.ztr"), le)
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"), le)
 
 	var svc TextService
 	entry, err := svc.GetTextEntry("part1", "txtres/resident/book/txtres", "", "", "")
@@ -171,11 +171,11 @@ func TestGetTextEntryOtherLanguage(t *testing.T) {
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "ff13.config.json"))
 
 	ids := []string{"id1", "id2"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello", "World"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_fr.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_fr.ztr"),
 		testZtrBlob(t, ids, []string{"Bonjour", "Monde"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hi", "World"}))
 
 	var svc TextService
@@ -210,7 +210,7 @@ func TestApplyTextCollectionZtr(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1", "id2"}
-	orig := filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr")
+	orig := filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")
 	servicetest.WriteFile(t, orig, testZtrBlob(t, ids, []string{"Hello", "World"}))
 
 	var svc TextService
@@ -227,7 +227,7 @@ func TestApplyTextCollectionZtr(t *testing.T) {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "part1", "txtres", "resident", "book", "txtres_us.ztr")
+	dst := filepath.Join(root, "mods", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("le %s: %v", dst, err)
@@ -276,7 +276,7 @@ func TestApplyTextCollectionWpd(t *testing.T) {
 
 	ids := []string{"id1", "id2"}
 	wdb := []byte("WDB-BYTES-ORIGINAIS")
-	container := filepath.Join(root, "data", "part1", "db", "ai", "npc", "pack", "auto_yus_us.bin")
+	container := filepath.Join(root, "data", "steam", "part1", "db", "ai", "npc", "pack", "auto_yus_us.bin")
 	writeWpd(t, container, []wpd.Part{
 		{Name: "auto_yus", Extension: "wdb", Data: wdb},
 		{Name: "auto_yus_us", Extension: "ztr", Data: testZtrBlob(t, ids, []string{"Hello", "World"})},
@@ -296,7 +296,7 @@ func TestApplyTextCollectionWpd(t *testing.T) {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "part1", "db", "ai", "npc", "pack", "auto_yus_us.bin")
+	dst := filepath.Join(root, "mods", "steam", "part1", "db", "ai", "npc", "pack", "auto_yus_us.bin")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("le %s: %v", dst, err)

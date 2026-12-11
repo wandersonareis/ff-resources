@@ -122,12 +122,33 @@ func BetterRoot(candidate, current common.FilelistRoot, p parts.Part) bool {
 // ListDiskRoots acha os índices EM DISCO: os da pasta do jogo (sys, udp,
 // dlc...) e a cópia em data/partN/filelist (app autossuficiente). O grupo
 // "zone" vem da pasta onde o índice mora.
+// discosDaRaiz devolve os diretórios de jogo alcanáveis a partir da raiz.
+//
+// Diferente de config.ResolveDiscos, NUNCA devolve vazio quando a raiz existe:
+// se o marcador não bater (ex.: o X360 do XIII-2 tem `fileliste`, não
+// `filelistu`), a PRÓPRIA raiz entra. Sem esse fallback a varredura não
+// olharia lugar nenhum e a part apareceria sem índice nenhum.
+func discosDaRaiz(part, root string) []string {
+	if d := config.ResolveDiscos(part, root); len(d) > 0 {
+		return d
+	}
+	if strings.TrimSpace(root) == "" {
+		return nil
+	}
+	return []string{root}
+}
+
 func ListDiskRoots(p parts.Part) []common.FilelistRoot {
-	dirs := make([]string, 0, 4)
+	dirs := make([]string, 0, 6)
+	// A raiz pode ser um disco nico ou a pasta que CONTM os discos: nos dois
+	// casos todos os diretrios de jogo entram, para a varredura no perder
+	// zonas que s existem em um dos discos.
 	if root := config.GameRoot(p.ID()); root != "" {
-		base := p.DataDir(root)
-		for _, sub := range p.FilelistDirs() {
-			dirs = append(dirs, filepath.Join(base, filepath.FromSlash(sub)))
+		for _, disc := range discosDaRaiz(p.ID(), root) {
+			base := p.DataDir(disc)
+			for _, sub := range p.FilelistDirs() {
+				dirs = append(dirs, filepath.Join(base, filepath.FromSlash(sub)))
+			}
 		}
 	}
 	if data, err := config.PartRoot("data", p.ID()); err == nil {
@@ -186,16 +207,47 @@ func ListDiskRoots(p parts.Part) []common.FilelistRoot {
 // SourceDirOf diz onde a cópia do índice mora: a pasta de dados da part
 // (white_data/alba_data/weiss_data) ou a cópia extraída pelo app
 // (data/partN). É o "sourceDir" do DTO.
+// SourceDirOf diz onde a cópia do índice mora: a pasta de dados da part
+// (white_data/alba_data/weiss_data) ou a cópia extraída pelo app (data/...).
+// É o "sourceDir" do DTO.
+//
+// Em instalação multi-disco o rótulo carrega o disco ("white_data [Disc 2]")
+// quando a pasta raiz tem mais de um filho-jogo — é o que permite o usuário
+// saber de qual disco veio cada zona.
 func SourceDirOf(p parts.Part, path string) string {
 	if root := config.GameRoot(p.ID()); root != "" {
-		base := p.DataDir(root)
-		if base != "" {
+		discos := config.ResolveDiscos(p.ID(), root)
+		prefix := ""
+		if len(discos) > 1 {
+			prefix = " [" + discBase(root, path, discos) + "]"
+		}
+		for _, disc := range discos {
+			base := p.DataDir(disc)
+			if base == "" {
+				continue
+			}
 			if rel, err := filepath.Rel(base, path); err == nil && !strings.HasPrefix(rel, "..") {
-				return p.DataDirName()
+				return p.DataDirName() + prefix
 			}
 		}
 	}
 	return common.AppDataDir(p.ID())
+}
+
+// discBase devolve o nome da pasta do disco que contém o caminho.
+func discBase(root, path string, discos []string) string {
+	for _, disc := range discos {
+		if isUnder(path, disc) {
+			return filepath.Base(disc)
+		}
+	}
+	return filepath.Base(root)
+}
+
+// isUnder diz se path está dentro de dir.
+func isUnder(path, dir string) bool {
+	rel, err := filepath.Rel(dir, path)
+	return err == nil && !strings.HasPrefix(rel, "..")
 }
 
 // FilelistGroup classifica o índice pela pasta onde mora: "zone" para os de
@@ -250,13 +302,25 @@ func IsFilelistName(name string) bool {
 }
 
 // IsWhiteBinName diz se o nome é de um white bin (o container de arquivos).
+// PS3 usa .sdat para o script bin (white_scru.ps3.sdat).
 func IsWhiteBinName(name string) bool {
 	n := strings.ToLower(name)
-	return strings.HasPrefix(n, "white") && strings.HasSuffix(n, ".bin") && !strings.HasSuffix(n, ".bin2")
+	if !strings.HasPrefix(n, "white") {
+		return false
+	}
+	if strings.HasSuffix(n, ".bin2") {
+		return false
+	}
+	return strings.HasSuffix(n, ".bin") || strings.HasSuffix(n, ".sdat")
 }
 
 // ScanPartFiles varre a pasta de dados da part e devolve os arquivos em disco
 // indexados pela CHAVE do par: filelists (filelist*.bin) e white bins.
+// ScanPartFiles varre os arquivos da part indexados pela CHAVE do par.
+//
+// A raiz pode ser um disco único ou a pasta que CONTÉM os discos: nos dois
+// casos TODOS os diretórios de jogo entram. Sem isso, um bin que só existe no
+// disco 3 nunca apareceria — e o par dele ficaria "sem par".
 func ScanPartFiles(p parts.Part) (filelists map[string]string, bins map[string]string) {
 	filelists = map[string]string{}
 	bins = map[string]string{}
@@ -264,16 +328,28 @@ func ScanPartFiles(p parts.Part) (filelists map[string]string, bins map[string]s
 	if root == "" {
 		return filelists, bins
 	}
-	base := p.DataDir(root)
+	for _, disc := range discosDaRaiz(p.ID(), root) {
+		scanPartFilesIn(p, p.DataDir(disc), filelists, bins)
+	}
+	return filelists, bins
+}
+
+// scanPartFilesIn varre UMA pasta de dados e acumula nos mapas.
+func scanPartFilesIn(p parts.Part, base string, filelists, bins map[string]string) {
 	if base == "" {
-		return filelists, bins
+		return
 	}
 	_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d == nil || d.IsDir() {
 			return nil
 		}
 		name := strings.ToLower(d.Name())
-		if !strings.HasSuffix(name, ".bin") || strings.HasSuffix(name, ".bin2") {
+		if !(strings.HasSuffix(name, ".bin") || strings.HasSuffix(name, ".sdat")) ||
+			strings.HasSuffix(name, ".bin2") {
+			return nil
+		}
+		// Bins auxiliares de imagem do XIII-2 X360 não são alvo de filelist.
+		if strings.Contains(name, "imgdat_") {
 			return nil
 		}
 		key, ok := p.PairKey(name)
@@ -295,7 +371,6 @@ func ScanPartFiles(p parts.Part) (filelists map[string]string, bins map[string]s
 		}
 		return nil
 	})
-	return filelists, bins
 }
 
 // CheckFilelistPairs varre os arquivos da part e registra como ERRO todo
@@ -305,21 +380,29 @@ func ScanPartFiles(p parts.Part) (filelists map[string]string, bins map[string]s
 // A cadeia de índices do FF13 é: filelistu (disco) -> zone/filelist_z000u
 // (embutido no white_imgu) -> ... Cada índice embutido é extraído do container
 // e lido para descobrir o próximo nível.
+// CheckFilelistPairs varre os arquivos da part e registra como ERRO todo
+// white bin que não tem filelist (nem no disco, nem embutido em outro índice)
+// e todo filelist que não tem white bin par.
+//
+// A cobertura considera TODOS os índices descobertos — inclusive os de nível
+// 0 (disco). Não é detalhe: os filelists de ZONA do part1 ficam na cópia
+// extraída em `data/<plataforma>/part1/filelist/` e só existem como
+// EMBUTIDOS dentro do jogo; `ScanPartFiles` varre a instalação e não os
+// alcança. Pular o nível 0 fazia exatamente esses 30 bins serem acusados
+// como "sem par".
 func CheckFilelistPairs(p parts.Part, indexes []*core.FilelistIndex) {
 	filelists, bins := ScanPartFiles(p)
 	if len(filelists) == 0 && len(bins) == 0 {
 		return
 	}
 
-	// Chaves cobertas por algum índice: em disco + embutidos (descobertos).
+	// Chaves cobertas por algum índice: em disco (jogo E cópia em data/),
+	// mais os embutidos descobertos.
 	keys := map[string]bool{}
 	for key := range filelists {
 		keys[key] = true
 	}
 	for _, idx := range indexes {
-		if idx.Level == 0 {
-			continue
-		}
 		if key, ok := p.PairKey(filepath.Base(idx.Virtual)); ok {
 			keys[key] = true
 		}
@@ -335,6 +418,14 @@ func CheckFilelistPairs(p parts.Part, indexes []*core.FilelistIndex) {
 			logging.Error("filelist: indice sem white bin par")
 		}
 	}
+}
+
+// InvalidateFilelistCaches limpa o cache de coleções em disco. Usado quando a
+// plataforma ativa muda (os mesmos nomes de arquivo apontam para outros dados).
+func InvalidateFilelistCaches() {
+	filelistMu.Lock()
+	filelistCache = map[string]*fl.Collection{}
+	filelistMu.Unlock()
 }
 
 // LoadFilelist lê (com cache por caminho) um índice em disco.

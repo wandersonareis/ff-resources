@@ -119,7 +119,7 @@ func TestSystemZtrRewritePreservesLayout(t *testing.T) {
 func TestTextImportSystemUnitWritesMods(t *testing.T) {
 	root := setupTextImportRoot(t)
 	unitID := "txtres/resident/system/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(unitID)+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr"),
 		testZtrBlob(t, []string{"$_Tt_00_00", "$_Tt_00_01"}, []string{"hogehoge", "hogehoge"}))
 
 	artifact := filepath.Join(TranslatedTextRoot("part1"), "resident-system.json")
@@ -162,7 +162,7 @@ func TestTextImportSystemUnitWritesMods(t *testing.T) {
 	if changed != 1 {
 		t.Fatalf("changed = %d, esperado 1", changed)
 	}
-	dst := filepath.Join(root, "mods", "part1", filepath.FromSlash(unitID)+"_us.ztr")
+	dst := filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
@@ -181,7 +181,7 @@ func TestApplyTextCollectionSystemUnitWritesMods(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	unitID := "txtres/resident/system/txtres"
-	orig := filepath.Join(root, "data", "part1", filepath.FromSlash(unitID)+"_us.ztr")
+	orig := filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr")
 	servicetest.WriteFile(t, orig, testZtrBlob(t, []string{"$_Tt_00_00", "$_Tt_00_01"}, []string{"hogehoge", "hogehoge"}))
 
 	c := dto.Collection{
@@ -198,7 +198,7 @@ func TestApplyTextCollectionSystemUnitWritesMods(t *testing.T) {
 		t.Fatalf("ApplyTextCollection(system): %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "part1", filepath.FromSlash(unitID)+"_us.ztr")
+	dst := filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)

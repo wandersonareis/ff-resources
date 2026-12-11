@@ -103,7 +103,7 @@ func TestBulkPreviewImageNotFoundIsError(t *testing.T) {
 func TestBulkPreviewTextIncompatibleIsError(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/zone/ac/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"real1"}, []string{"A"}))
 	art := filepath.Join(TranslatedTextRoot("part1"), "ac.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
@@ -123,7 +123,7 @@ func TestBulkPreviewTextIncompatibleIsError(t *testing.T) {
 
 func TestBulkBinaryKnownFormats(t *testing.T) {
 	root := setupBulkRoot(t)
-	mods := filepath.Join(root, "mods", "part1")
+	mods := filepath.Join(root, "mods", "steam", "part1")
 	servicetest.WriteFile(t, filepath.Join(mods, "txt", "book_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	servicetest.WriteFile(t, filepath.Join(mods, "gui", "system.win32.imgb"), []byte("IMGB"))
@@ -175,7 +175,7 @@ func TestBulkBinaryKnownFormats(t *testing.T) {
 func TestBulkTextFromEdits(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/zone/ac/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"A"}))
 	editsRoot, err := config.DataRoot("mods")
 	if err != nil {
@@ -212,10 +212,10 @@ func TestBulkPreviewBinaryImagePayload(t *testing.T) {
 	tableRel := "gui/tex.win32.xgr"
 	payloadRel := "gui/tex.win32.imgb"
 	table := testImageWPD(t, testGTEXSection(imgbcore.GTEXFormatDXT1, 64, 32, 3, 16))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(tableRel)), table)
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(payloadRel)), make([]byte, 48))
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(tableRel)), table)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(payloadRel)), make([]byte, 48))
 
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(payloadRel)), make([]byte, 48))
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(payloadRel)), make([]byte, 48))
 	got, err := (&TextService{}).PreviewBulkImport("part1", BulkModeBinary, "")
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
@@ -224,7 +224,7 @@ func TestBulkPreviewBinaryImagePayload(t *testing.T) {
 		t.Fatalf("payload compatível deveria ser selecionado: %+v", got)
 	}
 
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(payloadRel)), make([]byte, 16))
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(payloadRel)), make([]byte, 16))
 	got, err = (&TextService{}).PreviewBulkImport("part1", BulkModeBinary, "")
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
@@ -239,9 +239,9 @@ func TestBulkPreviewBinaryImagePayload(t *testing.T) {
 func TestBulkPreviewBinaryTextIncompatibleIsError(t *testing.T) {
 	root := setupBulkRoot(t)
 	rel := "txtres/zone/ac/txtres_us.ztr"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(rel)),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(rel)),
 		testZtrBlob(t, []string{"real1"}, []string{"A"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(rel)),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(rel)),
 		testZtrBlob(t, []string{"other"}, []string{"B"}))
 
 	got, err := (&TextService{}).PreviewBulkImport("part1", BulkModeBinary, "json")
@@ -261,9 +261,9 @@ func TestBulkPreviewBinaryTextIncompatibleIsError(t *testing.T) {
 func TestBulkPreviewBinaryTextPartialIsWarning(t *testing.T) {
 	root := setupBulkRoot(t)
 	rel := "txtres/zone/ac/txtres_us.ztr"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", filepath.FromSlash(rel)),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(rel)),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"A", "B"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(rel)),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(rel)),
 		testZtrBlob(t, []string{"id1", "extra"}, []string{"A", "C"}))
 
 	got, err := (&TextService{}).PreviewBulkImport("part1", BulkModeBinary, "json")
@@ -280,7 +280,7 @@ func TestBulkPreviewBinaryTextPartialIsWarning(t *testing.T) {
 func TestBulkPreviewBinaryTextNoBaselineIsError(t *testing.T) {
 	root := setupBulkRoot(t)
 	rel := "txtres/zone/ac/txtres_us.ztr"
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", filepath.FromSlash(rel)),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(rel)),
 		testZtrBlob(t, []string{"id1"}, []string{"A"}))
 
 	got, err := (&TextService{}).PreviewBulkImport("part1", BulkModeBinary, "json")
@@ -297,9 +297,9 @@ func TestBulkPreviewBinaryTextNoBaselineIsError(t *testing.T) {
 func TestBulkInvalidBinaryDoesNotSuppressText(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/zone/ac/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"real1"}, []string{"A"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"other"}, []string{"B"}))
 	art := filepath.Join(TranslatedTextRoot("part1"), "ac.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
@@ -317,9 +317,9 @@ func TestBulkInvalidBinaryDoesNotSuppressText(t *testing.T) {
 func TestBulkImportPrecedence(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Ola"}))
 
 	artifact := filepath.Join(TranslatedTextRoot("part1"), "resident.json")
@@ -366,7 +366,7 @@ func TestBulkImportPrecedence(t *testing.T) {
 func TestBulkPreviewNoopTextIsUnchangedNotSelected(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"A"}))
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "ac.json"),
 		textUnitCollection(unitID, "part1",
@@ -403,7 +403,7 @@ func TestBulkPreviewArtifactsAndChangedTexts(t *testing.T) {
 	unitA := "txtres/resident/book/txtres"
 	unitB := "txtres/resident/book/txtres2"
 	for _, unitID := range []string{unitA, unitB} {
-		servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 			testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 	}
 	c := textUnitCollection(unitA, "part1",
@@ -439,7 +439,7 @@ func TestBulkPreviewArtifactsAndChangedTexts(t *testing.T) {
 func TestBulkTextItemsPropagatesSkipIdentical(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "ac.json"),
 		textUnitCollection(unitID, "part1",
@@ -459,7 +459,7 @@ func TestBulkTextItemsPropagatesSkipIdentical(t *testing.T) {
 func TestBulkImportTextFormat(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "book.json"),
@@ -490,7 +490,7 @@ func TestBulkImportTextFormat(t *testing.T) {
 func TestBulkPreviewFiltersOtherLanguagePair(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "br.json"),
@@ -518,7 +518,7 @@ func TestBulkPreviewFiltersOtherLanguagePair(t *testing.T) {
 func TestBulkImportOtherLanguagePairIsNotApplied(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	spOpts := TextArtifactOptions()
@@ -536,7 +536,7 @@ func TestBulkImportOtherLanguagePairIsNotApplied(t *testing.T) {
 	if res.TextsApplied != 0 {
 		t.Fatalf("texto de outro par aplicado: %+v", res)
 	}
-	if _, err := os.Stat(filepath.Join(root, "mods", "part1", unitID+"_us.ztr")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")); !os.IsNotExist(err) {
 		t.Fatalf("mods não deveria ser gravado (err=%v)", err)
 	}
 }
@@ -545,7 +545,7 @@ func TestBulkImportOtherLanguagePairIsNotApplied(t *testing.T) {
 func TestBulkImportTextApplies(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "book.json"),
 		textUnitCollection(unitID, "part1",
@@ -559,7 +559,7 @@ func TestBulkImportTextApplies(t *testing.T) {
 	if res.Applied != 1 || res.TextsApplied != 1 || res.ChangedTexts != 1 {
 		t.Fatalf("resultado = %+v, esperado 1 texto/1 linha aplicada", res)
 	}
-	blob, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+	blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("lendo binário em mods: %v", err)
 	}
@@ -574,7 +574,7 @@ func TestBulkImportTextApplies(t *testing.T) {
 func TestBulkImportResultSeparatesUnitsAndLines(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "book.json"),
 		textUnitCollection(unitID, "part1",
@@ -610,7 +610,7 @@ func writePOArtifact(t *testing.T, path string, c dto.Collection) {
 func TestBulkDetectsFormatsAndRequiresSelection(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 	partDir := TranslatedTextRoot("part1")
 	rowJSON := dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola JSON"}
@@ -673,7 +673,7 @@ func TestBulkSelectedFormatIgnoresOthers(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := setupBulkRoot(t)
 			unitID := "txtres/resident/book/txtres"
-			servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+			servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 				testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 			partDir := TranslatedTextRoot("part1")
 			writeTextArtifact(t, filepath.Join(partDir, "book.json"),
@@ -694,7 +694,7 @@ func TestBulkSelectedFormatIgnoresOthers(t *testing.T) {
 					t.Fatalf("conflito entre formatos não escolhidos: %v", w)
 				}
 			}
-			blob, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+			blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
 			if err != nil {
 				t.Fatalf("lendo mods: %v", err)
 			}
@@ -712,7 +712,7 @@ func TestBulkSelectedFormatIgnoresOthers(t *testing.T) {
 func TestBulkUsesOnlyPartRoot(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/zone/ac/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"A"}))
 	partDir := TranslatedTextRoot("part1")
 	writeTextArtifact(t, filepath.Join(partDir, "ac.json"),
@@ -739,7 +739,7 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 		common.TextImportOptions{WriteMods: true}); err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
-	blob, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+	blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("lendo mods: %v", err)
 	}
@@ -761,7 +761,7 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 // TestBulkPreviewImageFromEditsOptIn: edits/images não entra sem opt-in.
 func TestBulkPreviewImageFromEditsOptIn(t *testing.T) {
 	root := setupBulkRoot(t)
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "edits", "images", "part1", "gui", "x.win32.xgr", "tex.dds"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "edits", "images", "part1", "gui", "x.win32.xgr", "tex.dds"),
 		[]byte("DDS falso"))
 
 	svc := &TextService{}
@@ -850,9 +850,10 @@ func TestBulkImageItemsUsesVariantRoots(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", mods)
 	t.Setenv("FF_RESOURCES_DATA", data)
 
-	writeImageFile(t, filepath.Join(mods, "translated", "images", "part1", "gui", "neutral.dds"))
-	writeImageFile(t, filepath.Join(mods, "translated", "images", "part1_u", "gui", "english.dds"))
-	writeImageFile(t, filepath.Join(mods, "edits", "images", "part1_u", "gui", "english-edit.dds"))
+	sub := common.DataSubdir(common.CurrentPlatform())
+	writeImageFile(t, filepath.Join(mods, sub, "translated", "images", "part1", "gui", "neutral.dds"))
+	writeImageFile(t, filepath.Join(mods, sub, "translated", "images", "part1_u", "gui", "english.dds"))
+	writeImageFile(t, filepath.Join(mods, sub, "edits", "images", "part1_u", "gui", "english-edit.dds"))
 
 	items, err := (&TextService{}).bulkImageItems("part1", "u", false)
 	if err != nil {

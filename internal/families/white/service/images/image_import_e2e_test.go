@@ -116,7 +116,7 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 
 	// Só o .imgb deve ter ido para mods/ — nunca o container.
 	payloadRel := core.ImagePairPath(containerRel)
-	modsPayload := filepath.Join(mods, part, filepath.FromSlash(payloadRel))
+	modsPayload := filepath.Join(mods, "steam", part, filepath.FromSlash(payloadRel))
 	if _, err := os.Stat(modsPayload); err != nil {
 		t.Fatalf("payload importado ausente em mods: %v", err)
 	}
@@ -195,7 +195,7 @@ func TestImportImageStandaloneEndToEnd(t *testing.T) {
 		t.Fatalf("ImportImage: %v", err)
 	}
 	payloadRel := core.ImagePairPath(containerRel)
-	if _, err := os.Stat(filepath.Join(mods, part, filepath.FromSlash(payloadRel))); err != nil {
+	if _, err := os.Stat(filepath.Join(mods, "steam", part, filepath.FromSlash(payloadRel))); err != nil {
 		t.Fatalf("payload não gravado em mods: %v", err)
 	}
 	img, err := svc.GetImageEntry(part, imageRef)

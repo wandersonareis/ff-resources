@@ -81,7 +81,7 @@ func TestImageDeliverInsertOnly(t *testing.T) {
 	}
 
 	// Inserir sem Converter: nada em mods/.
-	modsCopy := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "part1", "gui", "test.win32.imgb")
+	modsCopy := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part1", "gui", "test.win32.imgb")
 	if _, err := os.Stat(modsCopy); !os.IsNotExist(err) {
 		t.Fatalf("mods/ não deveria ter o binário no modo insert-only (err=%v)", err)
 	}

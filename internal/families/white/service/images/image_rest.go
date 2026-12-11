@@ -189,6 +189,9 @@ func (ImageService) saveImage(part, ref, format, destPath string) error {
 	if err != nil {
 		return err
 	}
+	if err := EnsureImageWritable(r); err != nil {
+		return err
+	}
 	format = strings.ToLower(strings.TrimSpace(format))
 	if r.Entry == "" && !core.IsContainerExt(r.Path) {
 		f, ferr := filelist.ResolveImageFile(part, r)

@@ -37,6 +37,9 @@ export function ImagePanel({ view }: { view: EntryView }) {
 
   const duplicates = image.duplicates ?? [];
   const copyTotal = duplicates.length + 1;
+  // Xbox 360 é tiled/swizzled: o backend recusa o export/import e a prévia
+  // não é confiável. A UI reflete a trava em vez de deixar o usuário tentar.
+  const locked = image.writable === false;
 
   // Botão direito em QUALQUER ponto do painel abre o mesmo menu da árvore
   // (Exportar / Abrir até o arquivo / Replicar / Deletar).
@@ -50,11 +53,19 @@ export function ImagePanel({ view }: { view: EntryView }) {
     >
       <div
         className="flex h-full flex-col gap-4 pt-4"
-        onContextMenuCapture={() => panel.setMenuTarget(panel.readOnly ? null : panel.panelTarget)}
+        onContextMenuCapture={() =>
+          panel.setMenuTarget(panel.readOnly || locked ? null : panel.panelTarget)
+        }
       >
+        {locked ? (
+          <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+            Textura Xbox 360 (tiled/swizzled): a prévia pode parecer embaralhada e o
+            export/import está desabilitado nesta versão.
+          </p>
+        ) : null}
         <ImageToolbar
           busy={panel.busy}
-          readOnly={panel.readOnly}
+          readOnly={panel.readOnly || locked}
           flipped={panel.preview.flipped}
           duplicateCount={duplicates.length}
           infoHidden={panel.infoHidden}

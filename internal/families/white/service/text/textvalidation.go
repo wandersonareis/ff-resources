@@ -19,6 +19,7 @@ import (
 
 	"ffresources/internal/families/white/codecs/ztr"
 	"ffresources/internal/families/white/codecs/ztr/encoding"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
@@ -457,7 +458,7 @@ func (s *TextService) validateTextItem(part, source string, item dto.TextValidat
 	if err != nil {
 		if effectiveSource == dto.ValidationSourceData {
 			v.Source = dto.ValidationSourceData
-			v.Warnings = append(v.Warnings, missingInDataMessage(unitID))
+			v.Warnings = append(v.Warnings, missingInDataMessage(unitID, part))
 			return v
 		}
 		v.Source = effectiveSource
@@ -558,8 +559,8 @@ func lintIssueMessages(unitID string, issues []dto.ImportRowIssue) []string {
 	return out
 }
 
-func missingInDataMessage(unitID string) string {
+func missingInDataMessage(unitID, part string) string {
 	return fmt.Sprintf(
-		"%s: não encontrado em data/partN — extraia pelo menu de contexto do filelist e importe de novo",
-		unitID)
+		"%s: não encontrado em %s — extraia pelo menu de contexto do filelist e importe de novo",
+		unitID, common.AppDataDir(part))
 }

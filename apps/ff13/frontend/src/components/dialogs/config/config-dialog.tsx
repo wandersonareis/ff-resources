@@ -57,6 +57,7 @@ export function ConfigDialogContent() {
     targetDraft,
     setTargetDraft,
     part,
+    platform,
     installedRoot,
     validation,
     hasValidationError,
@@ -64,6 +65,7 @@ export function ConfigDialogContent() {
     setPendingMods,
     onPickExe,
     onDetect,
+    onPlatformChange,
     onToggleMods,
     resolveModsGuard,
   } = useConfigDialog();
@@ -72,11 +74,13 @@ export function ConfigDialogContent() {
     <>
       <ConfigPathsSection
         part={part}
+        platform={platform}
         installedRoot={installedRoot}
         validation={validation}
         hasValidationError={hasValidationError}
         onPickExe={onPickExe}
         onDetect={onDetect}
+        onPlatformChange={onPlatformChange}
       />
 
       <ConfigLanguageSection

@@ -22,8 +22,11 @@ const FileName = "ff13.config.json"
 
 // Config é o conteúdo do arquivo local.
 type Config struct {
-	// Roots: pasta de instalação de cada jogo, por part ("part1", ...).
+	// Roots: pasta de instalação de cada jogo. Chave "partN" (Steam/legado) ou
+	// "partN|ps3"/"partN|x360" (plataformas de console).
 	Roots map[string]string `json:"roots"`
+	// Platform é a plataforma ativa: win32 (default), ps3 ou x360.
+	Platform string `json:"platform,omitempty"`
 	// Binaries: caminho de qualquer binário necessário (nome livre ->
 	// caminho absoluto). Ex.: {"ffx": "D:\\Games\\FFX\\ffx.exe"}.
 	Binaries map[string]string `json:"binaries"`
@@ -39,20 +42,35 @@ type Config struct {
 	// TargetLanguage é o idioma alvo padrão usado nos artefatos.
 	// Padrão: "br". Este campo é opcional: quando ausente, o app usa "br".
 	TargetLanguage string `json:"targetLanguage,omitempty"`
+	// LayoutVersion registra a versão do layout de pastas já migrado.
+	//
+	// 0 = arquivo sem o campo (legado): o layout era `data/partN` e
+	// `mods/partN`, sem subpasta de plataforma. A migração 0 -> 1 move as
+	// duas árvores para `data/steam/` e `mods/steam/`. Depois disso o
+	// caminho antigo NÃO é mais lido.
+	LayoutVersion int `json:"layoutVersion,omitempty"`
 }
+
+// CurrentLayoutVersion é a versão atual do layout de pastas.
+//
+// 1 = plataformas uniformes em data/<plataforma> e mods/<plataforma>, com a
+// dimensão disco em data/<plataforma>/diskN/partN onde há multi-disco.
+const CurrentLayoutVersion = 1
 
 // Placeholder devolve a config inicial (sem caminhos reais): serve para o
 // arquivo ser criado na primeira execução.
 func Placeholder() *Config {
 	return &Config{
 		Roots: map[string]string{
-			"part1": `C:\Games\FINAL FANTASY XIII`,
-			"part2": `C:\Games\FINAL FANTASY XIII-2`,
-			"part3": `C:\Games\LIGHTNING RETURNS FINAL FANTASY XIII`,
+			"part1|steam": `C:\Games\FINAL FANTASY XIII`,
+			"part2|steam": `C:\Games\FINAL FANTASY XIII-2`,
+			"part3|steam": `C:\Games\LIGHTNING RETURNS FINAL FANTASY XIII`,
 		},
 		Binaries:        map[string]string{},
 		DefaultLanguage: "us",
 		TargetLanguage:  "br",
+		// Já nasce no layout atual: não precisa migrar.
+		LayoutVersion: CurrentLayoutVersion,
 	}
 }
 
@@ -129,7 +147,27 @@ func Load() (*Config, string, error) {
 	if cfg.TargetLanguage == "" {
 		cfg.TargetLanguage = "br"
 	}
+	// Migração de layout: 0 -> 1 move data/partN e mods/partN para as
+	// subpastas de plataforma. Roda uma vez só (o campo é gravado logo
+	// abaixo) e nunca falha o Load.
+	if cfg.LayoutVersion < CurrentLayoutVersion {
+		MigrateLayout(execDir())
+		MigrateRootKeys(cfg)
+		cfg.LayoutVersion = CurrentLayoutVersion
+		if err := Save(path, cfg); err != nil {
+			return cfg, path, nil
+		}
+	}
 	return cfg, path, nil
+}
+
+// execDir devolve a pasta do executável — a raiz do layout de dados.
+func execDir() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Dir(exe)
 }
 
 // Save grava a config no caminho dado (cria a pasta se preciso).
@@ -153,6 +191,56 @@ func (c *Config) Root(part string) string {
 		return ""
 	}
 	return strings.TrimSpace(c.Roots[part])
+}
+
+// RootFor devolve a raiz da part na plataforma. A chave é sempre
+// "<part>|<plataforma>" ("part1|steam", "part1|ps3", "part1|x360") — as três
+// plataformas são uniformes. A chave antiga "part1" (layout sem plataforma)
+// deixou de ser lida.
+func (c *Config) RootFor(part, platform string) string {
+	if c == nil {
+		return ""
+	}
+	return strings.TrimSpace(c.Roots[rootKey(part, platform)])
+}
+
+// SetRootFor grava a raiz da part/plataforma (vazio remove).
+func (c *Config) SetRootFor(part, platform, root string) {
+	if c == nil {
+		return
+	}
+	if c.Roots == nil {
+		c.Roots = map[string]string{}
+	}
+	key := rootKey(part, platform)
+	root = strings.TrimSpace(root)
+	if root == "" {
+		delete(c.Roots, key)
+		return
+	}
+	c.Roots[key] = root
+}
+
+// rootKey normaliza a chave de raiz. Plataforma vazia/desconhecida cai em
+// steam, que é o default.
+func rootKey(part, platform string) string {
+	platform = strings.ToLower(strings.TrimSpace(platform))
+	switch platform {
+	case "", "win32", "steam":
+		platform = "steam"
+	}
+	return strings.TrimSpace(part) + "|" + platform
+}
+
+// PlatformName devolve a plataforma configurada ("win32" quando ausente).
+func (c *Config) PlatformName() string {
+	if c == nil {
+		return "win32"
+	}
+	if v := strings.ToLower(strings.TrimSpace(c.Platform)); v != "" {
+		return v
+	}
+	return "win32"
 }
 
 // Binary devolve o caminho configurado de um binário ("" se não houver).

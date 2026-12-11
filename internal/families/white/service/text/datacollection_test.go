@@ -1,6 +1,7 @@
 package text
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/shared/dto"
@@ -18,9 +19,9 @@ func TestDataCollectionAggregates(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1", "id2"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello", "World"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "gui", "resident", "system.win32.imgb"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "gui", "resident", "system.win32.imgb"),
 		[]byte("IMGB"))
 
 	var svc TextService
@@ -65,7 +66,7 @@ func TestDataCollectionCache(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
 	first, err := CollectionFor("part1")
@@ -81,7 +82,7 @@ func TestDataCollectionCache(t *testing.T) {
 	}
 
 	// Um arquivo novo só aparece depois da invalidação.
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_fr.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_fr.ztr"),
 		testZtrBlob(t, ids, []string{"Bonjour"}))
 	invalidateCollection("part1")
 
@@ -109,7 +110,9 @@ func TestDataCollectionKeyIncludesRoots(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	key := collectionKey("part1")
-	if want := "part1|" + filepath.Join(root, "data") + "|" + filepath.Join(root, "mods") + "|us"; key != want {
+	sub := common.DataSubdir(common.CurrentPlatform())
+	if want := "part1|" + filepath.Join(root, "data", sub) + "|" +
+		filepath.Join(root, "mods", sub) + "|us"; key != want {
 		t.Errorf("collectionKey: %q, quer %q", key, want)
 	}
 }
@@ -122,9 +125,9 @@ func TestInvalidateCollectionKeepsOtherParts(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "a", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "a", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part2", "txtres", "b", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part2", "txtres", "b", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hallo"}))
 
 	first1, err := CollectionFor("part1")
@@ -160,7 +163,7 @@ func TestCollectionContentCache(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
 	coll, err := CollectionFor("part1")
@@ -196,7 +199,7 @@ func TestListDataEntriesAfterSave(t *testing.T) {
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "ff13.config.json"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
 	var svc TextService
@@ -214,7 +217,7 @@ func TestListDataEntriesAfterSave(t *testing.T) {
 	if err := svc.ApplyTextCollection("part1", c); err != nil {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "mods", "part1", "txtres", "resident", "book", "txtres_us.ztr")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "mods", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")); err != nil {
 		t.Fatalf("tradução ausente em mods: %v", err)
 	}
 	// A coleção invalidada é reconstruída e a unidade agora está `modded`.

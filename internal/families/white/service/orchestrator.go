@@ -120,7 +120,14 @@ func emitConfigChanged() {
 	emitEvent("AppConfigChanged", Service{}.ConfigSnapshot())
 }
 
-// emitEvent publica um evento do app (nil-safe: fora do app — teste, CLI —
+// EmitAppConfigChanged publica o eco de configuração para as OUTRAS janelas.
+// Usado pelo app depois de trocar a plataforma (o chip do header principal
+// mora em outra árvore React que a janela de config).
+func (Orchestrator) EmitAppConfigChanged() {
+	emitEvent("AppConfigChanged", Service{}.ConfigSnapshot())
+}
+
+// emitEvent publica um evento do app (nil-safe: fora do app - teste, CLI -
 // não emite nada).
 func emitEvent(name string, payload any) {
 	a := application.Get()

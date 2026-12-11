@@ -20,7 +20,7 @@ func setupSkipIdenticalEnv(t *testing.T, unitID string, ids, texts []string) str
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "sem-config.json"))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"), testZtrBlob(t, ids, texts))
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"), testZtrBlob(t, ids, texts))
 	return root
 }
 
@@ -41,7 +41,7 @@ func hasImportWarning(warnings []string, substr string) bool {
 }
 
 func modsTextPath(root, unitID string) string {
-	return filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	return filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
 }
 
 // TestImportNodeTextUntranslatedTargetDoesNotWrite cobre o .po errado
@@ -226,7 +226,7 @@ func TestPreviewImportTranslatedMergesIdenticalWarnings(t *testing.T) {
 	unit1 := "txtres/resident/book/txtres"
 	unit2 := "txtres/resident/book/txtres2"
 	for _, unitID := range []string{unit1, unit2} {
-		servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+		servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 			testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 	}
 	c := textUnitCollection(unit1, "part1",

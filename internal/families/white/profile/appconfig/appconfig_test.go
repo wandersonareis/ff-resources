@@ -22,7 +22,7 @@ func TestLoadCreatesPlaceholder(t *testing.T) {
 	if gotPath != path {
 		t.Fatalf("path=%q, esperado %q", gotPath, path)
 	}
-	if cfg.Root("part1") == "" {
+	if cfg.RootFor("part1", "steam") == "" {
 		t.Fatal("placeholder sem raiz para part1")
 	}
 	if _, err := os.Stat(path); err != nil {

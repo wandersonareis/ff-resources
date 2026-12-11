@@ -72,5 +72,16 @@ func DecodeImageDDS(part string, r core.ImageRef, allMips bool) ([]byte, imgbcor
 	case "x360":
 		platform = imgbcore.PlatformX360
 	}
+	if platform == imgbcore.PlatformX360 {
+		// Recusa antes de montar o DDS: exportar dados crus seria pior que
+		// explicar por que a textura não conversa.
+		g, gerr := imgbcore.SectionGTEX(sec)
+		if gerr != nil {
+			return nil, info, gerr
+		}
+		if cerr := x360Convertible(g); cerr != nil {
+			return nil, info, cerr
+		}
+	}
 	return imgbcore.BuildDDS(sec, bytes.NewReader(content), platform, allMips)
 }

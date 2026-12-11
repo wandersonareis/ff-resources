@@ -22,8 +22,12 @@ func TestSetGameRootPersistsPerPart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := cfg.Root("part2"); got != `D:\Jogo 2` {
+	if got := cfg.RootFor("part2", "steam"); got != `D:\Jogo 2` {
 		t.Fatalf("raiz do part2: %q", got)
+	}
+	// O Placeholder/legado gravava na chave sem plataforma; ela não é lida.
+	if got := cfg.Root("part2"); got == `D:\Jogo 2` {
+		t.Fatal("escreveu na chave sem plataforma em vez de \"part2|steam\"")
 	}
 
 	// Id desconhecido cai no part1 (mesma normalização do app).
@@ -34,7 +38,7 @@ func TestSetGameRootPersistsPerPart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := cfg.Root("part1"); got != `D:\Jogo 1` {
+	if got := cfg.RootFor("part1", "steam"); got != `D:\Jogo 1` {
 		t.Fatalf("raiz do part1: %q", got)
 	}
 
@@ -46,7 +50,7 @@ func TestSetGameRootPersistsPerPart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if got := cfg.Root("part2"); got != "" {
+	if got := cfg.RootFor("part2", "steam"); got != "" {
 		t.Fatalf("raiz do part2 deveria ter sido removida: %q", got)
 	}
 }

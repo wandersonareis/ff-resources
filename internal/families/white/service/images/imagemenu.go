@@ -209,7 +209,8 @@ func imageRelVariantFromPath(part, path string) (string, string, error) {
 			}
 		}
 	}
-	return "", "", fmt.Errorf("aponte um arquivo dentro de data/%s (ou mods/%s[_sigla])", part, part)
+	return "", "", fmt.Errorf("aponte um arquivo dentro de %s (ou %s[_sigla])",
+		common.AppDataDir(part), common.AppModsDir(part))
 }
 
 // imageRecordNames lista os registros de imagem do container para a mensagem
