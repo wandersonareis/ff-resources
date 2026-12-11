@@ -42,7 +42,13 @@ import type { ExportFormat } from '@/lib/ffx/export-selection';
 export interface VbfRoot {
   name: string;
   path: string;
+  /** Versão principal (derivada do nome do container). */
   version: string;
+  /**
+   * Versões que o container serve na sidebar. `Common_Data.vbf` tem conteúdo
+   * das duas árvores e lista `['ffx', 'ffx2']`; os demais têm só a principal.
+   */
+  versions?: string[];
   size: number;
   entries: number;
   parts: number;

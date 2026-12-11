@@ -34,13 +34,15 @@ func psarcTreeRoot() (common.VbfRoot, bool) {
 		return common.VbfRoot{}, false
 	}
 	name := filepath.Base(info.Path)
+	version := vbfVersionOf(name, "").String()
 	return common.VbfRoot{
-		Name:    name,
-		Path:    info.Path,
-		Version: vbfVersionOf(name, "").String(),
-		Size:    info.Size,
-		Entries: int(info.Entries),
-		Parts:   info.Parts,
+		Name:     name,
+		Path:     info.Path,
+		Version:  version,
+		Versions: []string{version},
+		Size:     info.Size,
+		Entries:  int(info.Entries),
+		Parts:    info.Parts,
 	}, true
 }
 

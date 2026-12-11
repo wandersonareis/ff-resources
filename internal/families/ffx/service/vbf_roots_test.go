@@ -185,6 +185,80 @@ func TestListVbfRootsRealNswDump(t *testing.T) {
 			t.Errorf("%s ficou fora da árvore (tem: %v)", want, names)
 		}
 	}
+	// O Common_Data tem árvores de FFX e FFX-2: serve as duas abas.
+	// O FFX_Data continua só na FFX (o lockit do ffx2 não conta).
+	for _, r := range roots {
+		switch r.Name {
+		case "Common_Data.vbf":
+			if !containsVersion(r.Versions, "ffx") || !containsVersion(r.Versions, "ffx2") {
+				t.Errorf("Common_Data versions = %v, esperava ffx e ffx2", r.Versions)
+			}
+		case "FFX_Data.vbf":
+			if containsVersion(r.Versions, "ffx2") {
+				t.Errorf("FFX_Data não devia servir a aba FFX-2: %v", r.Versions)
+			}
+		}
+	}
+}
+
+// O container de conteúdo não ganha a outra versão por um caminho solto; o
+// extra (Common_Data) é data-driven e serve as duas abas quando tem as duas
+// árvores.
+func TestVbfRootVersions(t *testing.T) {
+	cases := []struct {
+		name    string
+		primary string
+		paths   []string
+		want    []string
+	}{
+		{
+			name: "FFX_Data", primary: "ffx",
+			// O lockit do ffx2 mora no FFX_Data.vbf, mas não é a árvore do ffx2.
+			paths: []string{"ffx_ps2/ffx/master/x", "ffx-2_data/gamedata/ps3data/lockit/x"},
+			want:  []string{"ffx"},
+		},
+		{
+			name: "FFX2_Data", primary: "ffx2",
+			paths: []string{"ffx_ps2/ffx2/master/x", "ffx_ps2/ffx/master/y"},
+			want:  []string{"ffx2"},
+		},
+		{
+			name: "Common_Data", primary: "ffx",
+			paths: []string{
+				"common_data/ffx_ps2/ffx2/master/new_uspc/event/x.bin",
+				"common_data/ffx_ps2/ffx/master/new_uspc/event/y.bin",
+				"common_data/gamedata/comdata/nvn/z.dds.phyre",
+			},
+			want: []string{"ffx", "ffx2"},
+		},
+		{
+			name: "metamenu", primary: "ffx",
+			paths: []string{"metamenu/gamedata/ps3data/menucredit/nvn/x.dds.phyre"},
+			want:  []string{"ffx"},
+		},
+	}
+	for _, c := range cases {
+		got := vbfRootVersions(c.name+".vbf", c.primary, c.paths)
+		if len(got) != len(c.want) {
+			t.Errorf("%s: versions = %v, queria %v", c.name, got, c.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != c.want[i] {
+				t.Errorf("%s: versions = %v, queria %v", c.name, got, c.want)
+				break
+			}
+		}
+	}
+}
+
+func containsVersion(versions []string, want string) bool {
+	for _, v := range versions {
+		if v == want {
+			return true
+		}
+	}
+	return false
 }
 
 // Contra o dump REAL (opt-in): o Common_Data.vbf guarda tudo sob

@@ -12,9 +12,14 @@ type VbfRoot struct {
 	Name string `json:"name"`
 	// Path é o caminho absoluto — é ele que as chamadas seguintes usam.
 	Path string `json:"path"`
-	// Version é a árvore do container (ffx | ffx2), derivada no backend.
+	// Version é a árvore PRINCIPAL do container (ffx | ffx2), derivada do
+	// nome no backend.
 	Version string `json:"version"`
-	Size    int64  `json:"size"`
+	// Versions lista as árvores que o container SERVE na sidebar. Normalmente
+	// tem um item (o de Version); containers mistos (Common_Data.vbf, que tem
+	// `ffx_ps2/ffx` e `ffx_ps2/ffx2`) listam os dois e aparecem nas duas abas.
+	Versions []string `json:"versions,omitempty"`
+	Size     int64    `json:"size"`
 	// Entries é o total de arquivos no índice (só informação de cabeçalho).
 	Entries int `json:"entries"`
 	// Parts é o número de partes do PSARC (PS4); 0/1 nos .vbf e no PS3.

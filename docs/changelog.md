@@ -25,6 +25,12 @@
   formato (`Loose`), e a abertura lê os bytes direto do container (mods/
   primeiro quando ligado) para extrair DDS/PNG. O import grava a substituição
   no mesmo caminho interno do container.
+- **`Common_Data` nas duas abas**: o índice do Common_Data tem
+  `common_data/ffx_ps2/ffx` e `common_data/ffx_ps2/ffx2`. A raiz passou a
+  carregar `versions` (detectado no índice, não pelo nome) e o filtro da
+  sidebar usa essa lista: o Common_Data aparece nas abas **FFX e FFX-2**;
+  `FFX_Data`/`FFX2_Data` continuam só na própria aba (o lockit do ffx2 dentro
+  do FFX_Data não conta como árvore).
 - **Mensagens sem `.exe` no Switch**: o aviso de "nenhum container .vbf"
   mandava apontar `FFX.exe`/`FFX-2.exe` — que o romfs não tem. Passou a ser
   por plataforma: no Switch pede a **pasta romfs do dump** (e, com o caminho

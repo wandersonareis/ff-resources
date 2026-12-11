@@ -36,7 +36,7 @@ func (s *vbfSource) Roots() ([]ContentRoot, error) {
 	out := make([]ContentRoot, 0, len(roots))
 	for _, r := range roots {
 		out = append(out, ContentRoot{
-			Name: r.Name, Path: r.Path, Version: r.Version,
+			Name: r.Name, Path: r.Path, Version: r.Version, Versions: r.Versions,
 			Size: r.Size, Entries: r.Entries, Parts: r.Parts, Format: "vbf",
 		})
 	}
@@ -168,7 +168,7 @@ func (s *psarcSource) Roots() ([]ContentRoot, error) {
 	out := make([]ContentRoot, 0, len(roots))
 	for _, r := range roots {
 		out = append(out, ContentRoot{
-			Name: r.Name, Path: r.Path, Version: r.Version,
+			Name: r.Name, Path: r.Path, Version: r.Version, Versions: r.Versions,
 			Size: r.Size, Entries: r.Entries, Parts: r.Parts, Format: "psarc",
 		})
 	}

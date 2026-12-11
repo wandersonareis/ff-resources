@@ -43,6 +43,7 @@ import {
   type VbfNode,
 } from '@/lib/ffx/vbf';
 import { locFromVbfPath } from '@/lib/ffx/vbf-path';
+import { vbfRootsForVersion } from '@/lib/ffx/vbf-roots';
 
 /** Estado de carga de um item principal da árvore. */
 export type KindLoadStatus = 'loading' | 'ready' | 'error';
@@ -768,11 +769,12 @@ export function createEntryView(version: GameVersionId): EntryView {
       if (gen !== generationCounter.current) return;
       // Container por versão: FFX_Data.vbf na aba FFX, FFX2_Data.vbf na
       // FFX-2 e NENHUM na Last Mission (que reusa a árvore do FFX-2 sem
-      // container próprio). Os demais .vbf do dump/pasta do jogo
-      // (Common_Data.vbf, metamenu.vbf) entram na aba da versão que o nome
-      // indica. Nomes sem a extensão — a seção acima da árvore já diz que é
-      // .vbf.
-      const list = all.filter((root) => root.version === version);
+      // container próprio). Os demais .vbf do dump/pasta do jogo entram nas
+      // abas que o BACKEND declara em `versions`: o Common_Data.vbf do
+      // Switch tem conteúdo de FFX e FFX-2, então aparece nas duas; o
+      // metamenu só na FFX. Resposta antiga sem `versions` cai no `version`
+      // principal. Nomes sem a extensão — a seção acima já diz que é .vbf.
+      const list = vbfRootsForVersion(all, version);
       patch({
         vbfStatus: 'ready',
         contentCapabilities: caps,

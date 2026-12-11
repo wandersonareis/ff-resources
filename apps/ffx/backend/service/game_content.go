@@ -28,10 +28,13 @@ type ContentRoot struct {
 	Name    string `json:"name"`
 	Path    string `json:"path"`
 	Version string `json:"version"`
-	Size    int64  `json:"size"`
-	Entries int    `json:"entries"`
-	Parts   int    `json:"parts"`
-	Format  string `json:"format"`
+	// Versions lista as árvores que o container serve na sidebar: um só item
+	// normalmente; o Common_Data.vbf do Switch serve FFX e FFX-2.
+	Versions []string `json:"versions,omitempty"`
+	Size     int64    `json:"size"`
+	Entries  int      `json:"entries"`
+	Parts    int      `json:"parts"`
+	Format   string   `json:"format"`
 }
 
 // ContentNode é um filho de diretório do container.

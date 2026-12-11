@@ -235,6 +235,7 @@ func (s *MetadataService) ListVbfRoots() ([]common.VbfRoot, error) {
 			continue
 		}
 		r.Entries = a.Len()
+		r.Versions = vbfRootVersions(r.Name, r.Version, a.Paths())
 		out = append(out, r)
 	}
 	sortVbfRootsContentFirst(out)
@@ -270,6 +271,41 @@ func sortVbfRootsContentFirst(roots []common.VbfRoot) {
 		}
 		return roots[i].Name < roots[j].Name
 	})
+}
+
+// vbfRootVersions devolve as árvores que o container SERVE na sidebar. O
+// nome define a principal (FFX_Data.vbf → ffx, FFX2_Data.vbf → ffx2); os
+// containers de CONTEÚDO não ganham a outra versão por causa de um caminho
+// solto — o FFX_Data.vbf tem o lockit do ffx2, mas não é a árvore do ffx2.
+// Os containers extras (Common_Data.vbf, metamenu.vbf) são data-driven: o
+// Common_Data do Switch tem `ffx_ps2/ffx` e `ffx_ps2/ffx2`, então aparece
+// nas duas abas; o metamenu não tem marca do ffx2 e fica só na FFX.
+func vbfRootVersions(name, primary string, paths []string) []string {
+	versions := []string{primary}
+	if isContentVbf(name) {
+		return versions
+	}
+	seen := map[string]bool{primary: true}
+	for _, p := range paths {
+		low := strings.ToLower(p)
+		var version string
+		switch {
+		case strings.Contains(low, "ffx_ps2/ffx2/"), strings.Contains(low, "ffx-2_data/"):
+			version = "ffx2"
+		case strings.Contains(low, "ffx_ps2/ffx/"), strings.Contains(low, "ffx_data/"):
+			version = "ffx"
+		default:
+			continue
+		}
+		if !seen[version] {
+			seen[version] = true
+			versions = append(versions, version)
+		}
+		if len(versions) == 2 {
+			break
+		}
+	}
+	return versions
 }
 
 // isContentVbf diz se o container é um dos de CONTEÚDO do jogo: um por
