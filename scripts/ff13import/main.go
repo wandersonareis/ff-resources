@@ -40,6 +40,7 @@ import (
 	"ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 )
 
@@ -61,6 +62,32 @@ func platformDataSubdir(p common.Platform) string {
 	default:
 		return "steam"
 	}
+}
+
+// discDirName normaliza o nome da pasta de um disco para o componente do
+// caminho: "Final Fantasy XIII Disc 3" -> "disc3". Sem número, o nome base em
+// minúsculas.
+func discDirName(path string) string {
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(path)))
+	if i := strings.Index(base, "disc"); i >= 0 {
+		rest := strings.TrimLeft(base[i+len("disc"):], " .-_")
+		if n := leadingDigits(rest); n != "" {
+			return "disc" + n
+		}
+	}
+	return base
+}
+
+// leadingDigits devolve os dígitos iniciais de s.
+func leadingDigits(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // index é um filelist carregado + o white bin par e o mapa caminho->caminho.
@@ -123,18 +150,65 @@ func main() {
 	// Sem -data/-mods explícitos, o destino sai de -root + plataforma — o mesmo
 	// layout que o app l (data/<plataforma>/partN, mods/<plataforma>/partN).
 	sub := platformDataSubdir(common.ParsePlatform(*platform))
-	if *dataDir == "" {
-		*dataDir = filepath.Join(*root, "data", sub, parts.NormalizedPart(*part))
-	}
-	if *modsDir == "" {
-		*modsDir = filepath.Join(*root, "data", "mods", sub, parts.NormalizedPart(*part))
+	explicit := *dataDir != "" && *modsDir != ""
+	var derived [][2]string
+	if !explicit {
+		// A plataforma precisa estar setada antes de resolver os discos: o
+		// marcador de instalação depende dela (filelistu.win32/.ps3/.x360).
+		common.SetCurrentPlatform(common.ParsePlatform(*platform))
+		discos := config.ResolveDiscos(parts.NormalizedPart(*part), *gameRoot)
+		if len(discos) == 0 {
+			discos = []string{*gameRoot}
+		}
+		// Só o multi-disco ganha o componente no caminho.
+		multi := len(discos) > 1
+		for _, d := range discos {
+			disc := ""
+			if multi {
+				disc = discDirName(d)
+			}
+			derived = append(derived, [2]string{
+				filepath.Join(*root, "data", sub, disc, parts.NormalizedPart(*part)),
+				filepath.Join(*root, "data", "mods", sub, disc, parts.NormalizedPart(*part)),
+			})
+		}
 	}
 	if *translation == "" && *sevenZip == "" {
 		fmt.Fprintln(os.Stderr, "ff13import: informe -translation <dir> ou -7z <arquivo>")
 		os.Exit(2)
 	}
-	if err := run(*part, *platform, *gameRoot, *dataDir, *modsDir, *translation, *sevenZip, *force); err != nil {
-		fmt.Fprintln(os.Stderr, "ff13import:", err)
+
+	// Destino explícito (-data e -mods): uma extração só, como antes.
+	if explicit {
+		if err := run(*part, *platform, *gameRoot, *dataDir, *modsDir, *translation, *sevenZip, *force); err != nil {
+			fmt.Fprintln(os.Stderr, "ff13import:", err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// Um disco por vez: cada um tem o seu destino, e o que veio de qual disco
+	// fica separado (data/<plataforma>/discoN/partN).
+	discos := config.ResolveDiscos(parts.NormalizedPart(*part), *gameRoot)
+	if len(discos) == 0 {
+		discos = []string{*gameRoot}
+	}
+	failed := false
+	for i, disc := range discos {
+		data, mods := derived[i][0], derived[i][1]
+		if len(discos) == 1 {
+			fmt.Printf("ff13import %s [%s]: %s\n", *part, *platform, disc)
+		} else {
+			fmt.Printf("ff13import %s [%s] disco %d/%d: %s\n",
+				*part, *platform, i+1, len(discos), disc)
+		}
+		if err := run(*part, *platform, disc, data, mods, *translation, *sevenZip, *force); err != nil {
+			fmt.Fprintln(os.Stderr, "  erro:", err)
+			failed = true
+			continue
+		}
+	}
+	if failed {
 		os.Exit(1)
 	}
 }
