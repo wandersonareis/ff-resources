@@ -35,15 +35,23 @@ const (
 	// PlatformIDGNM é o platformId do PS4 gravado LE: bytes 02 4D 4E 47
 	// no disco ("GNM" + versão 0x02 no byte alto).
 	PlatformIDGNM = 0x474E4D02
+	// PlatformIDNVN é o platformId do Nintendo Switch: bytes 00 4E 56 4E
+	// no disco ("NVN"). Mesmo header LE de 88 B do GNM, payload no layout
+	// block-linear do Tegra (ver nvn.go).
+	PlatformIDNVN = 0x4E564E00
 
 	// Suffix é a extensão dos arquivos de textura.
 	Suffix = ".dds.phyre"
 
 	dx11HeaderSize = 84
 	gnmHeaderSize  = 88
+	nvnHeaderSize  = 88
 	// gnmPlatformMask/gnmPlatformBase aceitam qualquer versão do GNM.
-	gnmPlatformMask  = 0xFFFFFF00
-	gnmPlatformBase  = 0x474E4D00
+	gnmPlatformMask = 0xFFFFFF00
+	gnmPlatformBase = 0x474E4D00
+	// nvnPlatformMask/nvnPlatformBase aceitam qualquer versão do NVN.
+	nvnPlatformMask  = 0xFFFFFF00
+	nvnPlatformBase  = 0x4E564E00
 	nsHeaderSize     = 32
 	classDescLen     = 36
 	memberDescLen    = 24
@@ -96,8 +104,8 @@ const (
 
 // Texture é o resultado do parse de um .dds.phyre.
 type Texture struct {
-	// Platform é o container de origem: "DX11" (Steam/PC), "GCM" (PS3) ou
-	// "GNM" (PS4).
+	// Platform é o container de origem: "DX11" (Steam/PC), "GCM" (PS3),
+	// "GNM" (PS4) ou "NVN" (Nintendo Switch).
 	Platform string
 	// gcm é o container GCM parseado (nil fora do PS3).
 	gcm *gcm.Texture
@@ -235,10 +243,23 @@ func IsGNM(data []byte) bool {
 		mustLE32(data, offPlatformID)&gnmPlatformMask == gnmPlatformBase
 }
 
+// IsNVN é a checagem rápida do container do Switch: magic "RYHP" LE, header
+// de 88 bytes e platformId LE com os 3 bytes altos de "NVN" (0x4E564E00 nos
+// arquivos medidos). Mesmo header do GNM; o payload é que é outro
+// (block-linear do Tegra — ver nvn.go).
+func IsNVN(data []byte) bool {
+	if len(data) < nvnHeaderSize {
+		return false
+	}
+	return mustLE32(data, offMagic) == PhyreMagic &&
+		mustLE32(data, offSize) == nvnHeaderSize &&
+		mustLE32(data, offPlatformID)&nvnPlatformMask == nvnPlatformBase
+}
+
 // IsPhyre é a checagem rápida (equivalente a isFormatSupported): aceita o
-// container DX11 (Steam), o GCM do PS3 e o GNM do PS4.
+// container DX11 (Steam), o GCM do PS3, o GNM do PS4 e o NVN do Switch.
 func IsPhyre(data []byte) bool {
-	if gcm.IsGCM(data) || IsGNM(data) {
+	if gcm.IsGCM(data) || IsGNM(data) || IsNVN(data) {
 		return true
 	}
 	if len(data) < dx11HeaderSize {
@@ -265,13 +286,17 @@ func ParseFile(path string) (*Texture, error) {
 //
 //   - DX11 (Steam): payload em ordem linear de DDS;
 //   - GCM (PS3): payload nativo do RSX (Morton nos formatos não comprimidos);
-//   - GNM (PS4): payload em tiles 8×8 + Morton (ver gnm.go).
+//   - GNM (PS4): payload em tiles 8×8 + Morton (ver gnm.go);
+//   - NVN (Switch): payload block-linear do Tegra (ver nvn.go).
 func Parse(data []byte) (*Texture, error) {
 	if gcm.IsGCM(data) {
 		return parseGCM(data)
 	}
 	if IsGNM(data) {
 		return parseLE(data, gnmHeaderSize, "GNM")
+	}
+	if IsNVN(data) {
+		return parseLE(data, nvnHeaderSize, "NVN")
 	}
 	if len(data) < dx11HeaderSize {
 		return nil, fmt.Errorf("dds.phyre: arquivo de %d bytes não cabe no header DX11 (%d)", len(data), dx11HeaderSize)
@@ -577,9 +602,16 @@ func (t *Texture) ExtractToDDS() ([]byte, error) {
 		return t.gcm.ExtractToDDS()
 	}
 	payload := t.Payload
-	if t.Platform == "GNM" {
+	switch t.Platform {
+	case "GNM":
 		var err error
 		payload, err = gnmUnswizzle(t.Payload, t.Width, t.Height, t.MipmapCount, t.Format)
+		if err != nil {
+			return nil, err
+		}
+	case "NVN":
+		var err error
+		payload, err = nvnUnswizzle(t.Payload, t.Width, t.Height, t.MipmapCount, t.Format)
 		if err != nil {
 			return nil, err
 		}
@@ -627,7 +659,8 @@ func PackDDS(original, dds []byte) ([]byte, error) {
 	}
 
 	payload := dds[ddsHeaderLen:]
-	if t.Platform == "GNM" {
+	switch t.Platform {
+	case "GNM":
 		if hdr.width != t.Width || hdr.height != t.Height {
 			return nil, fmt.Errorf(
 				"gnm: dimensões diferentes (container %dx%d, DDS %dx%d)",
@@ -644,6 +677,27 @@ func PackDDS(original, dds []byte) ([]byte, error) {
 			return nil, fmt.Errorf("gnm: mips diferentes (container %d, DDS %d)", t.MipmapCount, fixed)
 		}
 		swizzled, serr := gnmSwizzle(payload, t.Width, t.Height, t.MipmapCount, t.Format)
+		if serr != nil {
+			return nil, serr
+		}
+		payload = swizzled
+	case "NVN":
+		if hdr.width != t.Width || hdr.height != t.Height {
+			return nil, fmt.Errorf(
+				"nvn: dimensões diferentes (container %dx%d, DDS %dx%d)",
+				t.Width, t.Height, hdr.width, hdr.height,
+			)
+		}
+		fixed := hdr.mips
+		if fixed > 1 {
+			fixed--
+		} else {
+			fixed = 0
+		}
+		if fixed != t.MipmapCount {
+			return nil, fmt.Errorf("nvn: mips diferentes (container %d, DDS %d)", t.MipmapCount, fixed)
+		}
+		swizzled, serr := nvnSwizzle(payload, t.Width, t.Height, t.MipmapCount, t.Format)
 		if serr != nil {
 			return nil, serr
 		}

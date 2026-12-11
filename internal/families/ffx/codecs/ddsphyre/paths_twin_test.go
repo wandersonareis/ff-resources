@@ -11,6 +11,7 @@ func TestTwinIDs(t *testing.T) {
 		"gamedata/ps3data/menu_us/gnm/a",
 		"gamedata/ps3data/menu_us/d3d11/a",
 		"gamedata/ps3data/menu_us/gcm/a",
+		"gamedata/ps3data/menu_us/nvn/a",
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("TwinIDs = %#v (esperado %#v)", got, want)

@@ -69,7 +69,7 @@ func TwinIDs(id string) []string {
 	idx := -1
 	for i := len(parts) - 1; i >= 0 && idx < 0; i-- {
 		switch parts[i] {
-		case "d3d11", "gcm", "gnm":
+		case "d3d11", "gcm", "gnm", "nvn":
 			idx = i
 		}
 	}
@@ -85,7 +85,7 @@ func TwinIDs(id string) []string {
 		}
 	}
 	add(id)
-	for _, variant := range []string{"d3d11", "gcm", "gnm"} {
+	for _, variant := range []string{"d3d11", "gcm", "gnm", "nvn"} {
 		parts[idx] = variant
 		add(strings.Join(parts, "/"))
 	}
