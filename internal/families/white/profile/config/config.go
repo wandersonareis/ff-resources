@@ -95,14 +95,27 @@ func DataRoot(kind string) (string, error) {
 	return root, nil
 }
 
-// PartRoot garante que <data>/partN e <data>/mods/partN existem e devolve o
+// PartRoot garante que data/<plataforma>/[diskN/]partN existem e devolve o
 // diretório.
-func PartRoot(kind, part string) (string, error) {
+//
+// O disco é OPCIONAL e vem por último: PartRoot(kind, part) é o caminho de
+// disco único (data/<plataforma>/partN), e PartRoot(kind, part, "disc1")
+// insere o nível de disco (data/<plataforma>/disc1/partN).
+//
+// A dimensão disco é o que permite saber, em data/ e mods/, de qual disco
+// cada arquivo veio — e portanto o que já foi completado.
+func PartRoot(kind, part string, disc ...string) (string, error) {
 	base, err := DataRoot(kind)
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(base, NormalizePart(part))
+	dir := base
+	if len(disc) > 0 {
+		if d := strings.TrimSpace(disc[0]); d != "" {
+			dir = filepath.Join(dir, d)
+		}
+	}
+	dir = filepath.Join(dir, NormalizePart(part))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

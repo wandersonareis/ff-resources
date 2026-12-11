@@ -48,13 +48,16 @@ func ConfigurablePlatforms() []Platform {
 	return []Platform{PlatformWin32, PlatformPS3, PlatformX360}
 }
 
-// DataSubdir é a subpasta do layout de dados para a plataforma. Win32 mantém
-// o layout histórico (data/partN); consoles ficam em data/ps3|data/x360.
+// DataSubdir é a subpasta do layout de dados para a plataforma. As três são
+// UNIFORMES: data/<plataforma>/partN e mods/<plataforma>/partN.
+//
+// O Steam usa "steam" (e não "win32") porque é o nome que o usuário reconhece
+// e o mesmo que o FFX usa — "win32" é o identificador interno da plataforma.
 func DataSubdir(p Platform) string {
 	if p == PlatformPS3 || p == PlatformX360 {
 		return p.String()
 	}
-	return ""
+	return "steam"
 }
 
 var currentPlatform = PlatformWin32

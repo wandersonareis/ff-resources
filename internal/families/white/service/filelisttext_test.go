@@ -21,7 +21,7 @@ import (
 )
 
 // TestFilelistDataPath confere o mapeamento do caminho INDEXADO para o
-// caminho do layout de dados (data/partN): o índice global usa o caminho
+// caminho do layout de dados (data/steam/partN): o índice global usa o caminho
 // como é e o índice de zona usa o caminho relativo à zona.
 func TestFilelistDataPath(t *testing.T) {
 	cases := []struct {
@@ -104,11 +104,11 @@ func TestListDirNodesText(t *testing.T) {
 	}
 }
 
-// TestResolveUnitFromWhiteBin confere a unidade que NÃO está em data/partN:
+// TestResolveUnitFromWhiteBin confere a unidade que NÃO está em data/steam/partN:
 // os bytes saem do white bin (índice de fontes injetado).
 func TestResolveUnitFromWhiteBin(t *testing.T) {
 	root := servicetest.TempDir(t)
-	dataDir := filepath.Join(root, "data", "part1")
+	dataDir := filepath.Join(root, "data", "steam", "part1")
 	vpath := "db/ai/npc/pack/auto_yus_us.bin"
 	ids := []string{"id1", "id2"}
 	container := testWpdBytes(t, ids)
@@ -150,7 +150,7 @@ func TestResolveUnitFromWhiteBin(t *testing.T) {
 }
 
 // TestResolveUnitRealWhiteBin confere (com o jogo instalado) a unidade que
-// NÃO está em data/partN: ela é resolvida pelo white bin e o texto sai de
+// NÃO está em data/steam/partN: ela é resolvida pelo white bin e o texto sai de
 // lá.
 func TestResolveUnitRealWhiteBin(t *testing.T) {
 	servicetest.TestGameRoot(t, "part3")
@@ -158,7 +158,7 @@ func TestResolveUnitRealWhiteBin(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods"))
 
 	p := parts.Get("part3")
-	dataDir, err := config.PartRoot("data", "part3")
+	dataDir, err := config.PartRoot("data", "steam", "part3")
 	if err != nil {
 		t.Fatalf("partRoot: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestUnitFromWhiteBinRoundTrip(t *testing.T) {
 		},
 	}}
 
-	dataDir := filepath.Join(root, "data", "part1")
+	dataDir := filepath.Join(root, "data", "steam", "part1")
 	unit, err := text.ResolveUnitWithSources(dataDir, parts.Get("part1"), src, "db/ai/npc/pack/auto_yus")
 	if err != nil {
 		t.Fatalf("text.ResolveUnitWithSources: %v", err)
@@ -258,7 +258,7 @@ func TestUnitFromWhiteBinRoundTrip(t *testing.T) {
 		t.Errorf("original[id1]: %q, quer %q (o pristine do white bin)", got, "Hello")
 	}
 
-	modsDir := filepath.Join(root, "mods", "part1")
+	modsDir := filepath.Join(root, "mods", "steam", "part1")
 	if err := os.MkdirAll(modsDir, 0o755); err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"ffresources/internal/families/white/profile/appconfig"
+	"ffresources/internal/families/white/profile/common"
 )
 
 // repoRoot é a raiz do monorepo: sobe a partir do diretório do pacote até
@@ -76,13 +77,13 @@ func EnableMods(t *testing.T) {
 // que ler).
 func PartDataRoot(t *testing.T, part string) string {
 	t.Helper()
-	dir := filepath.Join(repoRoot, "apps", "ff13", "bin", "data", part)
+	dir := filepath.Join(repoRoot, "apps", "ff13", "bin", "data", "steam", part)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Skipf("data/%s ausente: %v", part, err)
+		t.Skipf("data/steam/%s ausente: %v", part, err)
 	}
 	if len(entries) == 0 {
-		t.Skipf("data/%s vazio (fixture ausente)", part)
+		t.Skipf("data/steam/%s vazio (fixture ausente)", part)
 	}
 	return dir
 }
@@ -90,13 +91,13 @@ func PartDataRoot(t *testing.T, part string) string {
 // PartModsRoot devolve a pasta mods/partN do app.
 func PartModsRoot(t *testing.T, part string) string {
 	t.Helper()
-	dir := filepath.Join(repoRoot, "apps", "ff13", "bin", "data", "mods", part)
+	dir := filepath.Join(repoRoot, "apps", "ff13", "bin", "data", "mods", "steam", part)
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		t.Skipf("mods/%s ausente: %v", part, err)
+		t.Skipf("mods/steam/%s ausente: %v", part, err)
 	}
 	if len(entries) == 0 {
-		t.Skipf("mods/%s vazio (fixture ausente)", part)
+		t.Skipf("mods/steam/%s vazio (fixture ausente)", part)
 	}
 	return dir
 }
@@ -118,6 +119,21 @@ func TestGameRoot(t *testing.T, part string) string {
 		t.Skipf("jogo %s nao instalado em %s: %v", part, root, err)
 	}
 	return root
+}
+
+// PlatformDataRoot cria a raiz de dados/mods JÁ com a subpasta da plataforma
+// ativa (data/steam, mods/steam, ...) e devolve o caminho pronto para uso.
+//
+// O layout é data/<plataforma>/... e mods/<plataforma>/..., então um teste
+// que escreve direto na raiz temporária estaria no caminho antigo — daí este
+// helper existir em vez de cada teste repetir o Join com DataSubdir.
+func PlatformDataRoot(t *testing.T) string {
+	t.Helper()
+	dir := filepath.Join(TempDir(t), common.DataSubdir(common.CurrentPlatform()))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("criando raiz da plataforma: %v", err)
+	}
+	return dir
 }
 
 // TempDir cria um diretório temporário e registra a remoção. A remoção é
@@ -165,11 +181,13 @@ func SetupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 	gameRoot = filepath.Join(base, "game")
 	modsRoot = filepath.Join(base, "mods")
 	dataRoot := filepath.Join(base, "data")
+	// mods e data levam a subpasta da plataforma (layout data/<plataforma>).
+	sub := common.DataSubdir(common.CurrentPlatform())
 	for _, dir := range []string{
 		filepath.Join(gameRoot, "white_data", "sys"),
 		filepath.Join(gameRoot, "white_data", "zone"),
-		filepath.Join(modsRoot, "part1"),
-		filepath.Join(dataRoot, "part1"),
+		filepath.Join(modsRoot, sub, "part1"),
+		filepath.Join(dataRoot, sub, "part1"),
 	} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)

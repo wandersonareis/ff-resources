@@ -263,7 +263,7 @@ func TestFilelistImageReadIsSourceAware(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Cópia de data/ DIFERENTE: a ref de filelist não pode servi-la.
-	dataCopy := filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "part1", "gui", "test.win32.imgb")
+	dataCopy := filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1", "gui", "test.win32.imgb")
 	if err := os.MkdirAll(filepath.Dir(dataCopy), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -637,7 +637,7 @@ func TestInsertBlobsDedupAcrossPathsUsesLedger(t *testing.T) {
 		t.Fatalf("b deveria reutilizar o blob no setor 2, veio %+v", loc)
 	}
 
-	path := filepath.Join(modsRoot, "part1", InsertLedgerName)
+	path := filepath.Join(modsRoot, "steam", "part1", InsertLedgerName)
 	led, err := insertledger.Load(path)
 	if err != nil {
 		t.Fatalf("ledger gob: %v", err)
@@ -779,7 +779,7 @@ func TestRestorePatchesSkipsLaterSameLineMod(t *testing.T) {
 	if loc.PosSectors != 3 {
 		t.Fatalf("mod posterior deveria ser preservado, veio %+v", loc)
 	}
-	if _, err := insertledger.Load(filepath.Join(modsRoot, "part1", InsertLedgerName)); err != nil {
+	if _, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1", InsertLedgerName)); err != nil {
 		t.Fatalf("ledger deveria permanecer: %v", err)
 	}
 }
@@ -858,7 +858,7 @@ func TestPartialRestoreRetryKeepsExternalMod(t *testing.T) {
 	if aLoc.PosSectors != 4 || bLoc.PosSectors != 1 {
 		t.Fatalf("após retry = a %+v / b %+v; esperado a mod externo no 4 e b original no 1", aLoc, bLoc)
 	}
-	if _, err := insertledger.Load(filepath.Join(modsRoot, "part1", InsertLedgerName)); err != nil {
+	if _, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1", InsertLedgerName)); err != nil {
 		t.Fatalf("ledger deveria permanecer com o patch pendente: %v", err)
 	}
 }
@@ -967,7 +967,7 @@ func TestReinsertKeepsOriginalLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	led, err := insertledger.Load(filepath.Join(modsRoot, "part1", InsertLedgerName))
+	led, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1", InsertLedgerName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -984,7 +984,7 @@ func TestLoadInsertManifestMigratesJSONToGob(t *testing.T) {
 	gameRoot, modsRoot := setupInsertEnv(t)
 	filelistPath := filepath.Join(gameRoot, "white_data", "sys", "filelistu.win32.bin")
 	binPath := filepath.Join(gameRoot, "white_data", "sys", "white_imgu.win32.bin")
-	backupPath := filepath.Join(modsRoot, "part1", ".filelist-backup", "x.bak")
+	backupPath := filepath.Join(modsRoot, "steam", "part1", ".filelist-backup", "x.bak")
 	if err := os.MkdirAll(filepath.Dir(backupPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -1006,7 +1006,7 @@ func TestLoadInsertManifestMigratesJSONToGob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	jsonPath := filepath.Join(modsRoot, "part1", insertManifestName)
+	jsonPath := filepath.Join(modsRoot, "steam", "part1", insertManifestName)
 	if err := os.WriteFile(jsonPath, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -1015,7 +1015,7 @@ func TestLoadInsertManifestMigratesJSONToGob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadInsertManifest: %v", err)
 	}
-	if got == nil || path != filepath.Join(modsRoot, "part1", InsertLedgerName) {
+	if got == nil || path != filepath.Join(modsRoot, "steam", "part1", InsertLedgerName) {
 		t.Fatalf("manifesto/path = %+v / %s", got, path)
 	}
 	if _, err := os.Stat(path); err != nil {

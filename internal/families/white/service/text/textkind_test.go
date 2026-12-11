@@ -11,7 +11,7 @@ import (
 )
 
 // TestTextKindFromRealData confere o MAPEAMENTO kind←diretório sobre a árvore
-// real extraída em bin/data/partN: cada família tem arquivos e nenhuma
+// real extraída em bin/data/steam/partN: cada família tem arquivos e nenhuma
 // unidade cai no fallback "text" quando não deveria.
 //
 // O teste é SKIPPADO quando a árvore não está presente (a extração é manual).

@@ -21,9 +21,9 @@ func TestExportArtifactBatchTabularV3(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
 	var svc ExportService

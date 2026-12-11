@@ -12,7 +12,7 @@ import (
 func TestSearchTextContentFoldsAccents(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"k1", "k2"}, []string{"Hello world", "Ação"}))
 
 	resp, err := (&TextService{}).SearchTextEntries("part1", "acao")
@@ -45,7 +45,7 @@ func TestSearchTextMinQuery(t *testing.T) {
 func TestSearchTextInvalidation(t *testing.T) {
 	root := setupBulkRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	dataFile := filepath.Join(root, "data", "part1", unitID+"_us.ztr")
+	dataFile := filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr")
 	servicetest.WriteFile(t, dataFile, testZtrBlob(t, []string{"k1"}, []string{"alpha"}))
 	svc := &TextService{}
 	if resp, _ := svc.SearchTextEntries("part1", "alpha"); resp.TotalFiles != 1 {

@@ -73,7 +73,7 @@ func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 // é o FILELIST:
 //   - Descompactar gera o artefato a partir do texto do white bin (não de
 //     data/);
-//   - Extrair grava o binário REAL (descomprimido) em data/partN.
+//   - Extrair grava o binário REAL (descomprimido) em data/steam/partN.
 func TestExportFilelistDecodeAndExtract(t *testing.T) {
 	gameRoot, _ := setupInsertEnv(t)
 	unitID := "txtres/resident/book/txtres"
@@ -132,8 +132,9 @@ func TestExportFilelistDecodeAndExtract(t *testing.T) {
 		t.Fatalf("row do artefato = %+v", entry.Rows)
 	}
 
-	// Extrair: o binário descomprimido caiu em data/partN.
-	extracted := filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "part1", filepath.FromSlash(unitID)+"_us.ztr")
+	// Extrair: o binário descomprimido caiu em data/steam/partN.
+	extracted := filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1",
+		filepath.FromSlash(unitID)+"_us.ztr")
 	if _, err := os.Stat(extracted); err != nil {
 		t.Fatalf("binário não extraído em data/: %v", err)
 	}

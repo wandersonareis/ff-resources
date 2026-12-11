@@ -182,7 +182,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 	}
 	raw, err := core.ReadDataOnlyFile(part, containerRel)
 	if err != nil {
-		return nil, containerOutsideData{msg: containerMissingMessage(containerRel)}
+		return nil, containerOutsideData{msg: containerMissingMessage(containerRel, part)}
 	}
 	ref := core.ImageRef{Source: "data", Path: containerRel, Platform: core.ImagePlatformOf(containerRel)}
 	nodes, err := core.ListContainerNodes(part, ref, raw)
@@ -216,7 +216,8 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 	if strings.TrimSpace(found.Pair) != "" {
 		payload, perr := core.ReadDataOnlyFile(part, found.Pair)
 		if perr != nil {
-			return nil, fmt.Errorf("payload %s não encontrado em data/partN", found.Pair)
+			return nil, fmt.Errorf("payload %s não encontrado em %s", found.Pair,
+			common.AppDataDir(part))
 		}
 		target.payload = payload
 	}

@@ -242,15 +242,27 @@ func DataDirName(part string) string {
 }
 
 // AppDataDir devolve o nome da pasta do APP onde a cópia extraída do índice
-// mora ("data/part1"): a alternativa ao sourceDir quando o jogo não está
-// instalado.
+// mora ("data/<plataforma>/part1"): a alternativa ao sourceDir quando o jogo
+// não está instalado.
+//
+// O rótulo carrega a plataforma ATIVA porque é o que a UI mostra para o
+// usuário identificar a origem do arquivo — e o caminho real depende da
+// plataforma e do disco. Quem precisa do caminho em disco usa
+// config.PartRoot, que resolve os dois.
 func AppDataDir(part string) string {
+	sub := DataSubdir(CurrentPlatform())
 	switch strings.ToLower(strings.TrimSpace(part)) {
 	case "part2":
-		return "data/part2"
+		return "data/" + sub + "/part2"
 	case "part3":
-		return "data/part3"
+		return "data/" + sub + "/part3"
 	default:
-		return "data/part1"
+		return "data/" + sub + "/part1"
 	}
+}
+
+// AppModsDir é o mesmo rótulo do lado das traduções: "mods/<plataforma>/partN".
+func AppModsDir(part string) string {
+	return "mods/" + DataSubdir(CurrentPlatform()) + "/" +
+		strings.ToLower(strings.TrimSpace(part))
 }

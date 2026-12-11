@@ -24,7 +24,9 @@ func writeImageFile(t *testing.T, path string) {
 }
 
 func TestImageExportRootVariant(t *testing.T) {
-	mods := servicetest.TempDir(t)
+	// A raiz de mods passa pela subpasta da plataforma ativa (layout
+	// data/<plataforma>, mods/<plataforma>).
+	mods := servicetest.PlatformDataRoot(t)
 	t.Setenv("FF_RESOURCES_MODS", mods)
 
 	cases := []struct {
@@ -73,7 +75,7 @@ func TestListDirNodesVariantSetsImageRef(t *testing.T) {
 }
 
 func TestImageExportPathUsesRefVariant(t *testing.T) {
-	mods := servicetest.TempDir(t)
+	mods := servicetest.PlatformDataRoot(t)
 	t.Setenv("FF_RESOURCES_MODS", mods)
 
 	ref := core.EncodeImageRef(core.ImageRef{Source: "data", Path: "gui/resident/foo.dds", Variant: "u"})
@@ -117,8 +119,8 @@ func TestImageExtractTargetSeparatesVariant(t *testing.T) {
 }
 
 func TestListImportSourcesDetectsImageVariant(t *testing.T) {
-	mods := servicetest.TempDir(t)
-	data := servicetest.TempDir(t)
+	mods := servicetest.PlatformDataRoot(t)
+	data := servicetest.PlatformDataRoot(t)
 	t.Setenv("FF_RESOURCES_MODS", mods)
 	t.Setenv("FF_RESOURCES_DATA", data)
 

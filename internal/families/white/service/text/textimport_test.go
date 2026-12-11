@@ -97,7 +97,7 @@ func TestTextImportModsPartial(t *testing.T) {
 	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "sem-config.json"))
 
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 
 	artifact := filepath.Join(TranslatedTextRoot("part1"), "resident.json")
@@ -126,7 +126,7 @@ func TestTextImportModsPartial(t *testing.T) {
 		t.Fatalf("changed = %d, esperado 1", batch.ChangedTexts)
 	}
 
-	mods := filepath.Join(root, "mods", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
 	raw, err := os.ReadFile(mods)
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
@@ -141,7 +141,7 @@ func TestTextImportPOAcceptsItalicAcrossNL(t *testing.T) {
 	unitID := "txtres/event/ev_comn_000/txtres"
 	source := "{TEXT_ITALIC}The thirteen days after we awoke{NL:40:72}were the beginning of the end.{TEXT_ITALIC}{END}{ESC}"
 	target := "{TEXT_ITALIC}Os treze dias depois que despertamos{NL:40:72}foram o começo do fim.{TEXT_ITALIC}{END}{ESC}"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"$ecomn000_010nl", "$ecomn000_020sz"}, []string{source, "Hello"}))
 
 	artifact := filepath.Join(root, "italic.po")
@@ -185,7 +185,7 @@ msgstr "{FOO}Ola"
 	if changed != 1 {
 		t.Fatalf("changed = %d, esperado 1", changed)
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+	raw, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
 	}
@@ -216,7 +216,7 @@ func TestTextImportInsertOnlyValidatedSource(t *testing.T) {
 	}
 	// /data tem OUTRO texto: se o import misturar fontes, o resultado sai
 	// errado (o esperado é o texto do filelist).
-	servicetest.WriteFile(t, filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Data1", "Data2"}))
 	filelist.InvalidateAfterFilelistWrite("part1")
 
@@ -236,7 +236,7 @@ func TestTextImportInsertOnlyValidatedSource(t *testing.T) {
 	}
 
 	// Inserir sem Converter: nada em mods/.
-	mods := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "part1", unitID+"_us.ztr")
+	mods := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part1", unitID+"_us.ztr")
 	if _, err := os.Stat(mods); !os.IsNotExist(err) {
 		t.Fatalf("mods/ não deveria ter o binário no insert-only (err=%v)", err)
 	}
@@ -284,7 +284,7 @@ func TestTextImportSourceAwareFilelist(t *testing.T) {
 		testEntry(unitID+"_us.ztr", 0, uint32(len(pristine)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	servicetest.WriteFile(t, filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Data"}))
 	filelist.InvalidateAfterFilelistWrite("part1")
 
@@ -336,7 +336,7 @@ func TestTextImportLegacyArtifactUsesHistoricalPair(t *testing.T) {
 func TestTextImportFiltersOtherLanguagePair(t *testing.T) {
 	root := setupTextImportRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), textUnitCollection(
@@ -368,7 +368,7 @@ func TestTextImportFiltersOtherLanguagePair(t *testing.T) {
 func TestTextImportConflictNewestFileWins(t *testing.T) {
 	root := setupTextImportRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	base := time.Now().Add(-time.Hour)
@@ -402,7 +402,7 @@ func TestTextImportConflictNewestFileWins(t *testing.T) {
 		t.Fatalf("esperado aviso agregado de conflito, veio %+v", batch.Warnings)
 	}
 
-	raw, err := os.ReadFile(filepath.Join(root, "mods", "part1", unitID+"_us.ztr"))
+	raw, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
 	}
@@ -414,7 +414,7 @@ func TestTextImportConflictNewestFileWins(t *testing.T) {
 func TestTextImportSingleFileWarnsOnOtherLanguagePair(t *testing.T) {
 	root := setupTextImportRoot(t)
 	unitID := "txtres/resident/book/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", unitID+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	spOpts := TextArtifactOptions()

@@ -78,7 +78,7 @@ func TestGetTextEntryCodepagePerLanguage(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"$ahgcr051_010lt", "$ahgcr081_010lt"}
-	dir := filepath.Join(root, "data", "part1", "zone", "z002", "txtres", "ac", "ac_hgcr_051")
+	dir := filepath.Join(root, "data", "steam", "part1", "zone", "z002", "txtres", "ac", "ac_hgcr_051")
 	servicetest.WriteFile(t, filepath.Join(dir, "txtres_us.ztr"), ztrBlobFor(t, ztenc.LatinJapanese, ids,
 		[]string{"Looks operational.", "Dead end, huh?"}))
 	servicetest.WriteFile(t, filepath.Join(dir, "txtres_jp.ztr"), ztrBlobFor(t, ztenc.LatinJapanese, ids,

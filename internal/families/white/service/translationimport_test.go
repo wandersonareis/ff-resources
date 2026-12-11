@@ -52,8 +52,8 @@ func readImportManifest(t *testing.T, part string) importManifest {
 // MESMO número de arquivos da tradução pronta.
 //
 // O manifesto lista cada arquivo de conteúdo da tradução; para cada um:
-//   - o traduzido existe em mods/partN (no mesmo caminho do app);
-//   - o ORIGINAL existe em data/partN (extraído do white bin);
+//   - o traduzido existe em mods/steam/partN (no mesmo caminho do app);
+//   - o ORIGINAL existe em data/steam/partN (extraído do white bin);
 //   - o app abre o .ztr (data + mods) pelo caminho do app.
 //
 // Nada aqui aponta para fora de data/ e mods/.
@@ -129,7 +129,7 @@ func TestTranslationImport(t *testing.T) {
 	}
 	t.Logf("tradução: %d arquivos de conteúdo (%d .ztr)", matched, len(ztrTargets))
 
-	// O app lista data/partN por UNIDADES: toda unidade com "_us" aparece,
+	// O app lista data/steam/partN por UNIDADES: toda unidade com "_us" aparece,
 	// e a traducao de um idioma cai na MESMA unidade do "_us".
 	t.Setenv("FF_RESOURCES_DATA", mustAbs(t, filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data")))
 	t.Setenv("FF_RESOURCES_MODS", mustAbs(t, filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods")))
@@ -173,7 +173,7 @@ func TestTranslationImport(t *testing.T) {
 	}
 	t.Logf("abertos pelo codec: %d de %d .ztr traduzidos", opened, len(ztrTargets))
 
-	// mods/partN tem exatamente os arquivos da tradução + o manifesto.
+	// mods/steam/partN tem exatamente os arquivos da tradução + o manifesto.
 	onDisk := map[string]bool{}
 	_ = filepath.WalkDir(mods, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d == nil || d.IsDir() {
@@ -190,9 +190,9 @@ func TestTranslationImport(t *testing.T) {
 	if legacy {
 		// Árvore legada: os arquivos podem estar no caminho interno do
 		// pacote de tradução, então a contagem por target não vale.
-		t.Logf("mods/part1 em layout legado: %d arquivos em disco, %d entradas no manifesto", len(onDisk), matched)
+		t.Logf("mods/steam/part1 em layout legado: %d arquivos em disco, %d entradas no manifesto", len(onDisk), matched)
 	} else if len(onDisk) != matched {
-		t.Errorf("mods/part1 tem %d arquivos, a tradução tem %d", len(onDisk), matched)
+		t.Errorf("mods/steam/part1 tem %d arquivos, a tradução tem %d", len(onDisk), matched)
 	}
 }
 

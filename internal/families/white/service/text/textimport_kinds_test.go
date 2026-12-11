@@ -19,9 +19,9 @@ func TestPreviewAndImportFileFilterByKind(t *testing.T) {
 
 	resident := "txtres/resident/book/txtres"
 	ac := "txtres/ac/ac_bodm_230/txtres"
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", resident+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", resident+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", ac+"_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", ac+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	artifact := filepath.Join(root, "mixed.json")
@@ -55,7 +55,7 @@ func TestPreviewAndImportFileFilterByKind(t *testing.T) {
 		t.Fatalf("changed = %d, esperado 1", changed)
 	}
 
-	modsResident := filepath.Join(root, "mods", "part1", resident+"_us.ztr")
+	modsResident := filepath.Join(root, "mods", "steam", "part1", resident+"_us.ztr")
 	raw, err := os.ReadFile(modsResident)
 	if err != nil {
 		t.Fatalf("resident não gravado: %v", err)
@@ -63,7 +63,7 @@ func TestPreviewAndImportFileFilterByKind(t *testing.T) {
 	if got := decodeUnitText(t, raw); len(got) != 1 || got[0] != "Ola residente" {
 		t.Fatalf("resident = %v", got)
 	}
-	if _, err := os.Stat(filepath.Join(root, "mods", "part1", ac+"_us.ztr")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "mods", "steam", "part1", ac+"_us.ztr")); !os.IsNotExist(err) {
 		t.Fatalf("kind ac não deveria ter sido gravado (err=%v)", err)
 	}
 }

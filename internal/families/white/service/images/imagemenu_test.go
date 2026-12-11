@@ -13,7 +13,7 @@ func TestImageRelFromPath(t *testing.T) {
 	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 
-	inside := filepath.Join(root, "data", "part1", "gui", "resident", "title0.win32.xgr")
+	inside := filepath.Join(root, "data", "steam", "part1", "gui", "resident", "title0.win32.xgr")
 	rel, err := imageRelFromPath("part1", inside)
 	if err != nil {
 		t.Fatalf("imageRelFromPath: %v", err)
@@ -24,7 +24,7 @@ func TestImageRelFromPath(t *testing.T) {
 
 	outside := filepath.Join(root, "outra", "title0.win32.xgr")
 	if _, err := imageRelFromPath("part1", outside); err == nil {
-		t.Fatal("esperava erro para caminho fora de data/partN")
+		t.Fatal("esperava erro para caminho fora de data/steam/partN")
 	}
 }
 

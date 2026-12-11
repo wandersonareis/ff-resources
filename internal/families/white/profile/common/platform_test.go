@@ -19,8 +19,10 @@ func TestParsePlatformAliases(t *testing.T) {
 }
 
 func TestDataSubdir(t *testing.T) {
-	if got := DataSubdir(PlatformWin32); got != "" {
-		t.Fatalf("win32 subdir = %q, want vazio", got)
+	// As três plataformas são uniformes: cada uma tem a sua subpasta. O Steam
+	// usa "steam" (nome que o usuário reconhece), não "win32".
+	if got := DataSubdir(PlatformWin32); got != "steam" {
+		t.Fatalf("win32 subdir = %q, want \"steam\"", got)
 	}
 	if got := DataSubdir(PlatformPS3); got != "ps3" {
 		t.Fatalf("ps3 subdir = %q", got)

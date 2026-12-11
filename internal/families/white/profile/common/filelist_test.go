@@ -44,12 +44,12 @@ func TestFilelistRootOptionalFields(t *testing.T) {
 		Name:      "filelistu.win32.bin",
 		Path:      "p",
 		Part:      "part1",
-		SourceDir: "data/part1",
+		SourceDir: "data/steam/part1",
 	})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
-	want := `{"name":"filelistu.win32.bin","path":"p","part":"part1","sourceDir":"data/part1","entries":0}`
+	want := `{"name":"filelistu.win32.bin","path":"p","part":"part1","sourceDir":"data/steam/part1","entries":0}`
 	if string(raw) != want {
 		t.Fatalf("json:\n got %s\nwant %s", raw, want)
 	}
@@ -174,7 +174,7 @@ func TestDataDirName(t *testing.T) {
 			t.Errorf("DataDirName(%q) = %q, quer %q", part, got, want)
 		}
 	}
-	if got := common.AppDataDir("part2"); got != "data/part2" {
+	if got := common.AppDataDir("part2"); got != "data/steam/part2" {
 		t.Errorf("AppDataDir(part2) = %q, quer data/part2", got)
 	}
 }

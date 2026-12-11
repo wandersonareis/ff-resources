@@ -106,7 +106,7 @@ func TestParseUnitFileName(t *testing.T) {
 }
 
 // TestTxtresSuffixesInCatalog trava a regra nos DADOS REAIS: todo sufixo
-// txtres_<code>.ztr presente em data/partN precisa estar no catálogo do FF13.
+// txtres_<code>.ztr presente em data/steam/partN precisa estar no catálogo do FF13.
 // Sem isso, ck/uk/ru (traduções comunitárias) voltavam a ser unidades próprias
 // em vez de referências da unidade.
 func TestTxtresSuffixesInCatalog(t *testing.T) {

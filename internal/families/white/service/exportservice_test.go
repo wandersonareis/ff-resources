@@ -40,13 +40,13 @@ func TestExportRowsSourceFromDataTargetFromMods(t *testing.T) {
 
 	ids := []string{"id1"}
 	// Duas unidades com o mesmo pristine e traduções diferentes.
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "a", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "a", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Shared original"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "b", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "b", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Shared original"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "a", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "a", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Traducao A"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "b", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "b", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Traducao B"}))
 
 	coll, err := text.CollectionFor("part1")
@@ -101,11 +101,11 @@ func TestExportEntryRowsKeepsReferences(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_fr.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_fr.ztr"),
 		testZtrBlob(t, ids, []string{"Bonjour"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
 	coll, err := text.CollectionFor("part1")
@@ -175,7 +175,7 @@ func TestExportArtifactPath(t *testing.T) {
 		if filepath.Base(got) != c.want {
 			t.Errorf("export.ExportArtifactPath(%q, %v) = %q, quer %q", c.kind, c.ids, filepath.Base(got), c.want)
 		}
-		wantDir := filepath.Join(root, "mods", "edits")
+		wantDir := filepath.Join(root, "mods", "steam", "edits")
 		if filepath.Dir(got) != wantDir {
 			t.Errorf("pasta do artefato: %q, quer %q", filepath.Dir(got), wantDir)
 		}
@@ -192,9 +192,9 @@ func TestExportArtifactBatchWritesFile(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
 	var svc Service
@@ -205,7 +205,7 @@ func TestExportArtifactBatchWritesFile(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("paths: %v, quer 1 arquivo", paths)
 	}
-	want := filepath.Join(root, "mods", "edits", "text_all_localizations_US_BR_part1.json")
+	want := filepath.Join(root, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.json")
 	if paths[0] != want {
 		t.Fatalf("caminho: %q, quer %q", paths[0], want)
 	}
@@ -231,9 +231,9 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 
 	ids := []string{"id1"}
 	// Uma unidade `resident` e uma `event` na mesma árvore.
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Residente"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "event", "ev_a", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "event", "ev_a", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Evento"}))
 
 	var svc Service
@@ -243,7 +243,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(event, dto.ExportOptions{}): %v", err)
 	}
-	want := filepath.Join(root, "mods", "edits", "event_all_localizations_US_BR_part1.json")
+	want := filepath.Join(root, "mods", "steam", "edits", "event_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -263,7 +263,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(resident, dto.ExportOptions{}): %v", err)
 	}
-	want = filepath.Join(root, "mods", "edits", "resident_all_localizations_US_BR_part1.json")
+	want = filepath.Join(root, "mods", "steam", "edits", "resident_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -280,7 +280,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(ztr, dto.ExportOptions{}): %v", err)
 	}
-	want = filepath.Join(root, "mods", "edits", "text_all_localizations_US_BR_part1.json")
+	want = filepath.Join(root, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -294,7 +294,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 }
 
 // testEmptyZtrBlob devolve o .ztr VAZIO do jogo (só o header de 24 bytes) —
-// o mesmo formato dos arquivos "sem conteúdo" de data/partN. O writer do
+// o mesmo formato dos arquivos "sem conteúdo" de data/steam/partN. O writer do
 // codec recusa montar arquivo sem linhas, então o blob real vai literal.
 func testEmptyZtrBlob() []byte {
 	return []byte{
@@ -313,13 +313,13 @@ func TestExportSkipsEmptyUnits(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	// z001 com texto; z002 com o _us vazio (o caso real do jogo).
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Com texto"}))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z002", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "zone", "z002", "txtres_us.ztr"),
 		testEmptyZtrBlob())
 	// Referência de outro idioma na unidade vazia: não deve puxá-la para o
 	// artefato (sem fonte, referência não serve).
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z002", "txtres_jp.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "zone", "z002", "txtres_jp.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Texto JP"}))
 
 	var svc Service
@@ -354,7 +354,7 @@ func TestExportOnlyEmptyUnitsWritesNothing(t *testing.T) {
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "zone", "z001", "txtres_us.ztr"),
 		testEmptyZtrBlob())
 
 	var svc Service
@@ -365,7 +365,7 @@ func TestExportOnlyEmptyUnitsWritesNothing(t *testing.T) {
 	if len(paths) != 0 {
 		t.Fatalf("lote só com unidade vazia não deveria escrever arquivo: %v", paths)
 	}
-	if _, serr := os.Stat(filepath.Join(root, "mods", "edits", "zone_all_localizations_US_BR_part1.strings")); serr == nil {
+	if _, serr := os.Stat(filepath.Join(root, "mods", "steam", "edits", "zone_all_localizations_US_BR_part1.strings")); serr == nil {
 		t.Error("nenhum artefato deveria existir para o kind vazio")
 	}
 
@@ -393,11 +393,11 @@ func TestExportArtifactBatchRejectsKindOfOtherPart(t *testing.T) {
 		"txtres/event/ev_a/txtres_us.ztr",
 		"txtres/zone/z0001/txtres_us.ztr",
 	} {
-		servicetest.WriteFile(t, filepath.Join(root, "data", "part3", filepath.FromSlash(rel)), blob)
+		servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", filepath.FromSlash(rel)), blob)
 	}
 	// O `scenario` é o ÚNICO kind cujo texto mora num container .bin (WPD):
 	// o .ztr fica DENTRO do container.
-	writeWpd(t, filepath.Join(root, "data", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
+	writeWpd(t, filepath.Join(root, "data", "steam", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
 		[]wpd.Part{
 			{Name: "auto_c01", Extension: "wdb", Data: []byte("WDB")},
 			{Name: "auto_c01_us", Extension: "ztr", Data: blob},
@@ -427,9 +427,9 @@ func TestExportArtifactBatchMultiKindUmStepPorKind(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	blob := testZtrBlob(t, []string{"id1"}, []string{"texto"})
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
-	writeWpd(t, filepath.Join(root, "data", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
+	writeWpd(t, filepath.Join(root, "data", "steam", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
 		[]wpd.Part{
 			{Name: "auto_c01", Extension: "wdb", Data: []byte("WDB")},
 			{Name: "auto_c01_us", Extension: "ztr", Data: blob},
@@ -446,9 +446,9 @@ func TestExportArtifactBatchMultiKindUmStepPorKind(t *testing.T) {
 	}
 	// Um arquivo por kind — nenhum colide.
 	want := []string{
-		filepath.Join(root, "mods", "edits", "event_all_localizations_US_BR_part3.json"),
-		filepath.Join(root, "mods", "edits", "resident_all_localizations_US_BR_part3.json"),
-		filepath.Join(root, "mods", "edits", "scenario_all_localizations_US_BR_part3.json"),
+		filepath.Join(root, "mods", "steam", "edits", "event_all_localizations_US_BR_part3.json"),
+		filepath.Join(root, "mods", "steam", "edits", "resident_all_localizations_US_BR_part3.json"),
+		filepath.Join(root, "mods", "steam", "edits", "scenario_all_localizations_US_BR_part3.json"),
 	}
 	if len(paths) != len(want) {
 		t.Fatalf("arquivos: %v, quer %d", paths, len(want))
@@ -469,9 +469,9 @@ func TestExportStepSpecsDeclaresTotals(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	blob := testZtrBlob(t, []string{"id1"}, []string{"texto"})
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "resident", "book2", "txtres_us.ztr"), blob)
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", "txtres", "resident", "book", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", "txtres", "resident", "book2", "txtres_us.ztr"), blob)
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
 
 	specs := export.ExportStepSpecs("part3", []ExportPlanItem{
 		{Kind: "resident"},
@@ -514,7 +514,7 @@ func TestExportEntryWritesPair(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
 	var svc Service
@@ -525,8 +525,8 @@ func TestExportEntryWritesPair(t *testing.T) {
 	if len(paths) != 2 {
 		t.Fatalf("paths: %v, quer o par json + strings", paths)
 	}
-	wantJSON := filepath.Join(root, "mods", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.json")
-	wantStrings := filepath.Join(root, "mods", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.strings")
+	wantJSON := filepath.Join(root, "mods", "steam", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.json")
+	wantStrings := filepath.Join(root, "mods", "steam", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.strings")
 	if paths[0] != wantJSON || paths[1] != wantStrings {
 		t.Fatalf("caminhos: %v, quer %v e %v", paths, wantJSON, wantStrings)
 	}
@@ -548,9 +548,9 @@ func TestExportArtifactBatchStringsV3(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
-	servicetest.WriteFile(t, filepath.Join(root, "mods", "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
 	var svc Service
@@ -561,7 +561,7 @@ func TestExportArtifactBatchStringsV3(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("paths: %v, quer 1 arquivo", paths)
 	}
-	want := filepath.Join(root, "mods", "edits", "text_all_localizations_US_BR_part1.strings")
+	want := filepath.Join(root, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.strings")
 	if paths[0] != want {
 		t.Fatalf("caminho: %q, quer %q", paths[0], want)
 	}
@@ -638,7 +638,7 @@ func TestExportWritesIntoDataModsEdits(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(data, "mods"))
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(data, "part1", "txtres", "txtres_us.ztr"),
+	servicetest.WriteFile(t, filepath.Join(data, "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
 	var svc Service
@@ -646,7 +646,7 @@ func TestExportWritesIntoDataModsEdits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch: %v", err)
 	}
-	want := filepath.Join(data, "mods", "edits", "text_all_localizations_US_BR_part1.json")
+	want := filepath.Join(data, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("paths: %v, quer [%s]", paths, want)
 	}

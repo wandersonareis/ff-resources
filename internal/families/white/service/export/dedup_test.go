@@ -41,8 +41,8 @@ func TestExportArtifactDedupAndMetadata(t *testing.T) {
 
 	ids := []string{"id1"}
 	texts := []string{"Repetido no jogo inteiro"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "a", "txtres_us.ztr"), testZtrBlob(t, ids, texts))
-	servicetest.WriteFile(t, filepath.Join(root, "data", "part1", "b", "txtres_us.ztr"), testZtrBlob(t, ids, texts))
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "a", "txtres_us.ztr"), testZtrBlob(t, ids, texts))
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "b", "txtres_us.ztr"), testZtrBlob(t, ids, texts))
 
 	var svc ExportService
 	paths, err := svc.ExportArtifactBatch([]ExportPlanItem{{Kind: "ztr"}}, "part1", nil, "json", dto.ExportOptions{})
