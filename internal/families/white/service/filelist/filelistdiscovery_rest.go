@@ -250,9 +250,16 @@ func IsFilelistName(name string) bool {
 }
 
 // IsWhiteBinName diz se o nome é de um white bin (o container de arquivos).
+// PS3 usa .sdat para o script bin (white_scru.ps3.sdat).
 func IsWhiteBinName(name string) bool {
 	n := strings.ToLower(name)
-	return strings.HasPrefix(n, "white") && strings.HasSuffix(n, ".bin") && !strings.HasSuffix(n, ".bin2")
+	if !strings.HasPrefix(n, "white") {
+		return false
+	}
+	if strings.HasSuffix(n, ".bin2") {
+		return false
+	}
+	return strings.HasSuffix(n, ".bin") || strings.HasSuffix(n, ".sdat")
 }
 
 // ScanPartFiles varre a pasta de dados da part e devolve os arquivos em disco
@@ -273,7 +280,12 @@ func ScanPartFiles(p parts.Part) (filelists map[string]string, bins map[string]s
 			return nil
 		}
 		name := strings.ToLower(d.Name())
-		if !strings.HasSuffix(name, ".bin") || strings.HasSuffix(name, ".bin2") {
+		if !(strings.HasSuffix(name, ".bin") || strings.HasSuffix(name, ".sdat")) ||
+			strings.HasSuffix(name, ".bin2") {
+			return nil
+		}
+		// Bins auxiliares de imagem do XIII-2 X360 não são alvo de filelist.
+		if strings.Contains(name, "imgdat_") {
 			return nil
 		}
 		key, ok := p.PairKey(name)
@@ -335,6 +347,14 @@ func CheckFilelistPairs(p parts.Part, indexes []*core.FilelistIndex) {
 			logging.Error("filelist: indice sem white bin par")
 		}
 	}
+}
+
+// InvalidateFilelistCaches limpa o cache de coleções em disco. Usado quando a
+// plataforma ativa muda (os mesmos nomes de arquivo apontam para outros dados).
+func InvalidateFilelistCaches() {
+	filelistMu.Lock()
+	filelistCache = map[string]*fl.Collection{}
+	filelistMu.Unlock()
 }
 
 // LoadFilelist lê (com cache por caminho) um índice em disco.

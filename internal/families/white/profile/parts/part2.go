@@ -57,8 +57,32 @@ func (part2) EntryType(rel string) string { return entryTypeByPath(rel) }
 func (part2) TextKind(rel string) string { return textKindByPath(rel) }
 
 // LanguageOf: no part2 o idioma do indice vem do sufixo do nome ("u" = ingles,
-// "c" = japones).
-func (part2) LanguageOf(fileName string) string { return common.LanguageOf(fileName) }
+// "c" = japones). No Xbox 360 o sufixo e "e"/"j" e o script PS3 vem em
+// .sdat ("white_scru.ps3.sdat"): a chave do par resolve os dois casos.
+func (part2) LanguageOf(fileName string) string {
+	if l := common.LanguageOf(fileName); l != "" {
+		return l
+	}
+	key, ok := part2{}.PairKey(fileName)
+	if !ok || key == "" {
+		return ""
+	}
+	switch key[len(key)-1] {
+	case 'u':
+		return common.LangU
+	case 'c':
+		return common.LangC
+	case 'e':
+		if common.CurrentPlatform() != common.PlatformWin32 {
+			return common.LangU
+		}
+	case 'j':
+		if common.CurrentPlatform() != common.PlatformWin32 {
+			return common.LangC
+		}
+	}
+	return ""
+}
 
 // KeepZoneEntry: no part2 nao ha o ruido de "bg/loc" que o Pulse filtra no
 // part1 — todas as entradas valem.

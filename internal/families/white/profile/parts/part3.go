@@ -48,7 +48,6 @@ func (part3) PairKey(fileName string) (string, bool) {
 	default:
 		return "", false
 	}
-	n = strings.TrimSuffix(n, ".win32")
 	if n == "" {
 		return "", false
 	}
@@ -102,9 +101,13 @@ func (part3) LanguageOf(fileName string) string {
 		return ""
 	}
 	switch key[len(key)-1] {
-	case 'a':
+	case 'a', 'u':
 		return common.LangU
-	case 'v':
+	case 'v', 'c':
+		return common.LangC
+	case 'e':
+		return common.LangU
+	case 'j':
 		return common.LangC
 	}
 	return ""

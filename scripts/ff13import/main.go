@@ -15,10 +15,10 @@
 //
 // Uso:
 //
-//	go run ./scripts/ff13import -part part1 ^
-//	  -game "D:\Steam\steamapps\common\FINAL FANTASY XIII" ^
+//	go run ./scripts/ff13import -part part1 -platform ps3 ^
+//	  -game "D:\dumps\PS3_GAME\USRDIR" ^
 //	  -7z "D:\MEGA\FF13-1\FF13-1.7z" ^
-//	  -data "<bin>\data\part1" -mods "<bin>\data\mods\part1"
+//	  -data "<bin>\data\ps3\part1" -mods "<bin>\data\mods\ps3\part1"
 //
 // A tradução é externa: entra só pela linha de comando do utilitário. O app
 // nunca lê de fora de data/, mods/ e da pasta do jogo.
@@ -36,9 +36,10 @@ import (
 	"sort"
 	"strings"
 
-	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/parts"
 )
 
 // extForeign são extensões EXTERNAS ao filelist: nunca entram.
@@ -65,6 +66,7 @@ type zone struct {
 
 type manifest struct {
 	Part        string        `json:"part"`
+	Platform    string        `json:"platform"`
 	Translation string        `json:"translation"`
 	GameRoot    string        `json:"gameRoot"`
 	DataDir     string        `json:"dataDir"`
@@ -89,6 +91,7 @@ type manifestRow struct {
 func main() {
 	var (
 		part        = flag.String("part", "", "part1, part2 ou part3")
+		platform    = flag.String("platform", "win32", "win32 (Steam), ps3 ou x360")
 		gameRoot    = flag.String("game", "", "raiz da instalação do jogo")
 		dataDir     = flag.String("data", "", "diretório data/partN (originais)")
 		modsDir     = flag.String("mods", "", "diretório mods/partN (traduzidos)")
@@ -105,14 +108,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "ff13import: informe -translation <dir> ou -7z <arquivo>")
 		os.Exit(2)
 	}
-	if err := run(*part, *gameRoot, *dataDir, *modsDir, *translation, *sevenZip, *force); err != nil {
+	if err := run(*part, *platform, *gameRoot, *dataDir, *modsDir, *translation, *sevenZip, *force); err != nil {
 		fmt.Fprintln(os.Stderr, "ff13import:", err)
 		os.Exit(1)
 	}
 }
 
-func run(part, gameRoot, dataDir, modsDir, translation, sevenZip string, force bool) error {
+func run(part, platform, gameRoot, dataDir, modsDir, translation, sevenZip string, force bool) error {
 	p := parts.Get(part)
+	common.SetCurrentPlatform(common.ParsePlatform(platform))
 	gameData := p.DataDir(gameRoot)
 	if _, err := os.Stat(gameData); err != nil {
 		return fmt.Errorf("pasta de dados do jogo: %w", err)
@@ -144,8 +148,8 @@ func run(part, gameRoot, dataDir, modsDir, translation, sevenZip string, force b
 
 	// 4) Tradução: resolve a árvore e importa o conteúdo para mods/.
 	m := manifest{
-		Part: part, Translation: translation, GameRoot: gameRoot,
-		DataDir: dataDir, ModsDir: modsDir, DataFiles: dataFiles,
+		Part: part, Platform: common.CurrentPlatform().String(), Translation: translation,
+		GameRoot: gameRoot, DataDir: dataDir, ModsDir: modsDir, DataFiles: dataFiles,
 	}
 	srcRoot := translation
 	if srcRoot == "" {
@@ -183,6 +187,9 @@ func run(part, gameRoot, dataDir, modsDir, translation, sevenZip string, force b
 // ---- descoberta de índices ----
 
 // scanBins indexa os white bins por chave de par, do mesmo jeito que o app.
+// `_img2` NÃO é descartado incondicionalmente: no LR PS3 o bin de texto é
+// `white_img2u` e não existe o gêmeo sem sufixo. Quando os dois existem, o
+// principal (`..._img`) vence.
 func scanBins(p parts.Part, gameData string) map[string]string {
 	out := map[string]string{}
 	_ = filepath.WalkDir(gameData, func(path string, d fs.DirEntry, err error) error {
@@ -196,13 +203,12 @@ func scanBins(p parts.Part, gameData string) map[string]string {
 			strings.HasSuffix(lower, ".bin2") {
 			return nil
 		}
-		// `white_zXXXu_img2.win32.bin` (2º arquivo) NÃO é o bin que o índice
-		// `filelist_zXXXu` descreve, e o PairKey colapsa os dois na mesma
-		// chave. Fica só o bin principal (`..._img.win32.bin`).
-		if strings.Contains(lower, "_img2") {
+		key, ok := p.PairKey(name)
+		if !ok {
 			return nil
 		}
-		if key, ok := p.PairKey(name); ok {
+		current, exists := out[key]
+		if !exists || (strings.Contains(strings.ToLower(current), "_img2") && !strings.Contains(lower, "_img2")) {
 			out[key] = path
 		}
 		return nil
@@ -543,19 +549,26 @@ func isTextPath(path string) bool {
 	return strings.HasSuffix(strings.ToLower(path), ".ztr")
 }
 
-// regionOf devolve a região (u/c) da chave de par ("z004u" -> "u").
+// regionOf devolve a região CANÔNICA (u/c) da chave de par. Os consoles usam
+// outras letras: X360 usa "e"/"j" no lugar de "u"/"c" e o LR usa "2u", "a"/"v".
 func regionOf(key string) string {
 	k := strings.ToLower(key)
-	if strings.HasSuffix(k, "u") || strings.HasSuffix(k, "c") {
-		return k[len(k)-1:]
+	if k == "" {
+		return ""
+	}
+	switch k[len(k)-1] {
+	case 'u', 'e', 'a':
+		return "u"
+	case 'c', 'j', 'v':
+		return "c"
 	}
 	return ""
 }
 
-// zoneID remove a região da chave ("z004u" -> "z004").
+// zoneID remove a região da chave ("z004u"/"z004e" -> "z004").
 func zoneID(key string) string {
 	k := strings.ToLower(key)
-	if strings.HasSuffix(k, "u") || strings.HasSuffix(k, "c") {
+	if regionOf(k) != "" {
 		return k[:len(k)-1]
 	}
 	return k

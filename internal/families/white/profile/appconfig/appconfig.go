@@ -22,8 +22,11 @@ const FileName = "ff13.config.json"
 
 // Config é o conteúdo do arquivo local.
 type Config struct {
-	// Roots: pasta de instalação de cada jogo, por part ("part1", ...).
+	// Roots: pasta de instalação de cada jogo. Chave "partN" (Steam/legado) ou
+	// "partN|ps3"/"partN|x360" (plataformas de console).
 	Roots map[string]string `json:"roots"`
+	// Platform é a plataforma ativa: win32 (default), ps3 ou x360.
+	Platform string `json:"platform,omitempty"`
 	// Binaries: caminho de qualquer binário necessário (nome livre ->
 	// caminho absoluto). Ex.: {"ffx": "D:\\Games\\FFX\\ffx.exe"}.
 	Binaries map[string]string `json:"binaries"`
@@ -153,6 +156,51 @@ func (c *Config) Root(part string) string {
 		return ""
 	}
 	return strings.TrimSpace(c.Roots[part])
+}
+
+// RootFor devolve a raiz da part na plataforma. Win32 usa a chave histórica
+// "partN"; consoles usam "partN|ps3"/"partN|x360".
+func (c *Config) RootFor(part, platform string) string {
+	if c == nil {
+		return ""
+	}
+	platform = strings.ToLower(strings.TrimSpace(platform))
+	if platform == "" || platform == "win32" || platform == "steam" {
+		return c.Root(part)
+	}
+	return strings.TrimSpace(c.Roots[part+"|"+platform])
+}
+
+// SetRootFor grava a raiz da part/plataforma (vazio remove).
+func (c *Config) SetRootFor(part, platform, root string) {
+	if c == nil {
+		return
+	}
+	if c.Roots == nil {
+		c.Roots = map[string]string{}
+	}
+	platform = strings.ToLower(strings.TrimSpace(platform))
+	key := part
+	if platform != "" && platform != "win32" && platform != "steam" {
+		key = part + "|" + platform
+	}
+	root = strings.TrimSpace(root)
+	if root == "" {
+		delete(c.Roots, key)
+		return
+	}
+	c.Roots[key] = root
+}
+
+// PlatformName devolve a plataforma configurada ("win32" quando ausente).
+func (c *Config) PlatformName() string {
+	if c == nil {
+		return "win32"
+	}
+	if v := strings.ToLower(strings.TrimSpace(c.Platform)); v != "" {
+		return v
+	}
+	return "win32"
 }
 
 // Binary devolve o caminho configurado de um binário ("" se não houver).

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 )
@@ -17,6 +18,7 @@ import (
 type GameRootValidation struct {
 	Part       string   `json:"part"`
 	Root       string   `json:"root"`
+	Platform   string   `json:"platform"`
 	Configured bool     `json:"configured"`
 	OK         bool     `json:"ok"`
 	Errors     []string `json:"errors"`
@@ -61,7 +63,18 @@ func (FilelistService) ValidateGameRootAt(part, root string) GameRootValidation 
 		return res
 	}
 
-	asset := parts.TextAssetOf(p.ID())
+	// A raiz escolhida pode ser de OUTRA plataforma: os nomes dos pares de
+	// texto mudam e o resto do app continuaria lendo a plataforma ativa.
+	// Detectar aqui evita uma cascata de "arquivo não encontrado".
+	platform := config.Platform()
+	res.Platform = platform.String()
+	if detected := common.DetectPlatform(root); detected != platform {
+		fail("a pasta parece ser da plataforma %s, mas a plataforma ativa é %s; troque a plataforma em Configurações",
+			platformName(detected), platformName(platform))
+		return res
+	}
+
+	asset := parts.TextAssetFor(p.ID(), platform)
 	sysDir := filepath.Join(p.DataDir(root), "sys")
 	listPath := filepath.Join(sysDir, asset.Filelist)
 	binPath := filepath.Join(sysDir, asset.WhiteBin)
@@ -116,6 +129,18 @@ func (FilelistService) ValidateGameRootAt(part, root string) GameRootValidation 
 			bad, asset.WhiteBin, first)
 	}
 	return res
+}
+
+// platformName devolve o rótulo humano da plataforma para as mensagens.
+func platformName(p common.Platform) string {
+	switch p {
+	case common.PlatformPS3:
+		return "PlayStation 3"
+	case common.PlatformX360:
+		return "Xbox 360"
+	default:
+		return "Steam (PC)"
+	}
 }
 
 // statValidFile confere que o arquivo existe, é regular e não está vazio.

@@ -9,7 +9,9 @@ import { LocalConfig } from '@/bindings/ffresources/apps/ff13/backend/service/ff
 export interface LocalConfigSnapshot {
   /** Caminho do arquivo de config em uso. */
   path: string;
-  /** Raiz de instalação por part ("part1", "part2", "part3"). */
+  /** Plataforma ativa: win32 (Steam), ps3 ou x360. */
+  platform: string;
+  /** Raiz de instalação por part/plataforma ("part1", "part1|ps3"). */
   roots: Record<string, string>;
   /** Binários configurados (nome -> caminho). */
   binaries: Record<string, string>;
@@ -31,6 +33,7 @@ export async function loadLocalConfig(): Promise<LocalConfigSnapshot> {
   }
   cached = {
     path: raw.path ?? '',
+    platform: raw.platform ?? 'win32',
     roots,
     binaries,
   };
@@ -48,8 +51,13 @@ export async function reloadLocalConfig(): Promise<LocalConfigSnapshot> {
   return loadLocalConfig();
 }
 
-/** Raiz configurada de uma part ("" quando não configurada). */
-export function localRoot(config: LocalConfigSnapshot | null, part: string): string {
+/** Raiz configurada de uma part/plataforma ("" quando não configurada). */
+export function localRoot(
+  config: LocalConfigSnapshot | null,
+  part: string,
+  platform = 'win32',
+): string {
   if (!config) return '';
-  return config.roots?.[part] ?? '';
+  const key = platform && platform !== 'win32' ? `${part}|${platform}` : part;
+  return config.roots?.[key] ?? '';
 }

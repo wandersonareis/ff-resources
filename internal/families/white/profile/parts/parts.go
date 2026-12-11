@@ -152,13 +152,16 @@ func dataDir(gameRoot, name string) string {
 	return filepath.Join(root, name)
 }
 
-// stemName devolve o nome em minusculas sem .bin2/.bin/.win32 — a base usada
-// pelas regras de pareamento.
+// stemName devolve o nome em minusculas sem extensao e sem o segmento de
+// plataforma (.win32/.ps3/.x360) — a base usada pelas regras de pareamento.
 func stemName(name string) string {
 	n := strings.ToLower(filepath.Base(name))
-	n = strings.TrimSuffix(n, ".bin2")
-	n = strings.TrimSuffix(n, ".bin")
-	n = strings.TrimSuffix(n, ".win32")
+	for _, ext := range []string{".bin2", ".bin", ".sdat"} {
+		n = strings.TrimSuffix(n, ext)
+	}
+	for _, plat := range []string{".win32", ".ps3", ".x360"} {
+		n = strings.TrimSuffix(n, plat)
+	}
 	return n
 }
 
@@ -172,10 +175,15 @@ func cutPrefix(s, prefix string) string {
 
 func (part1) Siglas() []string { return []string{common.LangU, common.LangC} }
 func (part2) Siglas() []string { return []string{common.LangU, common.LangC} }
-func (part3) Siglas() []string { return []string{"a", "v"} }
+func (part3) Siglas() []string {
+	if common.CurrentPlatform() == common.PlatformPS3 {
+		return []string{common.LangU}
+	}
+	return []string{"a", "v"}
+}
 
 func (part1) SiglaOf(fileName string) string { return common.LanguageOf(fileName) }
-func (part2) SiglaOf(fileName string) string { return common.LanguageOf(fileName) }
+func (part2) SiglaOf(fileName string) string { return part2{}.LanguageOf(fileName) }
 
 // SiglaOf do part3 devolve a SIGLA REAL (a/v), não o idioma canônico.
 func (part3) SiglaOf(fileName string) string {
@@ -188,6 +196,14 @@ func (part3) SiglaOf(fileName string) string {
 		return "a"
 	case 'v':
 		return "v"
+	case 'u':
+		return common.LangU
+	case 'c':
+		return common.LangC
+	case 'e':
+		return "e"
+	case 'j':
+		return "j"
 	}
 	return ""
 }
@@ -197,9 +213,9 @@ func (part2) SiglaLanguage(sigla string) string { return uCSiglaLanguage(sigla) 
 
 func (part3) SiglaLanguage(sigla string) string {
 	switch strings.ToLower(strings.TrimSpace(sigla)) {
-	case "a":
+	case "a", "u":
 		return common.LangU
-	case "v":
+	case "v", "c":
 		return common.LangC
 	}
 	return ""
@@ -209,6 +225,9 @@ func (part1) VariantSuffix(sigla string) string { return uCSiglaSuffix(sigla) }
 func (part2) VariantSuffix(sigla string) string { return uCSiglaSuffix(sigla) }
 
 func (part3) VariantSuffix(sigla string) string {
+	if common.CurrentPlatform() == common.PlatformPS3 {
+		return uCSiglaSuffix(sigla)
+	}
 	switch strings.ToLower(strings.TrimSpace(sigla)) {
 	case "a", "v":
 		return "_" + strings.ToLower(strings.TrimSpace(sigla))
