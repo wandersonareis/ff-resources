@@ -283,37 +283,91 @@ Cada plataforma registra o seu layout:
    conhecidos, para os bins de zona serem cobertos.
 5. `DiscoverFilelistsWith` consumindo o mesmo resultado (sem BFS às cegas).
 
-### C.4 Multi-disco (X360)
+### C.4 Multi-disco (X360): dados e mods passam a ter `discN`
 
-Medido: part1 X360 tem **11 bins de zona no disco 1**; os discos 2 e 3 têm
-os seus. São aditivos — cada disco cobre outras zonas.
+Medido no dump: part1 X360 tem **3 discos complementares** —
+`Disc 1` (5 bins de zona), `Disc 2` (5), `Disc 3` (12), sem sobreposição.
+Cada disco tem o marcador `white_data/sys/filelistu.x360.bin`. part2 X360
+tem **1** pasta só (não é multi-disco).
 
-**Recomendo um diretório-contêiner de discos, não um input por disco.**
+Quem tem mais de um disco conhecido hoje: **só part1 x360**. Steam (win32),
+PS3 e as demais parts continuam com um único conjunto.
 
-Razões:
-- um input por disco infla o config: 3 parts × 3 plataformas × até 3 discos
-  = até 9 caminhos, vários tipicamente vazios;
-- o disco é propriedade da **instalação**, não da preferência do app — o
-  app é que deve descobrir;
-- o conteúdo é aditivo; fundir os discos dá cobertura completa sem o usuário
-  saber qual zona está em qual disco (hoje ele descobriria vendo zonas
-  faltando).
+#### C.4.1 Um diretório por part/plataforma, discos descobertos pelo app
 
-Forma: manter a chave `"part1|x360"` apontando para a pasta que contém os
-discos; o layout descobre os discos por marcador (existência de
-`white_data/sys/filelistu.x360.bin` ou equivalente) e funde os bins. Um
-disco isolado continua válido (a raiz também satisfaz o marcador).
+A chave do config aponta para a pasta que **contém** os discos. O layout
+descobre os discos pelo marcador e um disco solto continua válido (a própria
+raiz satisfaz o marcador).
+
+#### C.4.2 O layout em disco ganha a dimensão `discN`
+
+```
+data/<plataforma>/<discN>/partN/        (só onde há >1 disco)
+mods/<plataforma>/<discN>/partN/        (divisão igual, espelhando data)
+```
+
+Exemplo real do part1 x360:
+
+```
+data/x360/disc1/part1/zone/z000u/…      (original do disco 1)
+data/x360/disc2/part1/zone/z100u/…      (original do disco 2)
+data/x360/disc3/part1/zone/z200u/…      (original do disco 3)
+
+mods/x360/disc1/part1/zone/z000u/…      (tradução do disco 1)
+mods/x360/disc2/part1/zone/z100u/…      (tradução do disco 2)
+mods/x360/disc3/part1/zone/z200u/…      (tradução do disco 3)
+```
+
+E o que **não** muda:
+
+| | antes | depois |
+|---|---|---|
+| part1/2/3 em win32 | `data/partN` | `data/partN` (igual) |
+| part1/2/3 em ps3 | `data/ps3/partN` | `data/ps3/partN` (igual) |
+| part2 em x360 | `data/x360/part2` | `data/x360/part2` (disco único) |
+| part1 em x360 | `data/x360/part1` | `data/x360/disc{1,2,3}/part1` |
+
+Consequência: `mods/x360/disc1/part1/filelist-inserts.dat` e os binários
+traduzidos passam a ser por disco — coerente, porque o white bin que recebe
+o insert pertence a um disco específico.
+
+#### C.4.3 Onde o disco aparece para o usuário
+
+**Na árvore dos filelists** (o sidebar que hoje lista `filelistu (inglês)`,
+`Zone`, …), o disco vira um nível de agrupamento:
+
+```
+filelist_scre (inglês)
+├── Disc 1 › z000u, z002u, z004u
+├── Disc 2 › z100u, z101u
+└── Disc 3 › z200u, z201u
+```
+
+E o mesmo agrupamento na árvore de **data** (a cópia extraída), espelhando
+o caminho em disco — assim o que a UI mostra é literalmente o que existe em
+`data/x360/discN/partN`.
+
+**Fora do chip, fora da lista de zonas**: nenhum contador de disco no header
+(ele continua mostrando só a plataforma, como já implementado).
 
 ## D. Testes
 
 - fixture sintética por layout (2 disco => 3 discos, `sys2` duplicado,
   `udp` vazio) — nada de dado de jogo no git;
-- regressão: part1 com Steam real deve acusar **0** bins sem par;
-- paridade: as 21 zonas do part1 continuam aparecendo, agora lidas do jogo
-  e não da cópia em `data/`;
-- X360: part1 com os 3 discos => pares completos.
+- part1 x360 com os 3 discos: 22 bins de zona, **todos com par**;
+- regressão: part1 com Steam real deve acusar **0** bins sem par (hoje: 30);
+- paridade: as zonas do part1 continuam aparecendo, agora lidas do jogo e
+  não da cópia em `data/`;
+- round-trip do caminho: `config.PartRoot("data", "part1")` em x360 devolve
+  `data/x360/discN/part1` e o `script/ff13import` grava no disco certo.
 
 ## E. Fora de escopo
+
+- Corrigir o diagnóstico em si é o objetivo; reestruturar a árvore da UI
+  além do agrupamento por disco, não.
+- Contador de discos no chip/header.
+- Novas plataformas além de win32/ps3/x360.
+- Tratar part2/part3 X360 como multi-disco (não são: 1 pasta só).## E. Fora de escopo
 
 - Corrigir o diagnóstico em si é o objetivo; reestruturar a árvore da UI não.
 - Novas plataformas além de win32/ps3/x360.
