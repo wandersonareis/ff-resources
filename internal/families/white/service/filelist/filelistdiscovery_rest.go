@@ -122,13 +122,29 @@ func BetterRoot(candidate, current common.FilelistRoot, p parts.Part) bool {
 // ListDiskRoots acha os índices EM DISCO: os da pasta do jogo (sys, udp,
 // dlc...) e a cópia em data/partN/filelist (app autossuficiente). O grupo
 // "zone" vem da pasta onde o índice mora.
+// discosDaRaiz devolve os diretórios de jogo alcanáveis a partir da raiz.
+//
+// Diferente de config.ResolveDiscos, NUNCA devolve vazio quando a raiz existe:
+// se o marcador não bater (ex.: o X360 do XIII-2 tem `fileliste`, não
+// `filelistu`), a PRÓPRIA raiz entra. Sem esse fallback a varredura não
+// olharia lugar nenhum e a part apareceria sem índice nenhum.
+func discosDaRaiz(part, root string) []string {
+	if d := config.ResolveDiscos(part, root); len(d) > 0 {
+		return d
+	}
+	if strings.TrimSpace(root) == "" {
+		return nil
+	}
+	return []string{root}
+}
+
 func ListDiskRoots(p parts.Part) []common.FilelistRoot {
 	dirs := make([]string, 0, 6)
 	// A raiz pode ser um disco nico ou a pasta que CONTM os discos: nos dois
 	// casos todos os diretrios de jogo entram, para a varredura no perder
 	// zonas que s existem em um dos discos.
 	if root := config.GameRoot(p.ID()); root != "" {
-		for _, disc := range config.ResolveDiscos(p.ID(), root) {
+		for _, disc := range discosDaRaiz(p.ID(), root) {
 			base := p.DataDir(disc)
 			for _, sub := range p.FilelistDirs() {
 				dirs = append(dirs, filepath.Join(base, filepath.FromSlash(sub)))
@@ -312,7 +328,7 @@ func ScanPartFiles(p parts.Part) (filelists map[string]string, bins map[string]s
 	if root == "" {
 		return filelists, bins
 	}
-	for _, disc := range config.ResolveDiscos(p.ID(), root) {
+	for _, disc := range discosDaRaiz(p.ID(), root) {
 		scanPartFilesIn(p, p.DataDir(disc), filelists, bins)
 	}
 	return filelists, bins

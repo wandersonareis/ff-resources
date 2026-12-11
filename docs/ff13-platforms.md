@@ -558,3 +558,47 @@ O que o commit 0caf1ce de fato consertou foi o falso-positivo que existia
 ANTES: os bins de zona ficavam sem par porque o `CheckFilelistPairs` pulava
 os ndices de nvel 0. Depois da correo, bin sem par agora quer dizer
 "realmente no referenciado".
+
+---
+
+## Popular data a partir da lista de referência
+
+`filelist.PopulateDataFromReference(part, force)` completa
+`data/<plataforma>/partN` extraindo os arquivos que a lista de referência
+(data/steam/partN, do Steam) tem. J existe o primitivo de extrao
+(`ExtractFilelistToData`, que pula o que j est em data/); o que esta funco
+acrescenta  a ORQUESTRAO: a lista de esperados, o casamento por plataforma e
+o resumo do que falta.
+
+### Como casar o caminho entre plataformas
+
+A lista tem `gui/resident/title0.win32.imgb` e a instalao PS3 tem
+`gui/resident/title0.ps3.imgb` —  o MESMO arquivo com o infixo da plataforma.
+`stripPlatformToken` tira o token dos dois lados para casar; o arquivo
+gravado em data/ usa o nome NATIVO da plataforma.
+
+### Resultado medido (part2, XIII-2)
+
+Aps rodar `ff13import` para PS3 e X360 e depois o populate:
+
+| | referenciados | j existiam | completados | faltando |
+|---|---|---|---|---|
+| ps3 | 3274 | 2625 | 0 (todos j estavam) | 649 |
+| x360 | 3274 | 2857 | 0 (todos j estavam) | 417 |
+
+Os "faltando" so a DIFERENA real entre as verses: arquivos que existem no
+Steam e no existem naquele dump (idiomas, variaes de disco). No  erro —
+informao que a UI deve mostrar.
+
+### FALTA CONFIRMAO DO USUÁRIO
+
+**A lista assume que os arquivos de data/steam/partN so OS MESMOS nas trs
+plataformas.** Para o TEXTO (.ztr) a medio da anlise de compatibilidade
+mostrou que sim (PS3 ⊂ X360 no XIII-2; igualdade no XIII). Para IMAGEM e os
+demais binrios (.imgb, .xgr, .trb, .bin) ISSO AINDA NO FOI CONFIRMADO —
+se os bytes diferirem entre plataformas, popular a partir desta lista grava
+o contedo da plataforma errada sob o mesmo caminho.
+
+At confirar, popular data de console a partir da lista do Steam  uma
+OPERAO COM RISCO. Quem for usar deve validar uma amostra (exportar uma
+imagem de cada plataforma e comparar) antes de popular tudo.
