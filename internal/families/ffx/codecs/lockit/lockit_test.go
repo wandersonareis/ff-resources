@@ -21,12 +21,33 @@ func projectRoot() string {
 	return fixtures.RepoRoot()
 }
 
-// srcDataRoot devolve a pasta de dados extraídos do app FFX no monorepo
-// (apps/ffx/build/bin/data ou apps/ffx/bin/data).
+// srcDataRoot devolve a pasta que CONTÉM as árvores do jogo (ffx_ps2,
+// ffx_data, ffx-2_data) para os testes copiarem dela. A árvore pristine vive
+// em data/<plataforma> (data/steam no Steam); a raiz plana data/ só vale em
+// instalações antigas. Sem nenhuma das duas, os fixtures do jogo entram como
+// último candidato.
 func srcDataRoot() string {
 	for _, candidate := range fixtures.AppDataDirs() {
-		if _, err := os.Stat(candidate); err == nil {
-			return candidate
+		if dir := gameTreeRootIn(candidate); dir != "" {
+			return dir
+		}
+	}
+	if root := fixtures.Root(); root != "" {
+		return root
+	}
+	return ""
+}
+
+// gameTreeRootIn devolve a subpasta de base que tem as árvores do jogo, ou
+// "" quando base não as tem (nem em data/<plataforma>).
+func gameTreeRootIn(base string) string {
+	if _, err := os.Stat(filepath.Join(base, "ffx_ps2")); err == nil {
+		return base
+	}
+	for _, platform := range []string{"steam", "ps3", "ps4"} {
+		dir := filepath.Join(base, platform)
+		if _, err := os.Stat(filepath.Join(dir, "ffx_ps2")); err == nil {
+			return dir
 		}
 	}
 	return ""
@@ -159,7 +180,7 @@ func TestLockitRoundTripBytes(t *testing.T) {
 }
 
 func TestLockitDTOExportGroupingAndImportUsOnly(t *testing.T) {
-	tmp := setupTempData(t)
+	setupTempData(t)
 
 	l, _ := lockit.LayoutForID(common.GameVersionFFX, "ffx_loc_kit_ps3")
 
@@ -223,11 +244,11 @@ func TestLockitDTOExportGroupingAndImportUsOnly(t *testing.T) {
 	}
 
 	// O arquivo us foi gravado em mods; de permanece intacto no original.
-	modUs := filepath.Join(tmp, "mods", filepath.FromSlash(l.RelPath("us")))
+	modUs := filepath.Join(common.ModsDirFor(), filepath.FromSlash(l.RelPath("us")))
 	if _, err := os.Stat(modUs); err != nil {
 		t.Fatalf("us mod não gravado: %v", err)
 	}
-	modDe := filepath.Join(tmp, "mods", filepath.FromSlash(l.RelPath("de")))
+	modDe := filepath.Join(common.ModsDirFor(), filepath.FromSlash(l.RelPath("de")))
 	if _, err := os.Stat(modDe); err == nil {
 		t.Fatalf("de não deveria ter sido gravado no import (us-only)")
 	}
@@ -256,7 +277,7 @@ func TestLockitStoreReloadOnExternalChange(t *testing.T) {
 
 	// Substitui o binário us em mods/ externamente (mesma contagem de
 	// registros; conteúdo, tamanho e mtime novos).
-	modUs := filepath.Join(tmp, "mods", filepath.FromSlash(l.RelPath("us")))
+	modUs := filepath.Join(common.ModsDirFor(), filepath.FromSlash(l.RelPath("us")))
 	data, err := os.ReadFile(filepath.Join(tmp, filepath.FromSlash(l.RelPath("us"))))
 	if err != nil {
 		t.Fatalf("ler original us: %v", err)
@@ -316,15 +337,23 @@ func TestLockitJSONExportShape(t *testing.T) {
 	if !strings.Contains(body, `"name": "game"`) || !strings.Contains(body, `"name": "utf8"`) {
 		t.Fatalf("json não separa game/utf8 por name")
 	}
-	// Todos os idiomas presentes como referência de tradução.
-	for _, lang := range []string{"us", "de", "fr", "it", "sp", "jp", "kr", "ch"} {
+	// v3: o par CAT vive no metadata e o `us` é o `source` da row (não
+	// entra no mapa de referências).
+	if !strings.Contains(body, `"source_lang": "us"`) || !strings.Contains(body, `"target_lang": "br"`) {
+		t.Fatalf("metadata v3 sem o par source/target:\n%s", body)
+	}
+	if !strings.Contains(body, `"source":`) {
+		t.Fatalf("json v3 sem o source da row:\n%s", body)
+	}
+	// Os demais idiomas seguem como referência de tradução em `text`.
+	for _, lang := range []string{"de", "fr", "it", "sp", "jp", "kr", "ch"} {
 		if !strings.Contains(body, `"`+lang+`":`) {
 			t.Fatalf("idioma %s ausente no json exportado", lang)
 		}
 	}
-	// Dedup: o texto repetido entre game e utf8 vira referência $hash.
-	if !strings.Contains(body, `"$`) {
-		t.Fatalf("esperado referência de dedup ($hash) no json")
+	// v3 é autocontido: o texto repetido entre game e utf8 fica literal.
+	if strings.Contains(body, `"$`) {
+		t.Fatalf("json v3 não tem refs de dedup ($hash)")
 	}
 	// game antes de utf8 (índice crescente).
 	if strings.Index(body, `"name": "game"`) > strings.Index(body, `"name": "utf8"`) {

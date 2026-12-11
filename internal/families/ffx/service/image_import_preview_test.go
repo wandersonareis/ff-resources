@@ -130,7 +130,7 @@ func writeTranslated(t *testing.T, translateRoot, id string, dds []byte) {
 
 func modsContainerPath(t *testing.T, version common.GameVersion, id string) string {
 	t.Helper()
-	return filepath.Join(common.GameFilesRoot, common.ModsFolder, ddsphyre.RelPath(version, id))
+	return filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(version, id))
 }
 
 func dataContainerPath(t *testing.T, version common.GameVersion, id string) string {

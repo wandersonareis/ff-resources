@@ -25,9 +25,9 @@ import (
 	"fmt"
 	"sort"
 
+	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/families/ffx/codecs/event"
 )
 
 // TableApplyScope é o conjunto de arquivos CARREGADOS onde o apply atua.
@@ -52,6 +52,16 @@ func ApplyTextDTOWithScope(label string, c dto.Collection, scope TableApplyScope
 type applyTarget struct {
 	fileID string
 	fs     *event.FieldString
+}
+
+// applySlot devolve o índice FÍSICO no arquivo traduzido onde a row grava.
+// Row marcada como ausente na tradução não tem slot (não dá para inserir
+// linha no binário).
+func applySlot(row dto.TextRow) (int, bool) {
+	if row.MissingInTranslated {
+		return 0, false
+	}
+	return row.Index, true
 }
 
 // applyChange é uma mudança agendada: todos os FieldStrings que devem
@@ -206,18 +216,22 @@ func collectTableChanges(fileID string, strings []*event.LocalizedFieldStringObj
 
 	// Fase 1 — validação estrutural.
 	for _, row := range entry.Rows {
-		if row.Index < 0 || row.Index >= len(strings) {
-			return nil, nil, fmt.Errorf("string index out of range for %s: %d", fileID, row.Index)
+		slot, ok := applySlot(row)
+		if !ok {
+			continue // row só no original: não há slot no arquivo traduzido
+		}
+		if slot < 0 || slot >= len(strings) {
+			return nil, nil, fmt.Errorf("string index out of range for %s: %d", fileID, slot)
 		}
 		for lang, newText := range row.Text {
 			if newText == "" {
 				continue
 			}
 			if _, ok := common.SupportedLanguages[lang]; !ok {
-				common.LogVerbose("unsupported localization %s for %s[%d]", lang, fileID, row.Index)
+				common.LogVerbose("unsupported localization %s for %s[%d]", lang, fileID, slot)
 				continue
 			}
-			obj := strings[row.Index]
+			obj := strings[slot]
 			if obj == nil {
 				continue
 			}
@@ -229,7 +243,11 @@ func collectTableChanges(fileID string, strings []*event.LocalizedFieldStringObj
 
 	// Fase 2 — agendamento contra o pré-estado.
 	for _, row := range entry.Rows {
-		obj := strings[row.Index]
+		slot, ok := applySlot(row)
+		if !ok {
+			continue
+		}
+		obj := strings[slot]
 		if obj == nil {
 			continue
 		}
@@ -312,7 +330,8 @@ func divergentTableTargets(c dto.Collection, ids []string, scope TableApplyScope
 		}
 		strings := scope.StringsFor(id)
 		for _, row := range c[id].Rows {
-			if !row.Divergent || row.Index < 0 || row.Index >= len(strings) {
+			slot, ok := applySlot(row)
+			if !row.Divergent || !ok || slot < 0 || slot >= len(strings) {
 				continue
 			}
 			newText := row.Text[common.DefaultLocalization]
@@ -326,7 +345,7 @@ func divergentTableTargets(c dto.Collection, ids []string, scope TableApplyScope
 				}
 				newText = resolved
 			}
-			obj := strings[row.Index]
+			obj := strings[slot]
 			if obj == nil {
 				continue
 			}

@@ -26,6 +26,26 @@ func seedEventsSynthetic(version common.GameVersion, id string, texts []string) 
 	event.SetEvent(version, id, &event.EventFile{ID: id, Version: version, Strings: objs})
 }
 
+// ensureEventSource cria a marca de existência da fonte `us` no GameFilesRoot
+// temporário. O writer só grava o binário que o jogo carrega; os testes usam
+// store sintética, então precisam semear o caminho antes do export/apply.
+func ensureEventSource(t *testing.T, version common.GameVersion, id string) {
+	t.Helper()
+	rel, err := event.EventRelPath(id)
+	if err != nil {
+		t.Fatalf("relpath %s: %v", id, err)
+	}
+	src := filepath.Join(common.GameFilesRoot,
+		filepath.FromSlash(common.GetLocalizationRootForVersion(version, common.DefaultLocalization)),
+		filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+		t.Fatalf("mkdir fonte %s: %v", id, err)
+	}
+	if err := os.WriteFile(src, nil, 0o644); err != nil {
+		t.Fatalf("semear fonte %s: %v", id, err)
+	}
+}
+
 // seedEventsTempRoot aponta o GameFilesRoot para um diretório temporário
 // (os applys gravam os binários compilados em mods/ sem tocar fixtures).
 func seedEventsTempRoot(t *testing.T) {
@@ -120,6 +140,7 @@ func TestEventsDedupViewCacheInvalidatedOnApply(t *testing.T) {
 
 	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase compartilhada entre eventos"})
 	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase compartilhada entre eventos"})
+	ensureEventSource(t, common.GameVersionFFX2, "zev001")
 	svc := NewMetadataService(nil)
 
 	const newText = "Tradução da frase compartilhada"
@@ -192,7 +213,7 @@ func TestEventsExportPathScopes(t *testing.T) {
 		t.Fatal("subconjunto não pode colidir com o bulk completo")
 	}
 	if _, err := os.Stat(filepath.Dir(sel)); err != nil {
-		t.Fatalf("diretório edits não criado: %v", err)
+		t.Fatalf("diretório exports não criado: %v", err)
 	}
 }
 

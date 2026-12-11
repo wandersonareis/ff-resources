@@ -4,6 +4,7 @@ import (
 	"ffresources/testdata/ffx/tempdir"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -21,7 +22,7 @@ func TestResolvePathModsFirst(t *testing.T) {
 	}()
 
 	rel := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
-	modPath := filepath.Join(gameFiles, "mods", rel)
+	modPath := ModsPathFor(rel)
 	dataPath := filepath.Join(gameFiles, rel)
 	if err := os.MkdirAll(filepath.Dir(modPath), 0755); err != nil {
 		t.Fatal(err)
@@ -82,5 +83,159 @@ func TestSetModsEnabled(t *testing.T) {
 	SetModsEnabled(false)
 	if AreModsEnabled() {
 		t.Fatalf("SetModsEnabled(false) deve desabilitar AreModsEnabled")
+	}
+}
+
+// TestModsLayoutPerPlatform cobre o layout por plataforma: o overlay da
+// plataforma ativa (<mods>/<plataforma>/<rel>) vence; o layout ANTIGO
+// (<gamefiles>/mods/<rel>) continua legível SÓ no Steam — no PS3 o mesmo
+// caminho guardaria bytes de outra plataforma.
+func TestModsLayoutPerPlatform(t *testing.T) {
+	gameFiles := tempdir.TempDir(t)
+	prevRoot, prevPlatform, prevMods := GameFilesRoot, CurrentPlatform(), DisableMods
+	defer func() {
+		GameFilesRoot = prevRoot
+		SetCurrentPlatform(prevPlatform)
+		DisableMods = prevMods
+	}()
+	SetGameFilesRoot(gameFiles)
+	SetModsRoot("")
+	SetModsEnabled(true)
+	SetCurrentPlatform(PlatformSteam)
+
+	rel := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "event", "azit0300.bin")
+	write := func(path, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() string {
+		t.Helper()
+		acc, err := NewFileAccessor(rel)
+		if err != nil {
+			t.Fatalf("NewFileAccessor: %v", err)
+		}
+		if !acc.Exists {
+			return ""
+		}
+		data, rerr := acc.ReadBytes()
+		if rerr != nil {
+			t.Fatalf("ReadBytes: %v", rerr)
+		}
+		return string(data)
+	}
+
+	// Steam: o subtree da plataforma vence e o layout antigo é o fallback.
+	write(ModsPathFor(rel), "STEAM")
+	if got := read(); got != "STEAM" {
+		t.Fatalf("subtree do Steam = %q", got)
+	}
+	write(filepath.Join(gameFiles, ModsFolderName, rel), "LEGADO")
+	if got := read(); got != "STEAM" {
+		t.Fatalf("o subtree da plataforma deve vencer o legado: %q", got)
+	}
+
+	// PS3: só o subtree do PS3 é lido — nem o Steam novo nem o legado.
+	write(ModsPathFor(rel), "PS3")
+	SetCurrentPlatform(PlatformPS3)
+	write(ModsPathFor(rel), "PS3")
+	if got := read(); got != "PS3" {
+		t.Fatalf("subtree do PS3 = %q", got)
+	}
+	// Sem arquivo no PS3, o legado do Steam NÃO é lido.
+	if err := os.Remove(ModsPathFor(rel)); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(); got != "" {
+		t.Fatalf("PS3 não pode ler o mods legado do Steam: %q", got)
+	}
+}
+
+// TestModsRootPerPlatform valida o destino de gravação e as raízes
+// compartilhadas: binários e exports por plataforma; translated/ e images/
+// compartilhados. CheckWritablePath aceita o ModsRoot mesmo fora da árvore
+// do jogo (a árvore pode ser somente leitura).
+func TestModsRootPerPlatform(t *testing.T) {
+	gameFiles := tempdir.TempDir(t)
+	modsRoot := tempdir.TempDir(t)
+	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
+	defer func() {
+		GameFilesRoot = prevRoot
+		SetModsRoot("")
+		SetModsExportsRoot("")
+		SetCurrentPlatform(prevPlatform)
+	}()
+	SetGameFilesRoot(gameFiles)
+	SetModsRoot(modsRoot)
+	SetCurrentPlatform(PlatformPS3)
+
+	if got, want := ModsRoot(), modsRoot; got != want {
+		t.Fatalf("ModsRoot = %q (esperado %q)", got, want)
+	}
+	textRel := filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
+	if got, want := ModsPathFor(textRel), filepath.Join(modsRoot, "ps3", textRel); got != want {
+		t.Fatalf("ModsPathFor = %q (esperado %q)", got, want)
+	}
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "ps3"); got != want {
+		t.Fatalf("ModsExportsDir = %q (esperado %q)", got, want)
+	}
+	if got, want := ModsImagesRoot(), filepath.Join(modsRoot, ModsImagesDir); got != want {
+		t.Fatalf("ModsImagesRoot = %q (esperado %q)", got, want)
+	}
+	if got, want := DefaultTranslatedDir(ModsRoot()), filepath.Join(modsRoot, ModsTranslatedDir); got != want {
+		t.Fatalf("translated = %q (esperado %q)", got, want)
+	}
+
+	// ModsRoot fora da árvore do jogo: gravável; data/ continua bloqueado.
+	if err := CheckWritablePath(ModsPathFor(textRel)); err != nil {
+		t.Fatalf("gravação no ModsRoot deveria ser aceita: %v", err)
+	}
+	if err := CheckWritablePath(filepath.Join(gameFiles, "ffx_ps2", "x.bin")); err == nil {
+		t.Fatal("gravação em data/ deveria ser bloqueada")
+	}
+
+	// Sem ModsLocation, a raiz deriva de <gamefiles>/mods.
+	SetModsRoot("")
+	if got, want := ModsRoot(), filepath.Join(gameFiles, ModsFolderName); got != want {
+		t.Fatalf("ModsRoot default = %q (esperado %q)", got, want)
+	}
+	if got := strings.ToLower(ModsDirFor()); !strings.HasSuffix(got, filepath.Join(ModsFolderName, "ps3")) {
+		t.Fatalf("ModsDirFor sem ModsRoot custom = %q", got)
+	}
+}
+
+// A raiz de exportação do config é GLOBAL (o mesmo caminho nas três
+// plataformas); a subpasta da plataforma é acrescentada por ModsExportsDir.
+func TestModsExportsRootOverride(t *testing.T) {
+	modsRoot := tempdir.TempDir(t)
+	exportsRoot := tempdir.TempDir(t)
+	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
+	defer func() {
+		GameFilesRoot = prevRoot
+		SetModsRoot("")
+		SetModsExportsRoot("")
+		SetCurrentPlatform(prevPlatform)
+	}()
+	SetGameFilesRoot(tempdir.TempDir(t))
+	SetModsRoot(modsRoot)
+	SetCurrentPlatform(PlatformPS3)
+
+	SetModsExportsRoot(exportsRoot)
+	if got, want := ModsExportsDir(), filepath.Join(exportsRoot, "ps3"); got != want {
+		t.Fatalf("ModsExportsDir = %q (esperado %q)", got, want)
+	}
+
+	SetCurrentPlatform(PlatformPS4)
+	if got, want := ModsExportsDir(), filepath.Join(exportsRoot, "ps4"); got != want {
+		t.Fatalf("ModsExportsDir ps4 = %q (esperado %q)", got, want)
+	}
+
+	SetModsExportsRoot("")
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "ps4"); got != want {
+		t.Fatalf("ModsExportsDir default = %q (esperado %q)", got, want)
 	}
 }

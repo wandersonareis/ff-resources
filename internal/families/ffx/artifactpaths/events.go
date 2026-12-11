@@ -12,7 +12,7 @@ import (
 	"ffresources/internal/shared/dto"
 )
 
-// EventsJSONPath resolve o caminho canônico .json de events em edits/.
+// EventsJSONPath resolve o caminho canônico .json de events em exports/.
 // Uma entrada → event_<id>_all_localizations_US_BR.json; várias →
 // events_all_localizations_US_BR.json.
 func eventsJSONFileName(keys []string, langSuffix string) string {
@@ -23,16 +23,16 @@ func eventsJSONFileName(keys []string, langSuffix string) string {
 }
 
 func EventsJSONPath(c dto.Collection, version common.GameVersion) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
-	if err := common.EnsurePathExists(editsPath); err != nil {
-		return "", fmt.Errorf("error creating edits directory: %w", err)
+	exportsPath := common.ModsExportsDir()
+	if err := common.EnsurePathExists(exportsPath); err != nil {
+		return "", fmt.Errorf("error creating exports directory: %w", err)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
 	}
 	fileName := eventsJSONFileName(c.SortedKeys(), langSuffix)
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(fileName, version)), nil
+	return filepath.Join(exportsPath, common.WithVersionSuffixFor(fileName, version)), nil
 }
 
 func EventsJSONReadPath(c dto.Collection, version common.GameVersion) (string, error) {
@@ -49,20 +49,20 @@ func EventsJSONReadPath(c dto.Collection, version common.GameVersion) (string, e
 }
 
 func DefaultEventsJSONPath(version common.GameVersion) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
-	if !common.IsPathExists(editsPath) {
-		return "", fmt.Errorf("edits directory not found: %s", editsPath)
+	exportsPath := common.ModsExportsDir()
+	if !common.IsPathExists(exportsPath) {
+		return "", fmt.Errorf("exports directory not found: %s", exportsPath)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
 	}
 	newName := "events_all_localizations" + langSuffix + ".json"
-	newPath := filepath.Join(editsPath, common.WithVersionSuffixFor(newName, version))
+	newPath := filepath.Join(exportsPath, common.WithVersionSuffixFor(newName, version))
 	if common.IsPathExists(newPath) {
 		return newPath, nil
 	}
-	legacyPath := filepath.Join(editsPath, common.WithVersionSuffixFor("events_all_localizations.json", version))
+	legacyPath := filepath.Join(exportsPath, common.WithVersionSuffixFor("events_all_localizations.json", version))
 	if common.IsPathExists(legacyPath) {
 		return legacyPath, nil
 	}

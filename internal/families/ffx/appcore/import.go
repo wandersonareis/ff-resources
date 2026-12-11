@@ -45,6 +45,13 @@ type ImportRequest struct {
 	Collision CollisionPolicy
 	// MacrodicPath aponta o dicionário sob demanda (ErrMacrodicUnavailable).
 	MacrodicPath string
+	// MatchBySourceHash FORÇA o casamento pela CHAVE do texto-fonte mesmo em
+	// artefato sem chave. É o modo para aplicar uma tradução feita em outra
+	// plataforma/revisão (Steam x PS3): a row do alvo é encontrada pela chave
+	// (hash do `us` + ocorrência) e o Source do artefato serve de guarda; a
+	// posição pode mudar sem deslocar a tradução. Artefato v3 com chave já
+	// tenta esse casamento por padrão; 0 casamentos cai no posicional.
+	MatchBySourceHash bool
 }
 
 // ImportText aplica o artefato em cada binário casado. A versão vem da
@@ -133,6 +140,17 @@ func importOne(req ImportRequest, art dto.Collection, kind string, version commo
 	}
 
 	lang := detectFileLanguage(binary)
+	// Casamento por CHAVE do texto-fonte: reescreve o lote na identidade do
+	// alvo para reutilizar a mesma tradução entre plataformas/revisões.
+	// Artefato v3 já traz a chave (Key) e tenta esse caminho por padrão;
+	// artefato v2 só quando pedido. Sem casamento, segue o posicional.
+	if req.MatchBySourceHash || hasArtifactKeys(art) {
+		if target, derr := decodeAvulso(d, version, binary, data, lang); derr == nil {
+			if rec, n := reconcileBySource(target, matched); n > 0 {
+				matched = rec
+			}
+		}
+	}
 	rebuilt, err := applyAvulso(d, version, binary, data, lang, matched)
 	if err != nil {
 		outcome.Status = StatusMismatch
@@ -198,6 +216,19 @@ func readArtifact(path string) (dto.Collection, error) {
 		return nil, fmt.Errorf("falha ao analisar %s: %w", format, err)
 	}
 	return c, nil
+}
+
+// hasArtifactKeys informa se o artefato carrega a chave estável da row
+// (formato v3). Sem chave, o casamento por fonte só acontece quando pedido.
+func hasArtifactKeys(c dto.Collection) bool {
+	for _, entry := range c {
+		for _, r := range entry.Rows {
+			if r.Key != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // artifactTarget valida as keys do artefato: kind único, versão presente e

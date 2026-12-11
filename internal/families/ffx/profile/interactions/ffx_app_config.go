@@ -16,6 +16,8 @@ type IGetAppConfig interface {
 	GetLocation(name string) string
 	GetEnableMods() bool
 	GetTheme() string
+	GetPlatform() common.Platform
+	GetPlatformLocation(platform common.Platform) string
 }
 
 type ISetAppConfig interface {
@@ -23,6 +25,8 @@ type ISetAppConfig interface {
 	SetLocation(name, path string)
 	SetEnableMods(enabled bool)
 	SetTheme(theme string)
+	SetPlatform(platform common.Platform)
+	SetPlatformLocation(platform common.Platform, path string)
 }
 
 type IAppConfig interface {
@@ -43,11 +47,30 @@ type AppConfig struct {
 	gameVersion common.GameVersion
 	enableMods  bool
 	gameExeLoc  string
+	// platform é o eixo PS3/Steam (ver common.Platform). Vazio = detectar
+	// pela árvore de dados na primeira leitura.
+	platform common.Platform
 	// theme é "dark"|"light": espelho do next-themes no backend, para a
 	// janela de atualização (HTML estático, sem localStorage) seguir o
 	// tema do app. Ver docs/updater.md §5.
 	theme string
+	// layoutVersion marca a versão do layout de pastas do mods. Config antiga
+	// (sem a chave = 0) reseta ModsLocation/TranslateLocation/ExportsLocation
+	// para os defaults uma única vez; o caminho do jogo é preservado.
+	layoutVersion int
 }
+
+// currentLayoutVersion é a versão ATUAL do layout de pastas:
+//
+//  1. <app>/data/mods com translated/ e exports/ dentro, e a subpasta de
+//     plataforma separando binários e exportações;
+//  2. <app>/data/<plataforma> (steam|ps3|ps4) para a árvore pristine local —
+//     textos e imagens diferem entre as plataformas e não podem compartilhar
+//     uma única raiz. O mods/ continua global, com a subpasta da plataforma.
+//  3. sem fallback ao layout antigo: o mods direto (<mods>/{ffx_ps2,...}) é
+//     migrado para <mods>/steam e deixa de ser lido; a árvore Steam antiga
+//     (<app>/data/ffx_ps2) idem.
+const currentLayoutVersion = 3
 
 type appConfigJSON struct {
 	Locations       map[string]string  `json:"Locations"`
@@ -55,17 +78,20 @@ type appConfigJSON struct {
 	EnableMods      *bool              `json:"EnableMods,omitempty"`
 	GameExeLocation string             `json:"GameExeLocation,omitempty"`
 	Theme           string             `json:"Theme,omitempty"`
+	Platform        string             `json:"Platform,omitempty"`
+	LayoutVersion   int                `json:"LayoutVersion,omitempty"`
 }
 
 func NewAppConfig() *AppConfig {
 	filePath := filepath.Join(common.GetExecDir(), "config", "config.json")
 
 	c := &AppConfig{
-		filePath:    filePath,
-		locations:   defaultLocations(),
-		gameVersion: common.GameVersionFFX,
-		enableMods:  true, // mods-first é o comportamento padrão
-		theme:       "dark", // mesmo default do Providers (next-themes)
+		filePath:      filePath,
+		locations:     defaultLocations(),
+		gameVersion:   common.GameVersionFFX,
+		enableMods:    true,   // mods-first é o comportamento padrão
+		theme:         "dark", // mesmo default do Providers (next-themes)
+		layoutVersion: currentLayoutVersion,
 	}
 
 	if err := c.FromJson(); err != nil {
@@ -82,30 +108,215 @@ func NewAppConfig() *AppConfig {
 }
 
 // defaultLocations monta os diretórios padrão a partir do diretório do
-// executável e dos nomes em common. GameFiles = <exec>/data;
-// Translate é derivado: <gamefiles>/mods/translated — é a raiz do import
-// de texto e de imagens.
+// executável. A árvore de dados é POR PLATAFORMA:
+//
+//	<exec>/data/<plataforma>       pristine local (steam|ps3|ps4)
+//	<exec>/data/mods               overlay global (com <plataforma>/ dentro)
+//
+// Steam começa apontando para <exec>/data/steam (a árvore extraída); PS3/PS4
+// começam vazios — o usuário aponta o dump/extração (ou copia para o
+// workspace data/ps3|ps4). Os textos e imagens das três plataformas podem
+// diferir, então nunca compartilham a mesma raiz.
 func defaultLocations() map[string]string {
 	execDir := common.GetExecDir()
-	gameDir := filepath.Join(execDir, common.DirData)
+	dataDir := filepath.Join(execDir, common.DirData)
+	steamDir := filepath.Join(dataDir, common.PlatformSteam.String())
+	modsDir := filepath.Join(dataDir, common.ModsFolderName)
 	return map[string]string{
-		"GameFilesLocation": gameDir,
-		"TranslateLocation": common.DefaultTranslatedDir(gameDir),
+		"GameFilesLocation":      steamDir,
+		"SteamGameFilesLocation": steamDir,
+		"PS3GameFilesLocation":   "",
+		"PS4GameFilesLocation":   "",
+		"ModsLocation":           modsDir,
+		"TranslateLocation":      common.DefaultTranslatedDir(modsDir),
+		"ExportsLocation":        common.DefaultExportsDir(modsDir),
 	}
 }
 
-// ensureTranslateDerived preenche TranslateLocation derivando do
-// GameFilesLocation atual quando a chave está ausente/vazia.
+// dataPlatformDir devolve <exec>/data/<plataforma>.
+func dataPlatformDir(execDir string, platform common.Platform) string {
+	return filepath.Join(execDir, common.DirData, platform.String())
+}
+
+// migrateDataLayout é a migração para o layout 2: move a árvore antiga
+// compartilhada (<exec>/data/{ffx_ps2,ffx_data,ffx-2_data}) para
+// <exec>/data/steam e reaponta quem apontava para a raiz antiga. Não cria
+// workspaces vazios de PS3/PS4 e não mantém fallback para <exec>/data.
+func migrateDataLayout(locations map[string]string, execDir string) {
+	oldData := filepath.Join(execDir, common.DirData)
+	steamDir := dataPlatformDir(execDir, common.PlatformSteam)
+
+	migrateLegacySteamTree(oldData, steamDir)
+	if err := os.MkdirAll(steamDir, 0o755); err != nil {
+		common.LogVerbose("data: não criou %s (%v)", steamDir, err)
+	}
+
+	// O Steam lê SEMPRE data/steam. Se a árvore antiga não pôde ser movida,
+	// ela não é usada como fallback (o usuário reextrai/copia para data/steam).
+	if sameLocation(locations["SteamGameFilesLocation"], oldData) {
+		locations["SteamGameFilesLocation"] = steamDir
+	}
+	if sameLocation(locations["GameFilesLocation"], oldData) {
+		locations["GameFilesLocation"] = steamDir
+	}
+	// PS3/PS4 não herdam a raiz antiga: o caminho vira vazio e o usuário
+	// aponta o dump (ou o workspace local, se quiser).
+	if sameLocation(locations["PS3GameFilesLocation"], oldData) {
+		locations["PS3GameFilesLocation"] = ""
+	}
+	if sameLocation(locations["PS4GameFilesLocation"], oldData) {
+		locations["PS4GameFilesLocation"] = ""
+	}
+}
+
+// cleanupEmptyWorkspaceDirs remove <exec>/data/ps3|ps4 quando estão vazios e
+// sem caminho configurado. Eles não são workspaces padrão; foram criados pela
+// migração antiga e não devem aparecer no app.
+func cleanupEmptyWorkspaceDirs(locations map[string]string, execDir string) {
+	for _, platform := range []common.Platform{common.PlatformPS3, common.PlatformPS4} {
+		if strings.TrimSpace(locations[common.PlatformLocationKey(platform)]) != "" {
+			continue
+		}
+		dir := dataPlatformDir(execDir, platform)
+		entries, err := os.ReadDir(dir)
+		if err != nil || len(entries) > 0 {
+			continue
+		}
+		if err := os.Remove(dir); err == nil {
+			common.LogVerbose("data: workspace vazio removido: %s", dir)
+		}
+	}
+}
+
+// migrateModsLayout move a árvore de jogo que ficou DIRETO em <mods>/
+// (<mods>/{ffx_ps2,ffx_data,ffx-2_data}) para <mods>/steam/, o subtree da
+// plataforma. Depois disto o layout antigo não é mais lido.
+func migrateModsLayout(locations map[string]string, execDir string) {
+	modsRoot := strings.TrimSpace(locations["ModsLocation"])
+	if modsRoot == "" {
+		modsRoot = filepath.Join(execDir, common.DirData, common.ModsFolderName)
+	}
+	if !dirHasGameTree(modsRoot) {
+		return
+	}
+	steamMods := filepath.Join(modsRoot, common.PlatformSteam.String())
+	if err := os.MkdirAll(steamMods, 0o755); err != nil {
+		common.LogWarning("mods: migração para %s falhou ao criar a pasta: %v", steamMods, err)
+		return
+	}
+	for _, name := range gameTreeDirs {
+		src := filepath.Join(modsRoot, name)
+		if st, err := os.Stat(src); err != nil || !st.IsDir() {
+			continue
+		}
+		dst := filepath.Join(steamMods, name)
+		if st, err := os.Stat(dst); err == nil && st.IsDir() {
+			common.LogWarning("mods: %s já existe; %s antigo não será mesclado", dst, src)
+			continue
+		}
+		if err := os.Rename(src, dst); err != nil {
+			common.LogWarning("mods: migração de %s para %s falhou: %v", src, dst, err)
+			continue
+		}
+		common.LogVerbose("mods: %s migrado para %s", src, dst)
+	}
+}
+
+// gameTreeDirs são os diretórios que identificam uma árvore de jogo extraída.
+var gameTreeDirs = []string{"ffx_ps2", "ffx_data", "ffx-2_data"}
+
+// dirHasGameTree informa se dir contém ao menos uma das árvores do jogo.
+func dirHasGameTree(dir string) bool {
+	for _, name := range gameTreeDirs {
+		if st, err := os.Stat(filepath.Join(dir, name)); err == nil && st.IsDir() {
+			return true
+		}
+	}
+	return false
+}
+
+// migrateLegacySteamTree move as três árvores da raiz antiga para steamDir.
+// Devolve true quando moveu (ou quando o destino já tinha a árvore); false
+// quando não havia nada a mover ou a operação falhou.
+func migrateLegacySteamTree(oldData, steamDir string) bool {
+	if oldData == "" || steamDir == "" || sameLocation(oldData, steamDir) {
+		return false
+	}
+	if !dirHasGameTree(oldData) {
+		return false
+	}
+	if dirHasGameTree(steamDir) {
+		return true
+	}
+	if err := os.MkdirAll(steamDir, 0o755); err != nil {
+		common.LogWarning("data: migração para %s falhou ao criar a pasta: %v", steamDir, err)
+		return false
+	}
+	ok := true
+	for _, name := range gameTreeDirs {
+		src := filepath.Join(oldData, name)
+		if st, err := os.Stat(src); err != nil || !st.IsDir() {
+			continue
+		}
+		dst := filepath.Join(steamDir, name)
+		if err := os.Rename(src, dst); err != nil {
+			common.LogWarning("data: migração de %s para %s falhou: %v", src, dst, err)
+			ok = false
+		}
+	}
+	if ok {
+		common.LogVerbose("data: árvore Steam migrada para %s", steamDir)
+	}
+	return ok
+}
+
+// sameLocation compara dois caminhos sem diferenciar caixa (Windows).
+func sameLocation(a, b string) bool {
+	a = strings.TrimSpace(a)
+	b = strings.TrimSpace(b)
+	if a == "" || b == "" {
+		return false
+	}
+	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+}
+
+// defaultModsDir é a raiz de mods padrão (<exec>/data/mods), usada quando a
+// chave está ausente/vazia e na migração de layout.
+func defaultModsDir() string {
+	return filepath.Join(common.GetExecDir(), common.DirData, common.ModsFolderName)
+}
+
+// ensureModsDerived preenche ModsLocation quando a chave está ausente/vazia.
 // Valores customizados do usuário nunca são sobrescritos.
+func ensureModsDerived(locations map[string]string) {
+	if strings.TrimSpace(locations["ModsLocation"]) != "" {
+		return
+	}
+	locations["ModsLocation"] = defaultModsDir()
+}
+
+// ensureTranslateDerived preenche TranslateLocation derivando do ModsLocation
+// atual quando a chave está ausente/vazia. Valores customizados do usuário
+// nunca são sobrescritos.
 func ensureTranslateDerived(locations map[string]string) {
 	if strings.TrimSpace(locations["TranslateLocation"]) != "" {
 		return
 	}
-	gameDir := strings.TrimSpace(locations["GameFilesLocation"])
-	if gameDir == "" {
-		gameDir = filepath.Join(common.GetExecDir(), common.DirData)
+	ensureModsDerived(locations)
+	locations["TranslateLocation"] = common.DefaultTranslatedDir(
+		strings.TrimSpace(locations["ModsLocation"]))
+}
+
+// ensureExportsDerived preenche ExportsLocation derivando do ModsLocation
+// atual quando a chave está ausente/vazia. O caminho é GLOBAL: a subpasta de
+// plataforma é acrescentada em runtime (<exports>/<plataforma>).
+func ensureExportsDerived(locations map[string]string) {
+	if strings.TrimSpace(locations["ExportsLocation"]) != "" {
+		return
 	}
-	locations["TranslateLocation"] = common.DefaultTranslatedDir(gameDir)
+	ensureModsDerived(locations)
+	locations["ExportsLocation"] = common.DefaultExportsDir(
+		strings.TrimSpace(locations["ModsLocation"]))
 }
 
 func (c *AppConfig) validateConfig() error {
@@ -117,18 +328,80 @@ func (c *AppConfig) validateConfig() error {
 	} else {
 		// Preenche chaves ausentes sem sobrescrever as definidas pelo usuário.
 		for key, defPath := range defaultLocations() {
-			if key == "TranslateLocation" {
+			if key == "TranslateLocation" || key == "ModsLocation" || key == "ExportsLocation" {
 				continue
 			}
-			if strings.TrimSpace(c.locations[key]) == "" {
+			current, exists := c.locations[key]
+			if !exists {
+				c.locations[key] = defPath
+				changed = true
+				continue
+			}
+			// Default só preenche vazio quando existe: PS3/PS4 vazios são um
+			// estado válido ("o usuário ainda não apontou a pasta").
+			if defPath != "" && strings.TrimSpace(current) == "" {
 				c.locations[key] = defPath
 				changed = true
 			}
 		}
-		// Translate deriva do gamefiles atual, não de constante fixa.
-		before := strings.TrimSpace(c.locations["TranslateLocation"])
-		ensureTranslateDerived(c.locations)
-		if strings.TrimSpace(c.locations["TranslateLocation"]) != before {
+	}
+
+	// Migração de layout. 0 → 1 reseta os três caminhos derivados do mods;
+	// 1 → 2 move a árvore compartilhada para data/steam; 2 → 3 move o mods
+	// direto para <mods>/steam e elimina o fallback ao layout antigo.
+	if c.layoutVersion < currentLayoutVersion {
+		execDir := common.GetExecDir()
+		if c.layoutVersion < 1 {
+			defaults := defaultLocations()
+			c.locations["ModsLocation"] = defaults["ModsLocation"]
+			c.locations["TranslateLocation"] = defaults["TranslateLocation"]
+			c.locations["ExportsLocation"] = defaults["ExportsLocation"]
+		}
+		if c.layoutVersion < 2 {
+			migrateDataLayout(c.locations, execDir)
+		}
+		if c.layoutVersion < 3 {
+			migrateModsLayout(c.locations, execDir)
+			cleanupEmptyWorkspaceDirs(c.locations, execDir)
+			// A árvore antiga que sobrou no <app>/data (migração 2 parcial)
+			// vai para data/steam; depois disto não há fallback.
+			migrateLegacySteamTree(filepath.Join(execDir, common.DirData),
+				dataPlatformDir(execDir, common.PlatformSteam))
+		}
+		c.layoutVersion = currentLayoutVersion
+		changed = true
+	}
+	// Chaves ausentes/vazias derivam dos defaults atuais (inclusive após a
+	// migração).
+	beforeMods := strings.TrimSpace(c.locations["ModsLocation"])
+	ensureModsDerived(c.locations)
+	if strings.TrimSpace(c.locations["ModsLocation"]) != beforeMods {
+		changed = true
+	}
+	beforeTranslate := strings.TrimSpace(c.locations["TranslateLocation"])
+	ensureTranslateDerived(c.locations)
+	if strings.TrimSpace(c.locations["TranslateLocation"]) != beforeTranslate {
+		changed = true
+	}
+	beforeExports := strings.TrimSpace(c.locations["ExportsLocation"])
+	ensureExportsDerived(c.locations)
+	if strings.TrimSpace(c.locations["ExportsLocation"]) != beforeExports {
+		changed = true
+	}
+
+	// Steam lê SEMPRE a árvore local <exec>/data/steam. O caminho do install/
+	// .vbf é o GameExeLocation; a pasta de dados do jogo não é fonte de texto
+	// e o layout antigo (<exec>/data) nunca é usado.
+	steamDir := dataPlatformDir(common.GetExecDir(), common.PlatformSteam)
+	if !sameLocation(c.locations["SteamGameFilesLocation"], steamDir) {
+		c.locations["SteamGameFilesLocation"] = steamDir
+		changed = true
+	}
+	// Um PS3/PS4 apontando para data/steam é config corrompida pelo switch
+	// antigo; limpa para não ler o Steam como console (o usuário reaponte).
+	for _, key := range []string{"PS3GameFilesLocation", "PS4GameFilesLocation"} {
+		if sameLocation(c.locations[key], steamDir) {
+			c.locations[key] = ""
 			changed = true
 		}
 	}
@@ -141,6 +414,25 @@ func (c *AppConfig) validateConfig() error {
 		if err := os.MkdirAll(dir, 0755); err != nil {
 			common.LogVerbose("Could not create directory %s (%v)", dir, err)
 		}
+	}
+
+	// Plataforma ausente → detectar da árvore de dados (marcadores PS3 ou
+	// o header da primeira textura); fica persistida no próximo ToJson.
+	if c.platform == "" {
+		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+		changed = true
+	}
+	// O caminho ATIVO (legado GameFilesLocation) acompanha a plataforma. PS3/PS4
+	// sem caminho apontado ficam VAZIOS (não herdam o do Steam).
+	activeLoc := c.GetPlatformLocation(c.GetPlatform())
+	if activeLoc != "" {
+		if c.locations["GameFilesLocation"] != activeLoc {
+			c.locations["GameFilesLocation"] = activeLoc
+			changed = true
+		}
+	} else if c.GetPlatform() != common.PlatformSteam && c.locations["GameFilesLocation"] != "" {
+		c.locations["GameFilesLocation"] = ""
+		changed = true
 	}
 
 	if changed {
@@ -157,6 +449,8 @@ func (c *AppConfig) MarshalJSON() ([]byte, error) {
 		EnableMods:      &c.enableMods,
 		GameExeLocation: c.gameExeLoc,
 		Theme:           c.theme,
+		Platform:        c.GetPlatform().String(),
+		LayoutVersion:   c.layoutVersion,
 	})
 }
 
@@ -167,13 +461,16 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	}
 	// Mescla sobre os defaults: chaves ausentes/vazias no arquivo
 	// mantêm os diretórios padrão em vez de zerarem a config.
-	// Translate vazio deriva do gamefiles (<game>/mods/translated).
+	// Translate/Exports vazios derivam do ModsLocation.
 	merged := defaultLocations()
-	// Remove o translate pré-derivado do default para que ele seja
-	// recalculado a partir do GameFilesLocation efetivo (arquivo ou default).
+	// Remove os pré-derivados do default para serem recalculados a partir do
+	// ModsLocation/TranslateLocation/ExportsLocation efetivos (arquivo ou
+	// default).
 	delete(merged, "TranslateLocation")
+	delete(merged, "ModsLocation")
+	delete(merged, "ExportsLocation")
 	for key, path := range aux.Locations {
-		if key == "TranslateLocation" {
+		if key == "TranslateLocation" || key == "ModsLocation" || key == "ExportsLocation" {
 			continue
 		}
 		// Só entra o que o schema atual conhece (merged nasce com os
@@ -187,12 +484,46 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 			merged[key] = path
 		}
 	}
+	// Compatibilidade com configs antigas: a chave por plataforma pode não
+	// existir e o caminho ativo mora no GameFilesLocation legado. Herda para
+	// a plataforma persistida (ou detectada) sem vazar entre plataformas.
+	legacy := strings.TrimSpace(aux.Locations["GameFilesLocation"])
+	if legacy != "" {
+		platform := common.ParsePlatform(aux.Platform)
+		if strings.TrimSpace(aux.Platform) == "" {
+			platform = common.DetectPlatform(legacy)
+		}
+		if platform == common.PlatformSteam {
+			if _, ok := aux.Locations["SteamGameFilesLocation"]; !ok {
+				merged["SteamGameFilesLocation"] = legacy
+			}
+		} else {
+			key := common.PlatformLocationKey(platform)
+			if _, ok := aux.Locations[key]; !ok {
+				merged[key] = legacy
+			}
+		}
+	}
+	// Config antigo sem ModsLocation: usa o default ao lado do app; um valor
+	// persistido continua valendo (a migração de layout só roda no
+	// validateConfig, com o marcador LayoutVersion).
+	if p := strings.TrimSpace(aux.Locations["ModsLocation"]); p != "" {
+		merged["ModsLocation"] = p
+	} else {
+		ensureModsDerived(merged)
+	}
 	if p := strings.TrimSpace(aux.Locations["TranslateLocation"]); p != "" {
 		merged["TranslateLocation"] = p
 	} else {
 		ensureTranslateDerived(merged)
 	}
+	if p := strings.TrimSpace(aux.Locations["ExportsLocation"]); p != "" {
+		merged["ExportsLocation"] = p
+	} else {
+		ensureExportsDerived(merged)
+	}
 	c.locations = merged
+	c.layoutVersion = aux.LayoutVersion
 	c.gameVersion = aux.GameVersion
 	// Caminho do executável: vazio mantém "sem VBF configurado" (a árvore
 	// vbf simplesmente não aparece na sidebar).
@@ -209,6 +540,20 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	switch theme := strings.TrimSpace(aux.Theme); theme {
 	case "dark", "light":
 		c.theme = theme
+	}
+	// Platform ausente → detectar da árvore já mesclada (mantém a escolha
+	// explícita do usuário quando presente).
+	if p := strings.TrimSpace(aux.Platform); p != "" {
+		c.platform = common.ParsePlatform(p)
+	} else {
+		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+	}
+	// Migração de config antigo: o GameFilesLocation legado vira o caminho da
+	// plataforma ativa quando ela ainda não tem um.
+	if c.platformLocation(c.platform) == "" {
+		if legacy := strings.TrimSpace(c.locations["GameFilesLocation"]); legacy != "" {
+			c.locations[common.PlatformLocationKey(c.platform)] = legacy
+		}
 	}
 	return nil
 }
@@ -279,6 +624,11 @@ func (c *AppConfig) GetLocations() map[string]string {
 }
 
 func (c *AppConfig) GetLocation(name string) string {
+	if name == "GameFilesLocation" {
+		if p := c.platformLocation(c.GetPlatform()); p != "" {
+			return p
+		}
+	}
 	return c.locations[name]
 }
 
@@ -287,6 +637,44 @@ func (c *AppConfig) SetLocation(name, path string) {
 		c.locations = make(map[string]string)
 	}
 	c.locations[name] = path
+	// GameFilesLocation é o caminho ATIVO: gravar nele também grava na
+	// plataforma corrente (o input da UI é sempre o da plataforma ativa).
+	if name == "GameFilesLocation" {
+		c.locations[common.PlatformLocationKey(c.GetPlatform())] = path
+	}
+	_ = c.ToJson()
+}
+
+// GetPlatformLocation devolve o último caminho apontado pelo usuário para a
+// plataforma ("" = ainda não apontado; o app não herda o caminho da outra).
+func (c *AppConfig) GetPlatformLocation(platform common.Platform) string {
+	return c.platformLocation(platform)
+}
+
+func (c *AppConfig) platformLocation(platform common.Platform) string {
+	if c.locations == nil {
+		return ""
+	}
+	if v := strings.TrimSpace(c.locations[common.PlatformLocationKey(platform)]); v != "" {
+		return v
+	}
+	// Compatibilidade: Steam herda o GameFilesLocation legado/default.
+	if platform == common.PlatformSteam {
+		return strings.TrimSpace(c.locations["GameFilesLocation"])
+	}
+	return ""
+}
+
+// SetPlatformLocation persiste o caminho da plataforma; quando ela é a ativa,
+// sincroniza o GameFilesLocation legado.
+func (c *AppConfig) SetPlatformLocation(platform common.Platform, path string) {
+	if c.locations == nil {
+		c.locations = make(map[string]string)
+	}
+	c.locations[common.PlatformLocationKey(platform)] = path
+	if c.GetPlatform() == platform {
+		c.locations["GameFilesLocation"] = path
+	}
 	_ = c.ToJson()
 }
 
@@ -307,6 +695,26 @@ func (c *AppConfig) SetEnableMods(enabled bool) {
 // filha de HTML embutido, que não têm acesso ao localStorage).
 func (c *AppConfig) GetTheme() string {
 	return c.theme
+}
+
+// GetPlatform devolve a plataforma ativa. Config antigo sem o campo detecta
+// da árvore de dados na primeira leitura.
+func (c *AppConfig) GetPlatform() common.Platform {
+	if c.platform == "" {
+		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+	}
+	return c.platform
+}
+
+// SetPlatform persiste a escolha explícita (PS3/Steam).
+func (c *AppConfig) SetPlatform(platform common.Platform) {
+	c.platform = platform
+	common.SetCurrentPlatform(platform)
+	// O caminho ATIVO acompanha a plataforma DESTINO. PS3/PS4 sem caminho
+	// ficam vazios; Steam usa sempre data/steam. Sem isto o SetPlatform do
+	// backend lia o caminho da plataforma anterior e o PS3 herdava o Steam.
+	c.locations["GameFilesLocation"] = c.GetPlatformLocation(platform)
+	_ = c.ToJson()
 }
 
 // SetTheme persiste o tema escolhido no frontend. Valor fora de

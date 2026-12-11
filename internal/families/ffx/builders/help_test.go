@@ -23,7 +23,8 @@ import (
 // edita e regrava os binários sem tocar nos fixtures.
 func seedTempHelpRoot(t *testing.T) string {
 	t.Helper()
-	fixtureRoot := fixtures.Path("FFX", "binary")
+	fixtureRoot := fixtures.RequireTree(t, "FFX")
+
 	tempRoot := tempdir.TempDir(t)
 	if err := os.CopyFS(tempRoot, os.DirFS(fixtureRoot)); err != nil {
 		t.Fatalf("copy fixture: %v", err)
@@ -43,9 +44,11 @@ func helpFilePathIn(root, dir, name string) string {
 	return filepath.Join(root, "ffx_ps2", "ffx", "master", "new_uspc", "help", dir, name+".sps2")
 }
 
-// modsHelpPathIn é o destino de gravação (árvore mods/, padrão dos formatos).
+// modsHelpPathIn é o destino de gravação (árvore mods/ da plataforma ativa,
+// padrão dos formatos). O root do parâmetro é o GameFilesRoot do teste.
 func modsHelpPathIn(root, dir, name string) string {
-	return filepath.Join(root, "mods", "ffx_ps2", "ffx", "master", "new_uspc", "help", dir, name+".sps2")
+	return filepath.Join(root, "mods", common.CurrentPlatform().String(),
+		"ffx_ps2", "ffx", "master", "new_uspc", "help", dir, name+".sps2")
 }
 
 func TestBuildHelpDTOKeysAndRows(t *testing.T) {
@@ -221,7 +224,7 @@ func TestApplyHelpDTORewritesBinary(t *testing.T) {
 	}
 }
 
-// Round-trip pelo artefato: export JSON+strings em mods/edits → read → apply
+// Round-trip pelo artefato: export JSON+strings em mods/exports → read → apply
 // sem mudanças → nenhum binário é gravado em mods/ (original preservado).
 func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 	root := seedTempHelpRoot(t)
@@ -251,10 +254,10 @@ func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 		t.Fatalf("write strings: %v", err)
 	}
 	// Artefato ÚNICO por versão: 1 JSON + 1 .strings com os 6 painéis.
-	editsDir := filepath.Join(root, "mods", "edits")
+	exportsDir := common.ModsExportsDir()
 	for _, p := range []string{jp, sp} {
-		if filepath.Dir(p) != editsDir {
-			t.Fatalf("artefato fora de mods/edits: %s", p)
+		if filepath.Dir(p) != exportsDir {
+			t.Fatalf("artefato fora de mods/exports: %s", p)
 		}
 	}
 	// Nome único com sufixo de versão (padrão dos demais kinds); as entradas

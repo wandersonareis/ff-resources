@@ -49,11 +49,11 @@ type TagCatalog struct {
 	Tags    []TagCatalogEntry `json:"tags"`
 }
 
-// tagFrequencyPath resolve mods/edits/tag_frequency_<v>.json (mesmo diretório
+// tagFrequencyPath resolve mods/exports/tag_frequency_<v>.json (mesmo diretório
 // dos artefatos de export).
 func tagFrequencyPath(version common.GameVersion) string {
 	name := common.WithVersionSuffixFor("tag_frequency.json", version)
-	return filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", name)
+	return filepath.Join(common.ModsExportsDir(), name)
 }
 
 // loadTagFrequency lê o ranking de uso. Ausente ou ilegível → mapa vazio

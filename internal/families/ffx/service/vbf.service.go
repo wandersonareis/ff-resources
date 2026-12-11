@@ -68,6 +68,10 @@ func gameExePath() string {
 // vbfSearchDirs devolve os diretórios varridos por *.vbf: a pasta do
 // executável e a pasta data/ ao lado dele.
 func vbfSearchDirs() []string {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		// PS3 usa PSARC (overlay), não .vbf: sem raízes VBF na sidebar.
+		return nil
+	}
 	exe := gameExePath()
 	if exe == "" {
 		return nil
@@ -134,6 +138,9 @@ var (
 // a descoberta é barata, então é refeita a cada chamada — o exe pode ter
 // mudado de lugar.
 func vbfArchiveFor(p string) (*vbf.Archive, error) {
+	if common.CurrentPlatform() != common.PlatformSteam {
+		return nil, fmt.Errorf("plataforma %s usa PSARC, não .vbf", common.CurrentPlatform())
+	}
 	abs, err := filepath.Abs(strings.TrimSpace(p))
 	if err != nil {
 		return nil, err
@@ -229,15 +236,15 @@ func isContentVbf(name string) bool {
 }
 
 // modsTreeIgnored são subdiretórios de mods/ que NÃO são arquivos do jogo:
-// artefatos de export (edits/), imagens extraídas (images/) e a árvore de
+// artefatos de export (exports/), imagens extraídas (images/) e a árvore de
 // tradução reimportável (translated/). Tudo o resto em mods/ é o espelho de
 // um caminho do jogo.
 var modsTreeIgnored = map[string]bool{
-	"edits":              true,
-	common.ModsImagesDir: true,
-	"translated":         true,
-	"extracted":          true,
-	"reimported":         true,
+	common.ModsExportsDirName: true,
+	common.ModsImagesDir:      true,
+	common.ModsTranslatedDir:  true,
+	"extracted":               true,
+	"reimported":              true,
 }
 
 // vbfSyncSeen guarda a assinatura (lista ordenada dos órfãos) já avisada
@@ -279,7 +286,7 @@ func (s *MetadataService) checkVbfSync(roots []common.VbfRoot) {
 	}
 	scope := strings.Join(keys, "\n")
 
-	modsRoot := filepath.Join(common.GameFilesRoot, common.ModsFolder)
+	modsRoot := common.ModsDirFor()
 	if info, err := os.Stat(modsRoot); err != nil || !info.IsDir() {
 		return // mods/ ainda não existe: nada a comparar
 	}
@@ -657,6 +664,23 @@ func (s *MetadataService) ApplyVbfTextCollection(vbfPath, kind string, version c
 // mods/ — o container não tem API de escrita e o guard de escrita recusa
 // qualquer alvo fora de mods/ dentro da árvore do jogo.
 func applyVbfCollectionInSession(vbfPath, kind string, version common.GameVersion, c dto.Collection) error {
+	// O save roda fora do escopo de leitura do clique. Instala a fonte de
+	// EXISTÊNCIA da sessão para os writers gravarem só caminhos que o jogo
+	// carrega (o overlay não é lido; só responde Exists).
+	if paths := vbfSessionSourcePaths(vbfPath); len(paths) > 0 {
+		overlay := make(map[string][]byte, len(paths))
+		for _, p := range paths {
+			overlay[p] = nil
+		}
+		return common.WithVbfSource(overlay, func() error {
+			return applyVbfCollectionScoped(vbfPath, kind, version, c)
+		})
+	}
+	return applyVbfCollectionScoped(vbfPath, kind, version, c)
+}
+
+// applyVbfCollectionScoped é o applier do kind com o escopo da sessão.
+func applyVbfCollectionScoped(vbfPath, kind string, version common.GameVersion, c dto.Collection) error {
 	base := filepath.Base(vbfPath)
 	switch kind {
 	case KindEvents, KindBattleText, KindCloud, KindTutorial, KindMenuMain:

@@ -3,6 +3,7 @@ package services
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
@@ -170,5 +171,56 @@ func TestFilterCandidatesByVersion(t *testing.T) {
 	kept, skipped := filterCandidatesByVersion(candidates, common.GameVersionFFX)
 	if len(kept) != 1 || kept[0].Name != "ffx.json" || skipped != 1 {
 		t.Fatalf("kept=%v skipped=%d, esperado só ffx.json e 1 ignorado", kept, skipped)
+	}
+}
+
+// TestPreviewTranslatedIgnoresOtherTabsSilently: artefatos de outra versão e
+// de expansão (Eternal Calm/Last Mission) são ignorados em silêncio — nada no
+// quadro de avisos; o artefato da aba ativa continua no lote.
+func TestPreviewTranslatedIgnoresOtherTabsSilently(t *testing.T) {
+	root := setupTranslatedRoot(t, common.GameVersionFFX)
+	prevRoot, prevMods := common.GameFilesRoot, common.ModsRoot()
+	t.Cleanup(func() {
+		common.SetGameFilesRoot(prevRoot)
+		common.SetModsRoot(prevMods)
+	})
+	common.SetGameFilesRoot(tempdir.TempDir(t))
+	common.SetModsRoot(filepath.Join(t.TempDir(), "mods"))
+
+	seedEventsSynthetic(common.GameVersionFFX, "azit0000", []string{"Hello"})
+	ensureEventSource(t, common.GameVersionFFX, "azit0000")
+	writeTranslatedArtifact(t, filepath.Join(root, "text", "normal.json"),
+		translatedTestCollection("Ola"), common.ArtifactOptions(nil))
+
+	exp := translatedTestCollection("Ola")
+	delete(exp, "azit0000")
+	exp["scene1"] = dto.FileEntry{
+		Metadata: dto.Metadata{Key: "ffx/event/obj_ps3/sc/scene1/scene1.bin", ID: "scene1"},
+		Rows:     []dto.TextRow{{Index: 0, Source: "Hello", Target: "Ola"}},
+	}
+	writeTranslatedArtifact(t, filepath.Join(root, "text", "eternalcalm.json"),
+		exp, common.ArtifactOptions(nil))
+
+	other := dto.Collection{
+		"azit0000": {
+			Metadata: dto.Metadata{Key: "ffx2/event/obj_ps3/az/azit0000/azit0000.bin", ID: "azit0000"},
+			Rows:     []dto.TextRow{{Index: 0, Source: "Hello", Target: "Ola"}},
+		},
+	}
+	writeTranslatedArtifact(t, filepath.Join(root, "text", "ffx2.json"),
+		other, common.ArtifactOptions(nil))
+
+	batch, err := NewMetadataService(nil).PreviewImportTranslated(
+		common.GameVersionFFX, []string{"events"}, "json")
+	if err != nil {
+		t.Fatalf("PreviewImportTranslated: %v", err)
+	}
+	if len(batch.Files) != 1 || batch.Files[0] != "normal.json" {
+		t.Fatalf("files = %v, esperado só normal.json", batch.Files)
+	}
+	for _, w := range batch.Warnings {
+		if strings.Contains(w, "outra versão") || strings.Contains(w, "Eternal Calm") {
+			t.Fatalf("aviso de outra aba não deveria aparecer: %q", w)
+		}
 	}
 }

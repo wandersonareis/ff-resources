@@ -40,10 +40,12 @@ var _ = Describe("MetadataService", Ordered, func() {
 		Expect(testcommon.SetBuildBinPath()).To(Succeed())
 		common.SetCurrentGameVersion(common.GameVersionFFX2)
 
-		rootDir = testcommon.GetTestDataRootDirectory()
-		Expect(rootDir).NotTo(BeEmpty(), "Project root directory should not be empty")
+		rootDir = testcommon.TreeFor("FFX-2")
+		if rootDir == "" {
+			Skip("fixtures do FFX-2 indisponíveis — suite abortada (nenhuma árvore de jogo encontrada)")
+		}
 
-		srcTree := filepath.Join(rootDir, "FFX-2", "binary")
+		srcTree := rootDir
 
 		var err error
 		tmpRoot, err = os.MkdirTemp("", "metadata_service")
@@ -64,7 +66,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		// Copia a árvore do FFX (jogo-pai do eternalcalm) e semeia um
 		// evento no grupo "sc" (sc/scene*.bin — Eternal Calm) para cobrir
 		// a régua espelhada: ffx esconde "sc", eternalcalm só o mostra.
-		ffxSrc := filepath.Join(rootDir, "FFX", "binary", "ffx_ps2")
+		ffxSrc := filepath.Join(testcommon.TreeFor("FFX"), "ffx_ps2")
 		Expect(os.CopyFS(filepath.Join(gameLocation, "ffx_ps2"), os.DirFS(ffxSrc))).To(Succeed())
 		ffxObjRoot := filepath.Join(gameLocation, "ffx_ps2", "ffx", "master", "new_uspc", "event", "obj_ps3")
 		sceneData, err := os.ReadFile(filepath.Join(ffxObjRoot, "az", "azit0000", "azit0000.bin"))
@@ -199,7 +201,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		Expect(err).NotTo(HaveOccurred())
 		binary, err := accessor.ReadBytes()
 		Expect(err).NotTo(HaveOccurred())
-		modsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, rel)
+		modsPath := filepath.Join(common.ModsDirFor(), rel)
 		Expect(os.MkdirAll(filepath.Dir(modsPath), 0o755)).To(Succeed())
 		Expect(os.WriteFile(modsPath, binary, 0o644)).To(Succeed())
 		defer os.Remove(modsPath)
@@ -370,7 +372,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		p, ok := dto.ParseKey(entry.Metadata.Key)
 		Expect(ok).To(BeTrue())
 		Expect(p.LocalizationPattern).NotTo(BeEmpty())
-		modBinary := filepath.Join(gameLocation, "mods", "ffx_ps2", "ffx2", "master",
+		modBinary := filepath.Join(common.ModsDirFor(), "ffx_ps2", "ffx2", "master",
 			"new_uspc", filepath.FromSlash(p.LocalizationPattern))
 		_, statErr := os.Stat(modBinary)
 		Expect(statErr).NotTo(HaveOccurred(),
@@ -489,7 +491,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		rel := filepath.FromSlash("ffx-2_data/gamedata/ps3data/lockit/ffx2_loc_kit_ps3_us.bin")
 		orig, err := os.ReadFile(filepath.Join(gameLocation, rel))
 		Expect(err).NotTo(HaveOccurred())
-		mod, err := os.ReadFile(filepath.Join(gameLocation, "mods", rel))
+		mod, err := os.ReadFile(filepath.Join(common.ModsDirFor(), rel))
 		Expect(err).NotTo(HaveOccurred())
 		origLines := bytes.Split(orig, []byte("\n"))
 		modLines := bytes.Split(mod, []byte("\n"))

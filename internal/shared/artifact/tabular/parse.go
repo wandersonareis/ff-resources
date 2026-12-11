@@ -128,6 +128,24 @@ func ParseV2(rows []Row, opts formatters.Options) (dto.Collection, error) {
 }
 
 func ParseV2Info(rows []Row, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return parseV2Info(rows, opts, false)
+}
+
+// ParseV3 reconstrói a Collection da gramática v3 (v2 + coluna row_key).
+func ParseV3(rows []Row, opts formatters.Options) (dto.Collection, error) {
+	c, _, err := ParseV3Info(rows, opts)
+	return c, err
+}
+
+func ParseV3Info(rows []Row, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
+	return parseV2Info(rows, opts, true)
+}
+
+func parseV2Info(rows []Row, opts formatters.Options, withKey bool) (dto.Collection, formatters.DocumentInfo, error) {
+	version := V2
+	if withKey {
+		version = V3
+	}
 	srcLang, trgLang := "", ""
 	srcCount, trgCount := 0, 0
 	for _, r := range rows {
@@ -225,7 +243,7 @@ func ParseV2Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 		}
 
 		var hashMap, textMap map[string]string
-		var source, target string
+		var source, target, rowKeyValue string
 		var divergent bool
 		for i := range entry.Rows {
 			if formatters.RowMatches(entry.Rows[i], index, name, opts) {
@@ -234,7 +252,13 @@ func ParseV2Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 				source = entry.Rows[i].Source
 				target = entry.Rows[i].Target
 				divergent = entry.Rows[i].Divergent
+				rowKeyValue = entry.Rows[i].Key
 				break
+			}
+		}
+		if withKey && len(rec) > ColRowKey {
+			if k := strings.TrimSpace(rec[ColRowKey]); k != "" {
+				rowKeyValue = k
 			}
 		}
 		if hashMap == nil {
@@ -255,6 +279,11 @@ func ParseV2Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 		}
 		if opts.IdentityOf() == dto.IdentityKey {
 			row.Key = name
+			if rowKeyValue != "" {
+				row.Key = rowKeyValue
+			}
+		} else {
+			row.Key = rowKeyValue
 		}
 		switch {
 		case srcLang != "" && lang == srcLang:
@@ -278,7 +307,7 @@ func ParseV2Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 		c[k] = entry
 	}
 	return c, formatters.DocumentInfo{
-		FormatVersion: int(V2),
+		FormatVersion: int(version),
 		SourceLang:    srcLang,
 		TargetLang:    trgLang,
 		Declared:      srcLang != "" && trgLang != "",

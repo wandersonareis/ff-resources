@@ -5,8 +5,38 @@
 package dialog
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+// existingDir normaliza a pasta INICIAL do seletor: devolve o próprio caminho
+// quando é uma pasta existente, a pasta do arquivo quando é um arquivo, ou o
+// ancestral existente mais próximo. Sem isso o diálogo NEM ABRE: o Wails
+// aplica a pasta via IFileDialog::SetFolder (SHCreateItemFromParsingName), que
+// falha para caminho inexistente — o caso da saída sugerida do repack
+// (<mods>/repack/<plataforma>), que só é criada no build. "" = sem sugestão.
+func existingDir(dir string) string {
+	current := filepath.Clean(strings.TrimSpace(dir))
+	if current == "" || current == "." {
+		return ""
+	}
+	for {
+		if info, err := os.Stat(current); err == nil {
+			if info.IsDir() {
+				return current
+			}
+			return filepath.Dir(current)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return ""
+		}
+		current = parent
+	}
+}
 
 // PickDirectory abre o seletor nativo de PASTA com o título e a pasta inicial
 // pedidos. Devolve "" fora do ciclo de vida do app e no cancelamento.
@@ -21,7 +51,7 @@ func PickDirectory(title, defaultDirectory string) string {
 	}
 	selection, err := app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		Title:                title,
-		Directory:            defaultDirectory,
+		Directory:            existingDir(defaultDirectory),
 		CanChooseFiles:       false,
 		CanChooseDirectories: true,
 	}).PromptForSingleSelection()
@@ -41,7 +71,7 @@ func PickFile(title, defaultDirectory string, filters ...application.FileFilter)
 	}
 	selection, err := app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
 		Title:     title,
-		Directory: defaultDirectory,
+		Directory: existingDir(defaultDirectory),
 		Filters:   filters,
 	}).PromptForSingleSelection()
 	if err != nil {
@@ -59,7 +89,7 @@ func PickSave(title, defaultDirectory, filename string, filters ...application.F
 	}
 	selection, err := app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
 		Title:     title,
-		Directory: defaultDirectory,
+		Directory: existingDir(defaultDirectory),
 		Filename:  filename,
 		Filters:   filters,
 	}).PromptForSingleSelection()

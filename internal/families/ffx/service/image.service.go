@@ -18,7 +18,7 @@ import (
 // imageModsPath devolve o caminho ABSOLUTO do container em mods/
 // (como o import de texto mostra no log: mods/ffx_ps2/...).
 func imageModsPath(version common.GameVersion, id string) string {
-	return filepath.Join(common.GameFilesRoot, common.ModsFolder, ddsphyre.RelPath(version, id))
+	return common.ModsPathFor(ddsphyre.RelPath(version, id))
 }
 
 // IMAGENS (.dds.phyre)
@@ -772,7 +772,7 @@ func (s *MetadataService) saveImage(kind, id, format, destPath string, version c
 // modsImagesRoot devolve a raiz dos artefatos de imagem em mods/ — a versão
 // (ffx_ps2, ffxhd_ps3, …) e o id entram abaixo dela.
 func modsImagesRoot() string {
-	return filepath.Join(common.GameFilesRoot, common.ModsFolder, common.ModsImagesDir)
+	return common.ModsImagesRoot()
 }
 
 // SaveImageTo grava .dds ou .png em destRoot PRESERVANDO o caminho interno da
@@ -834,7 +834,7 @@ func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version
 // Cria o diretório se faltar (mods/ é gravável); id inválido cai na raiz de
 // imagens.
 func ImageWorkDir(version common.GameVersion, id string) string {
-	root := filepath.Join(common.GameFilesRoot, common.ModsFolder, common.ModsImagesDir)
+	root := common.ModsImagesRoot()
 	if !ddsphyre.ValidID(id) {
 		_ = common.EnsurePathExists(root)
 		return root

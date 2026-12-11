@@ -28,6 +28,7 @@ func importArtifactGravaBinarioFixture(t *testing.T) (*MetadataService, string) 
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
+	ensureEventSource(t, common.GameVersionFFX2, "zev001")
 
 	raw, err := NewMetadataService(nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
 	if err != nil {
@@ -74,7 +75,7 @@ func TestImportFileLogPorBinario(t *testing.T) {
 
 	// O binário de zev001 foi gravado nas 8 localizações: UMA linha, com o
 	// destino da localização padrão (us).
-	us := filepath.Join(common.GameFilesRoot, common.ModsFolder,
+	us := filepath.Join(common.ModsDirFor(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)),
 		filepath.FromSlash("event/obj_ps3/ze/zev001/zev001.bin"))
 	var found bool
@@ -117,11 +118,11 @@ func TestImportFileLogFalhaDeGravacao(t *testing.T) {
 	// Pré-cria os destinos do binário (uma por localização) como
 	// somente-leitura: a gravação do apply falha com acesso negado e o
 	// destino continua sendo o de sempre.
-	us := filepath.Join(common.GameFilesRoot, common.ModsFolder,
+	us := filepath.Join(common.ModsDirFor(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)),
 		filepath.FromSlash("event/obj_ps3/ze/zev001/zev001.bin"))
 	for _, loc := range common.SupportedLanguageCodes() {
-		dst := filepath.Join(common.GameFilesRoot, common.ModsFolder,
+		dst := filepath.Join(common.ModsDirFor(),
 			filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, loc)),
 			filepath.FromSlash("event/obj_ps3/ze/zev001/zev001.bin"))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {

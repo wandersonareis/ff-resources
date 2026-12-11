@@ -2,7 +2,7 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { SearchControl } from '@/components/entry-view/content-tree/search-control';
 import {
   ContentTreeProvider,
@@ -10,6 +10,8 @@ import {
 } from '@/components/entry-view/content-tree/tree-context';
 import { type TreeGroup, TreeList } from '@/components/entry-view/content-tree/tree-list';
 import { Button } from '@/components/ui/button';
+import { useAppConfig } from '@/lib/ffx/config-store';
+import { dataGroupLabel, showsDataGroup } from '@/lib/ffx/content-tree/groups';
 import { menuTargetOf, type TreeCtxNode } from '@/lib/ffx/content-tree/menu-target';
 import { buildContentRoots, highlightedNodeId, type SideNode } from '@/lib/ffx/content-tree/model';
 import type { EntryKind } from '@/lib/ffx/display-names';
@@ -25,6 +27,7 @@ import {
 import { EntryActionsMenu } from '../entry-actions-menu';
 import type { EntryView } from '../entry-view-store';
 import { SearchDialog } from '../search/search-dialog';
+import { PsarcMissing } from './psarc-missing';
 import { useContentTreeActions } from './use-content-tree-actions';
 import { useContentTreeHotkeys } from './use-content-tree-hotkeys';
 import { VbfExtractDialog, type VbfExtractRequest } from './vbf-extract-dialog';
@@ -155,19 +158,44 @@ export function ContentTree({ view }: { view: EntryView }) {
     actions.consumeRevealedNode();
   }, [revealedNodeId, actions]);
 
-  const vbfExpected = hasOwnVbfContainer(version);
+  const appConfig = useAppConfig();
+  const capabilities = useSelector(store, (s) => s.contentCapabilities);
+  // A fachada decide o formato da plataforma; a UI não pergunta a plataforma.
+  const isPsarc = capabilities?.format === 'psarc';
+  const psarcName = appConfig.psarcPath.split(/[\\/]/).pop() ?? '';
+  // PS3/PS4 não têm .vbf: o mesmo grupo da sidebar mostra a árvore do PSARC
+  // ativo (ffx_data/, ffx_ps2/…), somente leitura. No PS4 o nome é a P1 e o
+  // total de partes vem do snapshot.
+  let containerGroupLabel = capabilities?.label ?? 'Containers .vbf';
+  if (isPsarc && psarcName !== '') {
+    let partsSuffix = '';
+    if (appConfig.psarcParts > 1) {
+      partsSuffix = `, ${appConfig.psarcParts} partes`;
+    }
+    containerGroupLabel = `PSARC (${psarcName}${partsSuffix})`;
+  }
+  const vbfExpected = hasOwnVbfContainer(version) && !isPsarc;
+  let vbfEmptyContent: ReactNode;
+  if (vbfStatus === 'ready' && isPsarc && vbfRoots.length === 0) {
+    vbfEmptyContent = <PsarcMissing />;
+  }
+  if (vbfStatus === 'ready' && !isPsarc && vbfExpected) {
+    vbfEmptyContent = <VbfMissing />;
+  }
+  // Grupo de kinds da árvore LOCAL: só existe quando <app>/data/<plataforma>
+  // tem binários no disco (has_local_data). O conteúdo do .vbf/PSARC não
+  // conta — ele já é navegável no grupo do container acima.
+  const dataLabel = dataGroupLabel(appConfig.platform);
   const groups: TreeGroup[] = [
     {
       id: 'vbf',
-      label: 'Containers .vbf',
+      label: containerGroupLabel,
       nodes: vbfRoots,
-      emptyContent: vbfStatus === 'ready' && vbfExpected ? <VbfMissing /> : undefined,
+      emptyContent: vbfEmptyContent,
     },
-    {
-      id: 'data',
-      label: vbfRoots.length > 0 ? 'Arquivos de data/' : undefined,
-      nodes: contentRoots,
-    },
+    ...(showsDataGroup(capabilities)
+      ? [{ id: 'data', label: dataLabel, nodes: contentRoots }]
+      : []),
   ];
 
   return (

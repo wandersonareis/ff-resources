@@ -31,8 +31,9 @@ func testZtrBlob(t *testing.T, ids []string, texts []string) []byte {
 }
 
 // TestExportArtifactDedupAndMetadata confere que o FF13 usa o MESMO motor de
-// serialização do shared: metadata por unidade (key/id/row_count/files) e
-// dedup de texto repetido em ref "$hash", com a identidade por chave.
+// serialização do shared: metadata por unidade (key/id/row_count/files) e o
+// formato v3 autocontido (source/target literais, sem ref de dedup), com a
+// identidade por chave.
 func TestExportArtifactDedupAndMetadata(t *testing.T) {
 	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
@@ -58,14 +59,19 @@ func TestExportArtifactDedupAndMetadata(t *testing.T) {
 
 	var doc map[string]struct {
 		Metadata struct {
-			Key      string            `json:"key"`
-			ID       string            `json:"id"`
-			RowCount int               `json:"row_count"`
-			Files    map[string]string `json:"files"`
+			Key           string            `json:"key"`
+			ID            string            `json:"id"`
+			RowCount      int               `json:"row_count"`
+			Files         map[string]string `json:"files"`
+			FormatVersion int               `json:"format_version"`
+			SourceLang    string            `json:"source_lang"`
+			TargetLang    string            `json:"target_lang"`
 		} `json:"metadata"`
 		Rows []struct {
-			Key  string            `json:"key"`
-			Text map[string]string `json:"text"`
+			Key    string            `json:"key"`
+			Source string            `json:"source"`
+			Target string            `json:"target"`
+			Text   map[string]string `json:"text"`
 		} `json:"rows"`
 	}
 	if err := json.Unmarshal(raw, &doc); err != nil {
@@ -75,7 +81,6 @@ func TestExportArtifactDedupAndMetadata(t *testing.T) {
 		t.Fatalf("entradas: %d, quer 2 (%s)", len(doc), raw)
 	}
 
-	var literal, refs int
 	for id, entry := range doc {
 		if entry.Metadata.Key == "" || entry.Metadata.ID == "" {
 			t.Errorf("%s: metadata incompleta: %+v", id, entry.Metadata)
@@ -86,22 +91,24 @@ func TestExportArtifactDedupAndMetadata(t *testing.T) {
 		if len(entry.Metadata.Files) == 0 {
 			t.Errorf("%s: metadata.files vazio", id)
 		}
+		if entry.Metadata.FormatVersion != 3 {
+			t.Errorf("%s: format_version=%d, quer 3", id, entry.Metadata.FormatVersion)
+		}
+		if entry.Metadata.SourceLang != "us" || entry.Metadata.TargetLang != "br" {
+			t.Errorf("%s: par %q→%q, quer us→br", id, entry.Metadata.SourceLang, entry.Metadata.TargetLang)
+		}
 		if len(entry.Rows) != 1 {
 			t.Fatalf("%s: rows=%d", id, len(entry.Rows))
 		}
-		if entry.Rows[0].Key == "" {
-			t.Errorf("%s: row sem Key (identidade por chave)", id)
+		if entry.Rows[0].Key != "id1" {
+			t.Errorf("%s: row key=%q, quer id1 (identidade por chave)", id, entry.Rows[0].Key)
 		}
-		text := entry.Rows[0].Text["us"]
-		if text == "Repetido no jogo inteiro" {
-			literal++
-		} else if len(text) > 0 && text[0] == '$' {
-			refs++
-		} else {
-			t.Errorf("%s: texto inesperado %q", id, text)
+		// v3 é autocontido: o texto repetido fica literal nos dois arquivos.
+		if got := entry.Rows[0].Source; got != "Repetido no jogo inteiro" {
+			t.Errorf("%s: source=%q, quer o texto literal", id, got)
 		}
-	}
-	if literal != 1 || refs != 1 {
-		t.Fatalf("dedup: literal=%d refs=%d, quer 1/1 (%s)", literal, refs, raw)
+		if got, ok := entry.Rows[0].Text["us"]; ok {
+			t.Errorf("%s: o source não entra no mapa text: %q", id, got)
+		}
 	}
 }

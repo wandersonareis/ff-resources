@@ -20,3 +20,28 @@ export function imageKindsFor(version: GameVersionId): EntryKind[] {
 export function allKindsFor(version: GameVersionId): EntryKind[] {
   return [...entryKindsFor(version), ...imageKindsFor(version)];
 }
+
+/**
+ * Kinds carregados POR DEMANDA: o kind inteiro só é listado quando o usuário
+ * abre a raiz na árvore — o mesmo esquema preguiçoso do navegador de
+ * container, que busca um diretório por clique.
+ *
+ * `images` é o caso: são 25k+ texturas e o inventário do backend varre a
+ * árvore inteira (43k+ ids no PSARC). Listar isso em toda releitura da aba
+ * segurava o "loading" da UI por minutos para uma lista que ninguém pediu —
+ * e que nem aparece quando o grupo `data/` está escondido (sem binários
+ * extraídos no workspace local).
+ */
+export function lazyKindsFor(version: GameVersionId): EntryKind[] {
+  return imageKindsFor(version);
+}
+
+/**
+ * Kinds listados na carga da aba (tudo que não é por demanda). Derivado de
+ * `allKindsFor` menos os preguiçosos: um kind novo em `lazyKindsFor` nasce
+ * excluído daqui sem precisar de uma segunda lista.
+ */
+export function eagerKindsFor(version: GameVersionId): EntryKind[] {
+  const lazy = new Set(lazyKindsFor(version));
+  return allKindsFor(version).filter((kind) => !lazy.has(kind));
+}

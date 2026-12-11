@@ -1,41 +1,69 @@
 import type * as uiDto from '@ff-resources/ui/dto';
+import {
+  ExportText as ContentExportText,
+  Extract as ContentExtract,
+  ExtractImages as ContentExtractImages,
+  ImageExportPath as ContentImageExportPath,
+  ImportImage as ContentImportImage,
+  ListDir as ContentListDir,
+  ListMacroChunks as ContentListMacroChunks,
+  ListRoots as ContentListRoots,
+  OpenImage as ContentOpenImage,
+  OpenText as ContentOpenText,
+  PreviewExtract as ContentPreviewExtract,
+  Refresh as ContentRefresh,
+  ReplicateImage as ContentReplicateImage,
+  SaveImage as ContentSaveImage,
+} from '@/bindings/ffresources/apps/ffx/backend/service/gamecontentservice';
 import { EnsureGameInstallResolved } from '@/bindings/ffresources/apps/ffx/backend/service/gameinstallservice';
 import {
-  ExportVbfSelection,
-  ExtractVbfImagesSelection,
-  ExtractVbfSelection,
-  GetVbfImageEntry,
-  GetVbfTextEntry,
-  ImportVbfImage,
-  ListVbfDir,
-  ListVbfMacroChunks,
-  ListVbfRoots,
-  PreviewVbfExtraction,
-  ReplicateVbfImage,
-  SaveVbfImage,
   SelectVbfExtractDir,
   SelectVbfImageExtractDir,
-  VbfImageExportPath,
 } from '@/bindings/ffresources/apps/ffx/backend/service/vbfservice';
 import type * as common from '@/bindings/ffresources/internal/families/ffx/profile/common/models';
 import type * as dto from '@/bindings/ffresources/internal/shared/dto/models';
 import type { ExportFormat } from '@/lib/ffx/export-selection';
 
 /**
- * Navegador de container .vbf (SOMENTE LEITURA).
+ * Navegador de CONTAINER da plataforma ativa (SOMENTE LEITURA), atrás da
+ * fachada GameContentService.
  *
- * O backend nunca lê o container inteiro e nunca escreve nele: a árvore sai
- * do índice (cabeçalho) e só o arquivo clicado é decodificado, em memória,
- * dentro de um escopo que some no fim da chamada. Aqui fica a camada de
- * acesso + um cache LRU para reabrir o que já foi decodificado sem pagar o
- * decode de novo (trocar de nó na árvore é a interação mais frequente).
+ * O chamador não sabe se o container é .vbf (Steam) ou PSARC (PS3/PS4): a
+ * fachada resolve o formato e delega para a implementação correspondente. Aqui
+ * fica a camada de acesso + um cache LRU para reabrir o que já foi decodificado
+ * sem pagar o decode de novo (trocar de nó na árvore é a interação mais
+ * frequente). O container nunca é escrito; edições vão para mods/.
  */
 
-/** Raiz descoberta perto do executável do jogo. */
-export type VbfRoot = common.VbfRoot;
+/**
+ * Raiz de container descoberta (um .vbf ou o conjunto PSARC ativo). Espelha o
+ * DTO do backend em camelCase — é a forma que a árvore consome.
+ */
+export interface VbfRoot {
+  name: string;
+  path: string;
+  version: string;
+  size: number;
+  entries: number;
+  parts: number;
+}
 
-/** Filho de um diretório do .vbf — ou chunk virtual do macrodic. */
-export type VbfNode = common.VbfNode;
+/**
+ * Filho de um diretório do container — ou chunk virtual do macrodic.
+ * `kind`/`id`/`version` só vêm preenchidos quando o app sabe servir o
+ * arquivo; vazio = o nó aparece na árvore, mas abrir avisa.
+ */
+export interface VbfNode {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  kind?: string;
+  id?: string;
+  version?: string;
+  macro: boolean;
+  image: boolean;
+}
 
 /**
  * Cache LRU por chave: mantém a ordem de acesso e derruba o mais antigo.
@@ -80,6 +108,16 @@ const imageCache = new Lru<uiDto.ImageEntry>(12);
 let rootsPromise: Promise<VbfRoot[]> | null = null;
 
 /**
+ * Reabre a FONTE da plataforma ativa no backend (PS3/PS4: o conjunto PSARC da
+ * raiz/versão configuradas; Steam: no-op, as raízes .vbf são relidas). O
+ * reload da árvore chama ANTES de listar: um PSARC renomeado/movido com o app
+ * aberto passa a valer sem reiniciar.
+ */
+export function refreshContentSources(): Promise<void> {
+  return ContentRefresh();
+}
+
+/**
  * Raízes .vbf (uma promessa compartilhada: todas as abas veem a mesma
  * lista e o backend só varre a pasta do executável uma vez).
  */
@@ -89,7 +127,7 @@ export function loadVbfRoots(): Promise<VbfRoot[]> {
   let promise = rootsPromise;
   if (!promise) {
     promise = EnsureGameInstallResolved()
-      .then(async () => (await ListVbfRoots()) ?? [])
+      .then(async () => (await ContentListRoots()) as unknown as VbfRoot[])
       .catch((error) => {
         rootsPromise = null;
         throw error;
@@ -99,15 +137,40 @@ export function loadVbfRoots(): Promise<VbfRoot[]> {
   return promise;
 }
 
-/** Filhos imediatos de um diretório do .vbf (diretórios primeiro). */
+/** Filhos imediatos de um diretório do container (diretórios primeiro). */
 export function loadVbfDir(root: string, dir: string): Promise<VbfNode[]> {
   const key = `${root}|${dir.toLowerCase()}`;
   const cached = dirCache.get(key);
   if (cached) return Promise.resolve(cached);
-  return ListVbfDir(root, dir).then((nodes) => {
-    dirCache.set(key, nodes ?? []);
-    return nodes ?? [];
+  return ContentListDir(root, dir).then((nodes) => {
+    const mapped = (nodes ?? []).map(contentNodeToVbf);
+    dirCache.set(key, mapped);
+    return mapped;
   });
+}
+
+function contentNodeToVbf(n: {
+  name: string;
+  path: string;
+  is_dir: boolean;
+  size: number;
+  kind: string;
+  id: string;
+  version: string;
+  macro: boolean;
+  image: boolean;
+}): VbfNode {
+  return {
+    name: n.name,
+    path: n.path,
+    isDir: n.is_dir,
+    size: n.size,
+    kind: n.kind || undefined,
+    id: n.id || undefined,
+    version: n.version || undefined,
+    macro: n.macro,
+    image: n.image,
+  } as VbfNode;
 }
 
 /**
@@ -118,9 +181,10 @@ export function loadVbfMacroChunks(root: string, macroPath: string): Promise<Vbf
   const key = `macro|${root}|${macroPath.toLowerCase()}`;
   const cached = dirCache.get(key);
   if (cached) return Promise.resolve(cached);
-  return ListVbfMacroChunks(root, macroPath).then((nodes) => {
-    dirCache.set(key, nodes ?? []);
-    return nodes ?? [];
+  return ContentListMacroChunks(root, macroPath).then((nodes) => {
+    const mapped = (nodes ?? []).map(contentNodeToVbf);
+    dirCache.set(key, mapped);
+    return mapped;
   });
 }
 
@@ -129,7 +193,7 @@ export function loadVbfEntry(root: string, path: string, id: string): Promise<dt
   const key = `${root}|${path.toLowerCase()}|${id}`;
   const cached = entryCache.get(key);
   if (cached) return Promise.resolve(cached);
-  return GetVbfTextEntry(root, path, id).then((entry) => {
+  return ContentOpenText(root, path, id).then((entry) => {
     entryCache.set(key, entry);
     return entry;
   });
@@ -144,7 +208,7 @@ export function loadVbfImage(root: string, path: string): Promise<uiDto.ImageEnt
   // ao índice incremental do backend. Não manter previews antigos com listas
   // de cópias obsoletas.
   imageCache.clear();
-  return GetVbfImageEntry(root, path).then((image) => {
+  return ContentOpenImage(root, path).then((image) => {
     // O binding gera slices/ponteiros como `| null`; o contrato de UI usa a
     // forma do espelho `dto.ts` — a conversão fica no adapter.
     const entry = image as unknown as uiDto.ImageEntry;
@@ -158,7 +222,7 @@ export function invalidateVbfImage(root: string, path: string): void {
 }
 
 export function importVbfImage(root: string, path: string, ddsPath: string): Promise<void> {
-  return ImportVbfImage(root, path, ddsPath);
+  return ContentImportImage(root, path, ddsPath);
 }
 
 export function saveVbfImage(
@@ -167,7 +231,7 @@ export function saveVbfImage(
   format: 'dds' | 'png',
   destPath: string,
 ): Promise<void> {
-  return SaveVbfImage(root, path, format, destPath);
+  return ContentSaveImage(root, path, format, destPath);
 }
 
 export function replicateVbfImage(
@@ -175,7 +239,7 @@ export function replicateVbfImage(
   sourcePath: string,
   targetPaths: string[],
 ): Promise<dto.BatchResult> {
-  return ReplicateVbfImage(root, sourcePath, targetPaths);
+  return ContentReplicateImage(root, sourcePath, targetPaths);
 }
 
 /**
@@ -200,7 +264,7 @@ export function previewVbfExtraction(
   paths: string[],
   destRoot: string,
 ): Promise<common.VbfExtractPreview> {
-  return PreviewVbfExtraction(root, paths, destRoot);
+  return ContentPreviewExtract(root, paths, destRoot);
 }
 
 /** Extrai a seleção preservando a estrutura de caminhos em destRoot. */
@@ -209,7 +273,7 @@ export function extractVbfSelection(
   paths: string[],
   destRoot: string,
 ): Promise<dto.BatchResult> {
-  return ExtractVbfSelection(root, paths, destRoot);
+  return ContentExtract(root, paths, destRoot);
 }
 
 /** Extrai DDS/PNG somente das imagens compatíveis nos caminhos selecionados. */
@@ -218,7 +282,7 @@ export function extractVbfImagesSelection(
   paths: string[],
   destRoot: string,
 ): Promise<dto.BatchResult> {
-  return ExtractVbfImagesSelection(root, paths, destRoot);
+  return ContentExtractImages(root, paths, destRoot);
 }
 
 /** Seletor nativo de pasta do "Extrair para…" (default data/). "" = cancelou. */
@@ -241,7 +305,7 @@ export function exportVbfSelection(
   paths: string[],
   langs: string[] = [],
 ): Promise<string[]> {
-  return ExportVbfSelection(root, format, paths, langs).then((out) => out ?? []);
+  return ContentExportText(root, format, paths, langs).then((out) => out ?? []);
 }
 
 /** Caminho padrão de exportação (.dds ou .png) em mods/images para textura do .vbf — export direto sem diálogo. */
@@ -250,5 +314,5 @@ export function vbfImageExportPath(
   path: string,
   format: 'dds' | 'png',
 ): Promise<string> {
-  return VbfImageExportPath(root, path, format);
+  return ContentImageExportPath(root, path, format);
 }

@@ -23,7 +23,7 @@ func v2Collection() dto.Collection {
 }
 
 func TestV2WritesMetadataAndTargetInText(t *testing.T) {
-	raw, err := JSONFormatter{}.Marshal(v2Collection())
+	raw, err := MarshalV2(v2Collection(), formatters.DefaultOptions())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -75,7 +75,7 @@ func TestV1SourceTargetContentStillReads(t *testing.T) {
 
 func TestV2StrictSourceMismatch(t *testing.T) {
 	opts := formatters.DefaultOptions()
-	raw, err := JSONFormatter{}.MarshalOptions(v2Collection(), opts)
+	raw, err := MarshalV2(v2Collection(), opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -91,7 +91,7 @@ func TestV2StrictSourceMismatch(t *testing.T) {
 }
 
 func TestV2FutureVersionRejected(t *testing.T) {
-	raw := []byte(`{"ev001":{"metadata":{"key":"ffx/ev001","id":"ev001","format_version":3,"source_lang":"us","target_lang":"br"},"rows":[]}}`)
+	raw := []byte(`{"ev001":{"metadata":{"key":"ffx/ev001","id":"ev001","format_version":4,"source_lang":"us","target_lang":"br"},"rows":[]}}`)
 	if _, err := (JSONFormatter{}).Unmarshal(raw); err == nil || !strings.Contains(err.Error(), "não suportada") {
 		t.Fatalf("esperava erro de versão, veio: %v", err)
 	}
@@ -105,7 +105,9 @@ func TestV2MixedEntriesRejected(t *testing.T) {
 }
 
 func TestV2TargetFollowsSourceFilter(t *testing.T) {
-	raw, err := JSONFormatter{}.MarshalLangs(v2Collection(), []string{"sp"})
+	opts := formatters.DefaultOptions()
+	opts.Languages = []string{"sp"}
+	raw, err := MarshalV2(v2Collection(), opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

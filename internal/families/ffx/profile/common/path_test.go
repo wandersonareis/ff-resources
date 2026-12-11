@@ -12,11 +12,11 @@ func TestMacroBinaryPath(t *testing.T) {
 	GameFilesRoot = filepath.Join("tmp", "gamefiles")
 	defer func() { GameFilesRoot = prevRoot }()
 
-	wantSuffix := filepath.Join("mods", "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
+	wantSuffix := filepath.Join("mods", CurrentPlatform().String(), "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
 	if got := MacroBinaryPath(GameVersionFFX, "us"); filepath.Base(got) == "" || !endsWith(got, wantSuffix) {
 		t.Fatalf("ffx/us: got %q, want suffix %q", got, wantSuffix)
 	}
-	wantSuffix2 := filepath.Join("mods", "ffx_ps2", "ffx2", "master", "new_uspc", "menu", "macrodic.dcp")
+	wantSuffix2 := filepath.Join("mods", CurrentPlatform().String(), "ffx_ps2", "ffx2", "master", "new_uspc", "menu", "macrodic.dcp")
 	if got := MacroBinaryPath(GameVersionFFX2, "us"); !endsWith(got, wantSuffix2) {
 		t.Fatalf("ffx2/us: got %q, want suffix %q", got, wantSuffix2)
 	}

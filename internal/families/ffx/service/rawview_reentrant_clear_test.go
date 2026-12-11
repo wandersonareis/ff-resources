@@ -38,6 +38,7 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 
 	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase do primeiro evento"})
 	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase do segundo evento"})
+	ensureEventSource(t, common.GameVersionFFX2, "zev002")
 	svc := NewMetadataService(nil)
 
 	// Aquece o view cache com o estado atual do store.
@@ -71,7 +72,7 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 		common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization),
 		rel,
 	)
-	modsBin := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(locRel))
+	modsBin := filepath.Join(common.ModsDirFor(), filepath.FromSlash(locRel))
 	if _, err := os.Stat(modsBin); err != nil {
 		t.Fatalf("binário do apply deveria existir em %s: %v", modsBin, err)
 	}

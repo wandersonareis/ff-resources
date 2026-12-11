@@ -36,10 +36,12 @@ import (
 func setupGameInternals(t *testing.T) {
 	t.Helper()
 
-	root := testcommon.GetTestDataRootDirectory()
-	gameRoot := filepath.Join(root, "FFX", "binary")
-	if _, err := os.Stat(gameRoot); err != nil {
-		t.Skipf("testData/FFX/binary indisponível: %v", err)
+	// A árvore do FFX já vem resolvida (sem o wrapper "FFX/binary") pelo
+	// resolvedor de fixtures: ambiente → data/steam → extração do container
+	// → data/ → fixtures legados. Sem nenhuma fonte, o teste ABORTA.
+	gameRoot := testcommon.TreeFor("FFX")
+	if gameRoot == "" {
+		t.Skip("fixtures do FFX indisponíveis (nenhuma árvore de jogo encontrada)")
 	}
 
 	prevRoot := common.GameFilesRoot
@@ -212,7 +214,8 @@ func TestGameEncodingMacrodic(t *testing.T) {
 }
 
 // TestDecodeExtractedStringsCorpus roda o decode sobre os .strings extraídos
-// com o algoritmo atual (build/bin/data/mods/edits/all), se existirem: é a
+// com o algoritmo atual (build/bin/data/mods/edits/all — layout ANTIGO do
+// corpus, anterior à renomeação para exports), se existirem: é a
 // verificação mais próxima de "o texto extraído continua o mesmo" sem os
 // binários originais. O teste pula quando o diretório não existe (artefato
 // gitignored) e não roda em -short.
@@ -294,7 +297,8 @@ func TestDecodeExtractedStringsCorpus(t *testing.T) {
 }
 
 // TestOriginalsExtractImportExtractRoundTrip confere o ciclo completo do
-// usuário sobre os ORIGINAIS (build/bin/data/mods/edits, exportado pelo e2e
+// usuário sobre os ORIGINAIS (build/bin/data/mods/edits — layout ANTIGO do
+// corpus, anterior à renomeação para exports; exportado pelo e2e
 // com mods desativados e pelo decoder atual): extrair → importar
 // (StringToBytes) → extrair de novo (BytesToString). Toda linha, de todo
 // idioma, deve voltar texto idêntico — em particular jp/ch/kr, cujo

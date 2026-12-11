@@ -15,7 +15,7 @@ package services
 //	                      "Extrair para…" abre o seletor com data/ de
 //	                      default. Nada aqui escreve em mods/ nem no .vbf.
 //	Exportar (formato)  → kinds de TEXTO decodificados pela maquinaria de
-//	                      builders e gravados em mods/edits (JSON/.strings),
+//	                      builders e gravados em mods/exports (JSON/.strings),
 //	                      mesmo lugar e convenção do export de data/.
 //
 // Nenhum dos dois lê o container inteiro: a expansão é um passe sobre o
@@ -41,11 +41,15 @@ import (
 	"ffresources/internal/shared/progress"
 )
 
-// vbfDefaultExtractRoot é o destino de "Extrair binário": a árvore data/
-// do jogo, que o app lê como fonte da verdade. Os caminhos internos do
-// container (ffx_ps2/…) reproduzem exatamente a estrutura de data/.
+// vbfDefaultExtractRoot é o destino de "Extrair binário": a árvore local da
+// plataforma, que o app lê como fonte da verdade. Os caminhos internos do
+// container (ffx_ps2/…) reproduzem exatamente a estrutura dessa árvore.
+//
+// Steam: GameFilesRoot já é <app>/data/steam (workspace por plataforma) —
+// extrair sob ele dá data/steam/ffx_ps2/…, nunca data/steam/data.
+// PS3: GameFilesRoot é o USRDIR, que também é a raiz dos caminhos internos.
 func vbfDefaultExtractRoot() string {
-	return filepath.Join(common.GameFilesRoot, common.DirData)
+	return common.GameFilesRoot
 }
 
 // vbfExtractTarget monta o destino sem permitir que um caminho vindo do
@@ -315,7 +319,7 @@ func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []stri
 		return out, nil
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = filepath.Join(common.GameFilesRoot, common.ModsFolder, common.ModsImagesDir)
+		destRoot = common.ModsImagesRoot()
 	}
 	if err := common.EnsurePathExists(destRoot); err != nil {
 		return dto.BatchResult{}, fmt.Errorf("criando destino %s: %w", destRoot, err)
@@ -389,7 +393,7 @@ func writeVbfImageArtifact(destRoot, innerPath string, data []byte) (string, err
 }
 
 // ExportVbfSelection decodifica os kinds de TEXTO da seleção e grava os
-// artefatos JSON ou .strings em mods/edits — mesmo lugar, mesma convenção
+// artefatos JSON ou .strings em mods/exports — mesmo lugar, mesma convenção
 // de nomes do export de data/. Arquivos fora do escopo do app (áudio,
 // vídeo, .exe, texturas) são ignorados. O DTO é decodificado diretamente
 // do container (sem refs/dedup da tabela de visualização), para o artefato

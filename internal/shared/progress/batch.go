@@ -59,6 +59,7 @@ type stepState struct {
 	issues    int
 	state     string
 	errMsg    string
+	unit      string
 }
 
 // Batch é UMA operação agrupada: título (o modal) + um step por ação, na
@@ -87,6 +88,9 @@ type Batch struct {
 type StepSpec struct {
 	Label string
 	Total int
+	// Unit formata a contagem no frontend (ex.: UnitBytes para volume);
+	// vazio = itens.
+	Unit string
 }
 
 // Steps declara as ações do batch NA ORDEM de execução e devolve os
@@ -116,7 +120,7 @@ func (b *Batch) StepsWithTotals(specs ...StepSpec) []*Step {
 			out = append(out, &Step{})
 			continue
 		}
-		b.steps = append(b.steps, &stepState{label: spec.Label, total: spec.Total, state: StepPending})
+		b.steps = append(b.steps, &stepState{label: spec.Label, total: spec.Total, state: StepPending, unit: spec.Unit})
 		out = append(out, &Step{b: b, idx: len(b.steps) - 1})
 	}
 	if !b.ended && len(specs) > 0 {
@@ -198,6 +202,7 @@ func (b *Batch) snapshotLocked() BatchSnapshot {
 			IssueCount: st.issues,
 			State:      st.state,
 			Error:      st.errMsg,
+			Unit:       st.unit,
 		}
 		issues += st.issues
 	}
@@ -267,6 +272,18 @@ func (s *Step) Step(item string) {
 	s.b.mu.Lock()
 	defer s.b.mu.Unlock()
 	s.b.steps[s.idx].processed++
+	s.b.publishLocked(false)
+}
+
+// Add soma n ao processado — é o tick das ações medidas por VOLUME (bytes do
+// repack) ou por lote. Mesmo throttle do Step.
+func (s *Step) Add(n int) {
+	if s == nil || s.b == nil || n == 0 {
+		return
+	}
+	s.b.mu.Lock()
+	defer s.b.mu.Unlock()
+	s.b.steps[s.idx].processed += n
 	s.b.publishLocked(false)
 }
 

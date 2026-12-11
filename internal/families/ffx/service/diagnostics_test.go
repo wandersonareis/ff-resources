@@ -72,15 +72,21 @@ func TestTreeDiagCountsParallelDeterministic(t *testing.T) {
 	// remove mods/ do zev002: arquivo em data/ sem tradução.
 	lroot := common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)
 	rel, _ := event.EventRelPath("zev002")
-	if err := os.Remove(filepath.Join(common.GameFilesRoot, common.ModsFolder, lroot, rel)); err != nil {
+	if err := os.Remove(filepath.Join(common.ModsDirFor(), lroot, rel)); err != nil {
 		t.Fatalf("remover mods: %v", err)
 	}
 
 	// zev003: só em mods/ (binário escrito direto na árvore mods/).
 	seedEventsSynthetic(common.GameVersionFFX2, "zev003", []string{"Frase do zev003"})
+	ensureEventSource(t, common.GameVersionFFX2, "zev003")
 	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, "zev003"); err != nil {
 		t.Fatalf("export zev003: %v", err)
 	}
+	// Remove a marca de fonte: o cenário é "só em mods/".
+	relZev003, _ := event.EventRelPath("zev003")
+	_ = os.Remove(filepath.Join(common.GameFilesRoot,
+		filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)),
+		filepath.FromSlash(relZev003)))
 
 	run := func() (info, warn string) {
 		resetLogFresh(t)

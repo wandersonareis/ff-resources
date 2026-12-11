@@ -2,6 +2,7 @@
 
 import { ImportFormatSelector } from '@ff-resources/ui/components/import/format-selector';
 import type * as dto from '@ff-resources/ui/dto';
+import { Copy } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -12,8 +13,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { ScrollArea } from '@/components/ui/scroll-area';
+import { copyTextToClipboard } from '@/lib/ffx/clipboard';
 import { type EntryKind, KIND_LABELS } from '@/lib/ffx/display-names';
+import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 
 interface ImportTranslatedDialogProps {
   batch: dto.ImportBatch | null;
@@ -38,6 +40,15 @@ export function ImportTranslatedDialog({
   const files = batch?.files ?? [];
   const errors = batch?.errors ?? [];
   const warnings = batch?.warnings ?? [];
+
+  const copyLines = (label: string, lines: readonly string[]): void => {
+    const unique = [...new Set(lines)];
+    if (unique.length === 0) return;
+    void copyTextToClipboard(unique.join('\n')).then((copied) => {
+      if (copied) toast.success(`${unique.length} linha(s) de ${label} copiadas.`);
+      else toast.error('Não foi possível copiar as linhas.');
+    });
+  };
   const availableFormats = batch?.available_formats ?? [];
   const needsFormat = availableFormats.length > 0 && selectedFormat.trim() === '';
   const nada =
@@ -113,8 +124,20 @@ export function ImportTranslatedDialog({
 
             {errors.length > 0 ? (
               <div className="rounded-md border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">
-                <p className="font-semibold">Arquivo(s) pulado(s) ({errors.length}):</p>
-                <ScrollArea className="mt-1 max-h-40">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold">Arquivo(s) pulado(s) ({errors.length}):</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-foreground"
+                    onClick={() => copyLines('erros', errors)}
+                  >
+                    <Copy size={12} />
+                    Copiar
+                  </Button>
+                </div>
+                <div className="mt-1 max-h-40 overflow-y-auto">
                   <ul className="list-disc pl-5">
                     {errors.map((e) => (
                       <li key={e} className="break-all wrap-break-word">
@@ -122,15 +145,27 @@ export function ImportTranslatedDialog({
                       </li>
                     ))}
                   </ul>
-                </ScrollArea>
+                </div>
               </div>
             ) : null}
 
             {warnings.length > 0 ? (
               <div className="rounded-md border border-warning/50 bg-warning/10 p-2 text-sm text-warning">
-                <p className="font-semibold">Aviso(s) ({warnings.length}):</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-semibold">Aviso(s) ({warnings.length}):</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-foreground"
+                    onClick={() => copyLines('avisos', warnings)}
+                  >
+                    <Copy size={12} />
+                    Copiar
+                  </Button>
+                </div>
                 <p className="mt-0.5">Itens que ficaram de fora sem bloquear o restante do lote.</p>
-                <ScrollArea className="mt-1 max-h-40">
+                <div className="mt-1 max-h-40 overflow-y-auto">
                   <ul className="list-disc pl-5">
                     {warnings.map((w) => (
                       <li key={w} className="break-all wrap-break-word">
@@ -138,7 +173,7 @@ export function ImportTranslatedDialog({
                       </li>
                     ))}
                   </ul>
-                </ScrollArea>
+                </div>
               </div>
             ) : null}
           </div>

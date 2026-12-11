@@ -2,7 +2,6 @@ package event
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -56,7 +55,7 @@ func SortedSupportedLocalizations() []string {
 // pelo inventário de mods, que compara ARQUIVOS EXISTENTES em disco (a lista
 // de skip esconde da árvore, não do disco).
 func discoverEventFiles(eventsFolder common.FileAccessor, version common.GameVersion, includeSkipped bool) ([]*models.EventFileInfo, error) {
-	entries, err := os.ReadDir(eventsFolder.ResolvedPath)
+	entries, err := common.ReadDirMerged(eventsFolder.ResolvedPath)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read events directory: %w", err)
 	}
@@ -86,7 +85,7 @@ func discoverEventFiles(eventsFolder common.FileAccessor, version common.GameVer
 // conhecido) em vez de virar, mais tarde, um "evento pulado (sem conteúdo)".
 func discoverSubdirectoryEvents(eventsRoot, subdirName string, version common.GameVersion, includeSkipped bool) ([]*models.EventFileInfo, error) {
 	subPath := filepath.Join(eventsRoot, subdirName)
-	subEntries, err := os.ReadDir(subPath)
+	subEntries, err := common.ReadDirMerged(subPath)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +96,7 @@ func discoverSubdirectoryEvents(eventsRoot, subdirName string, version common.Ga
 			continue
 		}
 		bin := filepath.Join(subPath, subEntry.Name(), subEntry.Name()+".bin")
-		if _, statErr := os.Stat(bin); statErr != nil {
+		if _, statErr := common.StatMerged(bin); statErr != nil {
 			common.LogVerbose("pasta de evento sem binário em data/: %s/%s", subdirName, subEntry.Name())
 			continue
 		}

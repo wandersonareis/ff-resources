@@ -1,10 +1,10 @@
 package reader_test
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/codecs/reader"
-	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/datastore"
 	testcommon "ffresources/testdata/ffx"
 	"os"
 	"path/filepath"
@@ -35,8 +35,8 @@ var _ = Describe("ReadManager", Ordered, func() {
 		// Save original ResourcesRoot
 		originalResourcesRoot = common.ResourcesRoot
 
-		rootDir = testcommon.GetTestDataRootDirectory()
-		Expect(rootDir).NotTo(BeEmpty(), "Project root directory should not be empty")
+		rootDir = testcommon.TreeFor("FFX")
+		Expect(rootDir).NotTo(BeEmpty(), "árvore de fixtures do FFX deveria existir")
 	})
 
 	AfterEach(func() {
@@ -50,7 +50,7 @@ var _ = Describe("ReadManager", Ordered, func() {
 	Context("when testing FFX (ffx)", func() {
 		BeforeEach(func() {
 			common.SetCurrentGameVersion(common.GameVersionFFX)
-			common.SetGameFilesRoot(filepath.Join(rootDir, "FFX", "binary"))
+			common.SetGameFilesRoot(rootDir)
 		})
 
 		Context("when all required files exist", func() {
@@ -92,7 +92,7 @@ var _ = Describe("ReadManager", Ordered, func() {
 	Context("when testing FFX-2 (ffx2)", func() {
 		BeforeEach(func() {
 			common.SetCurrentGameVersion(common.GameVersionFFX2)
-			common.SetGameFilesRoot(filepath.Join(rootDir, "FFX-2", "binary"))
+			common.SetGameFilesRoot(testcommon.TreeFor("FFX-2"))
 		})
 
 		Context("when all required files exist", func() {

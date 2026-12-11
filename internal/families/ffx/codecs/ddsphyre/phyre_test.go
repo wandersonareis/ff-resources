@@ -301,7 +301,7 @@ func TestExtractResolveImportFlow(t *testing.T) {
 	if err := Import(common.GameVersionFFX, id, paths[0]); err != nil {
 		t.Fatalf("Import: %v", err)
 	}
-	modsRel := filepath.Join(root, common.ModsFolder, RelPath(common.GameVersionFFX, id))
+	modsRel := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, id))
 	packed, err := os.ReadFile(modsRel)
 	if err != nil {
 		t.Fatalf("lendo mods: %v", err)

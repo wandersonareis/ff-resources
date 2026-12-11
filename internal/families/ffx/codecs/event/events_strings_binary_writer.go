@@ -2,8 +2,8 @@ package event
 
 import (
 	"bytes"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
 	"fmt"
 	"path/filepath"
@@ -85,24 +85,18 @@ func ExportLocalizedStringsToLocalizations(gameVersion common.GameVersion, event
 	}
 
 	info := models.NewEventFileInfo(eventID, gameVersion)
-	return writeEventStringsToAllLocalizations(info.LocalizationPattern, localizedStrings, gameVersion)
+	return writeEventStringsToDefaultLocalization(info.LocalizationPattern, localizedStrings, gameVersion)
 }
 
-// writeEventStringsToAllLocalizations writes event string data to binary files for all
-// supported localizations. This function handles the file I/O operations and delegates
-// the binary conversion to specialized functions.
+// writeEventStringsToDefaultLocalization grava o binário do idioma PADRÃO
+// (`us`) — o único que o import/apply edita. O PT-BR vive no slot `us`
+// (builders.ApplyTargetAsText); os demais idiomas são referência de leitura e
+// nunca são reescritos.
 //
-// The function iterates through all supported languages, converts the event strings
-// to the appropriate binary format, ensures directory structure exists, and writes
-// the data to the target files.
-//
-// Parameters:
-//   - pathPattern: Relative path pattern for the event binary files
-//   - localizedStrings: Slice of LocalizedFieldStringObject containing the event text data
-//   - version: Game version as int (1 = FFX, 2 = FFX-2), used for empty placeholders
-//
-// Returns: error if directory creation or file writing fails
-func writeEventStringsToAllLocalizations(pathPattern string, localizedStrings []*LocalizedFieldStringObject, version common.GameVersion) error {
+// O destino segue a fonte pristine da plataforma (nome/caixa reais, via
+// ModsPathForSource). Sem fonte `us`, nada é gravado: o app não cria binário
+// para um caminho que o jogo não carrega.
+func writeEventStringsToDefaultLocalization(pathPattern string, localizedStrings []*LocalizedFieldStringObject, version common.GameVersion) error {
 	common.LogVerbose("Writing event strings to: %s", pathPattern)
 
 	if len(localizedStrings) == 0 {
@@ -110,30 +104,28 @@ func writeEventStringsToAllLocalizations(pathPattern string, localizedStrings []
 		return nil
 	}
 
-	for localizationKey := range common.SupportedLanguages {
-		// Versão explícita do import/apply: lastmiss divide a árvore com o
-		// ffx2 e o estado global pode divergir do arquivo sendo salvo.
-		localizationRoot := common.GetLocalizationRootForVersion(version, localizationKey)
-		localePath := filepath.Join(common.GameFilesRoot, common.ModsFolder, localizationRoot, pathPattern)
-		localePath = filepath.FromSlash(localePath)
+	localizationRoot := common.GetLocalizationRootForVersion(version, common.DefaultLocalization)
+	localePath, ok := common.ModsPathForSource(filepath.Join(localizationRoot, pathPattern))
+	if !ok {
+		common.LogWarning("evento %s: binário %s ausente na fonte da plataforma; nada gravado",
+			pathPattern, common.DefaultLocalization)
+		return nil
+	}
+	localePath = filepath.FromSlash(localePath)
 
-		stringBytes, err := convertEventStringsToBytes(localizedStrings, localizationKey, version)
-		if err != nil {
-			return fmt.Errorf("error converting event strings to bytes (localization %s): %w", localizationKey, err)
-		}
-
-		dir := filepath.Dir(localePath)
-		if err := common.EnsurePathExists(dir); err != nil {
-			return fmt.Errorf("error creating directory %s: %w", dir, err)
-		}
-
-		if err := common.WriteBytesToFile(localePath, stringBytes); err != nil {
-			return fmt.Errorf("error writing event file %s: %w", localePath, err)
-		}
-
-		common.LogVerbose("Wrote event strings to %s (%d bytes)", localePath, len(stringBytes))
+	stringBytes, err := convertEventStringsToBytes(localizedStrings, common.DefaultLocalization, version)
+	if err != nil {
+		return fmt.Errorf("error converting event strings to bytes (localization %s): %w", common.DefaultLocalization, err)
 	}
 
+	if err := common.EnsurePathExists(filepath.Dir(localePath)); err != nil {
+		return fmt.Errorf("error creating directory %s: %w", filepath.Dir(localePath), err)
+	}
+	if err := common.WriteBytesToFile(localePath, stringBytes); err != nil {
+		return fmt.Errorf("error writing event file %s: %w", localePath, err)
+	}
+
+	common.LogVerbose("Wrote event strings to %s (%d bytes)", localePath, len(stringBytes))
 	return nil
 }
 

@@ -144,5 +144,5 @@ func CheckFFXPath(path string) (GameVersion, error) {
 // pode divergir do arquivo sendo salvo.
 func MacroBinaryPath(version GameVersion, localization string) string {
 	rel := filepath.Join("menu", "macrodic.dcp")
-	return filepath.Join(GameFilesRoot, ModsFolder, GetLocalizationRootForVersion(version, localization), rel)
+	return ModsPathFor(filepath.Join(GetLocalizationRootForVersion(version, localization), rel))
 }

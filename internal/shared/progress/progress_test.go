@@ -258,3 +258,36 @@ func TestNilSafety(t *testing.T) {
 		t.Fatal("OrNop(nil) deveria devolver o no-op")
 	}
 }
+// Ação medida por VOLUME: o backend conta bytes (repack do PSARC), o total é o
+// planejado e a unidade viaja no snapshot para o frontend formatar em GB.
+func TestStepAddCountsBytes(t *testing.T) {
+	em, cap := newTestEmitter(nil)
+	batch := em.NewBatch("Empacotando FFX_Data")
+	const total = 5 * 1024 * 1024 * 1024
+	steps := batch.StepsWithTotals(StepSpec{Label: "Empacotando", Total: total, Unit: UnitBytes})
+	if len(steps) != 1 {
+		t.Fatalf("steps: %d", len(steps))
+	}
+	steps[0].Begin("Empacotando", total)
+	if snap := cap.last(); snap.Steps[0].Unit != UnitBytes {
+		t.Fatalf("unit no snapshot = %q", snap.Steps[0].Unit)
+	}
+
+	// Ticks de meio de lote são throttled; o End publica o estado cheio.
+	steps[0].Add(1024)
+	steps[0].Add(2048)
+	steps[0].End()
+	snap := cap.last()
+	if snap.Steps[0].Processed != 3072 {
+		t.Fatalf("processed = %d, quer 3072", snap.Steps[0].Processed)
+	}
+	if snap.Steps[0].Total != total {
+		t.Fatalf("total = %d", snap.Steps[0].Total)
+	}
+}
+
+// Add em step/batch nil não pânica (testes/CLI sem emitter).
+func TestStepAddNilSafe(t *testing.T) {
+	var nilStep *Step
+	nilStep.Add(10)
+}

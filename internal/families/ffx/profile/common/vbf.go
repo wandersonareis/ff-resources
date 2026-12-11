@@ -6,9 +6,9 @@ package common
 // IMEDIATOS de um diretório (ListVbfDir).
 
 // VbfRoot é uma raiz de árvore da sidebar: um .vbf encontrado perto do
-// executável do jogo.
+// executável do jogo, ou o PSARC ativo (PS3/PS4).
 type VbfRoot struct {
-	// Name é o nome do arquivo (FFX_Data.vbf / FFX2_Data.vbf).
+	// Name é o nome do arquivo (FFX_Data.vbf / FFX_Data_P1.psarc).
 	Name string `json:"name"`
 	// Path é o caminho absoluto — é ele que as chamadas seguintes usam.
 	Path string `json:"path"`
@@ -17,6 +17,8 @@ type VbfRoot struct {
 	Size    int64  `json:"size"`
 	// Entries é o total de arquivos no índice (só informação de cabeçalho).
 	Entries int `json:"entries"`
+	// Parts é o número de partes do PSARC (PS4); 0/1 nos .vbf e no PS3.
+	Parts int `json:"parts,omitempty"`
 }
 
 // VbfNode é um filho imediato de um diretório do .vbf — ou um chunk do

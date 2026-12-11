@@ -117,8 +117,13 @@ export const TreeItem = memo(function TreeItem({ node, depth }: { node: SideNode
           checked={checked}
           /* O Radix pede `true` quando `indeterminate`: quem decide o alvo é
                o modelo (nextCheckState), senão grupo com subárvore não listada
-               fica preso em "só marca". */
-          onCheckedChange={() => void onCheck(node, nextCheckState(node, selectedByKind))}
+               fica preso em "só marca". `custom?.checked` é o estado que o
+               app injetou (navegador de container): sem ele o modelo olharia
+               só `selectedByKind` e um nó marcado pela seleção do container
+               nunca desmarcaria. */
+          onCheckedChange={() =>
+            void onCheck(node, nextCheckState(node, selectedByKind, custom?.checked))
+          }
           aria-label={`Selecionar ${node.label}`}
         />
       ) : null}

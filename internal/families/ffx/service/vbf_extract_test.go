@@ -376,7 +376,7 @@ func TestReplicateVbfImageWritesOnlyModsForOpenedDuplicates(t *testing.T) {
 	if !ok {
 		t.Fatal("path de imagem não reconhecido")
 	}
-	modsPath := filepath.Join(gameRoot, common.ModsFolder, ddsphyre.RelPath(target.Version, target.ID))
+	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
 	if _, err := os.Stat(modsPath); err != nil {
 		t.Fatalf("réplica deveria ser gravada em mods/: %v", err)
 	}
@@ -429,7 +429,7 @@ func TestVbfImageImportWritesModsAndSaveReadsVbfImage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	modsPath := filepath.Join(gameRoot, common.ModsFolder, ddsphyre.RelPath(target.Version, target.ID))
+	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
 	if _, err := os.Stat(modsPath); err != nil {
 		t.Fatalf("a importação deveria gravar em mods/: %v", err)
 	}
@@ -544,7 +544,8 @@ func TestVbfExtracaoDestinoDefaultEData(t *testing.T) {
 	vbfPath := seedVbfExtractRoot(t, vbfExtractFixture())
 	svc := NewMetadataService(nil)
 
-	// destRoot "" = data/ do jogo (GameFilesRoot/data).
+	// destRoot "" = a raiz local da plataforma (GameFilesRoot: data/steam no
+	// Steam, USRDIR no PS3). Nunca data/<platform> nem data/ antigo.
 	gameRoot := tempdir.TempDir(t)
 	prevRoot := common.GameFilesRoot
 	common.GameFilesRoot = gameRoot
@@ -557,9 +558,9 @@ func TestVbfExtracaoDestinoDefaultEData(t *testing.T) {
 	if len(res.Done) != 1 {
 		t.Fatalf("done = %d (%+v)", len(res.Done), res)
 	}
-	target := filepath.Join(gameRoot, common.DirData, "ffx_data", "gamedata", "ps3data", "big.bin")
+	target := filepath.Join(gameRoot, "ffx_data", "gamedata", "ps3data", "big.bin")
 	if _, serr := os.Stat(target); serr != nil {
-		t.Errorf("arquivo não foi parar em data/: %s (%v)", target, serr)
+		t.Errorf("arquivo não foi parar na raiz local: %s (%v)", target, serr)
 	}
 
 	// Preview sem destRoot devolve o mesmo default.
@@ -567,7 +568,7 @@ func TestVbfExtracaoDestinoDefaultEData(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewVbfExtraction(default): %v", err)
 	}
-	want := filepath.Join(gameRoot, common.DirData)
+	want := gameRoot
 	if prev.DestRoot != want || prev.Existing != 1 {
 		t.Errorf("preview default = %+v, esperado dest %s com 1 existente", prev, want)
 	}
@@ -589,11 +590,9 @@ func TestVbfExportSelecaoIgnoraForaDeEscopo(t *testing.T) {
 
 func TestVbfExportSelecaoCaminhoDeTexto(t *testing.T) {
 	// Integração real: exporta o arquivo de evento carregado DO CONTAINER
-	// (não de data/) para o mesmo mods/edits dos exports normais.
-	fixtureRoot, err := filepath.Abs(fixtures.Path("FFX", "binary"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	// (não de data/) para o mesmo mods/exports dos exports normais.
+	fixtureRoot := fixtures.RequireTree(t, "FFX")
+
 	gameRoot := tempdir.TempDir(t)
 	if err := os.CopyFS(gameRoot, os.DirFS(fixtureRoot)); err != nil {
 		t.Fatalf("copiando fixtures: %v", err)

@@ -4,6 +4,7 @@
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
 import * as app from '@/bindings/ffresources/apps/ffx/backend/service/app';
 import * as config from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
+import * as content from '@/bindings/ffresources/apps/ffx/backend/service/gamecontentservice';
 import * as image from '@/bindings/ffresources/apps/ffx/backend/service/imageservice';
 import * as log from '@/bindings/ffresources/apps/ffx/backend/service/logservice';
 import * as text from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
@@ -36,7 +37,7 @@ export const ffxApi: GameApi = {
   applyCollection: (kind, c, version) =>
     text.ApplyTextCollection(kind, v(version), c as never) as never,
   applySourceCollection: (source, kind, version, c) =>
-    text.ApplyVbfTextCollection(source, kind, v(version), c as never) as never,
+    content.ApplyText(source, kind, v(version), c as never) as never,
   exportEntry: (kind, id, version, langs) => text.ExportEntry(kind, id, v(version), langs) as never,
   exportArtifact: (items, version, langs, format) =>
     text.ExportArtifactBatch(items as never, v(version), langs, format) as never,

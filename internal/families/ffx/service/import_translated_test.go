@@ -136,3 +136,30 @@ func TestTranslatedStrictSourceRejectsOtherSource(t *testing.T) {
 		t.Fatal("source diferente de us deveria ser rejeitado")
 	}
 }
+
+func TestExpansionSkipReason(t *testing.T) {
+	sc := dto.Collection{
+		"scene1": {Metadata: dto.Metadata{Key: "ffx/event/obj_ps3/sc/scene1/scene1.bin"}},
+	}
+	if got := expansionSkipReason(common.GameVersionFFX, sc); !strings.Contains(got, "Eternal Calm") {
+		t.Fatalf("sc na aba FFX: %q", got)
+	}
+	if got := expansionSkipReason(common.GameVersionEternalCalm, sc); got != "" {
+		t.Fatalf("sc na aba Eternal Calm não pode ser pulado: %q", got)
+	}
+
+	lm := dto.Collection{
+		"lmys0000": {Metadata: dto.Metadata{Key: "ffx2/event/obj_ps3/lm/lmys0000/lmys0000.bin"}},
+	}
+	if got := expansionSkipReason(common.GameVersionFFX2, lm); !strings.Contains(got, "Last Mission") {
+		t.Fatalf("lm na aba FFX-2: %q", got)
+	}
+	if got := expansionSkipReason(common.GameVersionLastMiss, lm); got != "" {
+		t.Fatalf("lm na aba Last Mission não pode ser pulado: %q", got)
+	}
+
+	normal := translatedTestCollection("Ola")
+	if got := expansionSkipReason(common.GameVersionFFX, normal); got != "" {
+		t.Fatalf("evento normal não pode ser pulado: %q", got)
+	}
+}

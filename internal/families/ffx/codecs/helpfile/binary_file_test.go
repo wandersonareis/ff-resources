@@ -24,9 +24,12 @@ var (
 
 func loadFixture(t *testing.T, path, name string) ([]byte, *HelpBinaryFile) {
 	t.Helper()
+	if !fixtures.Available() {
+		t.Skip("fixtures do FFX indisponíveis (nenhuma árvore de jogo encontrada)")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("falha ao ler fixture %s: %v", path, err)
+		t.Skipf("fixture %s ausente: %v", path, err)
 	}
 	if err := ffxencoding.PrepareVersionCharsets(common.GameVersionFFX); err != nil {
 		t.Fatalf("charset maps não carregados: %v", err)

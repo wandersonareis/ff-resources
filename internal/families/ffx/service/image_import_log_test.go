@@ -29,7 +29,7 @@ func setupGameFilesRoot(t *testing.T) string {
 		uilog.Clear()
 	})
 	// Cria a estrutura mods/
-	modsRoot := filepath.Join(root, common.ModsFolder)
+	modsRoot := common.ModsDirFor()
 	_ = os.MkdirAll(modsRoot, 0o755)
 	return root
 }

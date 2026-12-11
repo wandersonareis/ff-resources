@@ -115,9 +115,9 @@ func WriteMacroDictionaryForLocalizationJSON(localization string) {
 	}
 
 	fileName := fmt.Sprintf("macro_dictionary_%s.json", localization)
-	dir := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
+	dir := filepath.Join(common.ModsExportsDir(), "macrodic")
 	if err := common.EnsurePathExists(dir); err != nil {
-		common.LogError("Error creating macro edits directory: %v\n", err)
+		common.LogError("error creating macro exports directory: %v\n", err)
 		return
 	}
 	if _, err := writeArtifact("json", collection, filepath.Join(dir, common.WithVersionSuffix(fileName)), nil); err != nil {
@@ -176,7 +176,7 @@ func ExampleMacroDictionaryUsage() {
 	common.LogInfo("\n=== Exportação de dicionário de macros concluída ===")
 }
 
-// MacroDictionaryEditsPath returns the edits/macrodic directory path.
-func MacroDictionaryEditsPath() string {
-	return filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
+// MacroDictionaryExportsPath returns the exports/macrodic directory path.
+func MacroDictionaryExportsPath() string {
+	return filepath.Join(common.ModsExportsDir(), "macrodic")
 }

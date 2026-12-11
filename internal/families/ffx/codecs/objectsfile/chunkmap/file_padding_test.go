@@ -35,7 +35,7 @@ func TestReadFileBytesResolvesPatternAgainstGameFilesRoot(t *testing.T) {
 	pattern := filepath.Join("battle", "kernel", "command.bin")
 	localized := filepath.Join(common.GetLocalizationRootForVersion(common.GameVersionFFX, common.DefaultLocalization), pattern)
 	dataPath := filepath.Join(root, localized)
-	modsPath := filepath.Join(root, common.ModsFolder, localized)
+	modsPath := filepath.Join(common.ModsDirFor(), localized)
 	if err := os.MkdirAll(filepath.Dir(dataPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

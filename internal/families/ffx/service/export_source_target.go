@@ -52,7 +52,9 @@ func (s *MetadataService) exportCollection(kind string, version common.GameVersi
 	if err != nil {
 		return nil, err
 	}
-	return s.projectTargets(kind, version, c), nil
+	// Chave do texto-fonte: precisa existir ANTES do filtro de rows em branco
+	// (filterExportRows) para a ocorrência ser a do arquivo completo.
+	return builders.AssignSourceKeys(s.projectTargets(kind, version, c)), nil
 }
 
 // projectTargets preenche Source/Target na collection já montada a partir da

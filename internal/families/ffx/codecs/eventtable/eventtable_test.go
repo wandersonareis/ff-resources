@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 func TestRelPath(t *testing.T) {
@@ -215,19 +215,40 @@ func TestSave(t *testing.T) {
 
 	// Save to a temp location
 	common.SetGameFilesRoot(tempdir.TempDir(t))
-	
+	// O Save grava só o binário que o jogo carrega: a fonte `us` precisa
+	// existir no mesmo caminho.
+	for _, bin := range f.Bins {
+		src := filepath.Join(common.GameFilesRoot,
+			filepath.FromSlash(common.GetLocalizationRootForVersion(f.Version, common.DefaultLocalization)),
+			filepath.FromSlash(bin.Rel))
+		if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(src, []byte{0}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	err := f.Save()
 	if err != nil {
 		t.Fatalf("Save failed: %v", err)
 	}
 
-	// Verify file was created in mods/
+	// Verify the default language file was created in mods/ and the other
+	// languages were not (the translation lives in the `us` slot).
 	for _, loc := range common.SupportedLanguageCodes() {
 		for _, bin := range f.Bins {
 			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(f.Version, loc), bin.Rel))
-			target := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(localeRel))
-			if _, err := os.Stat(target); err != nil {
-				t.Errorf("Saved file not found for %s: %v", loc, err)
+			target := filepath.Join(common.ModsDirFor(), filepath.FromSlash(localeRel))
+			_, statErr := os.Stat(target)
+			if loc == common.DefaultLocalization {
+				if statErr != nil {
+					t.Errorf("Saved file not found for %s: %v", loc, statErr)
+				}
+				continue
+			}
+			if statErr == nil {
+				t.Errorf("Save não deve gravar o idioma %s: %s", loc, target)
 			}
 		}
 	}
@@ -308,8 +329,8 @@ func TestList(t *testing.T) {
 
 func TestValidate(t *testing.T) {
 	tests := []struct {
-		kind     string
-		valid    bool
+		kind  string
+		valid bool
 	}{
 		{KindBattleText, true},
 		{KindCloud, true},
@@ -335,9 +356,9 @@ func TestValidate(t *testing.T) {
 func TestFixedIDsMap(t *testing.T) {
 	// Verify fixedIDs map has expected entries
 	expected := map[string][]string{
-		KindCloud:     {"cloud", "cloudv"},
-		KindTutorial:  {"tutorial", "tuto0000"},
-		KindMenuMain:  {"menumain", "menumain_btl"},
+		KindCloud:    {"cloud", "cloudv"},
+		KindTutorial: {"tutorial", "tuto0000"},
+		KindMenuMain: {"menumain", "menumain_btl"},
 	}
 
 	for kind, expectedIDs := range expected {

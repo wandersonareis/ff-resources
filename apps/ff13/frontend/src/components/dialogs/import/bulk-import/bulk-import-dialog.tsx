@@ -1,6 +1,6 @@
 'use client';
 
-import { ImportFormatSelector } from '@ff-resources/ui';
+import { ImportFormatSelector, ImportLoadingDialog } from '@ff-resources/ui';
 import { FilelistConflictDialog } from '@/components/dialogs/filelist-conflict-dialog';
 import { ImportDestinationOptions } from '@/components/dialogs/import-destination-options';
 import { IssueListDialog } from '@/components/dialogs/issue-list-dialog';
@@ -17,7 +17,6 @@ import { BulkCounts } from './bulk-import-counts';
 import { BulkImportEmptyState } from './bulk-import-empty-state';
 import { BulkImportFooter } from './bulk-import-footer';
 import { BulkImportIssues } from './bulk-import-issues';
-import { BulkImportLoadingDialog } from './bulk-import-loading-dialog';
 import { BulkImportMode } from './bulk-import-mode';
 import { BulkImportReportDialog } from './bulk-import-report-dialog';
 import { BulkImportSources } from './bulk-import-sources';
@@ -233,7 +232,7 @@ export function BulkImportDialog({
         }}
       />
 
-      <BulkImportLoadingDialog
+      <ImportLoadingDialog
         open={bulk.busy}
         title={bulk.busyLabel.title}
         detail={bulk.busyLabel.detail}

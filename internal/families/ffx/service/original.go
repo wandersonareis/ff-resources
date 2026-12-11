@@ -480,42 +480,46 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 			modsRows: len(current.Rows),
 		}
 	}
+	// Já mesclada pelo rawView de normalizeCollection (Original/ponteiro
+	// preenchidos, extras marcadas): NÃO re-alinhar por cima. Re-mesclar por
+	// posição reescreveria o Original com a linha errada.
+	if rowsAlreadyMerged(current.Rows) {
+		return current, divergeDiag{ref: ref, dataRows: len(orig.Rows), modsRows: len(current.Rows)}
+	}
 
 	type rowKey struct {
 		index int
 		name  string
 	}
+
+	rawMods := len(current.Rows)
+	rows := make([]dto.TextRow, 0, len(current.Rows)+len(orig.Rows))
+	matched := 0
+	var onlyInMods []DiagRow
+	var onlyInData []DiagRow
+
 	byKey := make(map[rowKey]map[string]string, len(orig.Rows))
 	seenOrig := make(map[rowKey]bool, len(orig.Rows))
 	for _, r := range orig.Rows {
 		byKey[rowKey{r.Index, r.Name}] = r.Text
 	}
-
-	rows := make([]dto.TextRow, len(current.Rows))
-	copy(rows, current.Rows)
-
-	matched := 0
-	var onlyInMods []DiagRow
-	for i := range rows {
-		k := rowKey{rows[i].Index, rows[i].Name}
+	for i := range current.Rows {
+		cur := current.Rows[i]
+		k := rowKey{cur.Index, cur.Name}
 		src, ok := byKey[k]
 		if !ok || len(src) == 0 {
 			// Só na tradução: coluna Original fica vazia e é ela que o
 			// frontend pinta em vermelho.
-			rows[i].MissingInOriginal = true
-			onlyInMods = append(onlyInMods, diagRowOf(k.index, k.name, rows[i].Text[common.DefaultLocalization]))
+			cur.MissingInOriginal = true
+			onlyInMods = append(onlyInMods, diagRowOf(k.index, k.name, cur.Text[common.DefaultLocalization]))
+			rows = append(rows, cur)
 			continue
 		}
-		cp := make(map[string]string, len(src))
-		for kk, v := range src {
-			cp[kk] = v
-		}
-		rows[i].Original = cp
+		cur.Original = copyTextMap(src)
+		rows = append(rows, cur)
 		seenOrig[k] = true
 		matched++
 	}
-
-	var onlyInData []DiagRow
 	for _, r := range orig.Rows {
 		k := rowKey{r.Index, r.Name}
 		if seenOrig[k] {
@@ -535,7 +539,7 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 	diag := divergeDiag{
 		ref:        ref,
 		dataRows:   len(orig.Rows),
-		modsRows:   len(rows) - len(onlyInData),
+		modsRows:   rawMods,
 		onlyInMods: onlyInMods,
 		onlyInData: onlyInData,
 	}
@@ -564,7 +568,24 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 	// construída sobre a mesma sequência que a view serve.
 	dto.SortRows(rows)
 	current.Rows = rows
+	if current.Metadata.ID != "" {
+		current.Metadata = current.Metadata.WithRowCount(len(rows))
+	}
 	return current, diag
+}
+
+// rowsAlreadyMerged informa se a coleção já passou pelo merge do rawView:
+// toda row tem Original preenchido ou está marcada como sem contraparte.
+func rowsAlreadyMerged(rows []dto.TextRow) bool {
+	if len(rows) == 0 {
+		return false
+	}
+	for _, r := range rows {
+		if r.Original == nil && !r.MissingInOriginal && !r.MissingInTranslated {
+			return false
+		}
+	}
+	return true
 }
 
 // unionSingleSide devolve a união quando um dos lados não tem rows: o lado
@@ -626,6 +647,12 @@ func clearOriginalCache() {
 // árvore anterior e sem isso a view serviria texto de outro diretório.
 // O toggle EnableMods também invalida (SetEnableMods): a preferência
 // muda a resolução de caminhos de TUDO que já foi carregado.
+//
+// TODO(store-por-formato): os stores de events/eventtable/objects/macro/
+// lockit/help são globais e a troca de plataforma/root limpa tudo e força
+// um cold reload (game-version-tab.onSourceChanged). O próximo passo é um
+// store por formato keyed por (plataforma, versão, root) para alternar sem
+// reload; esta limpeza fica só como fallback.
 //
 // Sob o viewLoadMu (escrita): o clear nunca acontece no MEIO de uma carga
 // bulk — a carga em voo terminaria por repovoar o store com conteúdo da

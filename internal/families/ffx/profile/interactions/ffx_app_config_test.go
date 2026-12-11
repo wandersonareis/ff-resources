@@ -6,69 +6,165 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
 )
 
-func TestDefaultLocationsDerivesTranslatedFromGameFiles(t *testing.T) {
+// TestMigrateDataLayoutMovesSteamTree: a árvore compartilhada antiga vai
+// para data/steam, os caminhos que apontavam para a raiz antiga são
+// reapontados e os workspaces ps3/ps4 nascem; caminhos externos são
+// preservados.
+func TestMigrateDataLayoutMovesSteamTree(t *testing.T) {
+	execDir := t.TempDir()
+	oldData := filepath.Join(execDir, common.DirData)
+	src := filepath.Join(oldData, "ffx_ps2", "ffx", "master", "new_uspc", "a.bin")
+	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(src, []byte("A"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	locations := map[string]string{
+		"GameFilesLocation":      oldData,
+		"SteamGameFilesLocation": oldData,
+		"PS3GameFilesLocation":   oldData,
+		"PS4GameFilesLocation":   oldData,
+	}
+	migrateDataLayout(locations, execDir)
+
+	wantSteam := filepath.Join(execDir, common.DirData, common.PlatformSteam.String())
+	if locations["SteamGameFilesLocation"] != wantSteam || locations["GameFilesLocation"] != wantSteam {
+		t.Fatalf("Steam/GameFiles = %q/%q, esperado %q",
+			locations["SteamGameFilesLocation"], locations["GameFilesLocation"], wantSteam)
+	}
+	moved := filepath.Join(wantSteam, "ffx_ps2", "ffx", "master", "new_uspc", "a.bin")
+	if _, err := os.Stat(moved); err != nil {
+		t.Fatalf("árvore não foi movida para %s: %v", moved, err)
+	}
+	for _, name := range []string{"ps3", "ps4"} {
+		if _, err := os.Stat(filepath.Join(execDir, common.DirData, name)); !os.IsNotExist(err) {
+			t.Fatalf("workspace %s não deveria ser criado automaticamente", name)
+		}
+	}
+}
+
+// TestMigrateDataLayoutKeepsExternalPaths: um caminho externo (dump do PS3,
+// instalação do Steam) nunca é reapontado/movido.
+func TestMigrateDataLayoutKeepsExternalPaths(t *testing.T) {
+	execDir := t.TempDir()
+	external := filepath.Join(t.TempDir(), "dump")
+	locations := map[string]string{
+		"GameFilesLocation":      external,
+		"SteamGameFilesLocation": external,
+		"PS3GameFilesLocation":   external,
+		"PS4GameFilesLocation":   external,
+	}
+	migrateDataLayout(locations, execDir)
+	for key, got := range locations {
+		if got != external {
+			t.Fatalf("%s = %q, esperado externo %q", key, got, external)
+		}
+	}
+}
+
+func TestDefaultLocationsUseAppData(t *testing.T) {
 	execDir := common.GetExecDir()
 	locations := defaultLocations()
 
-	wantGame := filepath.Join(execDir, common.DirData)
-	wantTranslate := common.DefaultTranslatedDir(wantGame)
+	wantGame := filepath.Join(execDir, common.DirData, common.PlatformSteam.String())
+	wantMods := filepath.Join(execDir, common.DirData, common.ModsFolderName)
 
 	if locations["GameFilesLocation"] != wantGame {
 		t.Fatalf("GameFilesLocation = %q, want %q", locations["GameFilesLocation"], wantGame)
 	}
-	if locations["TranslateLocation"] != wantTranslate {
-		t.Fatalf("TranslateLocation = %q, want %q", locations["TranslateLocation"], wantTranslate)
+	if locations["ModsLocation"] != wantMods {
+		t.Fatalf("ModsLocation = %q, want %q", locations["ModsLocation"], wantMods)
+	}
+	if locations["TranslateLocation"] != common.DefaultTranslatedDir(wantMods) {
+		t.Fatalf("TranslateLocation = %q, want %q", locations["TranslateLocation"], common.DefaultTranslatedDir(wantMods))
+	}
+	if locations["ExportsLocation"] != common.DefaultExportsDir(wantMods) {
+		t.Fatalf("ExportsLocation = %q, want %q", locations["ExportsLocation"], common.DefaultExportsDir(wantMods))
 	}
 }
 
-func TestValidateConfigDerivesTranslatedFromCustomGameFiles(t *testing.T) {
+// Config anterior ao layout atual (sem LayoutVersion): os três caminhos do
+// mods voltam aos DEFAULTs; só o caminho do jogo é preservado.
+func TestValidateConfigResetsLegacyLayout(t *testing.T) {
 	tmp := tempdir.TempDir(t)
 	gameDir := filepath.Join(tmp, "jogo")
 
 	config := &AppConfig{
 		filePath: filepath.Join(tmp, "config.json"),
 		locations: map[string]string{
-			"GameFilesLocation": gameDir,
+			"GameFilesLocation":      gameDir,
+			"SteamGameFilesLocation": gameDir,
+			"PS3GameFilesLocation":   gameDir,
+			"ModsLocation":           filepath.Join(tmp, "mods-custom"),
+			"TranslateLocation":      filepath.Join(tmp, "traducao-custom"),
+			"ExportsLocation":        filepath.Join(tmp, "exports-custom"),
 		},
 		gameVersion: common.GameVersionFFX,
+		platform:    common.PlatformPS3,
 	}
 
 	if err := config.validateConfig(); err != nil {
 		t.Fatalf("validateConfig() error = %v", err)
 	}
 
-	want := common.DefaultTranslatedDir(gameDir)
-	if got := config.GetLocation("TranslateLocation"); got != want {
+	wantMods := filepath.Join(common.GetExecDir(), common.DirData, common.ModsFolderName)
+	if got := config.GetLocation("ModsLocation"); got != wantMods {
+		t.Fatalf("ModsLocation = %q, want default %q", got, wantMods)
+	}
+	if got, want := config.GetLocation("TranslateLocation"), common.DefaultTranslatedDir(wantMods); got != want {
 		t.Fatalf("TranslateLocation = %q, want %q", got, want)
+	}
+	if got, want := config.GetLocation("ExportsLocation"), common.DefaultExportsDir(wantMods); got != want {
+		t.Fatalf("ExportsLocation = %q, want %q", got, want)
+	}
+	if got := config.GetLocation("GameFilesLocation"); got != gameDir {
+		t.Fatalf("GameFilesLocation = %q, want preserved %q", got, gameDir)
+	}
+	if config.layoutVersion != currentLayoutVersion {
+		t.Fatalf("LayoutVersion = %d, want %d", config.layoutVersion, currentLayoutVersion)
 	}
 }
 
-func TestValidateConfigKeepsCustomTranslated(t *testing.T) {
+// Config no layout ATUAL preserva os caminhos customizados do usuário.
+func TestValidateConfigKeepsCustomPathsOnCurrentLayout(t *testing.T) {
 	tmp := tempdir.TempDir(t)
-	custom := filepath.Join(tmp, "minha-traducao")
+	customMods := filepath.Join(tmp, "mods")
+	customTranslate := filepath.Join(tmp, "traducao")
+	customExports := filepath.Join(tmp, "exports")
 
 	config := &AppConfig{
 		filePath: filepath.Join(tmp, "config.json"),
 		locations: map[string]string{
 			"GameFilesLocation": filepath.Join(tmp, "jogo"),
-			"TranslateLocation": custom,
+			"ModsLocation":      customMods,
+			"TranslateLocation": customTranslate,
+			"ExportsLocation":   customExports,
 		},
-		gameVersion: common.GameVersionFFX,
+		gameVersion:   common.GameVersionFFX,
+		layoutVersion: currentLayoutVersion,
 	}
 
 	if err := config.validateConfig(); err != nil {
 		t.Fatalf("validateConfig() error = %v", err)
 	}
-	if got := config.GetLocation("TranslateLocation"); got != custom {
-		t.Fatalf("TranslateLocation = %q, want custom %q", got, custom)
+	if got := config.GetLocation("ModsLocation"); got != customMods {
+		t.Fatalf("ModsLocation = %q, want custom %q", got, customMods)
+	}
+	if got := config.GetLocation("TranslateLocation"); got != customTranslate {
+		t.Fatalf("TranslateLocation = %q, want custom %q", got, customTranslate)
+	}
+	if got := config.GetLocation("ExportsLocation"); got != customExports {
+		t.Fatalf("ExportsLocation = %q, want custom %q", got, customExports)
 	}
 }
 
-func TestUnmarshalDerivesTranslatedWhenMissing(t *testing.T) {
+func TestUnmarshalDerivesPathsWhenMissing(t *testing.T) {
 	tmp := tempdir.TempDir(t)
 	gameDir := filepath.Join(tmp, "jogo")
 
@@ -76,7 +172,8 @@ func TestUnmarshalDerivesTranslatedWhenMissing(t *testing.T) {
 		Locations: map[string]string{
 			"GameFilesLocation": gameDir,
 		},
-		GameVersion: common.GameVersionFFX,
+		GameVersion:   common.GameVersionFFX,
+		LayoutVersion: currentLayoutVersion,
 	})
 	if err != nil {
 		t.Fatalf("marshal error = %v", err)
@@ -87,9 +184,76 @@ func TestUnmarshalDerivesTranslatedWhenMissing(t *testing.T) {
 		t.Fatalf("unmarshal error = %v", err)
 	}
 
-	want := common.DefaultTranslatedDir(gameDir)
-	if got := config.GetLocation("TranslateLocation"); got != want {
+	wantMods := defaultModsDir()
+	if got := config.GetLocation("ModsLocation"); got != wantMods {
+		t.Fatalf("ModsLocation = %q, want derived %q", got, wantMods)
+	}
+	if got, want := config.GetLocation("TranslateLocation"), common.DefaultTranslatedDir(wantMods); got != want {
 		t.Fatalf("TranslateLocation = %q, want derived %q", got, want)
+	}
+	if got, want := config.GetLocation("ExportsLocation"), common.DefaultExportsDir(wantMods); got != want {
+		t.Fatalf("ExportsLocation = %q, want derived %q", got, want)
+	}
+}
+
+func TestUnmarshalMigratesLegacyGameLocationToPlatformKey(t *testing.T) {
+	payload := []byte(`{"Locations":{"GameFilesLocation":"C:\\custom"},"Platform":"ps3","LayoutVersion":2}`)
+	cfg := &AppConfig{}
+	if err := json.Unmarshal(payload, cfg); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got := cfg.GetPlatformLocation(common.PlatformPS3); got != `C:\custom` {
+		t.Fatalf("PS3GameFilesLocation = %q, esperado o legado C:\\custom", got)
+	}
+	if got := cfg.GetPlatformLocation(common.PlatformSteam); got == `C:\custom` {
+		t.Fatalf("caminho do PS3 vazou para o Steam: %q", got)
+	}
+}
+
+func TestUnmarshalMigratesLegacyGameLocationToSteam(t *testing.T) {
+	payload := []byte(`{"Locations":{"GameFilesLocation":"C:\\steam"},"Platform":"steam","LayoutVersion":2}`)
+	cfg := &AppConfig{}
+	if err := json.Unmarshal(payload, cfg); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got := cfg.GetPlatformLocation(common.PlatformSteam); got != `C:\steam` {
+		t.Fatalf("SteamGameFilesLocation = %q, esperado o legado C:\\steam", got)
+	}
+}
+
+func TestSetPlatformUsesTargetPath(t *testing.T) {
+	cfg := &AppConfig{
+		filePath: filepath.Join(t.TempDir(), "config.json"),
+		locations: map[string]string{
+			"GameFilesLocation":      `C:\steam\data`,
+			"SteamGameFilesLocation": `C:\steam\data`,
+			"PS3GameFilesLocation":   `D:\ps3\USRDIR`,
+		},
+		platform: common.PlatformSteam,
+	}
+	cfg.SetPlatform(common.PlatformPS3)
+	if got := cfg.GetLocation("GameFilesLocation"); got != `D:\ps3\USRDIR` {
+		t.Fatalf("PS3 GameFilesLocation = %q, esperado o dump do PS3", got)
+	}
+	cfg.SetPlatform(common.PlatformSteam)
+	if got := cfg.GetLocation("GameFilesLocation"); got != `C:\steam\data` {
+		t.Fatalf("Steam GameFilesLocation = %q, esperado o caminho Steam", got)
+	}
+}
+
+func TestSetPlatformEmptyPS3ClearsActivePath(t *testing.T) {
+	cfg := &AppConfig{
+		filePath: filepath.Join(t.TempDir(), "config.json"),
+		locations: map[string]string{
+			"GameFilesLocation":      `C:\steam\data`,
+			"SteamGameFilesLocation": `C:\steam\data`,
+			"PS3GameFilesLocation":   "",
+		},
+		platform: common.PlatformSteam,
+	}
+	cfg.SetPlatform(common.PlatformPS3)
+	if got := cfg.GetLocation("GameFilesLocation"); got != "" {
+		t.Fatalf("PS3 sem caminho não pode herdar o Steam: %q", got)
 	}
 }
 
@@ -147,5 +311,62 @@ func TestNormalizeGameExe_SoAceitaFFXeFFX2(t *testing.T) {
 			t.Errorf("NormalizeGameExe(%q) = (%q, %v), want (%q, %v)",
 				c.in, got, ok, c.want, c.wantOK)
 		}
+	}
+}
+
+func newTestInteractionConfig(t *testing.T, platform common.Platform, steamPath, ps3Path string) *AppConfig {
+	t.Helper()
+	tmp := tempdir.TempDir(t)
+	prevRoot, prevMods, prevPlatform := common.GameFilesRoot, common.ModsRoot(), common.CurrentPlatform()
+	t.Cleanup(func() {
+		common.ClosePsarcArchive()
+		common.GameFilesRoot = prevRoot
+		common.SetModsRoot(prevMods)
+		common.SetCurrentPlatform(prevPlatform)
+	})
+	return &AppConfig{
+		filePath: filepath.Join(tmp, "config.json"),
+		locations: map[string]string{
+			"GameFilesLocation":      steamPath,
+			"SteamGameFilesLocation": steamPath,
+			"PS3GameFilesLocation":   ps3Path,
+			"PS4GameFilesLocation":   "",
+			"ModsLocation":           filepath.Join(tmp, "mods"),
+			"TranslateLocation":      filepath.Join(tmp, "mods", "translated"),
+			"ExportsLocation":        filepath.Join(tmp, "mods", "exports"),
+		},
+		gameVersion: common.GameVersionFFX,
+		platform:    platform,
+	}
+}
+
+// TestApplyConfigPS3DoesNotInheritSteam: PS3 sem caminho não lê o Steam.
+func TestApplyConfigPS3DoesNotInheritSteam(t *testing.T) {
+	cfg := newTestInteractionConfig(t, common.PlatformPS3, `C:\steam\data`, "")
+	NewInteractionServiceWithConfig(cfg)
+	if common.GameFilesRoot != "" {
+		t.Fatalf("PS3 sem caminho herdou a fonte: %q", common.GameFilesRoot)
+	}
+}
+
+// TestApplyConfigPS3RejectsSteamSource: um PS3 apontando para data/steam é
+// config corrompida pelo switch antigo; não pode virar fonte.
+func TestApplyConfigPS3RejectsSteamSource(t *testing.T) {
+	steamDir := filepath.Join(common.GetExecDir(), common.DirData, common.PlatformSteam.String())
+	cfg := newTestInteractionConfig(t, common.PlatformPS3, steamDir, steamDir)
+	NewInteractionServiceWithConfig(cfg)
+	if common.GameFilesRoot != "" {
+		t.Fatalf("PS3 leu a árvore do Steam: %q", common.GameFilesRoot)
+	}
+}
+
+// TestApplyConfigSteamForcesLocalWorkspace: Steam lê sempre data/steam, mesmo
+// que a config guarde outro caminho (o install/.vbf fica no GameExeLocation).
+func TestApplyConfigSteamForcesLocalWorkspace(t *testing.T) {
+	cfg := newTestInteractionConfig(t, common.PlatformSteam, `C:\steam\install\data`, "")
+	NewInteractionServiceWithConfig(cfg)
+	want := filepath.Join(common.GetExecDir(), common.DirData, common.PlatformSteam.String())
+	if common.GameFilesRoot != want {
+		t.Fatalf("Steam GameFilesRoot = %q, esperado %q", common.GameFilesRoot, want)
 	}
 }

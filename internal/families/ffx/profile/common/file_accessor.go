@@ -4,22 +4,33 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"ffresources/internal/shared/modslayout"
 )
 
 const (
-	ModsFolder        = "mods/"
-	ModsTranslatedDir = "translated"
-	// ModsImagesDir guarda os artefatos de imagem extraídos (.dds/.png) com
-	// o caminho interno do .vbf — irmão de mods/edits, que é SÓ de texto.
-	ModsImagesDir = "images"
-	DirData       = "data"
-	DirTranslated = "translated"
+	// Os nomes do layout ficam no pacote neutro `modslayout` (compartilhado
+	// com o FF13 quando ele migrar); aqui são aliases para o resto do FFX.
+	ModsFolderName     = modslayout.FolderName
+	ModsTranslatedDir  = modslayout.TranslatedDir
+	ModsImagesDir      = modslayout.ImagesDir
+	ModsExportsDirName = modslayout.ExportsDir
+	DirData            = modslayout.DataDir
+	DirTranslated      = modslayout.TranslatedDir
 )
 
-// DefaultTranslatedDir deriva o diretório de tradução de um gamefiles:
-// <gamefiles>/mods/translated. Usado quando não há valor no config.json.
-func DefaultTranslatedDir(gameFilesDir string) string {
-	return filepath.Join(gameFilesDir, ModsFolder, ModsTranslatedDir)
+// DefaultTranslatedDir deriva o diretório de tradução de uma raiz de mods:
+// <mods>/translated. Usado quando não há valor no config.json.
+func DefaultTranslatedDir(modsRoot string) string {
+	return modslayout.DefaultTranslatedDir(modsRoot)
+}
+
+// DefaultExportsDir deriva a raiz dos artefatos de exportação de uma raiz de
+// mods: <mods>/exports. O caminho é GLOBAL — a subpasta de plataforma é
+// acrescentada por ModsExportsDir.
+func DefaultExportsDir(modsRoot string) string {
+	return modslayout.DefaultExportsDir(modsRoot)
 }
 
 var (
@@ -28,7 +39,101 @@ var (
 	// DisableMods desliga a preferência por arquivos em mods/. O estado
 	// é controlado em runtime via SetModsEnabled (config EnableMods).
 	DisableMods = false
+
+	// modsRootConfigured é a raiz de mods da config (ModsLocation) e
+	// modsRootForRoot registra para qual GameFilesRoot ela foi aplicada: se a
+	// árvore do jogo mudar sem uma nova config (troca de pasta/plataforma),
+	// o valor antigo deixa de valer e a raiz volta a derivar de GameFilesRoot
+	// — sem isso, um ModsLocation de outra instalação continuaria em uso.
+	//
+	// O texto e os binários de cada plataforma vivem em
+	// <mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}; os artefatos de
+	// exportação ficam em <mods>/exports/<plataforma>: Steam e PS3 têm os
+	// MESMOS caminhos internos com bytes diferentes, então a cópia entre
+	// plataformas/distribuição é um diretório só.
+	modsRootConfigured string
+	modsRootForRoot    string
+	// modsExportsRootConfigured é a raiz dos artefatos de exportação
+	// (config ExportsLocation): GLOBAL, igual nas três plataformas — a
+	// separação por plataforma é interna (<raiz>/<plataforma>).
+	modsExportsRootConfigured string
 )
+
+// SetModsRoot configura a raiz de mods (config ModsLocation). Vazio volta a
+// derivar de GameFilesRoot. Não move nada: a leitura do layout antigo
+// continua valendo como fallback (Steam).
+func SetModsRoot(path string) {
+	modsRootConfigured = strings.TrimSpace(path)
+	if modsRootConfigured != "" {
+		modsRootConfigured = filepath.Clean(modsRootConfigured)
+	}
+	modsRootForRoot = GameFilesRoot
+}
+
+// SetModsExportsRoot configura a raiz dos artefatos de exportação (config
+// ExportsLocation). O caminho é GLOBAL (igual nas três plataformas); a
+// subpasta de plataforma continua sendo acrescentada por ModsExportsDir.
+// Vazio volta ao default <mods>/exports.
+func SetModsExportsRoot(root string) {
+	root = strings.TrimSpace(root)
+	if root != "" {
+		root = filepath.Clean(root)
+	}
+	modsExportsRootConfigured = root
+}
+
+// ModsRoot devolve a raiz de mods configurada (quando aplicada à árvore
+// atual) ou <GameFilesRoot>/mods.
+func ModsRoot() string {
+	if modsRootConfigured != "" && modsRootForRoot == GameFilesRoot {
+		return modsRootConfigured
+	}
+	if GameFilesRoot == "" {
+		return ""
+	}
+	return filepath.Join(GameFilesRoot, ModsFolderName)
+}
+
+// modsLayout monta o layout neutro do overlay (modslayout) com o estado
+// atual do FFX: raiz do config, plataforma ativa e raiz de exportação
+// global (ExportsLocation).
+func modsLayout() modslayout.Layout {
+	return modslayout.New(ModsRoot(), CurrentPlatform().String(), modsExportsRootConfigured)
+}
+
+// ModsDirFor devolve a raiz do overlay da PLATAFORMA ATIVA:
+// <mods>/<plataforma>. É onde ficam os binários reconstruídos (ffx_ps2/…,
+// ffx_data/…).
+func ModsDirFor() string {
+	return modsLayout().PlatformDir()
+}
+
+// ModsImagesRoot devolve a raiz dos artefatos de imagem extraídos
+// (<mods>/images) — compartilhada: o .dds/.png é o mesmo nas plataformas.
+func ModsImagesRoot() string {
+	return modsLayout().ImagesDir()
+}
+
+// ModsExportsDir devolve a pasta dos artefatos de exportação de texto da
+// plataforma ativa: <ExportsLocation>/<plataforma>. O caminho configurado é
+// GLOBAL — é a pasta que separa por plataforma.
+func ModsExportsDir() string {
+	return modsLayout().ExportsDir()
+}
+
+// IsTextRelPath informa se o caminho relativo pertence à árvore de texto
+// (ffx_ps2/…), a única compartilhável entre plataformas.
+func IsTextRelPath(path string) bool {
+	p := strings.TrimPrefix(strings.ReplaceAll(path, "\\", "/"), "/")
+	return strings.HasPrefix(strings.ToLower(p), "ffx_ps2/")
+}
+
+// ModsPathFor devolve o destino de gravação do overlay mods/ para um caminho
+// relativo do jogo: SEMPRE <mods>/<plataforma>/<rel> (a plataforma ativa é a
+// única que escreve; o store da outra fica intocado).
+func ModsPathFor(rel string) string {
+	return modsLayout().PathFor(rel)
+}
 
 // SetModsEnabled liga/desliga a preferência mods-first da resolução de
 // caminhos (FileAccessor + loaders de binário). O valor vem do config
@@ -102,8 +207,21 @@ func getRealFile(path string) string {
 	return filepath.Join(GameFilesRoot, path)
 }
 
+// getModdedFile resolve a LEITURA de um caminho relativo no overlay de
+// tradução: SEMPRE o subtree da plataforma ativa (<mods>/<plataforma>/<rel>).
+// O layout antigo (sem pasta de plataforma) não é lido: o mesmo caminho
+// guardaria bytes de outra plataforma.
 func getModdedFile(path string) string {
-	return filepath.Join(GameFilesRoot, ModsFolder, path)
+	rel := filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(path, "\\", "/"), "/"))
+	return filepath.Join(ModsDirFor(), rel)
+}
+
+// ResolveModsCIPath resolve um caminho relativo no overlay mods/ com a CAIXA
+// REAL do disco, sempre no subtree da plataforma ativa. Sem fallback para o
+// layout antigo.
+func ResolveModsCIPath(rel string) (string, bool) {
+	rel = filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
+	return resolvePathCIFrom(ModsDirFor(), rel)
 }
 
 // WriteBytesToFileAnywhere writes a slice of integers as bytes to a file
@@ -172,6 +290,9 @@ type FileAccessor struct {
 	// o disco (ResolvedPath é um caminho-de-falsa-conta só para log).
 	mem []byte
 	vbf bool
+	// psarc marca conteúdo lido do FFX_Data.psarc (PS3): ResolvedPath é
+	// "psarc:<rel>" e a leitura vem de mem.
+	psarc bool
 }
 
 // NewFileAccessor creates a new FileAccessor instance for the given path
@@ -204,6 +325,46 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 	}
 
 	fileInfo, exists := getFileInfo(resolvedPath)
+	if !exists {
+		if ci, ok := resolvePathCIForSource(path, src); ok {
+			resolvedPath = ci
+			fileInfo, exists = getFileInfo(ci)
+		}
+	}
+	// Overlay do PSARC (PS3): arquivo ou diretório que só existe no archive.
+	//
+	// O STAT vem antes da leitura: `psarcReadEntry` descomprime a entrada
+	// inteira, e quem só quer existência/tamanho (a árvore, os inventários de
+	// data/ vs mods/) pagaria dezenas de milhares de descompressões por
+	// listagem — no PS3 o `data/` local costuma estar vazio e TODA consulta
+	// caía no archive. `psarcStat` é consulta de índice (mapa), então o
+	// accessor nasce só com o stat e o payload é lido sob demanda em
+	// ReadBytes.
+	if !exists && !src.IsVbfSource() && src != SourceMods {
+		if size, isDir, ok := psarcStat(path); ok {
+			if isDir {
+				return FileAccessor{
+					RootPath:     path,
+					ResolvedPath: resolvedPath,
+					Info:         psarcFileInfo{name: filepath.Base(path), dir: true, mod: psarcModTime()},
+					Exists:       true,
+					psarc:        true,
+					source:       src,
+				}, nil
+			}
+			return FileAccessor{
+				RootPath:     path,
+				ResolvedPath: "psarc:" + filepath.ToSlash(path),
+				Info:         psarcFileInfo{name: filepath.Base(path), size: int64(size), mod: psarcModTime()},
+				// Size do índice é o tamanho DESCOMPRIMIDO (o mesmo que a
+				// leitura devolvia antes) — leitores de tamanho não mudam.
+				Size:   int64(size),
+				Exists: true,
+				psarc:  true,
+				source: src,
+			}, nil
+		}
+	}
 
 	return FileAccessor{
 		RootPath:     path,
@@ -215,6 +376,33 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 	}, nil
 }
 
+// IsPsarc informa se o arquivo resolvido veio do FFX_Data.psarc.
+func (f *FileAccessor) IsPsarc() bool { return f.psarc }
+
+// resolvePathCIForSource tenta o caminho canônico com a CAIXA REAL do disco.
+// É o que faz a árvore do PS3 funcionar com o layout canônico minúsculo do
+// app (ffx_data/gamedata/ps3data/lockit → FFX_Data/GameData/PS3Data/LocKit).
+// Só para fontes em disco; .vbf já foi tratado antes.
+func resolvePathCIForSource(path string, src FileSource) (string, bool) {
+	if filepath.IsAbs(path) {
+		return "", false
+	}
+	rel := filepath.FromSlash(path)
+	switch src {
+	case SourceMods:
+		return ResolveModsCIPath(rel)
+	case SourceData:
+		return ResolvePathCI(rel)
+	default:
+		// Preferred: mods primeiro (mesma ordem de resolveModdedPath,
+		// incluindo o fallback do layout antigo).
+		if p, ok := ResolveModsCIPath(rel); ok {
+			return p, true
+		}
+		return ResolvePathCI(rel)
+	}
+}
+
 // IsVbf informa se o arquivo resolvido veio do overlay do .vbf.
 func (f *FileAccessor) IsVbf() bool { return f.vbf }
 
@@ -222,8 +410,20 @@ func (f *FileAccessor) IsVbf() bool { return f.vbf }
 func (f *FileAccessor) Source() FileSource { return f.source }
 
 func (f *FileAccessor) ReadBytes() ([]byte, error) {
-	if f.vbf {
+	if f.vbf || f.psarc {
 		if f.mem == nil {
+			// PSARC lê SOB DEMANDA: o accessor nasceu só com o stat (ver
+			// NewFileAccessorFrom) e ninguém tinha pago a descompressão. A
+			// primeira leitura materializa e memoiza; as seguintes são de
+			// memória. `.vbf` continua exigindo o payload já resolvido.
+			if f.psarc {
+				data, ok := psarcReadEntry(f.RootPath)
+				if !ok {
+					return nil, ErrVbfMissing
+				}
+				f.mem = data
+				return f.mem, nil
+			}
 			return nil, ErrVbfMissing
 		}
 		return f.mem, nil

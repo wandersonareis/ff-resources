@@ -65,6 +65,9 @@ type importMeta struct {
 	// Hash é o hash do ORIGINAL (data/) no formato de artefato ("$"+hex).
 	// Vazio quando o original é em branco (linha sem hash).
 	Hash string `json:"hash"`
+	// Key é a chave estável do texto-fonte (hash do us + ocorrência), no
+	// formato v3. Ausente em artefatos v1/v2 — o import cai no posicional.
+	Key string `json:"key,omitempty"`
 }
 
 // POFormatter serializa/deserializa a Collection no formato PO (gettext).
@@ -128,6 +131,7 @@ func (f POFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) 
 func poHeaderInfo(value string) formatters.DocumentInfo {
 	info := formatters.DocumentInfo{}
 	source, target := "", ""
+	version := 0
 	for _, line := range strings.Split(value, "\n") {
 		name, field, found := strings.Cut(strings.TrimSpace(line), ": ")
 		if !found {
@@ -138,6 +142,10 @@ func poHeaderInfo(value string) formatters.DocumentInfo {
 			source = strings.ToLower(strings.TrimSpace(field))
 		case "X-Target-Language":
 			target = strings.ToLower(strings.TrimSpace(field))
+		case "X-Format-Version":
+			if n, err := strconv.Atoi(strings.TrimSpace(field)); err == nil {
+				version = n
+			}
 		}
 	}
 	if source == "" || target == "" {
@@ -146,7 +154,12 @@ func poHeaderInfo(value string) formatters.DocumentInfo {
 	if _, err := formatters.LanguagePairSuffix(source, target); err != nil {
 		return info
 	}
-	return formatters.DocumentInfo{SourceLang: source, TargetLang: target, Declared: true}
+	return formatters.DocumentInfo{
+		FormatVersion: version,
+		SourceLang:    source,
+		TargetLang:    target,
+		Declared:      true,
+	}
 }
 
 // marshal é o motor único da escrita: cabeçalho PO + uma entrada por row,
@@ -184,6 +197,7 @@ func writeHeader(b *strings.Builder, opts formatters.Options) {
 		"Content-Type: text/plain; charset=UTF-8",
 		"Content-Transfer-Encoding: 8bit",
 		"Language: " + opts.TargetLanguage(),
+		"X-Format-Version: 3",
 		"X-Source-Language: " + opts.Source(),
 		"X-Target-Language: " + opts.Target(),
 	} {
@@ -214,6 +228,7 @@ func writeEntry(entry dto.FileEntry, id string, row dto.TextRow, refs []string, 
 		Field: row.Name,
 		Lang:  opts.Source(),
 		Hash:  hash.Prefix(row.Hash[opts.Source()]),
+		Key:   row.Key,
 	}
 	payload, err := json.Marshal(meta)
 	if err != nil {
@@ -619,6 +634,7 @@ func (e *poEntry) toRow(opts formatters.Options) (dto.TextRow, string, string, b
 	row := dto.TextRow{
 		Index:  index,
 		Name:   field,
+		Key:    meta.Key,
 		Source: e.msgid,
 		Target: e.msgstr,
 		Text:   map[string]string{},

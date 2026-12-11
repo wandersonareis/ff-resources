@@ -15,7 +15,7 @@ apps/fx, apps/ff13, apps/launcher   (package main, bindings Wails)
 internal/families/ffx, internal/families/white
         │ importa
         ▼
-internal/shared/*  (dto, artifact, hash, family, launcher, logging, progress)
+internal/shared/*  (dto, artifact, hash, family, launcher, logging, progress, modslayout)
 ```
 
 - `internal/shared` **nunca** importa `internal/families/*`.
@@ -210,16 +210,27 @@ O `main.go` fica na raiz do app (embeds, `application.New`, janela, menu e
 updater). O resto é dividido por responsabilidade:
 
 - **`backend/service`** — os serviços Wails por domínio: `App` (sessão e ciclo
-  de vida), `ConfigService`, `TextService`, `ImageService`, `VbfService`,
-  `LogService`, `UpdateService` e `WindowService`, mais o `Services()` que os
-  registra. Cada struct vira um módulo de bindings próprio.
+  de vida), `ConfigService`, `TextService`, `ImageService`,
+  `GameContentService` (fachada do navegador de conteúdo), `VbfService`
+  (só os seletores de pasta do Extrair), `PsarcService`, `LogService`,
+  `UpdateService` e `WindowService`, mais o `Services()` que os registra. Cada
+  struct vira um módulo de bindings próprio.
+- **`GameContentService`** é a fachada do navegador: resolve `vbfSource`
+  (Steam) ou `psarcSource` (PS3/PS4) a partir da plataforma e delega árvore,
+  texto, imagem, apply, extração e export. As duas implementações são
+  independentes (`game_content_source.go`); o frontend lê `Capabilities` para
+  decidir rótulos e ações, inclusive o gate do grupo `data/`
+  (`has_local_data`). O reload da árvore chama `Refresh`, que reabre o conjunto
+  PSARC da raiz/versão antes de listar (renomear/mover o arquivo em disco não
+  exige reiniciar). O repack fica no `PsarcService` (não é leitura de
+  container).
 - **`backend/dialog`** — os seletores nativos (pasta, arquivo e "Salvar
   como"), compartilhados pelos serviços.
 
 Os CODECS e o núcleo de dados do FFX continuam em `internal/families/ffx`
 (codecs, metadata service, profile): o app é a casca Wails que orquestra esse
 núcleo. O `profile/metadata` monta as chaves canônicas dos artefatos (event/
-objects/help/macro/image) e o `artifactpaths` resolve os caminhos `edits/` —
+objects/help/macro/image) e o `artifactpaths` resolve os caminhos `exports/` —
 ambos exclusivos do FFX.
 
 ### Detecção de instalação (FFX/FF13)
@@ -234,6 +245,14 @@ ambos exclusivos do FFX.
 - A **validação fica fora** do detector. O FFX valida `FFX.exe`/`FFX-2.exe` e
   os containers `FFX_Data.vbf`/`FFX2_Data.vbf` (`ValidateGameInstallAt`); o
   FF13 valida o par filelist + white bin da part (`ValidateGameRootAt`).
+- **PS3/PS4: validação por VERSÃO ATIVA.** No PS3 só o `.psarc` da versão
+  (`FFX_Data.psarc` para FFX/Eternal Calm; `FFX-2_Data.psarc` para
+  FFX-2/Last Mission) entra na validação e na lista de `Containers`; no PS4,
+  só as partes `FFX_Data_P*`/`FFX-2_Data_P*` da versão ativa (lacunas de
+  numeração viram aviso). A árvore extraída (`ffx_ps2/` + `FFX_Data/`) é
+  aceita como fallback de leitura, com aviso de que o repack não está
+  disponível. O container/partes da outra versão não são exigidos nem
+  listados.
 - Cada app tem um **`GameInstallService`** que chama o detector e aplica a
   validação. No startup: caminho vazio sempre detecta; caminho inválido tenta
   um candidato válido e troca em silêncio; sem candidato, mantém o atual. A
@@ -246,7 +265,7 @@ ambos exclusivos do FFX.
 
 ### Import de texto do FFX
 
-- Fonte única: `<TranslateLocation>/text` (padrão `<game>/mods/translated/text`).
+- Fonte única: `<TranslateLocation>/text` (padrão `<mods>/translated/text`).
   A varredura é **rasa**: subpastas são ignoradas; não há `partN` nem subpasta
   por versão.
 - O lote aceita os 5 formatos (`json`, `strings`, `csv`, `xlsx`, `po`) e usa o
@@ -254,7 +273,12 @@ ambos exclusivos do FFX.
   parseia texto; só o formato escolhido é lido.
 - As 4 versões (FFX, FFX-2, Eternal Calm, Last Mission) compartilham a pasta.
   Artefatos de outra versão são ignorados com aviso, não erro.
-- Destino: **texto → binário** em `mods/`; não há inserção no VBF.
+- Destino: **texto → binário** em `mods/`; não há inserção no VBF. O import
+  edita só o slot `us` (o PT-BR vive nele) e grava **apenas o binário `us`**
+  de cada entrada — e só quando o caminho existe na fonte da plataforma
+  (PSARC/árvore solta/.vbf). O destino usa o nome/caixa reais da fonte
+  (`SourceLocation`/`ModsPathForSource`); idiomas/caminhos que o jogo não
+  carrega não viram fantasma.
 - `translated/text` e `translated/images` são criados somente no clique de
   import; "Importar de…" de texto abre em `translated/text`.
 - A detecção compartilhada recebe o `root` como parâmetro
@@ -275,6 +299,264 @@ ambos exclusivos do FFX.
   há criação de container do zero); o preview mostra o erro.
 - `translated/images` é criado somente no clique de import; "Importar de…" de
   imagem abre nele.
+
+### Layout de mods por plataforma
+
+O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
+(config `ModsLocation`, default `<app>/data/mods` — ao lado do app, fora da
+árvore do jogo). A raiz guarda:
+
+```
+<app>/data/
+  steam/                     pristine local do Steam (árvore extraída)
+  ps3/                       workspace local do PS3 (cópia/extração opcional)
+  ps4/                       workspace local do PS4
+  mods/                      overlay GLOBAL
+    translated/{text,images} artefatos de tradução (portáteis, compartilhados)
+    images/                  .dds/.png extraídos (o mesmo nas plataformas)
+    exports/                 artefatos de exportação de texto (global)
+      <plataforma>/          JSON/.strings/CSV/XLSX/PO + macrodic
+    <plataforma>/            steam | ps3 | ps4
+      ffx_ps2/…              binários de texto reconstruídos
+      ffx_data/… ffx-2_data/…  .dds.phyre compilados (DX11 × GCM × GNM)
+```
+
+- A árvore pristine é **por plataforma** (`<app>/data/<plataforma>`): textos e
+  imagens diferem entre Steam/PS3/PS4 e nunca compartilham a mesma raiz. A
+  `GameFilesLocation` ativa é a chave da plataforma (Steam **sempre**
+  `data/steam`; PS3/PS4 apontam o dump/extração, ou o workspace local).
+  Configs antigas migram uma vez (`LayoutVersion` 2/3): a árvore compartilhada
+  `<app>/data/{ffx_ps2,ffx_data,ffx-2_data}` vai para `data/steam` e o mods
+  direto `<mods>/{ffx_ps2,...}` vai para `<mods>/steam`.
+- **Escrita**: sempre no subtree da plataforma ativa
+  (`common.ModsPathFor`/`ModsPathForSource`/`ModsExportsDir`/`ModsImagesRoot`).
+  `ModsPathForSource` usa o nome/caixa reais da fonte: solto do PS3
+  (`FFX_Data/GameData/PS3Data/LocKit/…`) ou `Entry.Name` do PSARC.
+- **Leitura** (`getModdedFile`/`ResolveModsCIPath`): **somente** o subtree da
+  plataforma ativa (`<mods>/<plataforma>/<rel>`). Não existe fallback ao
+  layout antigo sem plataforma (`<game>/mods/<rel>`/`<mods>/<rel>`): o
+  `LayoutVersion` 3 migra o mods direto uma vez e ele deixa de ser lido.
+- `translated/` e `images/` são compartilhados: são a fonte portátil da
+  tradução e a cópia entre plataformas é um diretório só.
+- **O que é portátil**: os artefatos de texto de `translated/text` (v3, com
+  chave) e os `.dds/.png` de `images/`. O que é **por plataforma**: os
+  binários reconstruídos (`ffx_ps2`), os `.dds.phyre` (`ffx_data`/
+  `ffx-2_data`) e os artefatos de `exports/` (gerados sobre o pristine da
+  plataforma — o CONTEÚDO deles é portátil pela chave, o arquivo fica no
+  subtree de quem exportou).
+- **Layout compartilhado**: a resolução desses caminhos vive em
+  `internal/shared/modslayout` (pacote neutro, sem família); o FFX monta o
+  `Layout` com `ModsRoot()`/`CurrentPlatform()`/`ExportsLocation`. É o mesmo
+  código que o FF13 vai usar quando migrar para o layout por plataforma.
+- Distribuição: `psarc build -mods <ModsRoot>` acha o subtree do PS3 sozinho
+  (`-platform` força); `ps3import` grava com `-out <ModsRoot>/ps3`.
+
+### Container por plataforma: PSARC único × partes
+
+- **PS3**: um `FFX_Data.psarc` / `FFX-2_Data.psarc` no USRDIR.
+- **PS4**: o dump divide a árvore em `FFX_Data_P1..P13.psarc` e
+  `FFX-2_Data_P1..P8.psarc`. O app abre **todas** as partes como um
+  `psarc.Set`: os nomes/diretórios são a união dos índices e a primeira parte
+  que declara um nome ganha (nos testes o conteúdo duplicado é idêntico).
+- O formato é o mesmo (PSAR v1.4, zlib, entry 30 bytes, bloco 64 KiB, flags
+  2), então o leitor é um só. A detecção do PS4 usa as partes + `eboot.bin`
+  minúsculo/`sce_sys`; o `EBOOT.BIN` maiúsculo do PS3 continua PS3.
+- O PSARC é **somente leitura** no uso normal: as edições vão para
+  `mods/<plataforma>/` e o overlay as serve por cima (disco > archive). O
+  `mods/` vira um conjunto novo pelo **repack**, que nunca sobrescreve a fonte
+  (ver abaixo).
+
+### Repack do PSARC: conjunto novo sem recomprimir o que não mudou
+
+`internal/platform/psarc` fecha o ciclo de escrita. O build **não**
+recomprime o jogo inteiro: as entradas intocadas são copiadas **verbatim**
+(mesmos bytes comprimidos, mesmo `zsize`, mesmo offset) e só as substituídas
+passam pelo zlib; as partes sem nenhuma substituição são copiadas como
+arquivo (`os.Rename`/cópia em streaming), não reescritas.
+
+- **Layout medido** (`layout.go`): `offset[0] = startOfDatas`; para `i > 0`,
+  entrada multi-bloco (`size > blockSize`) começa em fronteira de **8192
+  bytes** e entrada de bloco único é contígua. O padding é registrado como um
+  **slot extra de `zsize`** da entrada anterior (existe sempre que a PRÓXIMA
+  é multi-bloco, com ou sem padding). Ignorar essa regra quebra o
+  carregamento do jogo — por isso o build reproduce o layout de origem
+  (`DetectLayout`) em vez de recalcular offsets "do zero".
+- **Build** (`build.go`): `BuildArchive`/`BuildReplaceWithOptions` escrevem a
+  TOC nova, copiam os blocos intocados em cópias por `io.Copy` de faixa e
+  recomprimem só as substituições. `Verify` confere estrutura e tamanho;
+  `VerifyDeep` relê os blocos intocados e compara com a fonte.
+- **Conjunto** (`buildset.go`): `Set.BuildSet` agrupa as substituições pelo
+  archive **dono** (`Set.Owner`, primeira parte ganha), reescreve só as
+  partes afetadas e copia/ignora as demais (`CopyUntouched`). Antes de
+  gravar, `CheckFreeSpace` compara o plano (`PlannedBytes`) com o espaço
+  livre (`disk_windows.go`/`disk_other.go`).
+- **Fluxo no app**: `mods/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` são o
+  conteúdo; `exports/`, `translated/` e `images/` ficam de fora. A saída padrão
+  é `<mods>/repack/<plataforma>`, sempre **fora da árvore do jogo**.
+- **Dentro × fora do PSARC**: cada arquivo do mods é resolvido na fonte da
+  plataforma. Se existe no PSARC, vira substituição (o TOC usa o `Entry.Name`
+  original, preservando o case); se existe só SOLTO na árvore do jogo (ex.:
+  `FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN` no PS3), é copiado
+  para `<saída>/<caminho real>` ao lado do(s) PSARC(s), com a caixa do jogo.
+  Caminho sem fonte é **fantasma** e é ignorado.
+- **Idênticos e fantasmas**: uma substituição cujos bytes são iguais aos da
+  fonte é pulada (`Redundant`); fantasmas não entram. A ação **"Limpar
+  arquivos não usados"** (com confirmação) remove do mods os redundantes e os
+  fantasmas e normaliza a caixa dos mantidos — nunca apaga uma tradução real.
+- **Build só com soltos**: o conjunto pode ser gerado mesmo sem nenhuma
+  entrada do archive a substituir (as partes são copiadas e os soltos
+  estagiados).
+- **No PS3** o mesmo writer gera o `FFX_Data.psarc` completo; no **PS4** cada
+  parte é um arquivo independente e o conjunto é reproduzido parte a parte.
+- Aceite: reempacotar uma parte real **sem substituições** reproduz o
+  arquivo byte-a-byte (`TestBuildNoopRealPartIsByteIdentical`), e o CLI
+  `psarc verify` confere o layout de todas as partes abertas.
+
+### Formato dos artefatos (v3) e portabilidade entre plataformas
+
+A row do FFX não tem id: a identidade é a posição no binário. Entre Steam,
+PS3 e PS4 as posições mudam (há textos que só existem de um lado, como as 2
+linhas iniciais de `dome0100`), então **todos os artefatos são v3** e a
+identidade passa a ser a **chave estável**:
+
+```
+<xxh64 do us, sem {SPACE:…}>#<ocorrência>[|<name>]
+```
+
+- `common.SourceKey` calcula a chave; o export a atribui
+  (`builders.AssignSourceKeys`) **antes** do filtro de idiomas, sobre o
+  arquivo pristine completo — um subconjunto mantém as chaves do arquivo
+  inteiro. `{SPACE:…}` é padding de tela e não entra no hash; o texto exibido
+  continua intacto.
+- JSON v3: `rows[].key/source/target` literais (sem dedup), `metadata` com
+  `format_version`, `source_lang`, `target_lang` e `platform`.
+- `.strings` v3: header `version=3` + `k=<chave>` como último campo da chave
+  da linha; PO: `X-Format-Version: 3` + `key` no metadata; CSV/XLSX: coluna
+  `row_key` no fim.
+- **Import**: `reconcileImportEntryKeys` lê o pristine da plataforma ativa,
+  remonta o dicionário de chaves e reescreve a row do artefato para a
+  coordenada daqui (o índice do artefato é só dica). Chave inexistente no
+  pristine vai para `Skipped` com motivo próprio — nunca cai no índice.
+  Sem pristine, o casamento posicional continua e o resumo avisa.
+- **Limite do texto repetido**: a ocorrência (`#0`, `#1`, …) desempata as
+  cópias em ORDEM. Se a plataforma de origem tem mais cópias do que a daqui, a
+  excedente é `Skipped` (nunca cai no índice); se o artefato traduz cópias do
+  mesmo `us` de formas diferentes, o apply por grupo de texto idêntico colapsa
+  na última aplicada — o app trata "mesmo texto-fonte" como uma tradução só
+  (dedup), por desenho. Divergência de contagem é reportada, não adivinhada.
+- **Compatibilidade**: a escrita é sempre v3; a leitura aceita v1, v2 e v3
+  pelo marcador do próprio arquivo (`format_version`, `version=`,
+  `X-Format-Version` ou o header do CSV/XLSX). Versões antigas do app não
+  leem JSON/`.strings` v3 (erro de versão); a migração é reexportar.
+
+### Imagens: `.dds` é a fonte, `.dds.phyre` é o build
+
+Decisão (mantida): o artefato portátil de imagem é o **`.dds`** (e o `.png`
+exportado), guardado em `<mods>/images/<raiz>/<id>`; o **`.dds.phyre`** é
+build por plataforma (`<mods>/<plataforma>/ffx_data/…`), porque o mesmo
+caminho interno guarda DX11 no Steam, GCM no PS3 e GNM no PS4. O id com a
+pasta de plataforma (`d3d11`/`gcm`/`gnm`) resolve o gêmeo ao ler
+`mods/images`: um DDS traduzido no Steam/PS3 é reaproveitado no PS4, mas cada
+plataforma gera o seu binário.
+
+- Medição no store real (`apps/ffx/bin/data/mods`): `images/` = 50 arquivos
+  (25 `.dds` + 25 `.png`, 13 MB); `ffx_data/` = 469 `.dds.phyre` (60 MB).
+  Ou seja: as fontes portáteis são ~4× menores e não se corrompem ao trocar de
+  plataforma (o container compilado é reempacotado a partir do pristine
+  `data/` da plataforma ativa + `.dds`).
+- Consequência: distribuir tradução de imagem = copiar `images/` (compart.) e
+  reimportar por plataforma; o `.dds.phyre` nunca é copiado entre
+  plataformas.
+- `translated/images` continua a pasta de ORIGEM do import (arquivos `.dds`
+  escolhidos pelo tradutor); `images/` é o cache extraído/gerado.
+
+### Codecs de textura: DX11, GCM e GNM
+
+- **DX11 (Steam)**: header LE de 84 bytes, platformId `0x44583131`, payload
+  DDS linear.
+- **GCM (PS3)**: header BE de 88 bytes, platformId `0x47434D00`; DXT linear,
+  não comprimido em ordem Morton do RSX (`codecs/gcm`).
+- **GNM (PS4)**: header LE de 88 bytes, magic `RYHP`, platformId
+  `0x474E4D02`; namespace/instâncias/fixups têm o mesmo layout do DX11. O
+  payload é **tile 8×8 elementos** (bloco DXT 4×4 ou pixel), tiles em
+  row-major e Morton dentro do tile; `ddsphyre/gnm.go` faz unswizzle/swizzle
+  (extração e reempacotamento). O DXT1 usa bloco de 8 bytes; DXT3/DXT5/BC5,
+  16 bytes. A validação usa o gêmeo DX11: ARGB8 bate byte-a-byte e DXT5
+  mantém >99% dos blocos únicos na posição.
+
+### Encoding do FFX e a limitação conhecida do CJK
+
+O encoding do jogo (`ffx_encoding/*.bin` do PS2/PC, constant-folded para
+`internal/families/ffx/codecs/encoding/charset_tables.go`) é um charset
+customizado com slots de `0x30` em diante, em seções de `0xD0` bytes
+(`0x2B..0x2F` + byte baixo) mais uma extensão de 5 seções com prefixo
+`0x04`. Os **glifos reais** moram nas fonts `.dds.phyre`: a tabela diz
+*qual rune* cada slot representa, o font atlas desenha — o mesmo rune pode
+aparecer em vários slots com desenhos diferentes (é por isso que slots
+repetidos existem de propósito).
+
+**O decode é funcional e completo.** `converter.BytesToString` lê qualquer
+byte do jogo: slot simples, seção, extensão de 5 seções, operadores
+(`{UNKOP}`, `{UNKCHR}`, `{UNKDBLCHR}`, `{UNKTPLCHR}`) e slots repetidos
+(`{PUA:XX:CHAR}`, que preserva o byte exato). Nada é perdido na leitura.
+
+**Limitação conhecida do encode (não corrigida, documentada).** O mapa
+reverso é injetor por construção — um slot canônico por rune (a 1ª
+ocorrência na tabela) — então os slots repetidos e as duas formas de
+gravar o mesmo slot não têm como ser escolhidos de forma única. O
+resultado medido no corpus (13.629 arquivos de texto do jogo):
+
+| locale | divergência `encode(decode(bytes)) != bytes` |
+|---|---|
+| `ch` (chinês tradicional) | 196 em 150 arquivos — **todas** com o arquivo usando a forma `0x04` e o encoder a forma seção |
+| `jp`, `kr`, `cn`, `us`, `de`, `fr`, `it`, `sp` | 0 na amostra |
+
+Ou seja: a forma usada pelo jogo **varia por locale**, e uma escolha única
+no encoder quebra os outros locales (medido: forçar a forma `0x04` levou a
+suíte de 497 para 2.457 falhas, quebrando jp/kr). Por isso a correção não
+é um ajuste local: exigiria preservar os bytes originais no writer quando
+o texto não muda (ver `docs/plano-encoding-forma-ambigua.md`, solução C).
+
+**Impacto aceito:** o CJK **não é aproveitado no encoding** — serve apenas
+como referência de busca no texto (o texto extraído continua legível e
+pesquisável, e o round-trip semântico preserva o conteúdo). O encoding
+não precisa ser perfeito. A correção fica em aberto para quem tiver
+conhecimento do idioma e do formato; os testes de medição
+(`internal/families/ffx/codecs/event/shape_alias_test.go`) registram o
+comportamento e abortam sem fixture.
+
+### Migração do store existente (medido em `apps/ffx/bin/data/mods`)
+
+O store real ainda é **v1**:
+
+| Local | Conteúdo | Versão |
+|---|---|---|
+| `translated/text` | 17 JSON + 16 PO + 7 `.strings` (~12 MB) | v1 (sem `format_version`/`version=`) |
+| `edits/` (layout antigo; hoje `exports/<plataforma>`) | 26 JSON, 27 `.strings`, 19 CSV, 18 XLSX, 18 PO (~506 MB) + 2 `.lg`/1 `.rar` legados | v1 |
+| `ffx_ps2/` | 2.946 binários de texto (12,5 MB) | — (a tradução de verdade) |
+| `ffx_data/` | 469 `.dds.phyre` (60 MB) | — (build de imagem) |
+| `images/` | 25 `.dds` + 25 `.png` (13 MB) | — (fontes de imagem) |
+
+- Artefato v1 **não é importável** pelo app novo (o import exige
+  `source`/`target`). Mas a tradução mora nos binários de `mods/ffx_ps2` e
+  `mods/ffx_data`: a migração é **reexportar** com o app novo (data/ pristine
+  + mods/ traduzido), o que gera os artefatos v3 com chave em
+  `exports/<plataforma>`.
+  O caminho "app antigo → importar v1 → salvar em mods/ → app novo" só é
+  necessário para quem guarda apenas o artefato, sem os binários.
+- Os v1 de `translated/text`/`edits` (pasta antiga) podem ficar onde estão
+  (não são lidos pelos fluxos novos); o reexport v3 convive em `exports/`.
+  Recomendado limpar depois de conferir o reexport.
+- No primeiro start após a troca, o `LayoutVersion` 2/3 migra a árvore
+  compartilhada para `data/steam` e o mods direto para `<mods>/steam`; depois
+  disso o layout antigo **não é mais lido** (não há fallback, nem no Steam).
+- **Reset de layout (`LayoutVersion`)**: config anterior ao formato atual
+  (`ModsLocation`/`TranslateLocation`/`ExportsLocation`) volta aos defaults
+  `<app>/data/mods`, `<mods>/translated` e `<mods>/exports` uma única vez. O
+  caminho do jogo segue a chave da plataforma (Steam `data/steam`; PS3/PS4 o
+  dump ou vazio); trocar de plataforma não herda o caminho anterior. Mudar a
+  pasta mods no diálogo também reseta translated/exports para os defaults
+  dentro da nova raiz.
 
 ## Observabilidade e logs de sessão
 

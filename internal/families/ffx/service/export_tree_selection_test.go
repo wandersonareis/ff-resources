@@ -127,13 +127,13 @@ func TestTreeArtifactImportIsNameIndependent(t *testing.T) {
 		t.Fatalf("nomes deveriam diferir: %s vs %s", exported, canonical)
 	}
 
-	// O diretório do artefato é o mesmo dos canônicos (mods/edits) — só o
+	// O diretório do artefato é o mesmo dos canônicos (mods/exports) — só o
 	// nome muda.
 	if filepath.Dir(exported) != filepath.Dir(canonical) {
 		t.Fatalf("destino deveria ser o mesmo: %s vs %s", exported, canonical)
 	}
 	if _, err := os.Stat(filepath.Dir(exported)); err != nil {
-		t.Fatalf("edits/ não criado: %v", err)
+		t.Fatalf("exports/ não criado: %v", err)
 	}
 }
 

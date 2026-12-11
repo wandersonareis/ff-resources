@@ -11,7 +11,9 @@ type DocumentInfo struct {
 	FormatVersion int
 	SourceLang    string
 	TargetLang    string
-	Declared      bool
+	// Platform é a plataforma de origem declarada (JSON v3); informativa.
+	Platform string
+	Declared bool
 }
 
 type OptionsInfoUnmarshaler interface {

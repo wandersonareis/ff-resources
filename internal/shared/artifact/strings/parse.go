@@ -16,6 +16,7 @@ import (
 type parsedLine struct {
 	id     string
 	name   string
+	key    string // chave da row (v3: campo k=)
 	index  int
 	lang   string
 	hash   string // hex bare
@@ -28,14 +29,15 @@ type parsedLine struct {
 
 // headerInfo é o cabeçalho de bloco /*key=… row_count=… version=… source=…
 // target=…*/. A versão escolhe a gramática da linha: ausente (ou 1) = v1,
-// com o par source/target como CAMPOS na linha do idioma default; 2 = v2,
-// com o par como LINHAS próprias do idioma fonte/alvo do mapa.
+// com o par source/target como CAMPOS na linha do idioma default; 2/v3 (a
+// partir de pairVersion) = par como LINHAS próprias do idioma fonte/alvo do
+// mapa, com o campo k=<rowkey> a partir de v3.
 type headerInfo struct {
 	key      string
 	rowCount int
 	version  int
-	source   string // idioma fonte do mapa (v2)
-	target   string // idioma alvo do mapa (v2)
+	source   string // idioma fonte do mapa (v2+)
+	target   string // idioma alvo do mapa (v2+)
 }
 
 // Unmarshal parseia o formato Strings de volta para a Collection (DTO),
@@ -49,11 +51,12 @@ type headerInfo struct {
 // Literal diferente sob o mesmo hash é marcado Divergent: um editor externo
 // pode ter trocado o conteúdo $hash de uma cópia por texto válido.
 //
-// Os DOIS formatos são lidos aqui, escolhidos pelo header de cada bloco:
+// As TRÊS versões são lidas aqui, escolhidas pelo header de cada bloco:
 // v1 (artefatos antigos, sem version) mantém o par source/target como
-// campos na linha do idioma default; v2 (o que o app escreve) tem uma
-// linha própria para o idioma alvo — ela vira row.Target, o ÚNICO texto
-// que o import aplica (a linha do idioma fonte é referência pristine).
+// campos na linha do idioma default; v2/v3 têm uma linha própria para o
+// idioma alvo — ela vira row.Target, o ÚNICO texto que o import aplica (a
+// linha do idioma fonte é referência pristine). O v3 acrescenta o campo
+// k=<rowkey> na chave da linha.
 func Unmarshal(data []byte) (dto.Collection, error) {
 	return unmarshalOptions(data, formatters.DefaultOptions())
 }
@@ -85,7 +88,7 @@ func documentInfo(data []byte) (formatters.DocumentInfo, error) {
 		if err != nil {
 			return formatters.DocumentInfo{}, err
 		}
-		if !ok || h.version < formatVersion {
+		if !ok || h.version < pairVersion {
 			continue
 		}
 		if declared && (info.SourceLang != h.source || info.TargetLang != h.target) {
@@ -135,7 +138,7 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 		}
 		if ok {
 			if opts.StrictSource {
-				if h.version >= formatVersion {
+				if h.version >= pairVersion {
 					if h.source == "" || !formatters.AliasSource(opts.Source(), h.source) {
 						return nil, fmt.Errorf("strings: bloco %q declara source=%q, incompatível com source=%q da config", h.key, h.source, opts.Source())
 					}
@@ -150,7 +153,7 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 			expectedRows[h.key] = h.rowCount
 			continue
 		}
-		pl, err := parseLine(line, lineno, opts)
+		pl, err := parseLine(line, lineno, opts, block.version)
 		if err != nil {
 			return nil, err
 		}
@@ -168,10 +171,14 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 			newRow := dto.TextRow{Index: pl.index, Name: pl.name}
 			if opts.IdentityOf() == dto.IdentityKey {
 				newRow.Key = pl.name
+			} else if pl.key != "" {
+				newRow.Key = pl.key
 			}
 			entry.Rows = append(entry.Rows, newRow)
 			row = &entry.Rows[len(entry.Rows)-1]
 			rows[pl.id][rkey] = row
+		} else if pl.key != "" && opts.IdentityOf() == dto.IdentityIndex {
+			row.Key = pl.key
 		}
 		if row.Hash == nil {
 			row.Hash = make(map[string]string)
@@ -180,10 +187,10 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 			row.Text = make(map[string]string)
 		}
 		row.Hash[pl.lang] = pl.hash
-		// v2: a linha do idioma ALVO é a tradução (Target) — o único texto
+		// v2/v3: a linha do idioma ALVO é a tradução (Target) — o único texto
 		// que o import aplica. Nunca entra em Text, que continua só com
 		// idiomas de jogo. O mapa do header diz qual idioma é o alvo.
-		if block.version >= formatVersion && pl.lang == block.target {
+		if block.version >= pairVersion && pl.lang == block.target {
 			if pl.ref {
 				refs = append(refs, pendingRef{
 					entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash,
@@ -199,18 +206,18 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 		// v1: o par source/target vive como CAMPOS na linha do idioma
 		// default (e vale inclusive para refs — o valor pode ser "$hash" e
 		// a tradução continuar explícita no target).
-		if block.version < formatVersion && pl.lang == opts.Source() {
+		if block.version < pairVersion && pl.lang == opts.Source() {
 			row.Source = pl.source
 			row.Target = pl.target
 			if pl.target != "" {
 				row.SetArtifactLine(pl.lineno)
 			}
 		}
-		// Linha do idioma-fonte: no v2 é a do mapa do header (o valor dela É
-		// o source); no v1 é a do idioma default, onde o par vivia — é nela
+		// Linha do idioma-fonte: no v2/v3 é a do mapa do header (o valor dela
+		// É o source); no v1 é a do idioma default, onde o par vivia — é nela
 		// que o dedup/divergente do pristine se apoia.
-		isSourceLine := block.version >= formatVersion && pl.lang == block.source
-		isPairLine := isSourceLine || (block.version < formatVersion && pl.lang == opts.Source())
+		isSourceLine := block.version >= pairVersion && pl.lang == block.source
+		isPairLine := isSourceLine || (block.version < pairVersion && pl.lang == opts.Source())
 		if pl.ref {
 			refs = append(refs, pendingRef{
 				entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash,
@@ -340,7 +347,7 @@ func parseHeader(line string) (h headerInfo, ok bool, err error) {
 			// Campo futuro no header é ignorado (cresce pela direita).
 		}
 	}
-	if out.version >= formatVersion {
+	if out.version >= pairVersion {
 		if out.source == "" || out.target == "" {
 			return headerInfo{}, false, fmt.Errorf("strings: bloco v%d sem o mapa source=/target= do par CAT", out.version)
 		}
@@ -361,7 +368,7 @@ func parseHeader(line string) (h headerInfo, ok bool, err error) {
 // `<valor>║source = <esc>` e `<valor>║target = <esc>` (o escapeValue
 // garante que ║ literal não existe no texto), inclusive em linha de ref
 // "$hash". No v2 não há campos: o par são linhas próprias.
-func parseLine(line string, lineno int, opts formatters.Options) (parsedLine, error) {
+func parseLine(line string, lineno int, opts formatters.Options, version int) (parsedLine, error) {
 	fail := func(format string, args ...any) (parsedLine, error) {
 		return parsedLine{}, fmt.Errorf("strings line %d: %s", lineno, fmt.Sprintf(format, args...))
 	}
@@ -400,6 +407,13 @@ func parseLine(line string, lineno int, opts formatters.Options) (parsedLine, er
 		return fail("invalid index in %q", keyPart)
 	}
 	left := fields[:len(fields)-2]
+	// v3: o último campo do prefixo é a chave da row (k=<hash#n[|name]>).
+	// Removemos ANTES da regra id/name, que continua valendo para o resto.
+	rowKey := ""
+	if version >= formatVersion && len(left) > 0 && stdstrings.HasPrefix(left[len(left)-1], "k=") {
+		rowKey = stdstrings.TrimPrefix(left[len(left)-1], "k=")
+		left = left[:len(left)-1]
+	}
 	if len(left) > 0 {
 		// A versão vive só no header /*key=*/ (ParseKey a recupera). No
 		// primeiro campo da chave ela é erro de formato: sem isto, seria
@@ -424,7 +438,7 @@ func parseLine(line string, lineno int, opts formatters.Options) (parsedLine, er
 	if stdstrings.TrimSpace(id) == "" {
 		return fail("empty id in %q", keyPart)
 	}
-	pl := parsedLine{id: id, name: name, index: index, lang: lang, hash: bare, source: source, target: target, lineno: lineno}
+	pl := parsedLine{id: id, name: name, key: rowKey, index: index, lang: lang, hash: bare, source: source, target: target, lineno: lineno}
 	if rv, isRef := hash.Strip(value); isRef && rv == bare {
 		pl.ref = true
 		return pl, nil

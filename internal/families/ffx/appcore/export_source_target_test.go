@@ -19,7 +19,8 @@ import (
 // `text`/`source` do binário de data/ e `target` do par em mods/ — o mesmo
 // artefato, apontando o binário original ou o traduzido.
 func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
-	fixtureRoot := abs(t, fixtures.Path("FFX", "binary"))
+	fixtureRoot := fixtures.RequireTree(t, "FFX")
+
 	rel := filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/event/obj_ps3/az/azit0000/azit0000.bin")
 	macrodic := filepath.Join(fixtureRoot,
 		filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp"))
@@ -65,7 +66,7 @@ func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reconstruir mods/: %v", err)
 	}
-	modsPath := filepath.Join(root, common.ModsFolder, rel)
+	modsPath := filepath.Join(common.ModsDirFor(), rel)
 	if err := os.MkdirAll(filepath.Dir(modsPath), 0o755); err != nil {
 		t.Fatal(err)
 	}

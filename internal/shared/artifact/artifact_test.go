@@ -15,6 +15,7 @@ import (
 	_ "ffresources/internal/shared/artifact/json"
 	_ "ffresources/internal/shared/artifact/strings"
 	_ "ffresources/internal/shared/artifact/xlsx"
+	"ffresources/internal/shared/hash"
 )
 
 // artifactSample monta uma collection mínima com os casos difíceis de
@@ -28,7 +29,7 @@ func artifactSample() dto.Collection {
 				Hash: map[string]string{"us": "aaaa0000aaaa0000"}},
 			{Index: 1, Name: "game",
 				Text: map[string]string{"us": "Frase com, vírgula e \"aspas\"", "jp": "テスト"},
-				Hash: map[string]string{"us": "bbbb1111bbbb1111", "jp": "cccc2222cccc2222"}},
+				Hash: map[string]string{"us": "bbbb1111bbbb1111", "jp": hash.Sum64Hex("テスト")}},
 		},
 	}
 	one.Metadata = one.Metadata.WithRowCount(len(one.Rows))
@@ -79,7 +80,9 @@ func TestWriterReaderRoundTripAllFormats(t *testing.T) {
 				t.Errorf("row 1 jp: %q", got)
 			}
 			// O hash do DTO é SEMPRE bare — o $ do artefato morre no parse.
-			if got := entry.Rows[1].Hash["jp"]; got != "cccc2222cccc2222" {
+			// No JSON v3 o hash extra é recalculado do texto (o artefato não
+			// carrega hash); o fixture usa o hash real para os dois lados.
+			if got := entry.Rows[1].Hash["jp"]; got != hash.Sum64Hex("テスト") {
 				t.Errorf("row 1 jp hash: %q (deveria ser bare)", got)
 			}
 		})
@@ -119,8 +122,11 @@ func TestWriterLangsFilter(t *testing.T) {
 			if jpRow == nil {
 				t.Fatalf("row jp sumiu no filtro: %+v", entry.Rows)
 			}
-			if got := jpRow.Text["us"]; got != "" {
-				t.Errorf("us não filtrado: %q", got)
+			// v3 sempre grava o par source/target: o `us` (fonte) continua
+			// no artefato mesmo com filtro de idiomas; o filtro corta só as
+			// referências extras (o `jp` fica porque foi pedido).
+			if got := jpRow.Text["us"]; got != "Frase com, vírgula e \"aspas\"" {
+				t.Errorf("us deveria permanecer (par v3): %q", got)
 			}
 			if got := jpRow.Text["jp"]; got != "テスト" {
 				t.Errorf("jp sumiu no filtro: %q", got)

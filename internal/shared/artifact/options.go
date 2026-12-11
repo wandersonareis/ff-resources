@@ -34,10 +34,14 @@ type Options struct {
 	// Nil = sem validação.
 	CheckWrite func(path string) error
 	// StrictSource exige que formatos que DECLARAM o idioma fonte no próprio
-	// arquivo (.strings v2, JSON v2 e CSV/XLSX v2) usem o mesmo código de
-	// Options.SourceLang. Formatos sem declaração (v1 de todos e PO) continuam
-	// aceitos para não perder traduções antigas.
+	// arquivo (.strings v2/v3, JSON v2/v3 e CSV/XLSX v2/v3) usem o mesmo
+	// código de Options.SourceLang. Formatos sem declaração (v1 de todos e
+	// PO antigo) continuam aceitos para não perder traduções antigas.
 	StrictSource bool
+	// Platform é o rótulo da plataforma de origem do artefato (ex.: "steam"|
+	// "ps3") — informativo no metadata do JSON v3, nunca critério de
+	// casamento. O shared não conhece as plataformas; a família fornece.
+	Platform string
 }
 
 // DefaultOptions mantém o comportamento dos helpers antigos: fonte "us",

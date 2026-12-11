@@ -70,11 +70,19 @@ func EnableMods(t *testing.T) {
 }
 
 // PartDataRoot devolve a pasta data/partN do app.
+// PartDataRoot devolve a pasta apps/ff13/bin/data/<part> do fixture do app.
+// Pasta AUSENTE ou VAZIA skipa o teste: bin/data é o runtime do app e outro
+// teste pode ter criado a pasta sem conteúdo (sem a árvore do jogo não há o
+// que ler).
 func PartDataRoot(t *testing.T, part string) string {
 	t.Helper()
 	dir := filepath.Join(repoRoot, "apps", "ff13", "bin", "data", part)
-	if _, err := os.Stat(dir); err != nil {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
 		t.Skipf("data/%s ausente: %v", part, err)
+	}
+	if len(entries) == 0 {
+		t.Skipf("data/%s vazio (fixture ausente)", part)
 	}
 	return dir
 }
@@ -83,8 +91,12 @@ func PartDataRoot(t *testing.T, part string) string {
 func PartModsRoot(t *testing.T, part string) string {
 	t.Helper()
 	dir := filepath.Join(repoRoot, "apps", "ff13", "bin", "data", "mods", part)
-	if _, err := os.Stat(dir); err != nil {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
 		t.Skipf("mods/%s ausente: %v", part, err)
+	}
+	if len(entries) == 0 {
+		t.Skipf("mods/%s vazio (fixture ausente)", part)
 	}
 	return dir
 }

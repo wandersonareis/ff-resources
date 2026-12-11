@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // Record é um registro do lockit: a codificação de armazenamento (kind), o
@@ -220,9 +220,10 @@ func (f *LockitFile) Bytes() (map[string][]byte, error) {
 	return out, nil
 }
 
-// Save grava cada idioma carregado no binário (mods-first quando habilitado).
+// Save grava o binário do idioma PADRÃO (`us`) no overlay mods/ — o único
+// editado pelo import/apply; os outros idiomas são referência de leitura.
 func (f *LockitFile) Save() error {
-	return f.SaveLanguages(f.langs...)
+	return f.SaveLanguages(common.DefaultLocalization)
 }
 
 // SaveLanguages grava apenas os idiomas pedidos no binário (mods-first quando
@@ -278,8 +279,13 @@ func readFile(rel string, src common.FileSource) ([]byte, error) {
 // writeFile grava um arquivo relativo ao GameFilesRoot SEMPRE em mods/:
 // data/ é imutável pelo app (fonte da verdade do original), independente do
 // toggle EnableMods — igual aos demais formatos (events/macro/objects/help).
+// O destino usa o nome/caixa REAIS da fonte (PS3 solto LocKit × entrada do
+// PSARC no PS4); sem fonte, a gravação é recusada em vez de criar fantasma.
 func writeFile(rel string, data []byte) error {
-	full := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(rel))
+	full, ok := common.ModsPathForSource(rel)
+	if !ok {
+		return fmt.Errorf("lockit: fonte ausente para %s (nada gravado)", rel)
+	}
 	if err := common.EnsurePathExists(full); err != nil {
 		return err
 	}

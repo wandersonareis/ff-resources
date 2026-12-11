@@ -60,7 +60,7 @@ func ExportEventsToStrings(ids, langs []string) error {
 }
 
 // ExportAllLocalizationsToJSON writes event files as JSON for all localizations
-// Creates JSON files with event strings for each language in the edits/ directory
+// Creates JSON files with event strings for each language in the exports/ directory
 //
 // JSON Format (novo, quebra autorizada):
 //   - Mapa raiz chaveado pelo nome do arquivo sem extensÃ£o (= eventID)

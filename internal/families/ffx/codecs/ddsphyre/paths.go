@@ -2,7 +2,6 @@ package ddsphyre
 
 import (
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,8 +20,12 @@ func RootForVersion(version common.GameVersion) string {
 }
 
 // RelPath devolve o caminho do .dds.phyre relativo ao GameFilesRoot
-// (data/) a partir do id da textura.
+// (data/) a partir do id da textura. O id é canônico em minúsculas: é a
+// chave neutra entre Steam (gamedata/ps3data) e PS3 (GameData/PS3Data),
+// resolvida no disco pela caixa real (Windows é case-insensitive; no
+// fallback CI dos acessores).
 func RelPath(version common.GameVersion, id string) string {
+	id = strings.ToLower(strings.ReplaceAll(id, "\\", "/"))
 	return filepath.Join(RootForVersion(version), filepath.FromSlash(id)+Suffix)
 }
 
@@ -40,46 +43,84 @@ func ValidID(id string) bool {
 	if strings.HasSuffix(s, Suffix) {
 		return false
 	}
-	return strings.HasPrefix(s, "gamedata/ps3data/")
+	return strings.HasPrefix(strings.ToLower(s), "gamedata/ps3data/")
 }
 
 // ExportPaths devolve os caminhos dos artefatos extraídos (.dds e .png) em
-// mods/images/<raiz>/<id> — o caminho interno do .vbf preservado sob a raiz
-// de imagens de mods/ (mods/edits é só de texto).
+// <mods>/images/<raiz>/<id> — o caminho interno do .vbf preservado sob a raiz
+// de imagens (compartilhada: o DDS é o mesmo nas plataformas; exports é só de
+// texto).
 func ExportPaths(version common.GameVersion, id string) (ddsPath, pngPath string) {
 	base := filepath.Join(
-		common.GameFilesRoot, common.ModsFolder, common.ModsImagesDir,
+		common.ModsImagesRoot(),
 		RootForVersion(version), filepath.FromSlash(id),
 	)
 	return base + ".dds", base + ".png"
 }
 
-// treeRoot devolve a raiz varrida por árvore: <gamefiles>[ /mods]/<raiz>.
+// TwinIDs devolve o id e as variantes da pasta de plataforma (d3d11/gcm/gnm).
+// O DDS é o artefato portátil e os pixels são os mesmos nas três plataformas;
+// só o binário .dds.phyre muda (DX11/GCM/GNM). O id canônico continua sendo o
+// da pasta corrente; as variantes servem para reaproveitar um DDS já
+// traduzido quando o exato não existe em mods/images.
+func TwinIDs(id string) []string {
+	id = strings.ToLower(strings.ReplaceAll(id, "\\", "/"))
+	parts := strings.Split(id, "/")
+	idx := -1
+	for i := len(parts) - 1; i >= 0 && idx < 0; i-- {
+		switch parts[i] {
+		case "d3d11", "gcm", "gnm":
+			idx = i
+		}
+	}
+	if idx < 0 {
+		return []string{id}
+	}
+	out := make([]string, 0, 3)
+	seen := make(map[string]bool, 3)
+	add := func(p string) {
+		if !seen[p] {
+			seen[p] = true
+			out = append(out, p)
+		}
+	}
+	add(id)
+	for _, variant := range []string{"d3d11", "gcm", "gnm"} {
+		parts[idx] = variant
+		add(strings.Join(parts, "/"))
+	}
+	return out
+}
+
+// treeRoot devolve a raiz varrida por árvore: <gamefiles> ou
+// <mods>/<plataforma>/<raiz>. A raiz canônica é minúscula
+// (ffx_data/ffx-2_data); o fallback CI acha a caixa real do disco (PS3 usa
+// FFX_Data).
 func treeRoot(version common.GameVersion, mods bool) string {
 	root := RootForVersion(version)
 	if mods {
-		return filepath.Join(common.GameFilesRoot, common.ModsFolder, root)
+		dir := common.ModsDirFor()
+		if p, ok := common.ResolvePathCIFrom(dir, root); ok {
+			return p
+		}
+		return filepath.Join(dir, root)
+	}
+	if p, ok := common.ResolvePathCI(root); ok {
+		return p
 	}
 	return filepath.Join(common.GameFilesRoot, root)
 }
 
 // walkIDs varre uma árvore coletando ids de textura (caminho relativo sem
-// o sufixo .dds.phyre, com "/"), em ordem canônica.
+// o sufixo .dds.phyre, com "/"), em ordem canônica. Mescla disco + overlay
+// do PSARC (a árvore do PS3 pode não estar extraída).
 func walkIDs(root string) []string {
 	var out []string
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d == nil || d.IsDir() {
-			return nil
+	common.WalkFilesMerged(root, func(rel string, _ int64) {
+		if !strings.HasSuffix(strings.ToLower(rel), Suffix) {
+			return
 		}
-		if !strings.HasSuffix(d.Name(), Suffix) {
-			return nil
-		}
-		rel, rerr := filepath.Rel(root, path)
-		if rerr != nil {
-			return nil
-		}
-		out = append(out, filepath.ToSlash(strings.TrimSuffix(rel, Suffix)))
-		return nil
+		out = append(out, strings.ToLower(filepath.ToSlash(strings.TrimSuffix(rel, Suffix))))
 	})
 	sort.Strings(out)
 	return out
@@ -234,6 +275,18 @@ func resolveFrom(version common.GameVersion, id string, originalSrc common.FileS
 	}
 
 	ddsPath, pngPath := ExportPaths(version, id)
+	// O DDS é o artefato portátil: se a plataforma corrente (gnm/gcm/d3d11)
+	// não tem cópia, reaproveita a gêmea já traduzida. O binário .dds.phyre
+	// continua sendo o da plataforma corrente.
+	if honorToggle && !fileExists(ddsPath) && !fileExists(pngPath) {
+		for _, twin := range TwinIDs(id)[1:] {
+			twinDDS, twinPNG := ExportPaths(version, twin)
+			if fileExists(twinDDS) || fileExists(twinPNG) {
+				ddsPath, pngPath = twinDDS, twinPNG
+				break
+			}
+		}
+	}
 	out := &Resolved{
 		Source:       "phyre",
 		Format:       t.Format,
@@ -431,7 +484,7 @@ func ImportPayloadFrom(version common.GameVersion, id string, original, dds []by
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
 	}
-	return writeFile(filepath.Join(common.GameFilesRoot, common.ModsFolder, rel), packed)
+	return writeFile(common.ModsPathFor(rel), packed)
 }
 
 // Escopos aceitos por Delete.
@@ -474,14 +527,14 @@ func Delete(version common.GameVersion, id, scope string) (removed bool, err err
 			return removed, err
 		}
 	case DeleteMods:
-		if err := remove(filepath.Join(common.GameFilesRoot, common.ModsFolder, rel)); err != nil {
+		if err := remove(common.ModsPathFor(rel)); err != nil {
 			return removed, err
 		}
 	case DeleteBoth:
 		if err := remove(filepath.Join(common.GameFilesRoot, rel)); err != nil {
 			return removed, err
 		}
-		if err := remove(filepath.Join(common.GameFilesRoot, common.ModsFolder, rel)); err != nil {
+		if err := remove(common.ModsPathFor(rel)); err != nil {
 			return removed, err
 		}
 	default:
@@ -498,19 +551,20 @@ func Delete(version common.GameVersion, id, scope string) (removed bool, err err
 	}
 
 	// Poda do que ficou vazio: remove() só apaga ARQUIVOS e o ramo criado
-	// pela gravação sobrava (ffx_data/…, mods/… e mods/images/… vazios no
-	// Explorer). Floor único = GameFilesRoot, então só a raiz da árvore é
-	// intocável. Roda mesmo com removed=false (limpa o que um delete antigo
-	// deixou), é best-effort e cobre só o ramo destes caminhos — faxina é
-	// fora do app, aqui não se caminha árvore.
+	// pela gravação sobrava (ffx_data/…, mods/<plataforma>/… e
+	// mods/images/… vazios no Explorer). Os pisos são a árvore do jogo e o
+	// ModsRoot, então só as raízes são intocáveis. Roda mesmo com
+	// removed=false (limpa o que um delete antigo deixou), é best-effort e
+	// cobre só o ramo destes caminhos — faxina é fora do app, aqui não se
+	// caminha árvore.
 	//
-	// Ordem importa: mods/images/ fica DENTRO de mods/, então as imagens
-	// saem primeiro — é o que permite mods/ esvaziar de verdade numa leva.
-	common.PruneEmptyDirs(filepath.Dir(ddsPath), common.GameFilesRoot)
+	// Ordem importa: mods/images/ fica DENTRO do ModsRoot, então as imagens
+	// saem primeiro — é o que permite o ModsRoot esvaziar de verdade numa
+	// leva.
+	modsPath := common.ModsPathFor(rel)
+	common.PruneEmptyDirs(filepath.Dir(ddsPath), common.ModsRoot())
 	if scope == DeleteMods || scope == DeleteBoth {
-		common.PruneEmptyDirs(
-			filepath.Dir(filepath.Join(common.GameFilesRoot, common.ModsFolder, rel)),
-			common.GameFilesRoot)
+		common.PruneEmptyDirs(filepath.Dir(modsPath), common.ModsRoot())
 	}
 	if scope == DeleteData || scope == DeleteBoth {
 		common.PruneEmptyDirs(
@@ -543,5 +597,5 @@ func ImportContainer(version common.GameVersion, id string, container []byte) er
 		return fmt.Errorf("textura desconhecida: %s", id)
 	}
 	rel := RelPath(version, id)
-	return writeFile(filepath.Join(common.GameFilesRoot, common.ModsFolder, rel), container)
+	return writeFile(common.ModsPathFor(rel), container)
 }

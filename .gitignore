@@ -48,6 +48,18 @@ testdata/ffx/**/*.dcp
 # testes herdados do FFX); nunca versionar.
 testdata/ffx/FFX/
 testdata/ffx/FFX-2/
+# Bloqueio amplo: NENHUM arquivo de dados de jogo entra no git, seja qual for
+# a extensão (.psarc, .vbf, .dds, .png, .json de artefato…). Só o código de
+# teste (*.go) é versionado em testdata/ — ver AGENTS.md, "Fixtures de teste".
+testdata/ffx/FFX/**
+testdata/ffx/FFX-2/**
+testdata/**/*.psarc
+testdata/**/*.vbf
+testdata/**/*.dds
+testdata/**/*.phyre
+testdata/**/*.dcp
+testdata/**/*.msb
+testdata/**/*.sps2
 
 # IDEs / agentes
 .idea/

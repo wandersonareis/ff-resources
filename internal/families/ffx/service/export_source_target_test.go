@@ -34,7 +34,7 @@ func writeEventBinary(t *testing.T, version common.GameVersion, mods bool, id st
 	}
 	root := common.GameFilesRoot
 	if mods {
-		root = filepath.Join(root, common.ModsFolder)
+		root = common.ModsDirFor()
 	}
 	dst := filepath.Join(root,
 		common.GetLocalizationRootForVersion(version, common.DefaultLocalization),
@@ -106,6 +106,13 @@ func TestExportSourceTargetAllFormats(t *testing.T) {
 				if row.Target != modsTexts[i] {
 					t.Errorf("[%s] disableMods=%v row %d: target=%q, queria %q (mods/)",
 						format, disabled, i, row.Target, modsTexts[i])
+				}
+				// A chave estável (hash do us + ocorrência) atravessa TODOS os
+				// formatos: é a identidade portátil da row.
+				wantKey := common.SourceKeyBase(dataTexts[i]) + "#0"
+				if row.Key != wantKey {
+					t.Errorf("[%s] disableMods=%v row %d: key=%q, queria %q (chave do us)",
+						format, disabled, i, row.Key, wantKey)
 				}
 			}
 		}

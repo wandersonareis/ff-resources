@@ -19,6 +19,7 @@ type GameInstallValidation struct {
 	Root       string                 `json:"root"`
 	Configured bool                   `json:"configured"`
 	OK         bool                   `json:"ok"`
+	Platform   string                 `json:"platform"`
 	Containers []GameInstallContainer `json:"containers"`
 	Warnings   []string               `json:"warnings"`
 	Errors     []string               `json:"errors"`

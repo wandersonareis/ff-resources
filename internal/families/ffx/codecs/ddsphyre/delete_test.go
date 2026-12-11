@@ -26,7 +26,7 @@ func seedFile(t *testing.T, path string) {
 func TestDeleteRemovesContainerAndDerivedArtifacts(t *testing.T) {
 	root, a, _, _, _ := withDupTree(t)
 	dataPath := filepath.Join(root, RelPath(common.GameVersionFFX, a))
-	modsPath := filepath.Join(root, common.ModsFolder, RelPath(common.GameVersionFFX, a))
+	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, a))
 	ddsPath, pngPath := ExportPaths(common.GameVersionFFX, a)
 
 	gone := func(path string) bool {
@@ -87,7 +87,7 @@ func TestDeleteRemovesContainerAndDerivedArtifacts(t *testing.T) {
 func TestDeleteBothClearsBothTrees(t *testing.T) {
 	root, a, _, _, _ := withDupTree(t)
 	dataPath := filepath.Join(root, RelPath(common.GameVersionFFX, a))
-	modsPath := filepath.Join(root, common.ModsFolder, RelPath(common.GameVersionFFX, a))
+	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, a))
 
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
@@ -129,7 +129,7 @@ func TestDeletePrunesEmptyParentDirs(t *testing.T) {
 	root, a, b, _, _ := withDupTree(t)
 	// a e b são irmãos em gamedata/ps3data/dup.
 	dataDir := filepath.Dir(filepath.Join(root, RelPath(common.GameVersionFFX, a)))
-	modsPath := filepath.Join(root, common.ModsFolder, RelPath(common.GameVersionFFX, a))
+	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, a))
 	ddsPath, pngPath := ExportPaths(common.GameVersionFFX, a)
 
 	seedFile(t, modsPath)
@@ -149,7 +149,7 @@ func TestDeletePrunesEmptyParentDirs(t *testing.T) {
 	for _, p := range []string{
 		filepath.Dir(modsPath),
 		filepath.Dir(ddsPath),
-		filepath.Join(root, common.ModsFolder),
+		common.ModsDirFor(),
 	} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("ramo esvazio sobreviveu: %s (err=%v)", p, err)

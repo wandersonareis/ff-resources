@@ -3,7 +3,6 @@ package services
 import (
 	ffxmetadata "ffresources/internal/families/ffx/profile/metadata"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -71,10 +70,8 @@ func TestDetectImportKindHelpVersionGuard(t *testing.T) {
 // GameFilesRoot para lÃ¡ (espelho do seedTempHelpRoot dos builders).
 func seedFFXHelpRoot(t *testing.T) {
 	t.Helper()
-	fixtureRoot, err := filepath.Abs(fixtures.Path("FFX", "binary"))
-	if err != nil {
-		t.Fatalf("abs: %v", err)
-	}
+	fixtureRoot := fixtures.RequireTree(t, "FFX")
+
 	tempRoot := tempdir.TempDir(t)
 	if err := os.CopyFS(tempRoot, os.DirFS(fixtureRoot)); err != nil {
 		t.Fatalf("copy fixture: %v", err)

@@ -1,7 +1,8 @@
 // XLSXFormatter e XLSXFormatterNoDedup: os formatters do pacote no registry
-// (chaves "xlsx" e "xlsx-no-dedup"). O export grava SEMPRE v2; a leitura
-// aceita v1 e v2, escolhidas pelo header (tabular.Detect). O byte-level vive
-// em xlsx.go/v1.go/v2.go e a gramática compartilhada com o CSV em tabular.
+// (chaves "xlsx" e "xlsx-no-dedup"). O export grava SEMPRE v3 (coluna
+// row_key); a leitura aceita v1, v2 e v3, escolhidas pelo header
+// (tabular.Detect). O byte-level vive em xlsx.go/v1.go/v2.go/v3.go e a
+// gramática compartilhada com o CSV em tabular.
 package xlsx
 
 import (
@@ -25,19 +26,19 @@ func (XLSXFormatter) Extension() string {
 
 // Marshal organiza a Collection pronta no XLSX de saída (todos os idiomas).
 func (XLSXFormatter) Marshal(c dto.Collection) ([]byte, error) {
-	return marshalV2(c, formatters.DefaultOptions())
+	return marshalV3(c, formatters.DefaultOptions())
 }
 
 // MarshalLangs organiza a Collection pronta contendo só os idiomas pedidos.
 func (XLSXFormatter) MarshalLangs(c dto.Collection, langs []string) ([]byte, error) {
 	opts := formatters.DefaultOptions()
 	opts.Languages = langs
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
 func (XLSXFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // Unmarshal parseia o XLSX de volta para a Collection (DTO).
@@ -59,10 +60,14 @@ func (XLSXFormatter) UnmarshalOptions(data []byte, opts formatters.Options) (dto
 	if err != nil {
 		return nil, err
 	}
-	if v == tabular.V2 {
+	switch v {
+	case tabular.V3:
+		return unmarshalV3(rows, opts)
+	case tabular.V2:
 		return unmarshalV2(rows, opts)
+	default:
+		return unmarshalV1(rows, opts)
 	}
-	return unmarshalV1(rows, opts)
 }
 
 func (XLSXFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
@@ -77,17 +82,21 @@ func (XLSXFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) 
 	if err != nil {
 		return nil, formatters.DocumentInfo{}, err
 	}
-	if v == tabular.V2 {
+	switch v {
+	case tabular.V3:
+		return unmarshalV3Info(rows, opts)
+	case tabular.V2:
 		return unmarshalV2Info(rows, opts)
+	default:
+		c, err := unmarshalV1(rows, opts)
+		if err != nil {
+			return nil, formatters.DocumentInfo{}, err
+		}
+		return c, formatters.DocumentInfo{}, nil
 	}
-	c, err := unmarshalV1(rows, opts)
-	if err != nil {
-		return nil, formatters.DocumentInfo{}, err
-	}
-	return c, formatters.DocumentInfo{}, nil
 }
 
-// XLSXFormatterNoDedup serializa SEM dedup (todo texto literal).
+// XLSXFormatterNoDedup serializa SEM dedup (no v3 o texto já é literal).
 type XLSXFormatterNoDedup struct{}
 
 // Extension retorna a extensão produzida por este formatter.
@@ -99,7 +108,7 @@ func (XLSXFormatterNoDedup) Extension() string {
 func (XLSXFormatterNoDedup) Marshal(c dto.Collection) ([]byte, error) {
 	opts := formatters.DefaultOptions()
 	opts.DisableDedup = true
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // MarshalLangs serializa SEM dedup, só com os idiomas pedidos.
@@ -107,13 +116,13 @@ func (XLSXFormatterNoDedup) MarshalLangs(c dto.Collection, langs []string) ([]by
 	opts := formatters.DefaultOptions()
 	opts.Languages = langs
 	opts.DisableDedup = true
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // MarshalOptions serializa SEM dedup, com o perfil neutro.
 func (XLSXFormatterNoDedup) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 	opts.DisableDedup = true
-	return marshalV2(c, opts)
+	return marshalV3(c, opts)
 }
 
 // Unmarshal parseia o XLSX de volta para a Collection (DTO).

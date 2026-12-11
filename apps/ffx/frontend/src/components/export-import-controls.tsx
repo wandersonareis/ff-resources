@@ -1,10 +1,10 @@
 'use client';
 
-import { soleFormatToSelect } from '@ff-resources/ui';
+import { ImportLoadingDialog, soleFormatToSelect } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
 import { Events } from '@wailsio/runtime';
 import { ChevronDown, Download, FileUp, FolderInput, ListChecks, Upload } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ImportSummaryDialog } from '@/components/dialogs/import-summary-dialog';
 import { ImportTranslatedDialog } from '@/components/dialogs/import-translated-dialog';
 import { Button } from '@/components/ui/button';
@@ -47,6 +47,27 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   );
   const [importSummary, setImportSummary] = useState<dto.ImportSummary | null>(null);
   const [importing, setImporting] = useState(false);
+  // Bloqueio visual das operações longas de import (preview e gravação).
+  // O modal principal pode nem existir ainda (preview antes de abrir) — por
+  // isso o loading tem estado próprio, com título/detalhe do que roda.
+  const [importBusy, setImportBusy] = useState<{ title: string; detail?: string } | null>(null);
+  const importBusySeq = useRef(0);
+
+  const runWithBusy = useCallback(
+    async (label: { title: string; detail?: string }, fn: () => Promise<void>) => {
+      const seq = ++importBusySeq.current;
+      setImportBusy(label);
+      try {
+        await fn();
+      } finally {
+        // Só o dono do busy atual limpa: uma chamada mais nova (ex.: o
+        // auto-select do formato único) não pode ser apagada pelo finally
+        // da anterior.
+        if (importBusySeq.current === seq) setImportBusy(null);
+      }
+    },
+    [],
+  );
 
   const servedKinds = entryKindsFor(version);
   const activeScope = scopes[version] ?? servedKinds;
@@ -121,11 +142,16 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     try {
       const path = await selectImportFile();
       if (!path) return;
-      setImportSummary(await previewImport(path, version));
+      await runWithBusy(
+        { title: 'Lendo o arquivo de importação…', detail: 'Preparando o resumo do import.' },
+        async () => {
+          setImportSummary(await previewImport(path, version));
+        },
+      );
     } catch (error) {
       toast.error(parseError(error));
     }
-  }, [version]);
+  }, [version, runWithBusy]);
 
   // Import em lote de translated/text: primeiro a detecção de formatos, depois
   // o resumo do formato escolhido e a aplicação. Um único formato detectado é
@@ -137,24 +163,37 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     }
     try {
       // Clique de import: cria translated/text e translated/images se faltarem.
-      await ensureTranslatedDirs();
-      setSelectedFormat('');
-      setImportBatch(await previewImportTranslated(version, activeImportScope, ''));
+      await runWithBusy(
+        { title: 'Lendo mods/translated…', detail: 'Detectando os formatos dos artefatos.' },
+        async () => {
+          await ensureTranslatedDirs();
+          setSelectedFormat('');
+          setImportBatch(await previewImportTranslated(version, activeImportScope, ''));
+        },
+      );
     } catch (error) {
       toast.error(parseError(error));
     }
-  }, [version, activeImportScope]);
+  }, [version, activeImportScope, runWithBusy]);
 
   const onSelectImportFormat = useCallback(
     async (format: string) => {
       setSelectedFormat(format);
       try {
-        setImportBatch(await previewImportTranslated(version, activeImportScope, format));
+        await runWithBusy(
+          {
+            title: `Lendo os artefatos ${format.toUpperCase()}…`,
+            detail: 'Preparando o resumo do lote.',
+          },
+          async () => {
+            setImportBatch(await previewImportTranslated(version, activeImportScope, format));
+          },
+        );
       } catch (error) {
         toast.error(parseError(error));
       }
     },
-    [version, activeImportScope],
+    [version, activeImportScope, runWithBusy],
   );
 
   // Um único formato detectado: marca sozinho. Com 2+ a escolha continua
@@ -172,71 +211,84 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
     }
     setImporting(true);
     const toastId = 'import';
-    toast.loading('Importando...', { id: toastId });
     try {
-      const result = await importTranslated(version, activeImportScope, selectedFormat);
-      setImportBatch(null);
-      setSelectedFormat('');
-      if (result.changed_texts === 0) {
-        toast.info('Nada a importar.', { id: toastId });
-      } else {
-        const arquivos =
-          result.errors.length > 0 ? ` (${result.errors.length} arquivo(s) pulado(s))` : '';
-        const entradas =
-          result.warnings.length > 0 ? ` (${result.warnings.length} entrada(s) ignorada(s))` : '';
-        toast.success(
-          `Importado: ${result.changed_texts} texto(s) alterado(s) em ` +
-            `${result.files.length} arquivo(s).${arquivos}${entradas}`,
-          { id: toastId },
-        );
-        // Avisa a aba ativa para recarregar árvore/tabela (rascunhos preservados).
-        try {
-          Events.Emit('ImportDone');
-        } catch {
-          // sem runtime Wails (dev no browser) — segue sem recarga automática
-        }
-      }
+      await runWithBusy(
+        {
+          title: 'Importando os textos…',
+          detail: 'Gravando os binários em mods/ — não feche o app.',
+        },
+        async () => {
+          const result = await importTranslated(version, activeImportScope, selectedFormat);
+          setImportBatch(null);
+          setSelectedFormat('');
+          if (result.changed_texts === 0) {
+            toast.info('Nada a importar.', { id: toastId });
+          } else {
+            const arquivos =
+              result.errors.length > 0 ? ` (${result.errors.length} arquivo(s) pulado(s))` : '';
+            const entradas =
+              result.warnings.length > 0
+                ? ` (${result.warnings.length} entrada(s) ignorada(s))`
+                : '';
+            toast.success(
+              `Importado: ${result.changed_texts} texto(s) alterado(s) em ` +
+                `${result.files.length} arquivo(s).${arquivos}${entradas}`,
+              { id: toastId },
+            );
+            // Avisa a aba ativa para recarregar árvore/tabela (rascunhos preservados).
+            try {
+              Events.Emit('ImportDone');
+            } catch {
+              // sem runtime Wails (dev no browser) — segue sem recarga automática
+            }
+          }
+        },
+      );
     } catch (error) {
       toast.error(parseError(error), { id: toastId });
     } finally {
       setImporting(false);
     }
-  }, [importBatch, version, activeImportScope, selectedFormat]);
+  }, [importBatch, version, activeImportScope, selectedFormat, runWithBusy]);
 
   const onConfirmImport = useCallback(async () => {
     const current = importSummary;
     if (!current) return;
     setImporting(true);
     const toastId = 'import';
-    toast.loading('Importando…', { id: toastId });
     try {
-      const changed = await importFile(current.path, version);
-      setImportSummary(null);
-      const ignored = current.warnings?.length ?? 0;
-      const skippedRows = current.skipped?.length ?? 0;
-      // Sucesso com asterisco: entrada ignorada (aviso) e/ou row pulada
-      // (hash stale / tag divergente) continuam existindo depois que o
-      // modal fecha — o toast carrega o mesmo número que o botão pulsante.
-      const parts: string[] = [];
-      if (ignored > 0) parts.push(`${ignored} entrada(s) ignorada(s)`);
-      if (skippedRows > 0) parts.push(`${skippedRows} row(s) ignorada(s)`);
-      const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-      toast.success(
-        `Importação concluída — ${changed} texto(s) atualizado(s) e salvos em binário (mods/).${suffix}`,
-        { id: toastId },
+      await runWithBusy(
+        { title: 'Importando…', detail: 'Gravando o binário em mods/.' },
+        async () => {
+          const changed = await importFile(current.path, version);
+          setImportSummary(null);
+          const ignored = current.warnings?.length ?? 0;
+          const skippedRows = current.skipped?.length ?? 0;
+          // Sucesso com asterisco: entrada ignorada (aviso) e/ou row pulada
+          // (hash stale / tag divergente) continuam existindo depois que o
+          // modal fecha — o toast carrega o mesmo número que o botão pulsante.
+          const parts: string[] = [];
+          if (ignored > 0) parts.push(`${ignored} entrada(s) ignorada(s)`);
+          if (skippedRows > 0) parts.push(`${skippedRows} row(s) ignorada(s)`);
+          const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
+          toast.success(
+            `Importação concluída — ${changed} texto(s) atualizado(s) e salvos em binário (mods/).${suffix}`,
+            { id: toastId },
+          );
+          // Avisa a aba ativa para recarregar árvore/tabela (rascunhos preservados).
+          try {
+            Events.Emit('ImportDone');
+          } catch {
+            // sem runtime Wails (dev no browser) — segue sem recarga automática
+          }
+        },
       );
-      // Avisa a aba ativa para recarregar árvore/tabela (rascunhos preservados).
-      try {
-        Events.Emit('ImportDone');
-      } catch {
-        // sem runtime Wails (dev no browser) — segue sem recarga automática
-      }
     } catch (error) {
       toast.error(parseError(error), { id: toastId });
     } finally {
       setImporting(false);
     }
-  }, [importSummary, version]);
+  }, [importSummary, version, runWithBusy]);
 
   return (
     <>
@@ -337,6 +389,11 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           }
         }}
         onConfirm={() => void onConfirmImportTranslated()}
+      />
+      <ImportLoadingDialog
+        open={importBusy !== null}
+        title={importBusy?.title ?? ''}
+        detail={importBusy?.detail}
       />
     </>
   );

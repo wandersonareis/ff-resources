@@ -18,14 +18,13 @@ package eventtable
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // Kinds servidos ao frontend (mesmos valores do DTO/entryKindsFor).
@@ -41,9 +40,9 @@ const (
 // fixedIDs são os artefatos estáticos por família (battletext é o único com
 // descoberta dinâmica em diretório).
 var fixedIDs = map[string][]string{
-	KindCloud:     {"cloud", "cloudv"},
-	KindTutorial:  {"tutorial", "tuto0000"},
-	KindMenuMain:  {"menumain", "menumain_btl"},
+	KindCloud:    {"cloud", "cloudv"},
+	KindTutorial: {"tutorial", "tuto0000"},
+	KindMenuMain: {"menumain", "menumain_btl"},
 }
 
 // RelPath devolve o caminho do binário de strings, relativo à raiz de
@@ -146,7 +145,7 @@ func IDs(kind string, version common.GameVersion) []string {
 	scanDir := filepath.Join(common.GameFilesRoot,
 		common.GetLocalizationRootForVersion(version, common.DefaultLocalization),
 		"battle", "btl")
-	entries, err := os.ReadDir(scanDir)
+	entries, err := common.ReadDirMerged(scanDir)
 	if err != nil {
 		return nil
 	}
@@ -156,7 +155,7 @@ func IDs(kind string, version common.GameVersion) []string {
 			continue
 		}
 		bin := filepath.Join(scanDir, e.Name(), e.Name()+".bin")
-		if _, err := os.Stat(bin); err == nil {
+		if _, err := common.StatMerged(bin); err == nil {
 			if common.IsSkippedFilePath(filepath.ToSlash(filepath.Join("battle", "btl", e.Name(), e.Name()+".bin")), version) {
 				continue
 			}
@@ -233,8 +232,11 @@ func ReadLocalizedStringsFrom(kind string, id string, version common.GameVersion
 	return strings_, nil
 }
 
-// Save grava TODAS as localizações do File na árvore mods/ (o original do
-// gamefiles fica intacto), no mesmo padrão dos eventos.
+// Save grava o binário do idioma PADRÃO (`us`) na árvore mods/ (o original
+// do gamefiles fica intacto), no mesmo padrão dos eventos. O PT-BR vive no
+// slot `us`; os demais idiomas são referência de leitura e não são reescritos.
+// O destino segue a fonte pristine (nome/caixa reais): um binário que o jogo
+// não carrega nunca é criado.
 func (f *File) Save() error {
 	if len(f.Strings) == 0 {
 		return nil
@@ -247,23 +249,28 @@ func (f *File) Save() error {
 		}
 		bins = []BinSpec{{Name: f.ID, Rel: rel, Start: 0, Len: len(f.Strings)}}
 	}
-	for _, loc := range common.SupportedLanguageCodes() {
-		for _, bin := range bins {
-			if common.IsSkippedFilePath(bin.Rel, f.Version) {
-				continue // silencioso
-			}
-			buf, err := event.EncodeLocalizedStrings(f.Strings[bin.Start:bin.Start+bin.Len], loc, f.Version)
-			if err != nil {
-				return fmt.Errorf("%s: codificar %s/%s/%s: %w", f.Kind, f.ID, bin.Name, loc, err)
-			}
-			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(f.Version, loc), bin.Rel))
-			target := filepath.Join(common.GameFilesRoot, common.ModsFolder, filepath.FromSlash(localeRel))
-			if err := common.EnsurePathExists(filepath.Dir(target)); err != nil {
-				return fmt.Errorf("%s: %w", f.Kind, err)
-			}
-			if err := common.WriteBytesToFile(target, buf); err != nil {
-				return fmt.Errorf("%s: gravar %s: %w", f.Kind, target, err)
-			}
+	for _, bin := range bins {
+		if common.IsSkippedFilePath(bin.Rel, f.Version) {
+			continue // silencioso
+		}
+		localeRel := filepath.ToSlash(filepath.Join(
+			common.GetLocalizationRootForVersion(f.Version, common.DefaultLocalization), bin.Rel))
+		target, ok := common.ModsPathForSource(localeRel)
+		if !ok {
+			common.LogWarning("%s %s: binário %s/%s ausente na fonte da plataforma; nada gravado",
+				f.Kind, f.ID, common.DefaultLocalization, bin.Name)
+			continue
+		}
+		buf, err := event.EncodeLocalizedStrings(f.Strings[bin.Start:bin.Start+bin.Len], common.DefaultLocalization, f.Version)
+		if err != nil {
+			return fmt.Errorf("%s: codificar %s/%s/%s: %w", f.Kind, f.ID, bin.Name, common.DefaultLocalization, err)
+		}
+		target = filepath.FromSlash(target)
+		if err := common.EnsurePathExists(filepath.Dir(target)); err != nil {
+			return fmt.Errorf("%s: %w", f.Kind, err)
+		}
+		if err := common.WriteBytesToFile(target, buf); err != nil {
+			return fmt.Errorf("%s: gravar %s: %w", f.Kind, target, err)
 		}
 	}
 	return nil

@@ -1,15 +1,15 @@
 'use client';
 
 import { Loader2 } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../ui/dialog';
 
 /**
- * Bloqueio do import em lote: enquanto o preview lê o lote ou o apply grava,
- * o modal principal fica coberto por este diálogo (sem fechar por fora/Esc).
- * O ícone e a mensagem dizem o que está acontecendo — antes era só um "lendo…"
- * discreto no canto.
+ * Bloqueio de IMPORT (preview, leitura de artefatos e gravação): o diálogo
+ * principal fica coberto por este modal, sem fechar por fora/Esc, com o
+ * título/detalhe do que está acontecendo. Nasceu no import em lote do FF13 e
+ * é compartilhado com o FFX (mesmo comportamento e visual).
  */
-export function BulkImportLoadingDialog({
+export function ImportLoadingDialog({
   open,
   title,
   detail,

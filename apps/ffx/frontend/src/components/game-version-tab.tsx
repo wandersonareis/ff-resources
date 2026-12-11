@@ -17,7 +17,7 @@ import { useEntryFind } from '@/components/entry-view/find/use-entry-find';
 import { ImagePanel } from '@/components/entry-view/image-panel';
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable';
 import { setActiveFile } from '@/lib/ffx/active-file-store';
-import { onEnableModsChanged } from '@/lib/ffx/config-store';
+import { onEnableModsChanged, onSourceChanged } from '@/lib/ffx/config-store';
 import { KIND_LABELS } from '@/lib/ffx/display-names';
 import { useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameVersionId } from '@/lib/ffx/game-version';
@@ -121,6 +121,10 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   // (antes do eco), então a recarga lê com a preferência nova: a
   // tradução liga/desliga de fato, nada fica no estado anterior.
   useEffect(() => onEnableModsChanged(() => void view.actions.coldReload()), [view]);
+  // Plataforma/raiz/PSARC mudou no backend (eco AppConfigChanged): recarrega
+  // para exibir o conteúdo da fonte nova e esconder o da anterior. Sem isto a
+  // tabela ficava com os textos do Steam após trocar para PS3/PS4.
+  useEffect(() => onSourceChanged(() => void view.actions.coldReload()), [view]);
 
   const onSaveAll = () => {
     void saveAllDrafts(() => saving, setSaving);

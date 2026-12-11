@@ -19,7 +19,7 @@ import (
 // modsPath monta o destino de um binário na raiz de idioma informada.
 func modsPath(t *testing.T, version common.GameVersion, loc, pattern string) string {
 	t.Helper()
-	return filepath.Join(common.GameFilesRoot, common.ModsFolder,
+	return filepath.Join(common.ModsDirFor(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(version, loc)),
 		filepath.FromSlash(pattern))
 }
@@ -199,7 +199,7 @@ func TestApplyRecordedDevolveErroDoApply(t *testing.T) {
 	boom := errors.New("apply quebrou")
 	summary, err := applyRecorded(common.GameVersionFFX, "Import", "importado de um json", func() error {
 		if werr := common.WriteBytesToFile(
-			filepath.Join(root, common.ModsFolder, "menu", "macrodic.dcp"), []byte("x"),
+			filepath.Join(common.ModsDirFor(), "menu", "macrodic.dcp"), []byte("x"),
 		); werr != nil {
 			t.Fatalf("gravação em mods/: %v", werr)
 		}
@@ -219,7 +219,7 @@ func TestApplyRecordedDevolveErroDoApply(t *testing.T) {
 	if !strings.Contains(h[0].Message, "importado de um json") {
 		t.Errorf("detalhe %q deveria conter 'importado de um json'", h[0].Message)
 	}
-	if _, serr := os.Stat(filepath.Join(root, common.ModsFolder, "menu", "macrodic.dcp")); serr != nil {
+	if _, serr := os.Stat(filepath.Join(common.ModsDirFor(), "menu", "macrodic.dcp")); serr != nil {
 		t.Fatalf("arquivo deveria existir: %v", serr)
 	}
 }

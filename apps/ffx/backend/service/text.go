@@ -28,7 +28,7 @@ func (s *TextService) GetMetadata(query string) (dto.Metadata, error) {
 }
 
 // ExportEntry monta o DTO da entrada e escreve os artefatos JSON e .strings
-// em mods/edits. Devolve os caminhos escritos. langs nil/vazio = todos.
+// em mods/exports. Devolve os caminhos escritos. langs nil/vazio = todos.
 func (s *TextService) ExportEntry(kind, id string, version common.GameVersion, langs []string) ([]string, error) {
 	if s.meta == nil {
 		return nil, fmt.Errorf("metadata service not initialized")
@@ -36,7 +36,7 @@ func (s *TextService) ExportEntry(kind, id string, version common.GameVersion, l
 	return s.meta.ExportEntry(kind, version, id, langs)
 }
 
-// ImportEntry lê o artefato JSON padrão da entrada em mods/edits e aplica o
+// ImportEntry lê o artefato JSON padrão da entrada em mods/exports e aplica o
 // DTO de volta no binário. Devolve o caminho lido.
 func (s *TextService) ImportEntry(kind, id string, version common.GameVersion) ([]string, error) {
 	if s.meta == nil {
@@ -138,7 +138,7 @@ func (s *TextService) RevealEntryFile(kind, id string, version common.GameVersio
 
 // GetTagCatalog devolve o catálogo de tags nomeadas (PC/MCR/BUTTON/ICON) da
 // versão para o autocomplete do editor. Os valores são ordenados pelo uso
-// (mods/edits/tag_frequency_<v>.json), quando o ranking existe.
+// (mods/exports/tag_frequency_<v>.json), quando o ranking existe.
 func (s *TextService) GetTagCatalog(version common.GameVersion) (services.TagCatalog, error) {
 	if s.meta == nil {
 		return services.TagCatalog{}, fmt.Errorf("metadata service not initialized")

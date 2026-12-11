@@ -542,7 +542,7 @@ func TestExportEntryWritesPair(t *testing.T) {
 // valor, idioma-alvo com a tradução), o mapa vive no header e nenhum campo
 // source/target aparece na linha. A releitura pelo parser do formato
 // devolve Source (data/) e Target (mods/) — o ciclo do tradutor.
-func TestExportArtifactBatchStringsV2(t *testing.T) {
+func TestExportArtifactBatchStringsV3(t *testing.T) {
 	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
@@ -570,8 +570,9 @@ func TestExportArtifactBatchStringsV2(t *testing.T) {
 		t.Fatalf("lendo artefato: %v", err)
 	}
 	out := string(raw)
-	// O par CAT no header: versão + mapa fonte/alvo.
-	if !strings.Contains(out, "row_count=1 version=2 source=us target=br*/") {
+	// O par CAT no header: versão + mapa fonte/alvo (v3; no FF13 a chave da
+	// row já é o name, então a linha não ganha o campo k=).
+	if !strings.Contains(out, "row_count=1 version=3 source=us target=br*/") {
 		t.Errorf("header sem o mapa do par CAT: %s", out)
 	}
 	// Linha do idioma-fonte (source no próprio valor) + linha do idioma-alvo.

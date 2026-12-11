@@ -37,13 +37,13 @@ func TestCheckWritablePathAceitaModsEBloqueiaData(t *testing.T) {
 	root := tempdir.TempDir(t)
 	withGameFilesRoot(t, root)
 
-	mods := filepath.Join(root, ModsFolder, "uspc", "menu", "macrodic.dcp")
+	mods := filepath.Join(ModsDirFor(), "uspc", "menu", "macrodic.dcp")
 	if err := CheckWritablePath(mods); err != nil {
 		t.Fatalf("mods/ deveria ser gravável: %v", err)
 	}
-	modsEdits := filepath.Join(root, ModsFolder, "edits", "events.json")
+	modsEdits := filepath.Join(ModsDirFor(), "exports", "events.json")
 	if err := CheckWritablePath(modsEdits); err != nil {
-		t.Fatalf("mods/edits deveria ser gravável: %v", err)
+		t.Fatalf("mods/exports deveria ser gravável: %v", err)
 	}
 
 	data := filepath.Join(root, "ffx_data", "gamedata", "ps3data", "lmhiku0000.bin")
@@ -92,7 +92,7 @@ func TestWriteBytesToFileNaoCriaNadaParaAlvoBloqueado(t *testing.T) {
 		t.Fatalf("arquivo em data/ não deveria existir, stat=%v", err)
 	}
 
-	mods := filepath.Join(root, ModsFolder, "uspc", "novo.bin")
+	mods := filepath.Join(ModsDirFor(), "uspc", "novo.bin")
 	if err := WriteBytesToFile(mods, []byte("conteudo")); err != nil {
 		t.Fatalf("mods/ deveria aceitar gravação: %v", err)
 	}
@@ -107,8 +107,8 @@ func TestWriteBytesToFileErroDeixaClaraARegra(t *testing.T) {
 	withGameFilesRoot(t, root)
 
 	err := WriteBytesToFile(filepath.Join(root, "data", "x.bin"), []byte("x"))
-	if err == nil || !strings.Contains(err.Error(), "mods/") {
-		t.Fatalf("erro deveria citar mods/: %v", err)
+	if err == nil || !strings.Contains(err.Error(), "somente leitura") {
+		t.Fatalf("erro deveria explicar a regra (somente leitura): %v", err)
 	}
 }
 

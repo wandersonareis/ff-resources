@@ -22,8 +22,8 @@ import (
 // edições não salvas e os poucos métodos que não pertencem a um domínio.
 //
 // No v2 ele era um god object com ~62 métodos bound de todos os domínios; no
-// v3 cada domínio virou um service próprio (config.go, vbf.go, text.go,
-// image.go) e só isto permanece aqui.
+// v3 cada domínio virou um service próprio (config.go, vbf.go, psarc.go,
+// text.go, image.go) e só isto permanece aqui.
 type App struct {
 	noticationService services.INotificationService
 
@@ -37,8 +37,10 @@ type App struct {
 	config  *ConfigService
 	install *GameInstallService
 	vbf     *VbfService
+	psarc   *PsarcService
 	text    *TextService
 	image   *ImageService
+	content *GameContentService
 
 	unsavedMu    sync.Mutex
 	unsavedEdits bool
@@ -75,8 +77,13 @@ func NewApp() *App {
 		config:            config,
 		install:           NewGameInstallService(config),
 		vbf:               &VbfService{meta: meta},
+		psarc:             &PsarcService{meta: meta},
 		text:              &TextService{meta: meta},
 		image:             &ImageService{meta: meta},
+		content: &GameContentService{
+			vbf:   &vbfSource{meta: meta},
+			psarc: &psarcSource{meta: meta},
+		},
 	}
 }
 
@@ -93,8 +100,10 @@ func Services(a *App) []application.Service {
 		application.NewService(a.config),
 		application.NewService(a.install),
 		application.NewService(a.vbf),
+		application.NewService(a.psarc),
 		application.NewService(a.text),
 		application.NewService(a.image),
+		application.NewService(a.content),
 		application.NewService(&WindowService{}),
 		application.NewService(&LogService{}),
 		application.NewService(&UpdateService{}),

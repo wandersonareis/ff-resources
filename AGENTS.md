@@ -13,6 +13,27 @@ seu `build/` e o seu Taskfile, e a raiz apenas despacha.
 uso**: servem apenas para checar erros de compilação/testes. Nunca distribua um
 binário produzido por `go build` deste repositório.
 
+## Definição de pronto (obrigatório)
+
+Uma mudança só é dada como **concluída** com as duas evidências abaixo — passar
+em compilação/testes/lint **não** basta:
+
+1. **Mudança visual** (componente, layout, rótulo, árvore, diálogo, ícone —
+   qualquer coisa que o usuário vê): testada **no navegador** (ou pela skill de
+   browser) contra o app rodando de verdade. Suba o app em modo server
+   (`task run:server:ffx` / `task run:server:ff13`, HTTP em
+   `http://localhost:9246`) e confirme o comportamento na tela; Vitest,
+   `bun run build` e typecheck não substituem esse teste.
+2. **Toda implementação**: um `task build:<app>` do app modificado **depois da
+   última alteração** (`task build:ffx` → `apps/ffx/bin/spira.exe`,
+   `task build:ff13` → `apps/ff13/bin/pulse.exe`; `task build` para a suíte).
+   `go build`, `task compile`, `bun run build` e `task build:server:*` não
+   contam: não produzem o binário de uso (ver a seção acima).
+
+Sem essas duas evidências a tarefa continua **aberta**; se o gate não puder
+rodar (ambiente sem GUI/navegador), diga isso explicitamente em vez de declarar
+concluído.
+
 ## Pré-requisitos
 
 - Go, **Bun ≥1.4** (gerenciador e runner do frontend) e o CLI do Wails v3
@@ -149,6 +170,14 @@ um `GameApi` fake — nunca bindings.
 só (`lib/ffx/vbf*`, `lib/parts/*`, `kinds`, `game-version`, `config-store`,
 `export-langs`, `image-action-*`) fica no app.
 
+**Código compartilhado sempre em `frontend/shared`:** componente/hook/store
+usado pelos dois apps mora em `frontend/shared/src` e é importado via
+`@ff-resources/ui` (ou `@ff-resources/ui/...`); não duplicar no app. Exemplos:
+`ImportLoadingDialog`, `IssueListDialog`, `ImportFormatSelector`. Ao criar/renomear
+um arquivo no shared, rode `bun install` no app (ou `task install`) — o
+`file:` do Bun instala uma cópia e o `tsrs`/`tsc` só enxerga o arquivo novo
+depois disso.
+
 ## Quando usar o quê
 
 | Situação | Comando | Por quê |
@@ -250,8 +279,121 @@ duplicar diagnóstico.
   do `bun.lock`. O `oxlint`/`tsrs` são beta pinados; não atualize sem rodar
   `check:all` e a suíte.
 
+## Mods, artefatos e plataformas (FFX)
+
+- A árvore do jogo (`GameFilesLocation`) é **somente leitura**; tudo que o app
+  grava vai para o **`ModsRoot`** (config `ModsLocation`, default
+  `<app>/data/mods`, ao lado do app). Use `common.ModsPathFor(rel)`/
+  `common.ModsPathForSource(rel)`, `ModsExportsDir()` e `ModsImagesRoot()` —
+  nunca monte `<game>/mods/...` na mão. O layout de pastas é do pacote neutro
+  `internal/shared/modslayout` (compartilhado com o FF13 quando ele migrar).
+- A árvore pristine local é **por plataforma**: `<app>/data/steam|ps3|ps4`
+  (textos e imagens diferem entre as três; nunca compartilham a raiz). O
+  `mods/` continua global. `ModsPathForSource` usa o nome/caixa reais da fonte
+  (solto PS3 `FFX_Data/GameData/PS3Data/LocKit/…` ou `Entry.Name` do PSARC);
+  sem fonte, o writer não grava (nada de fantasma).
+- **Steam lê sempre `<app>/data/steam`**; o `GameExeLocation` (FFX.exe/FFX-2.exe)
+  define as raízes `.vbf`, e o Extrair binário grava em `data/steam/…`. O
+  `<app>/data` antigo não é lido, nem no Steam.
+- Layout: `<mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` por plataforma;
+  `<mods>/translated` e `<mods>/images` compartilhados; artefatos de
+  exportação em `<mods>/exports/<plataforma>` (config `ExportsLocation`,
+  global). **Não há fallback ao layout antigo** (`<game>/mods/<rel>` ou
+  `<mods>/<rel>` sem plataforma): o `LayoutVersion` 3 migra o mods direto para
+  `<mods>/steam` uma vez.
+- O import de texto edita só o slot `us` e grava **apenas o binário `us`** de
+  cada entrada (events/eventtable/objects/macro/lockit). O repack copia
+  arquivos soltos (LocKit do PS3) para ao lado do(s) PSARC(s) com a caixa
+  real; idênticos à fonte são pulados e fantasmas ficam de fora. A ação
+  "Limpar arquivos não usados" remove redundantes/fantasmas com confirmação.
+- Config antiga sem `LayoutVersion` reseta `ModsLocation`,
+  `TranslateLocation` e `ExportsLocation` para os defaults uma única vez.
+  `LayoutVersion` 2 migra a árvore compartilhada antiga
+  (`<app>/data/{ffx_ps2,ffx_data,ffx-2_data}`) para `data/steam`; o 3 migra o
+  mods direto para `<mods>/steam` e remove `data/ps3|ps4` vazios. Trocar a
+  plataforma não herda o caminho da anterior; PS3/PS4 sem caminho ficam
+  vazios e o frontend recarrega a fonte (`onSourceChanged`). Mudar a pasta
+  mods no diálogo também reseta translated/exports para os defaults da nova
+  raiz.
+- Artefatos de texto são **v3** na escrita (JSON/PO/`.strings`/CSV/XLSX) e a
+  identidade é a chave `common.SourceKey` (`<hash do us>#<ocorrência>[|name]`),
+  nunca o índice. A leitura aceita v1/v2/v3 pelo marcador do arquivo — o
+  versionamento mora no backend, o frontend só recebe DTO/resumo.
+- Chave/plataforma nova em artefato: ajuste `json/v3.go`, `tabulares` e
+  `.strings` **e** `reconcileImportEntryKeys` (import por chave), além dos
+  testes de round-trip por formato.
+
+## PS4 (dump MULTI)
+
+- A árvore do PS4 é dividida em `FFX_Data_P1..P13.psarc` e
+  `FFX-2_Data_P1..P8.psarc`. O app abre todas as partes como um
+  `psarc.Set` (ordem natural P1..PN, primeira ocorrência ganha) e lê pelo
+  mesmo caminho interno do PS3/PC (`ffx_ps2/...`, `ffx_data/...`).
+- O PSARC (PS3 e PS4) é **somente leitura** no uso normal: as edições vão
+  para `mods/<plataforma>/` e o overlay as serve por cima.
+- **Repack**: `mods/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` viram um
+  conjunto NOVO em `<mods>/repack/<plataforma>` (fora da árvore do jogo). As
+  entradas intocadas vão **verbatim** (sem recomprimir) e só as substituídas
+  são recomprimidas; as partes sem substituição são copiadas como arquivo. O
+  layout real (alinhamento de 8192 bytes + slots de padding no `zsize`) é
+  preservado — reempacotar sem substituições reproduz o arquivo
+  byte-a-byte. Não recalcule offsets "do zero": use `layout.go`/`build.go`.
+
+  ```powershell
+  go run ./scripts/psarc verify    -in <dump|pasta> [-game ffx|ffx2]
+  go run ./scripts/psarc build-set -in <dump|pasta> -mods <mods> -out <dir> -only-changed -verify
+  ```
+
+- Texto/LocKit/macrodic são compatíveis (o LocKit PS4 tem mais registros; o
+  import v3 por `SourceKey` realinha).
+- Texturas são **GNM** (`platformId 0x474E4D02`, header LE 88): layout em
+  tile 8×8 + Morton em `codecs/ddsphyre/gnm.go`. O `.dds` é compartilhado;
+  o binário `.dds.phyre` é por plataforma e o id resolve o gêmeo
+  (`gnm`/`gcm`/`d3d11`) em `mods/images`.
+- Testes reais opt-in (não dependem de fixture de CI):
+
+  ```powershell
+  $env:FFX_PS4_ROOT='D:\...\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE'
+  go test ./internal/families/ffx/profile/common ./internal/families/ffx/codecs/ddsphyre ./internal/families/ffx/service -run 'PS4|Gnm|PsarcBuild' -count=1
+  go test ./internal/platform/psarc -run 'Real' -count=1
+
+  $env:FFX_PC_ROOT='F:\ff-resources\apps\ffx\bin\data\steam'
+  go test ./internal/families/ffx/codecs/ddsphyre -run 'GnmMatchesDX11Twin' -count=1
+  ```
+
+- Cobertura PS4 × PC: `go run ./scripts/ps4cov -pc <data> -ps4 <dump> -part 1 -images 100`.
+
+## Fixtures de teste: NUNCA no git
+
+Binários e textos do jogo usados como fixture **não entram no repositório** —
+são gigabytes de material com copyright e o repo tem de continuar clonável em
+segundos. Só o **código** de teste (`*.go` sob `testdata/`) é versionado.
+
+Regras (valem para qualquer agente/PR):
+
+- **Nunca** commite arquivo de dados de jogo em `testdata/`: `.bin`, `.dcp`,
+  `.sps2`, `.msb`, `.psarc`, `.vbf`, `.dds`, `.phyre`, imagens e artefatos
+  exportados. O `.gitignore` bloqueia por extensão e pelas árvores
+  `testdata/ffx/FFX/` e `testdata/ffx/FFX-2/`; se um caso novo pedir outra
+  extensão, ela entra no bloqueio, nunca no commit.
+- Antes de commitar, confira que nada de dado subiu:
+  `git status --porcelain testdata/` e `git diff --cached --stat -- testdata/`
+  (só `*.go` pode aparecer).
+- Os testes **não podem falhar** por fixture ausente: a resolução da árvore
+  fica em `testdata/fixtures` (ambiente → `data/steam` → extração do
+  container `.vbf`/PSARC → `data/`) e, sem nenhuma fonte, o teste dependente
+  **aborta** (`t.Skip`) com o motivo — nunca `t.Fatal` de "arquivo não
+  encontrado". Um teste que dorme sem fixture é dívida; um que falha sem
+  fixture é ruído.
+- Para rodar a suíte com os bins do jogo, aponte a raiz:
+  `$env:FFX_TESTDATA_ROOT='…'` (raiz que contém `FFX/binary` e `FFX-2/binary`,
+  ou a árvore plana `data/steam`). Sem isso, os testes dependentes pulam.
+
 ## Regras rápidas
 
+- **Definição de pronto**: mudança visual só conta depois de vista no navegador
+  (app em modo server), e nenhuma tarefa termina sem o `task build:<app>` do app
+  tocado depois da última alteração (ver "Definição de pronto").
 - Binário de uso é `task build:*` / `task build` / `task bundle`; `task compile`
   e `go build` são só checagem de erro.
 - Dependências do frontend: `bun install`; nunca `npm install` nem
@@ -262,5 +404,8 @@ duplicar diagnóstico.
   no `Taskfile.yml` em vez de encadear comandos soltos.
 - `go test ./...` ainda não roda limpo sem os fixtures (`testdata/ffx` e
   `apps/ff13/bin/data`); use `task compile` como gate mínimo.
+- `wails3 generate bindings -clean=true -ts` regenera `frontend/bindings`
+  quando um serviço Go muda; sem o `-ts` o Wails gera JS e o typecheck da UI
+  quebra.
 - Commits em Conventional Commits em português, com escopo do app (`ff13`,
   `ffx`, `launcher`) ou área (`docs`, `chore`, `build`).

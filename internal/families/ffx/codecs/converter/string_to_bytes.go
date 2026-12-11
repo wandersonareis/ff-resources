@@ -71,6 +71,11 @@ func indexBytes(indexValue uint) []uint {
 	return []uint{0x04, uint(adjustedByte1), uint(adjustedByte2)}
 }
 
+// IndexBytesForSlot é a indexBytes exportada para os testes de ambiendade de
+// forma (o encoding tem duas formas de gravar alguns slots — ver
+// codecs/event/shape_alias_test.go).
+func IndexBytesForSlot(indexValue uint) []uint { return indexBytes(indexValue) }
+
 func GetChoicesInString(s string) int {
 	choices := 0
 	for {

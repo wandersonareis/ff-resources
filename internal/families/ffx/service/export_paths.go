@@ -38,9 +38,9 @@ func hasBulkArtifact(kind string) bool {
 //
 // prefix só vale no ramo bulk: subconjunto nunca carrega prefixo.
 func eventsExportPath(version common.GameVersion, ids []string, prefix string) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
-	if err := common.EnsurePathExists(editsPath); err != nil {
-		return "", fmt.Errorf("error creating edits directory: %w", err)
+	exportsPath := common.ModsExportsDir()
+	if err := common.EnsurePathExists(exportsPath); err != nil {
+		return "", fmt.Errorf("error creating exports directory: %w", err)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
@@ -55,25 +55,25 @@ func eventsExportPath(version common.GameVersion, ids []string, prefix string) (
 	default:
 		name = fmt.Sprintf("events_sel_%d_%s_all_localizations%s.json", len(ids), ids[0], langSuffix)
 	}
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
+	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
 // objectsBulkPath resolve o caminho do artefato JSON ÚNICO de objects
-// (export completo): [<prefix>]objects_all_localizations[_<v>].json em edits/.
+// (export completo): [<prefix>]objects_all_localizations[_<v>].json em exports/.
 func objectsBulkPath(version common.GameVersion, prefix string) (string, error) {
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
-	if err := common.EnsurePathExists(editsPath); err != nil {
-		return "", fmt.Errorf("error creating edits directory: %w", err)
+	exportsPath := common.ModsExportsDir()
+	if err := common.EnsurePathExists(exportsPath); err != nil {
+		return "", fmt.Errorf("error creating exports directory: %w", err)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
 	}
 	name := prefix + "objects_all_localizations" + langSuffix + ".json"
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
+	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
-// tableBulkNames mapeia kind de tabela → base do artefato bulk em edits/.
+// tableBulkNames mapeia kind de tabela → base do artefato bulk em exports/.
 // O nome é da FAMÍLIA FÍSICA, nunca de um id de entrada — é a régua do
 // topo deste arquivo: o bulk completo não pode colidir com o artefato
 // por-entrada, senão a seleção sobrescreveria o arquivo do tradutor:
@@ -92,7 +92,7 @@ var tableBulkNames = map[string]string{
 }
 
 // tableBulkPath resolve o caminho do artefato JSON ÚNICO do export
-// completo (ids vazio) dos kinds de tabela: edits/<base>_all_localizations
+// completo (ids vazio) dos kinds de tabela: exports/<base>_all_localizations
 // [_<versão>].json — irmão do bulk de objects (objectsBulkPath), mesmo
 // padrão de dedup global entre entradas no WriteObjectsFile.
 func tableBulkPath(kind string, version common.GameVersion, prefix string) (string, error) {
@@ -100,20 +100,20 @@ func tableBulkPath(kind string, version common.GameVersion, prefix string) (stri
 	if !ok {
 		return "", fmt.Errorf("sem nome bulk registrado para o kind: %s", kind)
 	}
-	editsPath := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits")
-	if err := common.EnsurePathExists(editsPath); err != nil {
-		return "", fmt.Errorf("error creating edits directory: %w", err)
+	exportsPath := common.ModsExportsDir()
+	if err := common.EnsurePathExists(exportsPath); err != nil {
+		return "", fmt.Errorf("error creating exports directory: %w", err)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
 	}
 	name := prefix + base + "_all_localizations" + langSuffix + ".json"
-	return filepath.Join(editsPath, common.WithVersionSuffixFor(name, version)), nil
+	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
 // macroExportPath resolve o caminho do artefato JSON do dicionário:
-//   - ids vazio (tudo)  → edits/macrodic/macro_dictionary_all_localizations
+//   - ids vazio (tudo)  → exports/macrodic/macro_dictionary_all_localizations
 //     (artefato canônico, mesmo do import padrão);
 //   - 1 chunk           → macro_chunk_NN_all_localizations
 //   - subconjunto       → macro_sel_<n>_<chunk1>_all_localizations

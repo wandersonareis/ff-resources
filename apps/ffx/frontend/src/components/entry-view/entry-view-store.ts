@@ -1,7 +1,10 @@
 import * as dto from '@ff-resources/ui/dto';
 import { createStore } from '@tanstack/store';
+import { Capabilities as loadContentCapabilities } from '@/bindings/ffresources/apps/ffx/backend/service/gamecontentservice';
+import type { ContentCapabilities } from '@/bindings/ffresources/apps/ffx/backend/service/models';
 import type * as services from '@/bindings/ffresources/internal/families/ffx/service/models';
 import { isBlankSourceRow } from '@/lib/ffx/blank-us';
+import { loadConfigSnapshot } from '@/lib/ffx/config-store';
 import {
   ancestorPathOf,
   buildNodeIndex,
@@ -19,7 +22,7 @@ import { type EntryProgress, entryProgress } from '@/lib/ffx/entry-progress';
 import { sendErrorNotification, sendErrorNotificationWithMessage } from '@/lib/ffx/error-handler';
 import { formatEventGroupLabel, resolveEventGroup, shortenedOf } from '@/lib/ffx/event-group-names';
 import type { GameVersionId } from '@/lib/ffx/game-version';
-import { allKindsFor } from '@/lib/ffx/kinds';
+import { allKindsFor, eagerKindsFor, lazyKindsFor } from '@/lib/ffx/kinds';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import {
@@ -36,6 +39,7 @@ import {
   loadVbfImage,
   loadVbfMacroChunks,
   loadVbfRoots,
+  refreshContentSources,
   type VbfNode,
 } from '@/lib/ffx/vbf';
 import { locFromVbfPath } from '@/lib/ffx/vbf-path';
@@ -100,6 +104,11 @@ export interface EntryViewState {
    * carregamento deles é independente desta lista.
    */
   vbfRoots: SideNode[];
+  /**
+   * Capacidades do container da plataforma ativa (vbf/psarc), vindas da
+   * fachada GameContentService. A UI usa estas flags em vez de `if platform`.
+   */
+  contentCapabilities: ContentCapabilities | null;
   /**
    * Carga das raízes .vbf: 'loading' = a descoberta ainda não respondeu (a
    * lista vazia NÃO significa nada — o aviso "aponte o executável" só vale
@@ -299,9 +308,12 @@ function eventGroups(version: GameVersionId, entries: EntryRow[]): SideNode[] {
 function createEntryStore(version: GameVersionId) {
   const kinds = allKindsFor(version);
   return createStore<EntryViewState>({
-    roots: kinds.map((kind) => loadingRootNode(kind)),
+    roots: kinds.map((kind) =>
+      lazyKindsFor(version).includes(kind) ? lazyKindRootNode(kind) : loadingRootNode(kind),
+    ),
     vbfRoots: [],
     vbfStatus: 'loading' as const,
+    contentCapabilities: null,
     // Mantem os kinds de texto visiveis dentro do grupo de apresentacao.
     expanded: new Set([TEXT_ROOT_NODE_ID]),
     activeKind: 'events',
@@ -334,6 +346,16 @@ function createEntryStore(version: GameVersionId) {
 /** Raiz de kind em carga: label sem contagem + spinner no lugar dos filhos. */
 function loadingRootNode(kind: EntryKind): SideNode {
   return { id: `kind:${kind}`, label: KIND_LABELS[kind], kind, loading: true };
+}
+
+/**
+ * Raiz de kind POR DEMANDA: nasce expansível e VAZIA — a listagem só roda
+ * quando o usuário abre o nó, no mesmo esquema do navegador de container.
+ * Sem `loading`: o spinner aparece durante a busca (ver `loadKindTree`), não
+ * antes de alguém pedir a lista.
+ */
+function lazyKindRootNode(kind: EntryKind): SideNode {
+  return { id: `kind:${kind}`, label: KIND_LABELS[kind], kind, expandable: true };
 }
 
 function loadingStatuses(kinds: EntryKind[]): Record<EntryKind, KindLoadStatus> {
@@ -670,8 +692,7 @@ export function createEntryView(version: GameVersionId): EntryView {
    * canônica dos kinds — nós não trocam de posição). A árvore NUNCA colapsa
    * o que já está aberto (expansão em union).
    */
-  const loadAllKinds = async (gen: number): Promise<void> => {
-    const kinds = allKindsFor(version);
+  const loadAllKinds = async (gen: number, kinds: EntryKind[]): Promise<void> => {
     await Promise.allSettled(
       kinds.map(async (kind) => {
         try {
@@ -743,7 +764,7 @@ export function createEntryView(version: GameVersionId): EntryView {
    */
   const loadVbfRootNodes = async (gen: number): Promise<void> => {
     try {
-      const all = await loadVbfRoots();
+      const [caps, all] = await Promise.all([loadContentCapabilities(), loadVbfRoots()]);
       if (gen !== generationCounter.current) return;
       // UM container por versão: FFX_Data.vbf na aba FFX, FFX2_Data.vbf na
       // FFX-2 e NENHUM na Last Mission (que reusa a árvore do FFX-2 sem
@@ -752,11 +773,17 @@ export function createEntryView(version: GameVersionId): EntryView {
       const list = all.filter((root) => root.version === version);
       patch({
         vbfStatus: 'ready',
+        contentCapabilities: caps,
         vbfRoots: list.map((root) => ({
           // Mesmo formato de vbfNodeId com path/id vazios = a RAIZ do
           // container (é o que a expansão usa como diretório inicial).
           id: vbfNodeId(root.path, { path: '', id: '' }),
-          label: root.name.replace(/\.vbf$/i, ''),
+          // PS3: a raiz é o FFX_Data.psarc (a sidebar diz "PSARC (…)"); no
+          // Steam é o nome do .vbf sem a extensão. No PS4 a raiz é a P1 e o
+          // sufixo diz quantas partes foram abertas.
+          label: `${root.name.replace(/\.vbf$/i, '').replace(/\.psarc$/i, '')}${
+            root.parts && root.parts > 1 ? ` (${root.parts} partes)` : ''
+          }`,
           vbf: true,
           vbfRoot: root.path,
           vbfPath: '',
@@ -775,10 +802,10 @@ export function createEntryView(version: GameVersionId): EntryView {
   /** Carga da aba: marca todos os principais como loading e carrega. */
   const reload = async (): Promise<void> => {
     const gen = ++generationCounter.current;
-    const kinds = allKindsFor(version);
+    const kinds = eagerKindsFor(version);
     patch({ loading: true, kindStatus: loadingStatuses(kinds) });
     void loadVbfRootNodes(gen);
-    await loadAllKinds(gen);
+    await loadAllKinds(gen, kinds);
     if (gen === generationCounter.current) {
       patch({ loading: false });
       resolvePendingReveal();
@@ -792,7 +819,8 @@ export function createEntryView(version: GameVersionId): EntryView {
    */
   const coldReload = async (): Promise<void> => {
     const gen = ++generationCounter.current;
-    const kinds = allKindsFor(version);
+    const lazy = lazyKindsFor(version);
+    const kinds = eagerKindsFor(version);
     // Recomeça do zero também o lado do .vbf: cache de diretórios/entradas
     // descartado e as raízes re-descobertas (executável do jogo pode ter
     // mudado no diálogo de configuração).
@@ -800,23 +828,40 @@ export function createEntryView(version: GameVersionId): EntryView {
     // Resultados do modal de busca apontam para a base ANTIGA: descarta (o
     // termo fica) — o modal stale re-executa a consulta sozinho ao reabrir.
     invalidateTextSearchResults(version);
+    // Reabre a FONTE no backend (PS3/PS4: o PSARC da raiz/versão ativas)
+    // ANTES de listar: o usuário pode ter renomeado/movido o arquivo com o
+    // app aberto, e os kinds precisam ler já com o overlay novo. O snapshot
+    // de config vem junto porque o cabeçalho do grupo (path/partes do PSARC)
+    // e o resto da UI guiada por config dependem dele.
+    try {
+      await refreshContentSources();
+      await loadConfigSnapshot();
+    } catch (error) {
+      sendErrorNotification(error);
+    }
+    if (gen !== generationCounter.current) return;
     patch({
-      roots: kinds.map((kind) => loadingRootNode(kind)),
+      // Kinds por demanda voltam ao placeholder vazio (não ao spinner): a
+      // listagem só roda quando o usuário abrir o nó.
+      roots: kinds
+        .map((kind) => loadingRootNode(kind))
+        .concat(lazy.map((kind) => lazyKindRootNode(kind))),
       vbfRoots: [],
       vbfStatus: 'loading' as const,
+      contentCapabilities: null,
       // Mantem os kinds de texto visiveis apos reload frio.
       expanded: new Set([TEXT_ROOT_NODE_ID]),
       selectedEntry: null,
       rows: [],
       image: null,
-      kindStatus: loadingStatuses(kinds),
+      kindStatus: loadingStatuses(allKindsFor(version)),
       generation: gen,
       loading: true,
       revealedNodeId: null,
       pendingReveal: null,
     });
     void loadVbfRootNodes(gen);
-    await loadAllKinds(gen);
+    await loadAllKinds(gen, kinds);
     if (gen === generationCounter.current) {
       patch({ loading: false });
       resolvePendingReveal();
@@ -824,13 +869,51 @@ export function createEntryView(version: GameVersionId): EntryView {
   };
 
   /**
+   * Lista UM kind por demanda (imagens): mesma disciplina do
+   * `loadVbfChildren` — guarda anti-duplo-clique, geração, spinner no nó e
+   * upsert quando a lista chega. Falha devolve o nó ao estado anterior e
+   * avisa, para o próximo clique poder tentar de novo.
+   */
+  const loadingKinds = new Set<EntryKind>();
+  const loadKindTree = async (kind: EntryKind): Promise<void> => {
+    const gen = generationCounter.current;
+    if (loadingKinds.has(kind)) return;
+    loadingKinds.add(kind);
+    patchNode(`kind:${kind}`, { loading: true, expandable: true });
+    try {
+      const entries = await loadKindEntries(kind, version);
+      if (gen !== generationCounter.current) return;
+      applyKindEntries(kind, entries);
+      if (entries.length > 0) {
+        store.setState((prev) => ({
+          ...prev,
+          expanded: new Set(prev.expanded).add(`kind:${kind}`),
+        }));
+      }
+      // Um reveal pendente de folha de imagem só conclui com a lista em mão.
+      resolvePendingReveal();
+    } catch (error) {
+      if (gen !== generationCounter.current) return;
+      patchNode(`kind:${kind}`, { loading: false });
+      sendErrorNotification(error);
+    } finally {
+      loadingKinds.delete(kind);
+    }
+  };
+
+  /**
    * Alterna expandir/colapsar. Um nó do .vbf ainda sem filhos busca no
    * backend ANTES de abrir (expansão preguiçosa, com spinner no chevron) —
-   * o container nunca é indexado de uma vez.
+   * o container nunca é indexado de uma vez. Raiz de kind por demanda
+   * (imagens) segue a mesma régua: só lista quando o nó é aberto.
    */
   const toggleNode = (node: SideNode): void => {
     if (node.vbf && node.expandable && !node.children) {
       void loadVbfChildren(node);
+      return;
+    }
+    if (node.kind && lazyKindsFor(version).includes(node.kind) && !node.children) {
+      void loadKindTree(node.kind);
       return;
     }
     store.setState((prev) => {

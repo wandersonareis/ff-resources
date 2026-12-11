@@ -1,6 +1,7 @@
 'use client';
 
 import type * as dto from '@ff-resources/ui/dto';
+import { useSelector } from '@tanstack/react-store';
 import { Copy, Download, FolderOpen, HardDriveDownload, Trash2 } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import {
@@ -68,13 +69,18 @@ export function EntryActionsMenu({
   children: ReactNode;
 }) {
   const { version, actions } = view;
+  const capabilities = useSelector(view.store, (s) => s.contentCapabilities);
   const [fetched, setFetched] = useState<{
     id: string;
     list: dto.ImageDuplicate[];
   } | null>(null);
 
   const targetId = target?.id ?? null;
-  const isVbf = Boolean(target?.vbfRoot);
+  // Nó do navegador de container (vbf OU psarc): a fachada diz o formato.
+  const isContainer = Boolean(target?.vbfRoot);
+  // Quem sabe EXTRAIR binário é o container, não a plataforma: o .vbf declara
+  // can_extract; o PSARC é somente leitura. A UI não pergunta o formato.
+  const canExtractBinary = isContainer && capabilities?.can_extract === true;
   const isImage = target?.kind === 'images';
 
   const duplicates =
@@ -145,17 +151,23 @@ export function EntryActionsMenu({
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent>
         {target?.label ? <ContextMenuLabel>{target.label}</ContextMenuLabel> : null}
-        {isVbf ? (
+        {isContainer ? (
           <>
-            <ContextMenuItem onSelect={() => onVbfExtract?.('data')}>
-              <HardDriveDownload size={16} />
-              Extrair binário em data/
-            </ContextMenuItem>
-            <ContextMenuItem onSelect={() => onVbfExtract?.('choose')}>
-              <FolderOpen size={16} />
-              Extrair para…
-            </ContextMenuItem>
-            <ContextMenuSeparator />
+            {/* Extração de BINÁRIO só existe no .vbf: o PSARC é somente
+                leitura e não tem equivalente. */}
+            {canExtractBinary ? (
+              <>
+                <ContextMenuItem onSelect={() => onVbfExtract?.('data')}>
+                  <HardDriveDownload size={16} />
+                  Extrair binário em data/
+                </ContextMenuItem>
+                <ContextMenuItem onSelect={() => onVbfExtract?.('choose')}>
+                  <FolderOpen size={16} />
+                  Extrair para…
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+              </>
+            ) : null}
             <ContextMenuItem onSelect={() => onVbfExtractImages?.('default')}>
               <Download size={16} />
               Extrair imagens (.dds + .png)
@@ -171,7 +183,7 @@ export function EntryActionsMenu({
             </ContextMenuItem>
           </>
         ) : null}
-        {!isVbf ? (
+        {!isContainer ? (
           <>
             <ContextMenuItem
               disabled={isImage && !canExtract}

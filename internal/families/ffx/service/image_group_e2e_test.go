@@ -143,7 +143,7 @@ func TestImportImageGroupEndToEnd(t *testing.T) {
 
 	// 3) Os dois containers estão em mods/ com o mesmo payload efetivo.
 	for _, id := range []string{idA, idB} {
-		modsPath := filepath.Join(root, common.ModsFolder, ddsphyre.RelPath(common.GameVersionFFX, id))
+		modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, id))
 		if _, err := os.Stat(modsPath); err != nil {
 			t.Errorf("%s não foi para mods/: %v", id, err)
 		}
@@ -166,7 +166,7 @@ func TestImportImageGroupEndToEnd(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "não é cópia idêntica") {
 		t.Errorf("erro sem o motivo: %v", err)
 	}
-	foreignMods := filepath.Join(root, common.ModsFolder, ddsphyre.RelPath(common.GameVersionFFX, idC))
+	foreignMods := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idC))
 	if _, err := os.Stat(foreignMods); !os.IsNotExist(err) {
 		t.Errorf("alvo recusado foi gravado em mods/ (%v)", foreignMods)
 	}

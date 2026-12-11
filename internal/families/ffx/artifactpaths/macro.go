@@ -12,23 +12,23 @@ import (
 )
 
 // legacyMacroJSONFileName é o nome antigo do JSON do dicionário de macros em
-// edits/macrodic, mantido apenas como fallback de leitura.
+// exports/macrodic, mantido apenas como fallback de leitura.
 const legacyMacroJSONFileName = "macro_dictionary_all_localizations.json"
 
 func macroJSONFileName(langSuffix string) string {
 	return "macro_dictionary_all_localizations" + langSuffix + ".json"
 }
 
-func macroEditsPath() (string, error) {
-	path := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
+func macroExportsPath() (string, error) {
+	path := filepath.Join(common.ModsExportsDir(), "macrodic")
 	if err := common.EnsurePathExists(path); err != nil {
-		return "", fmt.Errorf("error creating macro edits directory: %w", err)
+		return "", fmt.Errorf("error creating macro exports directory: %w", err)
 	}
 	return path, nil
 }
 
 func MacroJSONPath(version common.GameVersion) (string, error) {
-	dir, err := macroEditsPath()
+	dir, err := macroExportsPath()
 	if err != nil {
 		return "", err
 	}
@@ -40,9 +40,9 @@ func MacroJSONPath(version common.GameVersion) (string, error) {
 }
 
 func DefaultMacroJSONPath(version common.GameVersion) (string, error) {
-	dir := filepath.Join(common.GameFilesRoot, common.ModsFolder, "edits", "macrodic")
+	dir := filepath.Join(common.ModsExportsDir(), "macrodic")
 	if !common.IsPathExists(dir) {
-		return "", fmt.Errorf("macro edits directory not found: %s", dir)
+		return "", fmt.Errorf("macro exports directory not found: %s", dir)
 	}
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {

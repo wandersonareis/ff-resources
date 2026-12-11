@@ -43,7 +43,7 @@ func repoDataRootLocal(t *testing.T) string {
 
 // tableBulkFixtures copia os binários 'us' mínimos (codec events) de
 // build/bin/data para um GameFilesRoot temporário: o export lê de data/ e
-// grava o artefato em mods/edits — tudo contido no temp, sem tocar a árvore
+// grava o artefato em mods/exports — tudo contido no temp, sem tocar a árvore
 // real. Fixture ausente pula o teste (ambiente sem o jogo extraído).
 func tableBulkFixtures(t *testing.T, version common.GameVersion, rels []string) {
 	t.Helper()
@@ -79,7 +79,7 @@ func tableBulkFixtures(t *testing.T, version common.GameVersion, rels []string) 
 }
 
 // TestTableBulkPathScopes: o nome do artefato bulk por kind segue o padrão
-// <família>_all_localizations_<versão>, cria edits/ e NUNCA colide com o
+// <família>_all_localizations_<versão>, cria exports/ e NUNCA colide com o
 // artefato por-entrada (régua de export_paths.go: seleção não pode
 // sobrescrever o bulk do tradutor).
 func TestTableBulkPathScopes(t *testing.T) {
@@ -108,7 +108,7 @@ func TestTableBulkPathScopes(t *testing.T) {
 		}
 		bulks[p] = true
 		if _, err := os.Stat(filepath.Dir(p)); err != nil {
-			t.Fatalf("%s: diretório edits não criado: %v", tc.kind, err)
+			t.Fatalf("%s: diretório exports não criado: %v", tc.kind, err)
 		}
 	}
 
@@ -267,7 +267,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 // importar tudo" com I/O real e conferência de BINÁRIO byte-a-byte, nos três
 // formatos (JSON, .strings e PO):
 //
-//  1. export completo do kind (bulk único em edits/) lendo os binários de data/;
+//  1. export completo do kind (bulk único em exports/) lendo os binários de data/;
 //  2. ImportFile do artefato SEM edição — nada muda: changed=0 e nenhum
 //     binário regravado em mods/ (o apply só salva o que recebeu texto novo);
 //  3. ImportFile do artefato COM edição (1 caractere regular, mesmo
@@ -354,7 +354,7 @@ func bulkImportRoundtripScenario(t *testing.T, format string) {
 	if err != nil {
 		t.Fatalf("original de data/: %v", err)
 	}
-	modData, err := os.ReadFile(filepath.Join(common.GameFilesRoot, common.ModsFolder, locRoot, "battle", "btl", editID, editID+".bin"))
+	modData, err := os.ReadFile(filepath.Join(common.ModsDirFor(), locRoot, "battle", "btl", editID, editID+".bin"))
 	if err != nil {
 		t.Fatalf("binário de mods/: %v", err)
 	}
@@ -474,7 +474,7 @@ func pickBulkEditableRow(t *testing.T, c dto.Collection) (id string, index int, 
 func modsBinFiles(t *testing.T) []string {
 	t.Helper()
 	var out []string
-	_ = filepath.WalkDir(filepath.Join(common.GameFilesRoot, common.ModsFolder),
+	_ = filepath.WalkDir(common.ModsDirFor(),
 		func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d == nil || d.IsDir() {
 				return nil

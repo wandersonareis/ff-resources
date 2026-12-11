@@ -2,7 +2,6 @@ package helpfile
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
@@ -10,14 +9,13 @@ import (
 )
 
 // Absolutiza a raiz de gamefiles dos fixtures e devolve restaurador.
+// Sem fixture o teste ABORTA — nunca falha por arquivo ausente.
 func useTestDataRoot(t *testing.T) {
 	t.Helper()
-	abs, err := filepath.Abs(fixtures.Path("FFX", "binary"))
-	if err != nil {
-		t.Fatalf("abs: %v", err)
-	}
+	root := fixtures.RequireTree(t, "FFX")
+
 	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = abs
+	common.GameFilesRoot = root
 	t.Cleanup(func() {
 		common.GameFilesRoot = prevRoot
 		common.DisableMods = prevMods
@@ -26,12 +24,12 @@ func useTestDataRoot(t *testing.T) {
 
 func useFFX2Root(t *testing.T) {
 	t.Helper()
-	abs, err := filepath.Abs(fixtures.Path("FFX-2", "binary"))
-	if err != nil {
-		t.Fatalf("abs: %v", err)
+	root := fixtures.Tree("FFX-2")
+	if root == "" {
+		t.Skip("fixtures do FFX-2 indisponíveis")
 	}
 	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = abs
+	common.GameFilesRoot = root
 	t.Cleanup(func() {
 		common.GameFilesRoot = prevRoot
 		common.DisableMods = prevMods

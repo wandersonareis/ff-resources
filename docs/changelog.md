@@ -1,5 +1,266 @@
 # Não lançado
 
+## FFX — Recarregar reabre a fonte (PSARC)
+
+- **Reload reabre o overlay**: o botão Recarregar (`coldReload`) chama
+  `GameContentService.Refresh` **antes** de listar. No PS3/PS4 isso reabre o
+  conjunto PSARC da raiz/versão ativas (`common.RefreshPsarcForRoot`): renomear
+  ou mover o arquivo com o app aberto passa a valer sem reiniciar. No Steam é
+  no-op — as raízes `.vbf` já são varridas a cada listagem. Antes, sem PSARC no
+  boot, o overlay ficava fechado até reiniciar.
+- **Idempotente**: `RefreshPsarcForRoot` compara os caminhos do conjunto ativo
+  com os candidatos da raiz e não fecha nem relê o TOC quando já é o mesmo
+  conjunto (o reload pode ser clicado várias vezes).
+- **Config junto**: o reload também relê o snapshot de config, para o cabeçalho
+  do grupo (`PSARC (arquivo, N partes)`) refletir o overlay recém-aberto.
+
+## FFX — progresso do repack em volume e log enxuto
+
+- **Barra por bytes**: o step do "Empacotar PSARC" deixou de contar partes
+  (1/1 no PS3) e passou a acompanhar o VOLUME gravado — `2.1 GB/5.1 GB`. O
+  total é o planejado (`PlannedBytes`, o mesmo `bytes_complete` do preview) e
+  o acumulado vem da escrita real: `BuildOptions.OnWrite` no `buildArchive`
+  (header/TOC/entradas reaproveitadas/padding), `copyFile` das partes
+  intocadas e os soltos copiados ao lado do PSARC.
+- **Unidade no progresso**: `StepSpec.Unit`/`StepSnapshot.Unit` (`"bytes"`) e
+  `Step.Add(n)` no pacote compartilhado; o modal formata a contagem com
+  `formatBytes` quando a unidade é bytes e mantém `301/301` nas demais ações.
+- **Log enxuto**: o repack registra só **início, fim ou erro**
+  (`operation.started`/`operation.finished` + o resumo do destino) — nenhuma
+  linha por porcentagem ou byte copiado.
+
+## FFX — seletor de pasta do repack volta a abrir
+
+- **Botão só com ícone**: em "Empacotar PSARC" o seletor de destino perdeu o
+  texto "Escolher…" — sobra o ícone, com `aria-label`/`title` ("Escolher pasta
+  de saída") para leitor de tela e tooltip.
+- **Diálogo nativo**: a pasta inicial do seletor é normalizada para o ancestral
+  existente mais próximo (`existingDir` em `apps/ffx/backend/dialog`). O Wails
+  aplica o caminho com `os.Stat` antes de abrir e, com a saída sugerida ainda
+  inexistente (`<mods>/repack/<plataforma>`, criada só no build), o diálogo nem
+  abria — o clique parecia morto. A normalização vale também para os seletores
+  de arquivo e "Salvar como".
+
+## FFX — navegador de conteúdo com VBF e PSARC separados
+
+- **Fachada única**: `GameContentService`
+  (`apps/ffx/backend/service/game_content.go`) expõe `Capabilities`,
+  `ListRoots`, `ListDir`, `ListMacroChunks`, `OpenText`, `OpenImage`,
+  `ApplyText`, `Extract`, `ExtractImages`, `ImportImage`, `SaveImage`,
+  `ReplicateImage`, `ExportText` e `ImageExportPath`. O chamador não pergunta a
+  plataforma. O repack continua no `PsarcService` (não é leitura de
+  container).
+- **Implementações separadas**: `vbfSource` (Steam) e `psarcSource` (PS3/PS4)
+  implementam o mesmo contrato interno (`game_content_source.go`); o `.vbf`
+  não tem mais branches de PSARC (`isPsarcTreePath`) e o PSARC deixou de morar
+  no fluxo do `.vbf`. `psarc_tree.go` agora expõe o lado PSARC inteiro
+  (árvore, texto, imagem, export, extração de imagens).
+- **Sem superfície duplicada**: o `VbfService` ficou só com os seletores de
+  pasta do "Extrair para…"; navegar, abrir, aplicar, extrair e exportar é
+  sempre `GameContentService`.
+- **UI guiada por capacidades**: o grupo da sidebar, o estado vazio e as ações
+  do menu (extrair binário só quando `can_extract`; imagens/texto nos dois)
+  vêm de `Capabilities`, não de `if platform`.
+- **Grupo `data/` só com árvore local**: o grupo de kinds aparece apenas
+  quando `<app>/data/<plataforma>` tem binários no disco (`has_local_data`).
+  Conteúdo que vive só no `.vbf`/PSARC não conta — ele já é navegável no grupo
+  do container. O rótulo voltou a ser `Arquivos de data/<plataforma>`
+  (steam|ps3|ps4).
+
+## FFX — caminhos por plataforma sem fallback
+
+- **Steam lê sempre `<app>/data/steam`**: o `GameExeLocation` define as raízes
+  `.vbf`; o `<app>/data` antigo não é lido nem no Steam. O Extrair binário
+  grava em `data/steam/…`.
+- **Sem fallback ao layout antigo**: `getModdedFile`/`ResolveModsCIPath` só
+  leem `<mods>/<plataforma>/<rel>`; o mods direto é migrado para
+  `<mods>/steam` uma vez (`LayoutVersion` 3) e deixa de ser lido.
+- **Troca de plataforma não herda caminho**: `SetPlatform` usa a chave da
+  plataforma destino; PS3/PS4 sem pasta ficam vazios (não puxam `data/steam`)
+  e `data/ps3|ps4` vazios deixam de ser criados/limpos.
+- **Recarga ao trocar**: `onSourceChanged` dispara o cold reload da aba
+  (plataforma/raiz/PSARC), então a tabela mostra o que é da fonte nova e
+  esconde o da anterior.
+- **TODO**: store por formato (events/eventtable/objects/macro/lockit/help)
+  keyed por plataforma/versão/root para alternar sem reload.
+
+## FFX/FF13 — loading de import compartilhado
+
+- **`ImportLoadingDialog` compartilhado** (`frontend/shared`): o bloqueio de
+  import em lote que nasceu no FF13 agora é usado também no import de
+  `mods/translated` do FFX (preview de formatos, leitura dos artefatos e
+  gravação), com título/detalhe do que está rodando. A cópia local do FF13 foi
+  removida; os dois apps importam `@ff-resources/ui`.
+- **Arquivos de outra aba/versão ignorados em silêncio**: o lote do FFX não
+  avisa mais “N artefatos de outra versão” nem “importe na aba Eternal Calm”;
+  o artefato é pulado e o quadro de avisos fica só com o que é relevante.
+  O `sc` do Eternal Calm continua pulando o arquivo inteiro (sem os avisos de
+  `scene1..scene6`).
+
+## FFX — binários por plataforma e repack com arquivos soltos
+
+- **Import só no `us`**: o import/apply de texto grava apenas o binário do
+  idioma padrão de cada entrada (events, eventtable, objects, macro, lockit).
+  O PT-BR vive no slot `us`; os outros idiomas são referência de leitura. Isso
+  elimina os fantasmas (`new_chpc/cloudsave`, `new_jppc/.../menumain`) e as
+  cópias idênticas nas 7 árvores não-`us`.
+- **Destino com a caixa da plataforma**: `common.ModsPathForSource` resolve o
+  caminho na fonte pristine (PSARC ou solto) e grava com o nome/caixa reais —
+  ex.: `mods/ps3/FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN` no
+  PS3. Sem fonte, o writer não cria o binário.
+- **Repack dentro × fora do PSARC**: arquivos que vivem soltos na árvore do
+  jogo (LocKit do PS3) são copiados ao lado do(s) PSARC(s), no caminho real do
+  USRDIR; entradas idênticas à fonte são puladas (`redundant`) e fantasmas
+  ficam de fora. O conjunto pode ser gerado só com soltos.
+- **Limpeza com confirmação**: "Limpar arquivos não usados" remove do mods os
+  redundantes e fantasmas e normaliza a caixa dos mantidos; traduções reais
+  (bytes diferentes da fonte) nunca são apagadas.
+- **Dados por plataforma**: a árvore pristine local agora é
+  `<app>/data/steam|ps3|ps4` (textos e imagens diferem entre as três). Configs
+  antigas migram uma vez (`LayoutVersion` 2): a árvore compartilhada
+  `<app>/data/{ffx_ps2,ffx_data,ffx-2_data}` vai para `data/steam`; caminhos
+  externos customizados são preservados.
+
+## FFX — diálogo de repack do PSARC mais simples
+
+- **Repack sempre completo**: o diálogo **"Empacotar PSARC…"** deixou de
+  oferecer "gravar só as partes alteradas" e "verificação profunda". O repack
+  sempre mantém as entradas intocadas do archive (copiadas verbatim) e
+  acrescenta o que vem do `mods/` — isso é transparente ao usuário, que só
+  escolhe a pasta de saída.
+- **Estado vazio**: sem arquivo do mods que case com o conjunto, o corpo do
+  diálogo vira o mesmo padrão de estado vazio do import em lote ("Nada para
+  empacotar"), com a dica de `mods/<plataforma>/`; destino e botão somem.
+- **Resumo enxuto**: a tabela por parte virou uma linha ("13 partes: 1
+  reescrita, 12 copiadas") e os arquivos sem contraparte no archive ficam como
+  contagem, sem lista aberta por padrão.
+- **Sumário dos arquivos fora do archive**: a linha de aviso ganhou o botão
+  **"Sumário"**, que lê a lista completa sob demanda (o preview manda só uma
+  amostra) e mostra os caminhos sem contraparte no próprio diálogo.
+- **Bindings**: `PsarcService.BuildPsarc(version, destDir)` não recebe mais
+  flags — chama o build com verificação estrutural e conjunto completo.
+
+## FFX — Empacotar PSARC ao lado de Exportar/Importar + layout do mods
+
+- **Botão**: o **"Empacotar PSARC…"** saiu do header e agora fica na linha do
+  Exportar/Importar (só PS3/PS4), com o mesmo cartão explicativo de hover.
+- **Config**: três caminhos **globais** (iguais nas três plataformas) —
+  `mods` (default `<app>/data/mods`, ao lado do app), `translated`
+  (`<mods>/translated`) e `exports` (`<mods>/exports`). A separação por
+  plataforma é interna (`<mods>/<plataforma>` e `<exports>/<plataforma>`).
+  O diálogo ganhou o input de exports com exemplos de caminho, os inputs
+  desceram para baixo das opções e a janela/modal passou a ter altura
+  limitada com rolagem.
+- **Avisos e validação por plataforma**: o texto do diálogo mostra só a
+  plataforma escolhida (PS3/PS4/Steam), com os arquivos que aquela instalação
+  precisa. No PS3 a validação exige só o `FFX_Data.psarc`/`FFX-2_Data.psarc`
+  da versão ativa; no PS4, só as partes `FFX_Data_P*`/`FFX-2_Data_P*` da
+  versão ativa (lacunas de numeração viram aviso). O container/partes da outra
+  versão não são exigidos nem listados.
+- **Rename**: a pasta `mods/<plataforma>/edits` virou
+  `mods/exports/<plataforma>` (JSON/.strings/CSV/XLSX/PO + macrodic). Sem
+  migração automática: a pasta antiga não é lida.
+- **Defaults na mudança**: config antiga (sem `LayoutVersion`) reseta
+  `mods`/`translated`/`exports` para os defaults uma única vez, preservando só
+  o caminho do jogo; trocar a pasta mods no diálogo também reseta
+  translated/exports dentro da nova raiz.
+- **Layout compartilhado**: a resolução de caminhos foi para
+  `internal/shared/modslayout` (pacote neutro), reutilizável pelo FF13.
+
+## FFX — suporte ao PS4 (dump MULTI)
+
+- **PSARC multi-parte**: o PS4 divide a árvore em `FFX_Data_P1..P13.psarc` /
+  `FFX-2_Data_P1..P8.psarc`. O app abre todas as partes como um `psarc.Set`
+  (ordem natural P1..PN, primeira ocorrência ganha) e serve a árvore pelo
+  mesmo caminho interno do PS3/PC, sem extrair.
+- **Correção do leitor de PSARC**: bloco cru agora é identificado pelo
+  `zsize` (0 = cheio, = tamanho = parcial), não pelo primeiro byte `0x78`.
+  O PS4 guarda muitos arquivos pequenos sem comprimir; o PS3 não era afetado
+  só porque comprime quase tudo. `ProbeFile` valida o header sem abrir o
+  índice.
+- **Detecção e validação**: PS4 reconhecido pelas partes, `eboot.bin`
+  minúsculo, elfs `phyreApp`/`SideStory` e `sce_sys`; `validatePS4` lista
+  todas as partes (13 FFX + 8 FFX-2 no dump), avisa lacunas de numeração e a
+  parte esperada pela versão ativa. O `EBOOT.BIN` do PS3 não é confundido.
+- **Texto/LocKit/macrodic**: o texto PS4 é praticamente idêntico ao PC/PS3
+  (498/512 `new_uspc` iguais; `macrodic.dcp` byte-a-byte igual); o LocKit PS4
+  (481 registros) é lido pelo mesmo codec e o import v3 por chave realinha.
+- **Imagens GNM**: novo codec no `ddsphyre` (header LE de 88 bytes,
+  platformId `0x474E4D02`, namespace/instâncias iguais ao DX11). O payload é
+  tile 8×8 elementos + Morton; extração/reempacotamento validados contra as
+  texturas DX11 gêmeas (ARGB8 byte-a-byte; DXT5 >99% dos blocos únicos na
+  posição). O `.dds` é compartilhado e o binário GNM é gerado em `mods/ps4`.
+- **Config/UI**: botão PlayStation 4, status do PSARC com N partes e textos de
+  somente leitura; a validação da instalação passa a aceitar a pasta de dados
+  do console (o PS4 não tem `FFX.exe`).
+- **Ferramenta**: `scripts/ps4cov` compara texto, LocKit, macrodic e uma
+  amostra de texturas GNM com a árvore PC, sem escrever nas raízes.
+
+## FFX — repack do PSARC (conjunto novo a partir do mods)
+
+- **Repack sem recomprimir o que não mudou**: `internal/platform/psarc`
+  ganhou o escritor. As entradas que o `mods/` não toca são copiadas
+  **verbatim** (mesmos bytes zlib, mesmo `zsize`) e só as substituídas são
+  recomprimidas; as partes sem substituição são copiadas como arquivo. O
+  resultado é um conjunto completo, pronto para uso.
+- **Layout preservado**: o PSARC real alinha entradas multi-bloco em 8192
+  bytes e registra o padding como um slot extra de `zsize` da entrada
+  anterior. `DetectLayout`/`InspectLayout` reproduzem e conferem essa regra —
+  reempacotar uma parte **sem substituições reproduz o arquivo
+  byte-a-byte** (teste com o dump real).
+- **Conjunto (PS4)**: `Set.BuildSet` agrupa as substituições pelo archive
+  dono, reescreve só as partes afetadas e copia as demais; há checagem de
+  espaço livre antes de gravar e a lista de arquivos do `mods` sem contraparte
+  no resumo.
+- **App**: `PsarcService` (novo módulo de bindings) expõe
+  `PsarcBuildDefaults`, `PreviewPsarcBuild`, `BuildPsarc` e
+  `SelectPsarcBuildDir`; o diálogo **"Empacotar PSARC…"** (header, apenas
+  PS3/PS4) mostra as partes, escolhe a pasta de saída (padrão
+  `<mods>/repack/<plataforma>`), grava o conjunto completo ou só as partes
+  alteradas e tem verificação profunda opcional. O botão do header tem um
+  cartão explicativo no hover, com delay padrão de 450 ms
+  (`hoverDelayMs`) para não abrir só de o ponteiro encostar.
+- **CLI**: `psarc build-set -in <pasta|psarc> -mods <mods> -out <dir>
+  [-only-changed] [-verify] [-deep]` e `psarc verify -in <pasta|psarc>`.
+- **Fora do escopo**: sobrescrever a árvore do jogo (o repack sempre escreve
+  fora dela) e o `MetaMenu.psarc`/`ffx_GameLauncher.elf`.
+
+## FFX — tradução portátil entre Steam e PS3
+
+- **Artefatos v3 em todos os formatos** (JSON, PO, `.strings`, CSV, XLSX): a
+  row deixa de depender do índice e ganha a chave estável
+  `<hash do us>#<ocorrência>[|<name>]` (`common.SourceKey`), atribuída no
+  export sobre o pristine completo. JSON v3 passa a ser autocontido
+  (`source`/`target` literais, sem dedup e sem `hash` por idioma).
+- **Leitura v1/v2 mantida** no backend: a versão vem do marcador do próprio
+  arquivo (`format_version`, `version=`, `X-Format-Version`, header do
+  CSV/XLSX). O frontend não parseia nem versiona artefato.
+- **Import por chave**: `reconcileImportEntryKeys` reescreve a row do
+  artefato na coordenada do pristine da plataforma ativa; chave ausente vai
+  para `Skipped` (motivo próprio) em vez de cair no índice. Sem pristine, o
+  casamento posicional continua com aviso no resumo. O `appcore` passou a
+  casar pela mesma chave (o `MatchBySourceHash` virou forçar o modo).
+- **Mods por plataforma**: nova config `ModsLocation` (default
+  `<game>/mods`), com `translated/` e `images/` compartilhados e
+  `<mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data,edits}` por plataforma.
+  Escrita sempre no subtree ativo; leitura do layout antigo só no Steam.
+- **PS3 importável**: removido o bloqueio de import e o store de texto
+  compartilhado; o import/save gravam em `<mods>/ps3` e o preview de uma
+  tradução feita no Steam passa a ser o próprio import por chave.
+- `psarc build -mods <ModsRoot>` aceita a raiz nova (acha o subtree do PS3) e
+  `-platform` força qual usar.
+- JSON v3 sem dedup: `json-no-dedup`/dedupe viram equivalentes ao `json`
+  (o artefato já é literal); os comandos continuam resolvendo refs de v2.
+- **Migração medida**: o store real (`apps/ffx/bin/data/mods`) ainda é v1
+  (17 JSON + 16 PO + 7 `.strings` em `translated/text`; 26 JSON + 27
+  `.strings` + 19 CSV + 18 XLSX + 18 PO em `edits/`). v1 não é importável
+  pelo app novo (falta `source`/`target`), mas a tradução está nos binários
+  (`ffx_ps2/`, 2.946 arquivos; `ffx_data/`, 469 `.dds.phyre`): reexportar gera
+  v3 com chave, sem depender do app antigo.
+- **Imagens**: `.dds`/`.png` continuam as fontes portáteis (`images/`, 13 MB
+  no store real) e o `.dds.phyre` é build por plataforma (`ffx_data/`,
+  60 MB) — nunca copiado entre Steam e PS3.
+
 ## FFXIII — serviço dividido por domínio
 
 - `internal/families/white/service` virou **façade**: `Service` embute os

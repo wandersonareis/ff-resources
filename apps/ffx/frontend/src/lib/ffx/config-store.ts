@@ -2,8 +2,11 @@ import { createStore, useSelector } from '@tanstack/react-store';
 import {
   GetConfigSnapshot,
   SetEnableMods,
+  SetExportsLocation,
   SetGameExeLocation,
   SetGameLocation,
+  SetModsLocation,
+  SetPlatform,
   SetTranslateLocation,
 } from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
@@ -21,22 +24,48 @@ import { invalidateVbfCache } from './vbf';
 
 export interface AppConfig {
   gameFilesLocation: string;
+  /** Último caminho apontado em cada plataforma (o input troca com a aba). */
+  steamGameFilesLocation: string;
+  ps3GameFilesLocation: string;
+  ps4GameFilesLocation: string;
+  /** Raiz dos artefatos/binários de tradução (translated/ e <plataforma>/). */
+  modsLocation: string;
   translateLocation: string;
+  /** Raiz GLOBAL dos artefatos de exportação (<exports>/<plataforma>). */
+  exportsLocation: string;
   gameExeLocation: string;
   enableMods: boolean;
   gameVersion: string;
+  /** Estado do overlay PSARC (PS3/PS4). */
+  psarcActive: boolean;
+  psarcPath: string;
+  psarcParts: number;
+  psarcEntries: number;
+  /** Plataforma ativa: 'steam' | 'ps3' | 'ps4'. */
+  platform: string;
 }
 
-/** Payload cru do evento/consulta — chaves snake_case do DTO Go. */
+/** Payload cru do evento/consulta - chaves snake_case do DTO Go. */
 interface AppConfigWire {
   game_files_location?: string;
+  steam_game_files_location?: string;
+  ps3_game_files_location?: string;
+  ps4_game_files_location?: string;
+  mods_location?: string;
   translate_location?: string;
+  exports_location?: string;
   game_exe_location?: string;
   enable_mods?: boolean;
   game_version?: string;
+  platform?: string;
+  psarc_active?: boolean;
+  psarc_path?: string;
+  psarc_parts?: number;
+  psarc_entries?: number;
 }
 
 type EnableModsListener = () => void;
+type SourceListener = () => void;
 
 /**
  * Último enableMods CONFIRMADO pelo backend (eco AppConfigChanged ou carga
@@ -47,6 +76,19 @@ type EnableModsListener = () => void;
  * null = ainda sem confirmação (a primeira carga inicializa).
  */
 let lastConfirmedMods: boolean | null = null;
+
+/**
+ * Última FONTE confirmada pelo backend (eco/carga inicial). O commit de
+ * plataforma é otimista: o store muda antes do eco, então comparar contra o
+ * store esconderia a mudança real. É o mesmo motivo do lastConfirmedMods.
+ */
+type SourceSnapshot = {
+  platform: string;
+  gameFilesLocation: string;
+  psarcActive: boolean;
+  psarcPath: string;
+};
+let lastConfirmedSource: SourceSnapshot | null = null;
 
 /**
  * Assinantes de "a preferência de mods mudou de verdade no backend" —
@@ -64,12 +106,39 @@ export function onEnableModsChanged(listener: EnableModsListener): () => void {
   return () => enableModsListeners.delete(listener);
 }
 
+/**
+ * Assinantes de "a FONTE mudou no backend" (plataforma, raiz de dados ou
+ * PSARC ativo). A troca de plataforma/caminho limpa os stores no backend;
+ * as abas precisam recarregar (coldReload) para exibir o conteúdo da nova
+ * fonte e esconder o da anterior.
+ *
+ * TODO(store-por-formato): hoje o coldReload é a forma de trocar de fonte.
+ * O próximo passo é manter um store por formato (e por plataforma/versão/
+ * root) no frontend, para alternar sem recarregar a árvore/tabela inteira.
+ */
+const sourceListeners = new Set<SourceListener>();
+
+export function onSourceChanged(listener: SourceListener): () => void {
+  sourceListeners.add(listener);
+  return () => sourceListeners.delete(listener);
+}
+
 export const configStore = createStore<AppConfig>({
   gameFilesLocation: '',
+  steamGameFilesLocation: '',
+  ps3GameFilesLocation: '',
+  ps4GameFilesLocation: '',
+  modsLocation: '',
   translateLocation: '',
+  exportsLocation: '',
   gameExeLocation: '',
   enableMods: true, // mods-first é o comportamento padrão do backend
   gameVersion: '',
+  platform: 'steam',
+  psarcActive: false,
+  psarcPath: '',
+  psarcParts: 0,
+  psarcEntries: 0,
 });
 
 /**
@@ -86,21 +155,56 @@ export const configStore = createStore<AppConfig>({
 export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
   if (!raw || typeof raw !== 'object') return;
   const s = raw as AppConfigWire;
-  const prevExe = configStore.state.gameExeLocation;
+  const prev = configStore.state;
   const nextExe = s.game_exe_location ?? '';
   const nextMods = Boolean(s.enable_mods);
+  const nextGameFiles = s.game_files_location ?? '';
+  const nextPlatform = s.platform ?? 'steam';
+  const nextPsarcActive = Boolean(s.psarc_active);
+  const nextPsarcPath = s.psarc_path ?? '';
   configStore.setState(() => ({
-    gameFilesLocation: s.game_files_location ?? '',
+    gameFilesLocation: nextGameFiles,
+    steamGameFilesLocation: s.steam_game_files_location ?? '',
+    ps3GameFilesLocation: s.ps3_game_files_location ?? '',
+    ps4GameFilesLocation: s.ps4_game_files_location ?? '',
+    modsLocation: s.mods_location ?? '',
     translateLocation: s.translate_location ?? '',
+    exportsLocation: s.exports_location ?? '',
     gameExeLocation: nextExe,
     enableMods: nextMods,
     gameVersion: s.game_version ?? '',
+    platform: nextPlatform,
+    psarcActive: nextPsarcActive,
+    psarcPath: nextPsarcPath,
+    psarcParts: Number(s.psarc_parts ?? 0),
+    psarcEntries: Number(s.psarc_entries ?? 0),
   }));
+  // Fonte ativa mudou (plataforma/raiz/PSARC): o backend já invalidou os
+  // stores; as abas precisam reler para mostrar o que é da plataforma nova e
+  // esconder o que era da anterior. Compara contra a última fonte CONFIRMADA
+  // (não contra o store, que o commit de plataforma já atualizou de forma
+  // otimista antes do eco).
+  const nextSource: SourceSnapshot = {
+    platform: nextPlatform,
+    gameFilesLocation: nextGameFiles,
+    psarcActive: nextPsarcActive,
+    psarcPath: nextPsarcPath,
+  };
+  const sourceChanged =
+    lastConfirmedSource !== null &&
+    (lastConfirmedSource.platform !== nextSource.platform ||
+      lastConfirmedSource.gameFilesLocation !== nextSource.gameFilesLocation ||
+      lastConfirmedSource.psarcActive !== nextSource.psarcActive ||
+      lastConfirmedSource.psarcPath !== nextSource.psarcPath);
+  lastConfirmedSource = nextSource;
+  if (fromEvent && sourceChanged) {
+    for (const listener of sourceListeners) listener();
+  }
   // Troca de executável muda as raízes .vbf. Este store é POR JANELA (cada
   // WebviewWindow tem sua instância), então quem recebe o eco invalida o
   // PRÓPRIO cache — é assim que a janela principal descobre a troca feita na
   // janela de config (e vice-versa), sem acoplamento entre janelas.
-  if (nextExe !== prevExe) invalidateVbfCache();
+  if (nextExe !== prev.gameExeLocation) invalidateVbfCache();
   // Preferência de mods mudou NO BACKEND: o diff é contra o último valor
   // CONFIRMADO (o otimista do checkbox já reescreveu o estado do store, e
   // sem esse contraste o eco não veria a mudança). O backend invalidou os
@@ -150,8 +254,18 @@ export function commitGameLocation(path: string): Promise<void> {
   return commit({ gameFilesLocation: path }, () => SetGameLocation(path));
 }
 
+/** Raiz dos artefatos/binários de tradução (ModsLocation). */
+export function commitModsLocation(path: string): Promise<void> {
+  return commit({ modsLocation: path }, () => SetModsLocation(path));
+}
+
 export function commitTranslateLocation(path: string): Promise<void> {
   return commit({ translateLocation: path }, () => SetTranslateLocation(path));
+}
+
+/** Raiz GLOBAL dos artefatos de exportação (ExportsLocation). */
+export function commitExportsLocation(path: string): Promise<void> {
+  return commit({ exportsLocation: path }, () => SetExportsLocation(path));
 }
 
 export function commitGameExeLocation(path: string): Promise<void> {
@@ -163,6 +277,20 @@ export function commitGameExeLocation(path: string): Promise<void> {
 
 export function commitEnableMods(enabled: boolean): Promise<void> {
   return commit({ enableMods: enabled }, () => SetEnableMods(enabled));
+}
+
+/** Persiste a plataforma; o input da pasta do jogo troca para o último
+ * caminho apontado nela (otimista) e o backend confirma pelo snapshot. */
+export function commitPlatform(platform: string): Promise<void> {
+  const state = configStore.state;
+  let nextPath = state.steamGameFilesLocation;
+  if (platform === 'ps3') {
+    nextPath = state.ps3GameFilesLocation;
+  }
+  if (platform === 'ps4') {
+    nextPath = state.ps4GameFilesLocation;
+  }
+  return commit({ platform, gameFilesLocation: nextPath }, () => SetPlatform(platform));
 }
 
 /** Hook de leitura reativa (componentes). */
