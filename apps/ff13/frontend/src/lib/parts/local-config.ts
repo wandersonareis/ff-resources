@@ -58,6 +58,20 @@ export function localRoot(
   platform = 'win32',
 ): string {
   if (!config) return '';
-  const key = platform && platform !== 'win32' ? `${part}|${platform}` : part;
+  // A chave é SEMPRE "<part>|<plataforma>" — igual ao backend (rootKey). Sem
+  // exceção para o Steam: ele também tem a sua subpasta.
+  const key = rootKey(part, platform);
   return config.roots?.[key] ?? '';
+}
+
+/** Normaliza a chave como o appconfig.RootKey do Go. */
+function rootKey(part: string, platform: string): string {
+  switch (platform) {
+    case '':
+    case 'win32':
+    case 'steam':
+      return `${part}|steam`;
+    default:
+      return `${part}|${platform}`;
+  }
 }

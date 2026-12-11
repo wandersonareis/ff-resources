@@ -73,7 +73,7 @@ vi.mock('@/lib/parts/local-config', () => ({
   })),
   invalidateLocalConfig: vi.fn(),
   localRoot: (cfg: { roots?: Record<string, string> } | null, part: string, platform = 'win32') =>
-    cfg?.roots?.[platform === 'win32' ? part : `${part}|${platform}`] ?? '',
+    cfg?.roots?.[platform === 'win32' || platform === 'steam' ? `${part}|steam` : `${part}|${platform}`] ?? '',
 }));
 
 beforeEach(() => {
@@ -139,7 +139,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
   });
 
   it('caminho configurado e inválido pinta o input e notifica', async () => {
-    roots.part1 = 'D:\\Jogo\\Errado';
+    roots['part1|steam'] = 'D:\\Jogo\\Errado';
     ValidateGameRoot.mockResolvedValue({
       part: 'part1',
       root: 'D:\\Jogo\\Errado',
@@ -162,7 +162,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
   });
 
   it('caminho configurado e válido fica neutro', async () => {
-    roots.part1 = 'D:\\Jogo';
+    roots['part1|steam'] = 'D:\\Jogo';
     ValidateGameRoot.mockResolvedValue({
       part: 'part1',
       root: 'D:\\Jogo',
