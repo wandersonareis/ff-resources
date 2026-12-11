@@ -104,6 +104,39 @@ func DataRoot(kind string) (string, error) {
 //
 // A dimensão disco é o que permite saber, em data/ e mods/, de qual disco
 // cada arquivo veio — e portanto o que já foi completado.
+// PlatformPartRoot é o PartRoot de uma plataforma EXPLÍCITA (sem depender da
+// ativa). Serve para comparar/ler árvores de outra plataforma — ex.: a lista
+// de referência em data/steam.
+//
+// Não cria diretório (só leitura): quem vai gravar chama PartRoot/PartRootFor,
+// que criam.
+func PlatformPartRoot(platform, kind, part string, disc ...string) string {
+	sub := common.DataSubdir(common.ParsePlatform(platform))
+	dir := strings.TrimSpace(os.Getenv("FF_RESOURCES_DATA"))
+	if kind == "mods" {
+		dir = strings.TrimSpace(os.Getenv("FF_RESOURCES_MODS"))
+	}
+	if dir == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(filepath.Dir(exe), "data")
+		if kind == "mods" {
+			dir = filepath.Join(dir, "mods")
+		}
+	}
+	if sub != "" && !strings.EqualFold(filepath.Base(filepath.Clean(dir)), sub) {
+		dir = filepath.Join(dir, sub)
+	}
+	if len(disc) > 0 {
+		if d := strings.TrimSpace(disc[0]); d != "" {
+			dir = filepath.Join(dir, d)
+		}
+	}
+	return filepath.Join(dir, NormalizePart(part))
+}
+
 func PartRoot(kind, part string, disc ...string) (string, error) {
 	base, err := DataRoot(kind)
 	if err != nil {
