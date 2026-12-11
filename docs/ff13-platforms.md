@@ -182,3 +182,138 @@ porque nada precisa ser movido; raízes antigas continuam valendo para
 
 
 
+
+---
+
+# Plano de correção: pareamento filelist <-> white bin
+
+Diagnóstico e plano. **Nada implementado ainda.**
+
+## A. Diagnóstico (fat medidos, não suposição)
+
+Varredura das três plataformas, apontando para as instalações/dumps reais:
+
+| | win32 (Steam) | ps3 | x360 |
+|---|---|---|---|
+| part1 globais | `white_data/sys/` ×4 | `white_data/sys/` ×2 (+`sys2/` ×2) | `white_data/sys/` ×2 |
+| part1 bins de zona | `white_data/zone/` 122 | `zone/` 22 | `zone/` 11 (**só disco 1**) |
+| part2 globais | `alba_data/sys/` ×4 (+`udp/` ×4) | n/d | `alba_data/sys/` ×2 |
+| part2 bins de zona | 176 | n/d | 36 |
+| part3 globais | `weiss_data/sys/` ×6 (+`dlc/*` ×16) | n/d | n/d |
+
+Achado central: **nenhum caminho de entrada dos filelists globais contém a
+string `filelist`**. Ou seja, a descoberta por índice embutido
+(`DiscoverFilelistsWith`, que filtra `IsFilelistName` nas entradas) não acha
+NDA a partir da instalação do jogo. As zonas que a UI mostravam vinham da
+**cópia pré-extraída em `data/partN/filelist/zone/`**, não do jogo.
+
+Consequência — é exatamente o erro `white bin sem par`:
+
+- `ScanPartFiles` varre a `DataDir` INTEIRA, então os 122 bins de
+  `white_data/zone/` entram no mapa de bins;
+- os filelists irmãos deles não estão em disco (a `FilelistDirs` do part1 é
+  só `["sys"]`) e não são descobertos como embutidos;
+- `CheckFilelistPairs` acusa os 30 bins que **só têm variante `u`**
+  (z001, z005, z007, z009, z025, z028, z031–35, z100–04, z107, z111,
+  z200–10, z255) — os 23 que têm `u` e `c` fecham par porque o `c` vem do
+  outro global.
+
+Ocorre **no Steam também** (medido em `d:\steam\...` com a cópia em `data/`
+desligada) e foi reproduzido no `main` com as mudanças desta branch em
+`stash`: é anterior e independente de plataforma. part2/part3 acusam zero.
+
+## B. Por que a solução é um layout injetado, não outro `if part`
+
+O pareamento hoje é heurístico: `WalkDir` na `DataDir` + `PairKey` por nome.
+Isso não sabe responder "qual índice hospeda os embutidos" e "onde estão os
+bins que formam par" — que é justamente o que muda por plataforma. A
+informação correta é **conhecida por plataforma**, então deve ser dado, não
+deduzido.
+
+## C. Proposta
+
+### C.1 Interface (DI)
+
+Em `internal/families/white/profile/parts`, ao lado do `Part`:
+
+```go
+// PairLayout descreve, para UMA plataforma, onde os pares vivem.
+type PairLayout interface {
+    // EmbeddingHosts: quais filelists em disco carregam filelists embutidos
+    // (os de zona), e em que subpasta da DataDir eles moram.
+    EmbeddingHosts() []EmbeddingHost
+    // PairBinDirs: subpastas da DataDir onde ficam os white bins que
+    // completam os pares (zone/, sys/, udp/, dlc/N/).
+    PairBinDirs() []string
+}
+
+type EmbeddingHost struct {
+    // Subpasta da DataDir ("sys", "udp", ...).
+    Dir string
+    // Nome do filelist hospedeiro.
+    Name string
+    // Subpasta relativa das entradas embutidas ("zone"), para o Virtual.
+    VirtualDir string
+}
+```
+
+### C.2 Injeção por plataforma
+
+Cada plataforma registra o seu layout:
+
+| plataforma | EmbeddingHosts | PairBinDirs |
+|---|---|---|
+| win32 part1 | `sys/filelistu`, `sys/filelistc` | `sys`, `zone` |
+| win32 part2 | `sys/filelistu`, `sys/filelistc`, `udp/filelist_patch_*` | `sys`, `udp`, `zone` |
+| win32 part3 | `sys/filelist*`, `dlc/N/filelist_p*` | `sys`, `dlc/*`, `zone` |
+| ps3 part1 | `sys/filelistu.ps3`, `sys/filelist_scru.ps3` | `sys`, `zone` (**`sys2` espelhado: ignorar**) |
+| x360 part1 | `sys/filelistu.x360`, `sys/filelist_scru.x360` | `sys`, `zone` (**multi-disco**) |
+| x360 part2 | `sys/fileliste`, `sys/filelist_scre` | `sys`, `udp`, `zone` |
+
+`Part.PairLayout(platform)` devolve o layout; `parts` já conhece a parte e
+`common.CurrentPlatform()` a plataforma — nenhum `if` no serviço.
+
+### C.3 Ordem do carregamento (o que você pediu: pares primeiro)
+
+1. `PairLayout` resolve os **caminhos**: hospedeiros + diretórios de bins.
+2. Carrega os hospedeiros **em memória** (parse do filelist).
+3. Para cada hospedeiro, lê as entradas e extrai os embutidos do white bin
+   par — é a fonte da verdade dos pares.
+4. Só então `ScanPartFiles`/`CheckFilelistPairs`, agora com os embutidos já
+   conhecidos, para os bins de zona serem cobertos.
+5. `DiscoverFilelistsWith` consumindo o mesmo resultado (sem BFS às cegas).
+
+### C.4 Multi-disco (X360)
+
+Medido: part1 X360 tem **11 bins de zona no disco 1**; os discos 2 e 3 têm
+os seus. São aditivos — cada disco cobre outras zonas.
+
+**Recomendo um diretório-contêiner de discos, não um input por disco.**
+
+Razões:
+- um input por disco infla o config: 3 parts × 3 plataformas × até 3 discos
+  = até 9 caminhos, vários tipicamente vazios;
+- o disco é propriedade da **instalação**, não da preferência do app — o
+  app é que deve descobrir;
+- o conteúdo é aditivo; fundir os discos dá cobertura completa sem o usuário
+  saber qual zona está em qual disco (hoje ele descobriria vendo zonas
+  faltando).
+
+Forma: manter a chave `"part1|x360"` apontando para a pasta que contém os
+discos; o layout descobre os discos por marcador (existência de
+`white_data/sys/filelistu.x360.bin` ou equivalente) e funde os bins. Um
+disco isolado continua válido (a raiz também satisfaz o marcador).
+
+## D. Testes
+
+- fixture sintética por layout (2 disco => 3 discos, `sys2` duplicado,
+  `udp` vazio) — nada de dado de jogo no git;
+- regressão: part1 com Steam real deve acusar **0** bins sem par;
+- paridade: as 21 zonas do part1 continuam aparecendo, agora lidas do jogo
+  e não da cópia em `data/`;
+- X360: part1 com os 3 discos => pares completos.
+
+## E. Fora de escopo
+
+- Corrigir o diagnóstico em si é o objetivo; reestruturar a árvore da UI não.
+- Novas plataformas além de win32/ps3/x360.
