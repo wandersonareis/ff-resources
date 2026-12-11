@@ -297,14 +297,20 @@ func (f *File[T]) SaveToBinary(filePath string) error {
 		if localizationKey != common.DefaultLocalization {
 			continue // o binário guarda um idioma só; o overlay é do padrão
 		}
+		rel := filepath.Join(
+			common.GetLocalizationRootForVersion(f.Version, localizationKey),
+			filepath.FromSlash(f.PatternPath),
+		)
+		localePath, ok := common.ModsPathForSource(rel)
+		if !ok {
+			common.LogWarning("[chunkmap] %s/%s: binário ausente na fonte da plataforma; nada gravado",
+				f.PatternPath, localizationKey)
+			continue
+		}
 		buf, err := f.encodeLanguage(localizationKey)
 		if err != nil {
 			return err
 		}
-		localePath := common.ModsPathFor(filepath.Join(
-			common.GetLocalizationRootForVersion(f.Version, localizationKey),
-			filepath.FromSlash(f.PatternPath),
-		))
 		localePath = filepath.FromSlash(localePath)
 		if err := common.WriteBytesToFile(localePath, buf); err != nil {
 			return fmt.Errorf("gravar %s: %w", localePath, err)

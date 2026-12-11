@@ -43,6 +43,17 @@ func TestCloudSaveWritesBothBins(t *testing.T) {
 
 	tmp := tempdir.TempDir(t)
 	common.GameFilesRoot = tmp
+	// A fonte pristine precisa existir: o Save só grava o binário que o jogo
+	// carrega (mesmo caminho/caixa da plataforma).
+	for _, bin := range append(append([]eventtable.BinSpec{}, f.Bins...), fv.Bins...) {
+		p := filepath.Join(tmp, filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)), filepath.FromSlash(bin.Rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte{0}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := f.Save(); err != nil {
 		t.Fatal(err)
 	}

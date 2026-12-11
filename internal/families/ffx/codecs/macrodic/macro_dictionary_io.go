@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"sort"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"fmt"
 )
 
@@ -90,19 +90,30 @@ func PublishMacroDictionaryContainers(containers map[string]*MacroDictionaryBina
 	}
 }
 
-// SaveMacroDictionaryBinaries writes each container binary back to its game
-// file (mods path per localization), like objectfile SaveBinaryFile does.
+// SaveMacroDictionaryBinaries grava o container do idioma PADRÃO (`us`) no
+// caminho mods/ da plataforma. O dicionário é reconstruído inteiro para
+// preservar os chunks, mas só o container `us` é editado pelo import/apply
+// (o PT-BR vive no slot `us`); os demais idiomas são referência de leitura.
+// O destino segue a fonte pristine (nome/caixa reais) e um container sem
+// fonte `us` não é criado.
 func SaveMacroDictionaryBinaries(containers map[string]*MacroDictionaryBinaryFile) error {
-	for _, loc := range SortedLocalizationKeys(containers) {
-		c := containers[loc]
-		if c == nil || len(c.Bytes) == 0 {
-			continue
-		}
-		path := common.MacroBinaryPath(c.Version, loc)
-		if err := common.WriteBytesToFile(path, c.Bytes); err != nil {
-			return fmt.Errorf("failed to write macro dictionary binary for localization %s: %w", loc, err)
-		}
-		common.LogVerbose("Wrote macro dictionary binary: %s (%d bytes)", path, len(c.Bytes))
+	c := containers[common.DefaultLocalization]
+	if c == nil || len(c.Bytes) == 0 {
+		common.LogVerbose("macro: container %s ausente; nada gravado", common.DefaultLocalization)
+		return nil
 	}
+	rel := filepath.Join(
+		common.GetLocalizationRootForVersion(c.Version, common.DefaultLocalization),
+		MacroRelPath())
+	path, ok := common.ModsPathForSource(rel)
+	if !ok {
+		common.LogWarning("macro: binário %s/%s ausente na fonte da plataforma; nada gravado",
+			common.DefaultLocalization, MacroRelPath())
+		return nil
+	}
+	if err := common.WriteBytesToFile(path, c.Bytes); err != nil {
+		return fmt.Errorf("failed to write macro dictionary binary for localization %s: %w", common.DefaultLocalization, err)
+	}
+	common.LogVerbose("Wrote macro dictionary binary: %s (%d bytes)", path, len(c.Bytes))
 	return nil
 }

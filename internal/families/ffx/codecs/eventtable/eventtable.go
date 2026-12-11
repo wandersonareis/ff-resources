@@ -232,8 +232,11 @@ func ReadLocalizedStringsFrom(kind string, id string, version common.GameVersion
 	return strings_, nil
 }
 
-// Save grava TODAS as localizações do File na árvore mods/ (o original do
-// gamefiles fica intacto), no mesmo padrão dos eventos.
+// Save grava o binário do idioma PADRÃO (`us`) na árvore mods/ (o original
+// do gamefiles fica intacto), no mesmo padrão dos eventos. O PT-BR vive no
+// slot `us`; os demais idiomas são referência de leitura e não são reescritos.
+// O destino segue a fonte pristine (nome/caixa reais): um binário que o jogo
+// não carrega nunca é criado.
 func (f *File) Save() error {
 	if len(f.Strings) == 0 {
 		return nil
@@ -246,23 +249,28 @@ func (f *File) Save() error {
 		}
 		bins = []BinSpec{{Name: f.ID, Rel: rel, Start: 0, Len: len(f.Strings)}}
 	}
-	for _, loc := range common.SupportedLanguageCodes() {
-		for _, bin := range bins {
-			if common.IsSkippedFilePath(bin.Rel, f.Version) {
-				continue // silencioso
-			}
-			buf, err := event.EncodeLocalizedStrings(f.Strings[bin.Start:bin.Start+bin.Len], loc, f.Version)
-			if err != nil {
-				return fmt.Errorf("%s: codificar %s/%s/%s: %w", f.Kind, f.ID, bin.Name, loc, err)
-			}
-			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(f.Version, loc), bin.Rel))
-			target := common.ModsPathFor(localeRel)
-			if err := common.EnsurePathExists(filepath.Dir(target)); err != nil {
-				return fmt.Errorf("%s: %w", f.Kind, err)
-			}
-			if err := common.WriteBytesToFile(target, buf); err != nil {
-				return fmt.Errorf("%s: gravar %s: %w", f.Kind, target, err)
-			}
+	for _, bin := range bins {
+		if common.IsSkippedFilePath(bin.Rel, f.Version) {
+			continue // silencioso
+		}
+		localeRel := filepath.ToSlash(filepath.Join(
+			common.GetLocalizationRootForVersion(f.Version, common.DefaultLocalization), bin.Rel))
+		target, ok := common.ModsPathForSource(localeRel)
+		if !ok {
+			common.LogWarning("%s %s: binário %s/%s ausente na fonte da plataforma; nada gravado",
+				f.Kind, f.ID, common.DefaultLocalization, bin.Name)
+			continue
+		}
+		buf, err := event.EncodeLocalizedStrings(f.Strings[bin.Start:bin.Start+bin.Len], common.DefaultLocalization, f.Version)
+		if err != nil {
+			return fmt.Errorf("%s: codificar %s/%s/%s: %w", f.Kind, f.ID, bin.Name, common.DefaultLocalization, err)
+		}
+		target = filepath.FromSlash(target)
+		if err := common.EnsurePathExists(filepath.Dir(target)); err != nil {
+			return fmt.Errorf("%s: %w", f.Kind, err)
+		}
+		if err := common.WriteBytesToFile(target, buf); err != nil {
+			return fmt.Errorf("%s: gravar %s: %w", f.Kind, target, err)
 		}
 	}
 	return nil

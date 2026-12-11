@@ -25,19 +25,25 @@ func seedEventOnDisk(t *testing.T, version common.GameVersion, id string, texts 
 		objs = append(objs, event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs))
 	}
 	event.SetEvent(version, id, &event.EventFile{ID: id, Version: version, Strings: objs})
-	if err := event.ExportEventStringsToLocalizations(version, id); err != nil {
-		t.Fatalf("export %s: %v", id, err)
-	}
 	rel, err := event.EventRelPath(id)
 	if err != nil {
 		t.Fatalf("relpath %s: %v", id, err)
 	}
 	lroot := common.GetLocalizationRootForVersion(version, common.DefaultLocalization)
-	src := filepath.Join(common.ModsDirFor(), lroot, rel)
 	dst := filepath.Join(common.GameFilesRoot, lroot, rel)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// A fonte `us` é a referência de existência do writer (mesmo caminho/caixa
+	// da plataforma): cria o arquivo antes do export e depois copia o binário
+	// exportado por cima.
+	if err := os.WriteFile(dst, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := event.ExportEventStringsToLocalizations(version, id); err != nil {
+		t.Fatalf("export %s: %v", id, err)
+	}
+	src := filepath.Join(common.ModsDirFor(), lroot, rel)
 	data, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatalf("ler binário exportado: %v", err)
