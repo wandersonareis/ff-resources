@@ -1,19 +1,16 @@
 package services
 
-// ÁRVORE DO PSARC (PS3) — reaproveita o navegador de containers.
+// ÁRVORE DO PSARC (PS3/PS4) — implementação SEPARADA do navegador .vbf.
 //
-// O PS3 não usa .vbf: o conteúdo vem de FFX_Data.psarc (somente leitura) com
-// algumas pastas soltas no USRDIR. Para a sidebar não ficar sem a árvore de
-// containers, o PSARC entra no MESMO slot do .vbf: a raiz é um `VbfRoot`
-// sintético apontando para o archive ativo e `ListVbfDir` lista os diretórios
-// internos (ffx_data/, ffx_ps2/) quando o caminho é o PSARC. Os caminhos
-// internos têm exatamente a forma que o app resolve em data/ (ffx_data/…),
-// então `matchVbfPath` continua sendo a confirmação de (kind, id, versão).
+// O PS3/PS4 não usa .vbf: o conteúdo vem de FFX_Data.psarc(s) (somente leitura)
+// com algumas pastas soltas no USRDIR. Este arquivo expõe o lado PSARC do
+// contrato de container (roots/dir/macro/texto/imagem/aplicar/repack). A
+// fachada GameContentService decide qual lado (vbfSource × psarcSource) a
+// plataforma ativa usa; nenhum deles conhece o outro.
 //
-// TODO(ps3): escrever no PSARC (repack "Build PSARC"/aplicar mods) ainda NÃO
-// existe. O archive é sempre somente leitura: edições vão para mods/ (e o
-// overlay de leitura as enxerga por cima). O botão "Criar/Repackar PSARC"
-// fica como TODO no diálogo de configuração/conteúdo.
+// O archive é sempre somente leitura: edições vão para mods/ (e o overlay de
+// leitura as enxerga por cima). O repack monta um conjunto novo em
+// <mods>/repack/<plataforma>.
 
 import (
 	"fmt"
@@ -45,32 +42,6 @@ func psarcTreeRoot() (common.VbfRoot, bool) {
 		Entries: int(info.Entries),
 		Parts:   info.Parts,
 	}, true
-}
-
-// psarcTreePath devolve o caminho absoluto do PSARC ativo.
-func psarcTreePath() string {
-	info := common.CurrentPsarcInfo()
-	if !info.Active {
-		return ""
-	}
-	return info.Path
-}
-
-// isPsarcTreePath informa se o caminho recebido pela UI é o PSARC ativo.
-func isPsarcTreePath(p string) bool {
-	active := psarcTreePath()
-	if active == "" || strings.TrimSpace(p) == "" {
-		return false
-	}
-	a, err := filepath.Abs(strings.TrimSpace(p))
-	if err != nil {
-		return false
-	}
-	b, err := filepath.Abs(active)
-	if err != nil {
-		return false
-	}
-	return strings.EqualFold(a, b)
 }
 
 // psarcJoin une um diretório interno (já normalizado, sem barra) ao filho.
@@ -134,6 +105,112 @@ func (s *MetadataService) listPsarcMacroChunks(vbfPath, macroPath string) ([]com
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+// ListPsarcRoots devolve a raiz sintética do conjunto PSARC ativo (PS3/PS4).
+func (s *MetadataService) ListPsarcRoots() ([]common.VbfRoot, error) {
+	if root, ok := psarcTreeRoot(); ok {
+		return []common.VbfRoot{root}, nil
+	}
+	return []common.VbfRoot{}, nil
+}
+
+// ListPsarcDir lista os filhos imediatos de um diretório interno do PSARC.
+func (s *MetadataService) ListPsarcDir(dir string) ([]common.VbfNode, error) {
+	return listPsarcDir(dir)
+}
+
+func (s *MetadataService) ListPsarcMacroChunks(vbfPath, macroPath string) ([]common.VbfNode, error) {
+	return s.listPsarcMacroChunks(vbfPath, macroPath)
+}
+
+func (s *MetadataService) GetPsarcTextEntry(vbfPath, innerPath, id string) (dto.FileEntry, error) {
+	return s.getPsarcTextEntry(vbfPath, innerPath, id)
+}
+
+func (s *MetadataService) GetPsarcImageEntry(vbfPath, innerPath string) (dto.ImageEntry, error) {
+	t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+	if !ok || t.Kind != KindImages {
+		return dto.ImageEntry{}, fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+	}
+	return s.GetImageFrom(t.Kind, t.ID, t.Version, common.SourcePreferred)
+}
+
+func (s *MetadataService) ImportPsarcImage(vbfPath, innerPath, ddsPath string) error {
+	t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+	if !ok || t.Kind != KindImages {
+		return fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+	}
+	return s.ImportImage(t.Kind, t.ID, ddsPath, t.Version)
+}
+
+func (s *MetadataService) SavePsarcImage(vbfPath, innerPath, format, destPath string) error {
+	t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+	if !ok || t.Kind != KindImages {
+		return fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+	}
+	return s.SaveImage(t.Kind, t.ID, format, destPath, t.Version)
+}
+
+func (s *MetadataService) PsarcImageExportPath(vbfPath, innerPath, format string) (string, error) {
+	t, ok := matchVbfPath(filepath.Base(vbfPath), innerPath)
+	if !ok || t.Kind != KindImages {
+		return "", fmt.Errorf("não é uma textura do app no PSARC: %s", cleanVbfPath(innerPath))
+	}
+	return s.ImageExportPath(t.Kind, t.ID, format, t.Version)
+}
+
+func (s *MetadataService) ReplicatePsarcImage(
+	vbfPath, sourcePath string,
+	targetPaths []string,
+) (dto.BatchResult, error) {
+	base := filepath.Base(vbfPath)
+	source, ok := matchVbfPath(base, sourcePath)
+	if !ok || source.Kind != KindImages {
+		return dto.BatchResult{}, fmt.Errorf("não é uma textura válida do PSARC: %s", cleanVbfPath(sourcePath))
+	}
+	ids := make([]string, 0, len(targetPaths))
+	for _, p := range targetPaths {
+		t, tok := matchVbfPath(base, p)
+		if !tok || t.Kind != KindImages || t.Version != source.Version {
+			continue
+		}
+		ids = append(ids, t.ID)
+	}
+	if len(ids) == 0 {
+		return dto.BatchResult{}, fmt.Errorf("textura %s não tem cópias para replicar", source.ID)
+	}
+	return s.ReplicateImage(source.Kind, source.ID, ids, source.Version)
+}
+
+func (s *MetadataService) PreviewPsarcExtraction(
+	paths []string,
+	destRoot string,
+) (common.VbfExtractPreview, error) {
+	return previewPsarcExtraction(paths, destRoot)
+}
+
+func (s *MetadataService) ExtractPsarcSelection(paths []string, destRoot string) (dto.BatchResult, error) {
+	return s.extractPsarcSelection(paths, destRoot)
+}
+
+func (s *MetadataService) ExtractPsarcImagesSelection(
+	paths []string,
+	destRoot string,
+) (dto.BatchResult, error) {
+	return s.extractPsarcImagesSelection(paths, destRoot)
+}
+
+func (s *MetadataService) ExportPsarcSelection(
+	vbfPath, format string,
+	paths []string,
+	langs []string,
+) ([]string, error) {
+	return s.exportPsarcSelection(vbfPath, format, paths, langs)
+}
+
+func (s *MetadataService) ApplyPsarcTextCollection(kind string, version common.GameVersion, c dto.Collection) error {
+	return s.ApplyTextCollection(kind, version, c)
 }
 
 // getPsarcTextEntry abre um arquivo de TEXTO do PSARC pelo fluxo normal

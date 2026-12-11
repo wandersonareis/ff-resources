@@ -69,6 +69,15 @@ func TestBuildPsarcWithoutOverlayFails(t *testing.T) {
 	}
 }
 
+func TestPsarcBuildIgnoredFilesWithoutOverlayFails(t *testing.T) {
+	withEmptyInstall(t, common.PlatformPS3)
+	svc := NewMetadataService(nil)
+
+	if _, err := svc.PsarcBuildIgnoredFiles(); err == nil {
+		t.Fatal("PsarcBuildIgnoredFiles sem overlay deveria falhar")
+	}
+}
+
 // TestBuildPsarcRejectsSteam confirma que o repack não existe fora dos
 // consoles (o Steam usa .vbf, a árvore em disco é a fonte da verdade).
 func TestBuildPsarcRejectsSteam(t *testing.T) {
