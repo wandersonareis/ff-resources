@@ -28,6 +28,7 @@ export interface AppConfig {
   steamGameFilesLocation: string;
   ps3GameFilesLocation: string;
   ps4GameFilesLocation: string;
+  nswGameFilesLocation: string;
   /** Raiz dos artefatos/binários de tradução (translated/ e <plataforma>/). */
   modsLocation: string;
   translateLocation: string;
@@ -41,7 +42,7 @@ export interface AppConfig {
   psarcPath: string;
   psarcParts: number;
   psarcEntries: number;
-  /** Plataforma ativa: 'steam' | 'ps3' | 'ps4'. */
+  /** Plataforma ativa: 'steam' | 'ps3' | 'ps4' | 'nsw'. */
   platform: string;
 }
 
@@ -51,6 +52,7 @@ interface AppConfigWire {
   steam_game_files_location?: string;
   ps3_game_files_location?: string;
   ps4_game_files_location?: string;
+  nsw_game_files_location?: string;
   mods_location?: string;
   translate_location?: string;
   exports_location?: string;
@@ -128,6 +130,7 @@ export const configStore = createStore<AppConfig>({
   steamGameFilesLocation: '',
   ps3GameFilesLocation: '',
   ps4GameFilesLocation: '',
+  nswGameFilesLocation: '',
   modsLocation: '',
   translateLocation: '',
   exportsLocation: '',
@@ -167,6 +170,7 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
     steamGameFilesLocation: s.steam_game_files_location ?? '',
     ps3GameFilesLocation: s.ps3_game_files_location ?? '',
     ps4GameFilesLocation: s.ps4_game_files_location ?? '',
+    nswGameFilesLocation: s.nsw_game_files_location ?? '',
     modsLocation: s.mods_location ?? '',
     translateLocation: s.translate_location ?? '',
     exportsLocation: s.exports_location ?? '',
@@ -289,6 +293,9 @@ export function commitPlatform(platform: string): Promise<void> {
   }
   if (platform === 'ps4') {
     nextPath = state.ps4GameFilesLocation;
+  }
+  if (platform === 'nsw') {
+    nextPath = state.nswGameFilesLocation;
   }
   return commit({ platform, gameFilesLocation: nextPath }, () => SetPlatform(platform));
 }

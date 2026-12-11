@@ -22,6 +22,7 @@ const base = {
   steam_game_files_location: 'C:/app/data/steam',
   ps3_game_files_location: '',
   ps4_game_files_location: '',
+  nsw_game_files_location: '',
   mods_location: 'C:/app/data/mods',
   translate_location: 'C:/app/data/mods/translated',
   exports_location: 'C:/app/data/mods/exports',

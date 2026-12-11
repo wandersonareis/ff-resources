@@ -132,6 +132,8 @@ function gameFilesPlaceholder(platform: string): string {
       return 'Ex.: D:\\…\\PS3_GAME\\USRDIR';
     case 'ps4':
       return 'Ex.: D:\\…\\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE';
+    case 'nsw':
+      return '<app>/data/nsw';
     default:
       return '<app>/data/steam';
   }
@@ -143,6 +145,8 @@ function gameFilesHint(platform: string): string {
       return 'PS3: pasta original do jogo (PS3_GAME/USRDIR).';
     case 'ps4':
       return 'PS4: pasta do dump (eboot.bin + FFX_Data_P1..P13.psarc). O app abre todas as partes como uma árvore; as edições ficam em mods/ps4.';
+    case 'nsw':
+      return 'Switch: <app>/data/nsw (árvore local). Os .vbf vêm da pasta romfs do dump; a pasta data antiga do app não é usada.';
     default:
       return 'Steam: <app>/data/steam (árvore local). O .vbf vem do executável configurado; a pasta data antiga do app não é usada.';
   }
@@ -165,6 +169,15 @@ function platformNotice(platform: string): ReactNode {
           <code>FFX-2_Data_P1..P8.psarc</code> (FFX-2) como uma árvore.
         </>
       );
+    case 'nsw':
+      return (
+        <>
+          <strong>Switch</strong>: aponte a pasta <code>romfs</code> do dump (ex.:{' '}
+          <code>…\0100FE500D0CA000\romfs</code>). Para traduzir, o app lê os <code>.vbf</code> de{' '}
+          <code>romfs/data</code> (FFX_Data.vbf / FFX2_Data.vbf) — o texto e as texturas NVN vêm do
+          container, e o Extrair grava em data/nsw.
+        </>
+      );
     default:
       return 'Steam: a árvore de texto é <app>/data/steam (local). O executável (FFX.exe/FFX-2.exe) define as raízes .vbf; o texto e as texturas DX11 vêm do container e o Extrair grava em data/steam.';
   }
@@ -172,6 +185,9 @@ function platformNotice(platform: string): ReactNode {
 
 /** Aviso do store de mods no console: texto somente leitura; imagem por codec. */
 function consoleTextNotice(platform: string): string {
+  if (platform === 'nsw') {
+    return 'Switch: os binários de texto são gravados em mods/nsw com o MESMO caminho e a MESMA caixa do jogo (ffx_ps2/ffx/master/new_uspc/…). O container .vbf é somente leitura: para entrar no jogo, o patch do Switch (0100FE500D0CA000/romfs) consome esses arquivos — o app nunca escreve no exefs.';
+  }
   const name = platform === 'ps4' ? 'PS4' : 'PS3';
   const codec = platform === 'ps4' ? 'GNM' : 'GCM';
   return `Texto: a tradução existente é lida do store de mods compartilhado (somente leitura por enquanto). Salvar edições no ${name} ainda é TODO — exige reconstruir o binário da plataforma. Imagens: continuam por plataforma — o ${name} usa ${codec}.`;
@@ -458,9 +474,17 @@ export function ConfigDialogContent() {
             >
               PlayStation 4
             </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={config.platform === 'nsw' ? 'default' : 'outline'}
+              onClick={() => void commitPlatform('nsw')}
+            >
+              Nintendo Switch
+            </Button>
           </div>
           <p className="text-xs text-muted-foreground">{platformNotice(config.platform)}</p>
-          {config.platform !== 'steam' ? (
+          {config.platform !== 'steam' && config.platform !== 'nsw' ? (
             <p className="text-xs text-muted-foreground">{psarcStatusText(config)}</p>
           ) : null}
           {config.platform !== 'steam' ? (
@@ -469,14 +493,18 @@ export function ConfigDialogContent() {
             </p>
           ) : null}
         </div>
-        {config.platform === 'steam' ? (
+        {config.platform === 'steam' || config.platform === 'nsw' ? (
           <div className="flex items-center gap-2 pt-2">
             <div className="grid flex-1 gap-1.5">
-              <Label htmlFor="GameExeLocation">Executável do jogo</Label>
+              <Label htmlFor="GameExeLocation">
+                {config.platform === 'nsw' ? 'Pasta romfs do dump (Switch)' : 'Executável do jogo'}
+              </Label>
               <Input
                 id="GameExeLocation"
                 value={shownValue('gameExe')}
-                placeholder="FFX.exe ou FFX-2.exe"
+                placeholder={
+                  config.platform === 'nsw' ? '…\\0100FE500D0CA000\\romfs' : 'FFX.exe ou FFX-2.exe'
+                }
                 aria-invalid={hasInstallError}
                 onChange={(e) => setEditing({ key: 'gameExe', text: e.target.value })}
                 onBlur={() => onFieldBlur('gameExe')}
@@ -488,8 +516,9 @@ export function ConfigDialogContent() {
                 }}
               />
               <p className="text-xs text-muted-foreground">
-                Dele saem as raízes dos containers <code>.vbf</code> (pasta do exe e pasta{' '}
-                <code>data/</code>) exibidos no fim da árvore. Vazio desliga as raízes VBF.
+                {config.platform === 'nsw'
+                  ? 'Dele saem os containers .vbf do dump (a pasta romfs e o data/ dentro dela) exibidos no fim da árvore. Vazio desliga as raízes VBF.'
+                  : 'Dele saem as raízes dos containers .vbf (pasta do exe e pasta data/) exibidos no fim da árvore. Vazio desliga as raízes VBF.'}
               </p>
               {hasInstallError ? (
                 <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">

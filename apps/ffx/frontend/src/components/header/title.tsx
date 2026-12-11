@@ -10,6 +10,8 @@ function platformLabel(platform: string): string {
       return 'PS3';
     case 'ps4':
       return 'PS4';
+    case 'nsw':
+      return 'Switch';
     default:
       return 'Steam';
   }
@@ -21,6 +23,8 @@ function platformTitle(platform: string): string {
       return 'Plataforma PS3 (GCM/PSARC)';
     case 'ps4':
       return 'Plataforma PS4 (GNM/PSARC multi-parte)';
+    case 'nsw':
+      return 'Plataforma Nintendo Switch (NVN/.vbf do romfs)';
     default:
       return 'Plataforma Steam/PC (DX11/.vbf)';
   }
