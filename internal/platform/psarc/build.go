@@ -31,6 +31,29 @@ type BuildOptions struct {
 	// VerifyDeep compara também os blocos das entradas intocadas com a
 	// fonte — lê os dois arquivos inteiros.
 	VerifyDeep bool
+	// OnWrite (opcional) recebe quantos bytes foram aceitos pela saída a
+	// cada bloco gravado. É o canal de progresso por VOLUME: o total sai do
+	// planejamento e o caminho não conhece batch/Wails.
+	OnWrite func(n int64)
+}
+
+// countingWriter repassa as escritas e conta os bytes aceitos. O callback é
+// chamado com o que o writer de baixo realmente aceitou (nunca com b).
+type countingWriter struct {
+	w  io.Writer
+	on func(int64)
+	n  int64
+}
+
+func (c *countingWriter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	if n > 0 {
+		c.n += int64(n)
+		if c.on != nil {
+			c.on(int64(n))
+		}
+	}
+	return n, err
 }
 
 // BuildResult resume o reempacotamento de um archive.
@@ -253,6 +276,9 @@ func buildArchive(a *Archive, repl map[int][]byte, outPath string, opts BuildOpt
 		}
 	}()
 	bw := bufio.NewWriterSize(f, 1<<20)
+	// O progresso conta os bytes LÓGICOS (entrada do buffer), não o flush:
+	// o volume anda de forma suave e o stat final é a verdade.
+	out := &countingWriter{w: bw, on: opts.OnWrite}
 
 	hdr := make([]byte, HeaderSize)
 	copy(hdr[0:4], Magic)
@@ -264,7 +290,7 @@ func buildArchive(a *Archive, repl map[int][]byte, outPath string, opts BuildOpt
 	binary.BigEndian.PutUint32(hdr[20:24], uint32(len(a.Entries)))
 	binary.BigEndian.PutUint32(hdr[24:28], bs)
 	binary.BigEndian.PutUint32(hdr[28:32], a.Header.Flags)
-	if _, err := bw.Write(hdr); err != nil {
+	if _, err := out.Write(hdr); err != nil {
 		return BuildResult{}, err
 	}
 
@@ -276,7 +302,7 @@ func buildArchive(a *Archive, repl map[int][]byte, outPath string, opts BuildOpt
 		put40(b[20:25], plans[i].size)
 		put40(b[25:30], plans[i].offset)
 	}
-	if _, err := bw.Write(toc); err != nil {
+	if _, err := out.Write(toc); err != nil {
 		return BuildResult{}, err
 	}
 
@@ -297,7 +323,7 @@ func buildArchive(a *Archive, repl map[int][]byte, outPath string, opts BuildOpt
 			putSlot(padSlotValue(p.pad))
 		}
 	}
-	if _, err := bw.Write(zs); err != nil {
+	if _, err := out.Write(zs); err != nil {
 		return BuildResult{}, err
 	}
 
@@ -305,17 +331,17 @@ func buildArchive(a *Archive, repl map[int][]byte, outPath string, opts BuildOpt
 	for i, p := range plans {
 		if p.orig {
 			section := io.NewSectionReader(a.f, int64(p.origOff), int64(p.origZLen))
-			if _, err := io.Copy(bw, section); err != nil {
+			if _, err := io.Copy(out, section); err != nil {
 				return BuildResult{}, fmt.Errorf("psarc: copiando %q: %w", a.Entries[i].Name, err)
 			}
 		} else {
 			for _, b := range p.blocks {
-				if _, err := bw.Write(b); err != nil {
+				if _, err := out.Write(b); err != nil {
 					return BuildResult{}, err
 				}
 			}
 		}
-		if err := writeZeros(bw, p.pad, padZeros); err != nil {
+		if err := writeZeros(out, p.pad, padZeros); err != nil {
 			return BuildResult{}, err
 		}
 	}

@@ -136,3 +136,59 @@ func TestBuildSetRefusesOverwriteSource(t *testing.T) {
 		t.Fatal("BuildSet aceitou sobrescrever a origem")
 	}
 }
+// O progresso do repack é por VOLUME: o callback recebe o acumulado em bytes
+// (partes copiadas e reescritas) e o total planejado. É o que alimenta a barra
+// do "Empacotar PSARC" — 1/1 por parte não servia no PS3 (conjunto de 1 parte).
+func TestBuildSetProgressBytes(t *testing.T) {
+	dir := t.TempDir()
+	p1 := partPath(t, dir, "FFX_Data_P1.psarc", []synthFile{
+		{name: "ffx_ps2/a.bin", data: []byte("a original, algum texto")},
+	})
+	p2 := partPath(t, dir, "FFX_Data_P2.psarc", []synthFile{
+		{name: "ffx_ps2/b.bin", data: bytes.Repeat([]byte("B"), 4096)},
+	})
+	set, err := OpenSet([]string{p1, p2})
+	if err != nil {
+		t.Fatalf("OpenSet: %v", err)
+	}
+	defer set.Close()
+
+	replacements := map[string][]byte{"ffx_ps2/a.bin": []byte("a traduzido")}
+	outDir := filepath.Join(dir, "out")
+
+	var samples []int64
+	var totals []int64
+	var parts []string
+	res, err := set.BuildSet(replacements, outDir, SetBuildOptions{
+		CopyUntouched: true,
+		Progress: func(part string, written, total int64) {
+			samples = append(samples, written)
+			totals = append(totals, total)
+			if len(parts) == 0 || parts[len(parts)-1] != part {
+				parts = append(parts, part)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatalf("BuildSet: %v", err)
+	}
+	if len(samples) == 0 {
+		t.Fatal("Progress não foi chamado")
+	}
+	for i := 1; i < len(samples); i++ {
+		if samples[i] < samples[i-1] {
+			t.Fatalf("progresso não é monotônico: %v", samples)
+		}
+	}
+	for _, total := range totals {
+		if total <= 0 {
+			t.Fatalf("total do progresso = %d, quer > 0", total)
+		}
+	}
+	if last := samples[len(samples)-1]; last != res.BytesWritten {
+		t.Fatalf("progresso final = %d, BytesWritten = %d", last, res.BytesWritten)
+	}
+	if len(parts) != 2 {
+		t.Fatalf("partes reportadas = %v", parts)
+	}
+}

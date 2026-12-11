@@ -21,9 +21,11 @@ type SetBuildOptions struct {
 	// CopyUntouched copia para outDir as partes sem substituições (default
 	// do app: conjunto completo). false grava só as partes reescritas.
 	CopyUntouched bool
-	// Progress (opcional) é chamado a cada parte: nome, índice 1-based,
-	// total e bytes já gravados.
-	Progress func(part string, index, total int, written int64)
+	// Progress (opcional) reporta o progresso em BYTES: written é o
+	// acumulado do conjunto, total a estimativa que o build vai gravar
+	// (PlannedBytes) e part o nome da parte em escrita. Chamado no início de
+	// cada parte e a cada bloco gravado — o chamador aplica o throttle.
+	Progress func(part string, written, total int64)
 }
 
 // SetBuildResult resume o repack do conjunto.
@@ -139,8 +141,15 @@ func (s *Set) BuildSet(replacements map[string][]byte, outDir string, opts SetBu
 
 	res := SetBuildResult{OutDir: outDir, Ignored: s.MissingReplacements(replacements)}
 	perPart := s.groupReplacements(replacements)
-	total := len(s.archives)
-	for i, a := range s.archives {
+	// written é o acumulado do CONJUNTO; o OnWrite conta por parte, então a
+	// base de cada parte é somada aqui.
+	var written int64
+	report := func(part string) {
+		if opts.Progress != nil {
+			opts.Progress(part, written, planned)
+		}
+	}
+	for _, a := range s.archives {
 		src := a.Path()
 		base := filepath.Base(src)
 		dest := filepath.Join(outDir, base)
@@ -148,27 +157,38 @@ func (s *Set) BuildSet(replacements map[string][]byte, outDir string, opts SetBu
 			return SetBuildResult{}, fmt.Errorf("psarc: a saída %s sobrescreveria a parte de origem", dest)
 		}
 		repl := perPart[src]
-		if opts.Progress != nil {
-			opts.Progress(base, i+1, total, res.BytesWritten)
-		}
+		report(base)
 		if len(repl) == 0 {
 			if !opts.CopyUntouched {
 				res.Skipped = append(res.Skipped, base)
 				continue
 			}
-			if err := copyFile(src, dest); err != nil {
+			before := written
+			if err := copyFile(src, dest, func(n int64) {
+				written += n
+				report(base)
+			}); err != nil {
 				return SetBuildResult{}, fmt.Errorf("psarc: copiando %s: %w", base, err)
 			}
 			if st, err := os.Stat(dest); err == nil {
-				res.BytesWritten += st.Size()
+				// O stat é a verdade: corrige a contagem lógica do writer.
+				written = before + st.Size()
 			}
+			res.BytesWritten += written - before
 			res.Copied = append(res.Copied, base)
 			continue
 		}
-		part, err := buildArchive(a, repl, dest, opts.BuildOptions)
+		before := written
+		partOpts := opts.BuildOptions
+		partOpts.OnWrite = func(n int64) {
+			written += n
+			report(base)
+		}
+		part, err := buildArchive(a, repl, dest, partOpts)
 		if err != nil {
 			return SetBuildResult{}, err
 		}
+		written = before + part.BytesWritten
 		res.Parts = append(res.Parts, part)
 		res.Replaced += part.Replaced
 		res.BytesWritten += part.BytesWritten
@@ -188,8 +208,9 @@ func samePath(a, b string) bool {
 }
 
 // copyFile copia src → dest em streaming (preserva o conteúdo; o mtime é o da
-// cópia, como um cp comum).
-func copyFile(src, dest string) error {
+// cópia, como um cp comum). onBytes (opcional) recebe cada bloco aceito pela
+// saída — é o progresso das partes intocadas.
+func copyFile(src, dest string, onBytes func(int64)) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
@@ -207,7 +228,8 @@ func copyFile(src, dest string) error {
 			os.Remove(tmp)
 		}
 	}()
-	if _, err := io.Copy(out, in); err != nil {
+	w := &countingWriter{w: out, on: onBytes}
+	if _, err := io.Copy(w, in); err != nil {
 		return err
 	}
 	if err := out.Close(); err != nil {
