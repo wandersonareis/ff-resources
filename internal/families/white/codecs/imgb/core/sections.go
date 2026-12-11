@@ -260,6 +260,10 @@ func BuildDDS(section []byte, content io.ReaderAt, platform Platform, allMips bo
 		}
 		if platform == PlatformPS3 {
 			buf = ProcessPS3ImageData(gtex, buf)
+		} else if platform == PlatformX360 {
+			// Cada mip tem as suas dimensões e o seu próprio layout tiled.
+			w, h := MipDimensions(gtex, i)
+			buf = ProcessX360ImageData(gtex, w, h, buf)
 		}
 		out = append(out, buf...)
 	}

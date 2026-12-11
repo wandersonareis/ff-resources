@@ -94,6 +94,8 @@ export interface ImageEntry {
   modded: boolean;
   duplicates: ImageDuplicate[];
   dupPayload: number;
+  /** Plataforma permite reempacotar/exportar (Xbox 360 não nesta versão). */
+  writable?: boolean;
 }
 
 export interface ImageImportPreviewCopy {
