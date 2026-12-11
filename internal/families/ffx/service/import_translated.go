@@ -377,8 +377,10 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 	// não é erro: ele simplesmente não pertence à aba ativa.
 	candidates, skippedVersion := filterCandidatesByVersion(candidates, version)
 	if skippedVersion > 0 {
-		batch.Warnings = append(batch.Warnings, fmt.Sprintf(
-			"%d artefato(s) de outra versão ignorado(s) na aba %s", skippedVersion, version.String()))
+		// Arquivo de outra versão é ignorado em silêncio: a pasta é
+		// compartilhada pelas 4 versões e avisar poluiria o quadro de avisos
+		// (o usuário está na aba certa para o lote dele).
+		common.LogVerbose("%d artefato(s) de outra versão ignorado(s) na aba %s", skippedVersion, version.String())
 	}
 	sortTranslatedCandidatesForApply(candidates)
 	batch.IgnoredLanguageFiles = ignored
@@ -393,6 +395,17 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 	found := make(map[string]bool, len(want))
 	for _, candidate := range candidates {
 		name := candidate.Name
+		// Expansão (Eternal Calm/Last Mission) compartilha a árvore do
+		// jogo-pai; a aba do jogo-pai esconde o grupo exclusivo. Em vez de
+		// uma enxurrada de "entrada não existe nesta versão", pula o
+		// artefato inteiro com o aviso certo.
+		if why := expansionSkipReason(version, candidate.Collection); why != "" {
+			// Expansão na aba do jogo-pai: ignora o arquivo inteiro em
+			// silêncio. O uso correto é a aba da expansão; avisar aqui só
+			// polui o quadro (o lote pode varrer a pasta compartilhada).
+			common.LogVerbose("%s ignorado: %s", name, why)
+			continue
+		}
 		// O plano é montado AQUI, arquivo a arquivo: prepareImport mede
 		// contra a store do momento, então o 2º arquivo precisa enxergar o
 		// que o 1º acabou de gravar — um plano pré-montado para todos os
@@ -477,4 +490,38 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		}
 	}
 	return batch, nil
+}
+
+// expansionSkipReason reconhece um artefato de EXPANSÃO que compartilha a
+// árvore do jogo-pai: events de Eternal Calm (grupo sc) ou Last Mission
+// (grupo lm). Na aba do jogo-pai esse grupo é escondido de propósito; o lote
+// deve pular o artefato inteiro e dizer em qual aba importá-lo.
+func expansionSkipReason(version common.GameVersion, c dto.Collection) string {
+	if len(c) == 0 {
+		return ""
+	}
+	allSc, allLm, events := true, true, true
+	for _, id := range c.SortedKeys() {
+		key := strings.ToLower(strings.TrimSpace(c[id].Metadata.Key))
+		if !strings.Contains(key, "/event/") {
+			events = false
+			break
+		}
+		if !strings.Contains(key, "/event/obj_ps3/sc/") {
+			allSc = false
+		}
+		if !strings.Contains(key, "/event/obj_ps3/lm/") {
+			allLm = false
+		}
+	}
+	if !events {
+		return ""
+	}
+	switch {
+	case version == common.GameVersionFFX && allSc:
+		return "artefato do Eternal Calm (grupo sc); importe na aba Eternal Calm"
+	case version == common.GameVersionFFX2 && allLm:
+		return "artefato do Last Mission (grupo lm); importe na aba Last Mission"
+	}
+	return ""
 }

@@ -99,6 +99,23 @@ func (s *MetadataService) progressStep(label string, total int) (*progress.Batch
 	return batch, step
 }
 
+// progressStepBytes declara a ação medida por VOLUME (bytes): a barra avança
+// pelo total gravado e o frontend formata a contagem em B/KB/MB/GB em vez de
+// itens. Mesmo contrato do progressStep (nil-safe sem emitter).
+func (s *MetadataService) progressStepBytes(label string, total int64) (*progress.Batch, *progress.Step) {
+	batch := s.progress.NewBatch(label)
+	steps := batch.StepsWithTotals(progress.StepSpec{
+		Label: label,
+		Total: int(total),
+		Unit:  progress.UnitBytes,
+	})
+	if len(steps) == 0 {
+		return batch, nil
+	}
+	steps[0].Begin(label, int(total))
+	return batch, steps[0]
+}
+
 // dedupViewKinds são os kinds cujo view (GetEntry) sai com dedup global
 // da versão — os formatos que agrupam texto numa única extração, onde as
 // repetições cruzam arquivos: help (arquivo único com os 6 painéis),

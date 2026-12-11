@@ -54,6 +54,7 @@ func seedDisplayRoot(t *testing.T) *MetadataService {
 // data/ (o export vai sempre para mods/; data/ é a fonte do original).
 func seedEventsData(t *testing.T, version common.GameVersion, id string) {
 	t.Helper()
+	ensureEventSource(t, version, id)
 	if err := event.ExportEventStringsToLocalizations(version, id); err != nil {
 		t.Fatalf("export %s: %v", id, err)
 	}
@@ -61,13 +62,21 @@ func seedEventsData(t *testing.T, version common.GameVersion, id string) {
 	if err != nil {
 		t.Fatalf("relpath %s: %v", id, err)
 	}
+	ev := event.GetEvent(version, id)
 	for loc := range common.SupportedLanguages {
 		lroot := common.GetLocalizationRootForVersion(version, loc)
 		modsPath := filepath.Join(common.ModsDirFor(), lroot, rel)
 		dataPath := filepath.Join(common.GameFilesRoot, lroot, rel)
-		b, rerr := os.ReadFile(modsPath)
-		if rerr != nil {
-			t.Fatalf("ler mods %s: %v", modsPath, rerr)
+		var b []byte
+		if loc == common.DefaultLocalization {
+			b, err = os.ReadFile(modsPath)
+		} else {
+			// O writer só grava `us`; o pristine dos outros idiomas é o
+			// placeholder do MESMO codec (content vazio naquela localização).
+			b, err = event.EncodeLocalizedStrings(ev.Strings, loc, version)
+		}
+		if err != nil {
+			t.Fatalf("ler/gerar %s/%s: %v", loc, rel, err)
 		}
 		if err := os.MkdirAll(filepath.Dir(dataPath), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", dataPath, err)

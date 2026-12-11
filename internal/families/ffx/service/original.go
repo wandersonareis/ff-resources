@@ -648,6 +648,12 @@ func clearOriginalCache() {
 // O toggle EnableMods também invalida (SetEnableMods): a preferência
 // muda a resolução de caminhos de TUDO que já foi carregado.
 //
+// TODO(store-por-formato): os stores de events/eventtable/objects/macro/
+// lockit/help são globais e a troca de plataforma/root limpa tudo e força
+// um cold reload (game-version-tab.onSourceChanged). O próximo passo é um
+// store por formato keyed por (plataforma, versão, root) para alternar sem
+// reload; esta limpeza fica só como fallback.
+//
 // Sob o viewLoadMu (escrita): o clear nunca acontece no MEIO de uma carga
 // bulk — a carga em voo terminaria por repovoar o store com conteúdo da
 // árvore anterior (ver view_load_barrier.go).

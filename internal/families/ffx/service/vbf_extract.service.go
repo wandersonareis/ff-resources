@@ -41,17 +41,15 @@ import (
 	"ffresources/internal/shared/progress"
 )
 
-// vbfDefaultExtractRoot é o destino de "Extrair binário": a árvore data/
-// do jogo, que o app lê como fonte da verdade. Os caminhos internos do
-// container (ffx_ps2/…) reproduzem exatamente a estrutura de data/.
+// vbfDefaultExtractRoot é o destino de "Extrair binário": a árvore local da
+// plataforma, que o app lê como fonte da verdade. Os caminhos internos do
+// container (ffx_ps2/…) reproduzem exatamente a estrutura dessa árvore.
+//
+// Steam: GameFilesRoot já é <app>/data/steam (workspace por plataforma) —
+// extrair sob ele dá data/steam/ffx_ps2/…, nunca data/steam/data.
+// PS3: GameFilesRoot é o USRDIR, que também é a raiz dos caminhos internos.
 func vbfDefaultExtractRoot() string {
-	// PS3: os caminhos internos do PSARC já começam em ffx_data/ffx_ps2 e a
-	// raiz do jogo é o USRDIR — extrair sob GameFilesRoot reproduz o layout
-	// solto original (e passa a ter precedência sobre o archive no overlay).
-	if common.CurrentPlatform() == common.PlatformPS3 {
-		return common.GameFilesRoot
-	}
-	return filepath.Join(common.GameFilesRoot, common.DirData)
+	return common.GameFilesRoot
 }
 
 // vbfExtractTarget monta o destino sem permitir que um caminho vindo do
@@ -216,9 +214,6 @@ func expandVbfSelection(a *vbf.Archive, paths []string) ([]vbf.Entry, error) {
 // quantos arquivos, quantos bytes e quantos já existem no destino (o
 // aviso de sobrescrita). destRoot vazio = data/ do jogo.
 func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, destRoot string) (common.VbfExtractPreview, error) {
-	if isPsarcTreePath(vbfPath) {
-		return previewPsarcExtraction(paths, destRoot)
-	}
 	a, err := vbfArchiveFor(vbfPath)
 	if err != nil {
 		return common.VbfExtractPreview{}, err
@@ -252,9 +247,6 @@ func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, d
 // .vbf nunca é escrito e data/ é tocado só aqui — cópia direta de bytes
 // decomprimidos, sem passar pelos writers do app.
 func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, destRoot string) (result dto.BatchResult, retErr error) {
-	if isPsarcTreePath(vbfPath) {
-		return s.extractPsarcSelection(paths, destRoot)
-	}
 	op := loggingService.StartLongOperation("vbf.extract", loggingService.Fields{"kind": "binary", "format": "vbf"})
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	a, err := vbfArchiveFor(vbfPath)
@@ -304,9 +296,6 @@ func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, de
 // destRoot vazio usa mods/images, o destino padrão dos artefatos de
 // trabalho quando uma imagem é extraída da árvore data/.
 func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []string, destRoot string) (result dto.BatchResult, retErr error) {
-	if isPsarcTreePath(vbfPath) {
-		return s.extractPsarcImagesSelection(paths, destRoot)
-	}
 	op := loggingService.StartLongOperation("vbf.extract", loggingService.Fields{"kind": "images", "format": "dds+png"})
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	a, err := vbfArchiveFor(vbfPath)
@@ -410,9 +399,6 @@ func writeVbfImageArtifact(destRoot, innerPath string, data []byte) (string, err
 // do container (sem refs/dedup da tabela de visualização), para o artefato
 // conter entradas completas e não apontar para dados ausentes em data/.
 func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []string, langs []string) (exported []string, retErr error) {
-	if isPsarcTreePath(vbfPath) {
-		return s.exportPsarcSelection(vbfPath, format, paths, langs)
-	}
 	format = strings.ToLower(strings.TrimSpace(format))
 	op := loggingService.StartLongOperation("vbf.export", loggingService.Fields{"kind": "text", "format": normalizedLogValue(format), "languages": normalizedLanguages(langs)})
 	defer func() {

@@ -38,6 +38,7 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 
 	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase do primeiro evento"})
 	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase do segundo evento"})
+	ensureEventSource(t, common.GameVersionFFX2, "zev002")
 	svc := NewMetadataService(nil)
 
 	// Aquece o view cache com o estado atual do store.

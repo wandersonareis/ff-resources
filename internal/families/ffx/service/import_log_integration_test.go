@@ -28,6 +28,7 @@ func importArtifactGravaBinarioFixture(t *testing.T) (*MetadataService, string) 
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
+	ensureEventSource(t, common.GameVersionFFX2, "zev001")
 
 	raw, err := NewMetadataService(nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
 	if err != nil {

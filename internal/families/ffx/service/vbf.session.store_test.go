@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/internal/families/ffx/builders"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
@@ -149,10 +148,6 @@ func TestVbfSessionApplyPropagatesToOpenedCopies(t *testing.T) {
 		sessEntry("bika07_237", sessRow(0, orig, orig)),
 		[]*event.LocalizedFieldStringObject{sessStr(t, version, orig)})
 
-	scope, ok := vbfSessionApplyScope("fake.vbf", KindBattleText)
-	if !ok {
-		t.Fatal("escopo da sessão indisponível")
-	}
 	bare := hash.Sum64Hex(orig)
 	defRow := dto.TextRow{
 		Index: 0,
@@ -172,7 +167,7 @@ func TestVbfSessionApplyPropagatesToOpenedCopies(t *testing.T) {
 	// O lote: def editada (236) + ref própria dele; 237 só participa pela
 	// propagação (não veio no lote).
 	c := dto.Collection{"bika07_236": {Rows: []dto.TextRow{defRow, refRow, ownRow}}}
-	if err := builders.ApplyTextDTOWithScope(KindBattleText, c, scope); err != nil {
+	if err := applyVbfCollectionInSession("fake.vbf", KindBattleText, version, c); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 
