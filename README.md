@@ -203,11 +203,7 @@ FANTASY, considere apoiar o desenvolvimento. Cada contribuição — mensal ou
 pontual — ajuda a manter os editores, os codecs e as traduções evoluindo.
 Obrigado pelo carinho! 🎮✨
 
-<p align="center">
-  <a href="https://github.com/sponsors/wandersonareis/card" title="Sponsor wandersonareis">
-    ❤️ Sponsor wandersonareis
-  </a>
-</p>
+[![](https://img.shields.io/static/v1?label=Sponsor&message=%E2%9D%A4&logo=GitHub&color=%23fe8e86)](https://github.com/sponsors/wandersonareis)
 
 ## Licença
 
