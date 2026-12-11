@@ -104,18 +104,17 @@ export function PsarcBuildButton({
               Empacotar PSARC
             </div>
             <p className="text-muted-foreground">
-              Gera um conjunto novo a partir do <code>mods/</code>. As entradas intocadas são
-              copiadas <strong>verbatim</strong>; só as substituídas são recomprimidas.
+              Cria um conjunto novo a partir do <code>mods/</code>. As entradas intocadas são
+              copiadas intactas; só as alteradas são recompactadas.
             </p>
             <ul className="list-disc pl-4 text-xs text-muted-foreground">
               <li>A árvore do jogo não é tocada.</li>
               <li>
                 Saída padrão: <code>&lt;mods&gt;/repack/{config.platform}</code>.
               </li>
-              <li>PS4: conjunto completo ou só as partes alteradas.</li>
             </ul>
             <p className="text-xs">{status}</p>
-            <p className="text-xs text-muted-foreground">Clique para escolher o destino.</p>
+            <p className="text-xs text-muted-foreground">Clique para escolher a pasta de saída.</p>
           </HoverCardPrimitive.Content>
         </HoverCardPrimitive.Portal>
       </HoverCardPrimitive.Root>

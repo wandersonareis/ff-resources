@@ -133,7 +133,7 @@ function gameFilesPlaceholder(platform: string): string {
     case 'ps4':
       return 'Ex.: D:\\…\\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE';
     default:
-      return 'Ex.: C:\\…\\FINAL FANTASY X&X-2 HD Remaster\\data';
+      return '<app>/data/steam';
   }
 }
 
@@ -144,7 +144,7 @@ function gameFilesHint(platform: string): string {
     case 'ps4':
       return 'PS4: pasta do dump (eboot.bin + FFX_Data_P1..P13.psarc). O app abre todas as partes como uma árvore; as edições ficam em mods/ps4.';
     default:
-      return 'Steam: pasta data/ do jogo (ou a extraída do .vbf).';
+      return 'Steam: <app>/data/steam (árvore local). O .vbf vem do executável configurado; a pasta data antiga do app não é usada.';
   }
 }
 
@@ -166,7 +166,7 @@ function platformNotice(platform: string): ReactNode {
         </>
       );
     default:
-      return 'Steam: aponte a pasta data/ do jogo (ou a extraída do .vbf). O executável (FFX.exe/FFX-2.exe) define as raízes .vbf; o texto e as texturas DX11 vêm do container.';
+      return 'Steam: a árvore de texto é <app>/data/steam (local). O executável (FFX.exe/FFX-2.exe) define as raízes .vbf; o texto e as texturas DX11 vêm do container e o Extrair grava em data/steam.';
   }
 }
 
@@ -585,43 +585,49 @@ export function ConfigDialogContent() {
             </p>
           </div>
         </div>
-        {DIRECTORY_FIELDS.map((field) => (
-          <div key={field.key} className="flex items-center gap-2">
-            <div className="grid flex-1 gap-1.5">
-              <Label htmlFor={field.key}>{field.label}</Label>
-              <Input
-                id={field.key}
-                value={shownValue(field.key)}
-                placeholder={
-                  field.key === 'gameFiles'
-                    ? gameFilesPlaceholder(config.platform)
-                    : field.placeholder
-                }
-                onChange={(e) => setEditing({ key: field.key, text: e.target.value })}
-                onBlur={() => onFieldBlur(field.key)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    onFieldEnter(field.key);
+        {DIRECTORY_FIELDS.map((field) => {
+          const steamDerived = field.key === 'gameFiles' && config.platform === 'steam';
+          return (
+            <div key={field.key} className="flex items-center gap-2">
+              <div className="grid flex-1 gap-1.5">
+                <Label htmlFor={field.key}>{field.label}</Label>
+                <Input
+                  id={field.key}
+                  value={shownValue(field.key)}
+                  disabled={steamDerived}
+                  placeholder={
+                    field.key === 'gameFiles'
+                      ? gameFilesPlaceholder(config.platform)
+                      : field.placeholder
                   }
-                }}
-              />
-              <p className="text-xs text-muted-foreground">
-                {field.key === 'gameFiles' ? gameFilesHint(config.platform) : field.hint}
-              </p>
+                  onChange={(e) => setEditing({ key: field.key, text: e.target.value })}
+                  onBlur={() => onFieldBlur(field.key)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      onFieldEnter(field.key);
+                    }
+                  }}
+                />
+                <p className="text-xs text-muted-foreground">
+                  {field.key === 'gameFiles' ? gameFilesHint(config.platform) : field.hint}
+                </p>
+              </div>
+              {!steamDerived ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void selectDirectory(field)}
+                  aria-label={`Selecionar ${field.label}`}
+                  title="Procurar pasta"
+                >
+                  <FolderOpen size={20} />
+                </Button>
+              ) : null}
             </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void selectDirectory(field)}
-              aria-label={`Selecionar ${field.label}`}
-              title="Procurar pasta"
-            >
-              <FolderOpen size={20} />
-            </Button>
-          </div>
-        ))}
+          );
+        })}
       </div>
 
       <ModsToggleGuardDialog

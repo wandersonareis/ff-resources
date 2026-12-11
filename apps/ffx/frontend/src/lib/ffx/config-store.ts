@@ -65,6 +65,7 @@ interface AppConfigWire {
 }
 
 type EnableModsListener = () => void;
+type SourceListener = () => void;
 
 /**
  * Último enableMods CONFIRMADO pelo backend (eco AppConfigChanged ou carga
@@ -75,6 +76,19 @@ type EnableModsListener = () => void;
  * null = ainda sem confirmação (a primeira carga inicializa).
  */
 let lastConfirmedMods: boolean | null = null;
+
+/**
+ * Última FONTE confirmada pelo backend (eco/carga inicial). O commit de
+ * plataforma é otimista: o store muda antes do eco, então comparar contra o
+ * store esconderia a mudança real. É o mesmo motivo do lastConfirmedMods.
+ */
+type SourceSnapshot = {
+  platform: string;
+  gameFilesLocation: string;
+  psarcActive: boolean;
+  psarcPath: string;
+};
+let lastConfirmedSource: SourceSnapshot | null = null;
 
 /**
  * Assinantes de "a preferência de mods mudou de verdade no backend" —
@@ -90,6 +104,23 @@ const enableModsListeners = new Set<EnableModsListener>();
 export function onEnableModsChanged(listener: EnableModsListener): () => void {
   enableModsListeners.add(listener);
   return () => enableModsListeners.delete(listener);
+}
+
+/**
+ * Assinantes de "a FONTE mudou no backend" (plataforma, raiz de dados ou
+ * PSARC ativo). A troca de plataforma/caminho limpa os stores no backend;
+ * as abas precisam recarregar (coldReload) para exibir o conteúdo da nova
+ * fonte e esconder o da anterior.
+ *
+ * TODO(store-por-formato): hoje o coldReload é a forma de trocar de fonte.
+ * O próximo passo é manter um store por formato (e por plataforma/versão/
+ * root) no frontend, para alternar sem recarregar a árvore/tabela inteira.
+ */
+const sourceListeners = new Set<SourceListener>();
+
+export function onSourceChanged(listener: SourceListener): () => void {
+  sourceListeners.add(listener);
+  return () => sourceListeners.delete(listener);
 }
 
 export const configStore = createStore<AppConfig>({
@@ -124,11 +155,15 @@ export const configStore = createStore<AppConfig>({
 export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
   if (!raw || typeof raw !== 'object') return;
   const s = raw as AppConfigWire;
-  const prevExe = configStore.state.gameExeLocation;
+  const prev = configStore.state;
   const nextExe = s.game_exe_location ?? '';
   const nextMods = Boolean(s.enable_mods);
+  const nextGameFiles = s.game_files_location ?? '';
+  const nextPlatform = s.platform ?? 'steam';
+  const nextPsarcActive = Boolean(s.psarc_active);
+  const nextPsarcPath = s.psarc_path ?? '';
   configStore.setState(() => ({
-    gameFilesLocation: s.game_files_location ?? '',
+    gameFilesLocation: nextGameFiles,
     steamGameFilesLocation: s.steam_game_files_location ?? '',
     ps3GameFilesLocation: s.ps3_game_files_location ?? '',
     ps4GameFilesLocation: s.ps4_game_files_location ?? '',
@@ -138,17 +173,38 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
     gameExeLocation: nextExe,
     enableMods: nextMods,
     gameVersion: s.game_version ?? '',
-    platform: s.platform ?? 'steam',
-    psarcActive: Boolean(s.psarc_active),
-    psarcPath: s.psarc_path ?? '',
+    platform: nextPlatform,
+    psarcActive: nextPsarcActive,
+    psarcPath: nextPsarcPath,
     psarcParts: Number(s.psarc_parts ?? 0),
     psarcEntries: Number(s.psarc_entries ?? 0),
   }));
+  // Fonte ativa mudou (plataforma/raiz/PSARC): o backend já invalidou os
+  // stores; as abas precisam reler para mostrar o que é da plataforma nova e
+  // esconder o que era da anterior. Compara contra a última fonte CONFIRMADA
+  // (não contra o store, que o commit de plataforma já atualizou de forma
+  // otimista antes do eco).
+  const nextSource: SourceSnapshot = {
+    platform: nextPlatform,
+    gameFilesLocation: nextGameFiles,
+    psarcActive: nextPsarcActive,
+    psarcPath: nextPsarcPath,
+  };
+  const sourceChanged =
+    lastConfirmedSource !== null &&
+    (lastConfirmedSource.platform !== nextSource.platform ||
+      lastConfirmedSource.gameFilesLocation !== nextSource.gameFilesLocation ||
+      lastConfirmedSource.psarcActive !== nextSource.psarcActive ||
+      lastConfirmedSource.psarcPath !== nextSource.psarcPath);
+  lastConfirmedSource = nextSource;
+  if (fromEvent && sourceChanged) {
+    for (const listener of sourceListeners) listener();
+  }
   // Troca de executável muda as raízes .vbf. Este store é POR JANELA (cada
   // WebviewWindow tem sua instância), então quem recebe o eco invalida o
   // PRÓPRIO cache — é assim que a janela principal descobre a troca feita na
   // janela de config (e vice-versa), sem acoplamento entre janelas.
-  if (nextExe !== prevExe) invalidateVbfCache();
+  if (nextExe !== prev.gameExeLocation) invalidateVbfCache();
   // Preferência de mods mudou NO BACKEND: o diff é contra o último valor
   // CONFIRMADO (o otimista do checkbox já reescreveu o estado do store, e
   // sem esse contraste o eco não veria a mudança). O backend invalidou os

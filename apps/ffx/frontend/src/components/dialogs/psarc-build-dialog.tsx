@@ -1,7 +1,7 @@
 'use client';
 
-import { AlertTriangle, FolderOpen, Package } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { FolderOpen, Package } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   BuildPsarc,
   PreviewPsarcBuild,
@@ -10,9 +10,12 @@ import {
 } from '@/bindings/ffresources/apps/ffx/backend/service/psarcservice';
 import type * as common from '@/bindings/ffresources/internal/families/ffx/profile/common/models';
 import type * as dto from '@/bindings/ffresources/internal/shared/dto/models';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { PsarcBuildCleanupNotice } from '@/components/dialogs/psarc-build-cleanup';
+import { PsarcBuildEmptyState } from '@/components/dialogs/psarc-build-empty-state';
+import { PsarcBuildIgnoredNotice } from '@/components/dialogs/psarc-build-ignored-notice';
+import { PsarcBuildLooseNotice } from '@/components/dialogs/psarc-build-loose-notice';
+import { PsarcBuildMessages } from '@/components/dialogs/psarc-build-messages';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
@@ -26,18 +29,16 @@ import { Label } from '@/components/ui/label';
 import { formatBytes } from '@/lib/ffx/bytes';
 import { useAppConfig } from '@/lib/ffx/config-store';
 import { parseError } from '@/lib/ffx/error-handler';
-import { countLabel, partName, partSummary } from '@/lib/ffx/psarc-build';
+import { countLabel, partsSummary } from '@/lib/ffx/psarc-build';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 
 /**
  * Diálogo "Empacotar PSARC…": reempacota o overlay (mods/) num CONJUNTO novo.
  *
- * O contrário do que o nome sugere, o repack não recomprime o jogo inteiro:
- * as entradas que o mods não toca são copiadas VERBATIM do archive original
- * (mesmos bytes comprimidos, mesmo alinhamento/padding) e só as substituídas
- * são comprimidas de novo. As partes sem nenhuma substituição são copiadas
- * como arquivo — o resultado é um conjunto completo, pronto para uso, sem
- * pagar o custo de recomprimir os GBs originais.
+ * O repack é sempre completo e transparente: as entradas que o mods não toca
+ * são copiadas VERBATIM do archive original (mesmos bytes comprimidos, mesmo
+ * alinhamento/padding) e só as substituídas são comprimidas de novo. O
+ * usuário escolhe apenas o destino — não existe "conjunto incompleto".
  *
  * A fonte (o PSARC aberto) nunca é sobrescrita: a saída é uma pasta fora da
  * árvore do jogo (padrão <mods>/repack/<plataforma>).
@@ -55,10 +56,17 @@ export function PsarcBuildDialog({
   const [defaults, setDefaults] = useState<dto.PsarcBuildDefaults | null>(null);
   const [preview, setPreview] = useState<common.PsarcBuildPreview | null>(null);
   const [destDir, setDestDir] = useState('');
-  const [onlyChanged, setOnlyChanged] = useState(false);
-  const [deepVerify, setDeepVerify] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<common.PsarcBuildResult | null>(null);
+
+  const loadPreview = useCallback((): void => {
+    void PreviewPsarcBuild(version)
+      .then((p) => setPreview(p))
+      .catch((error) => {
+        setPreview(null);
+        toast.error(parseError(error));
+      });
+  }, [version]);
 
   // Recarrega o preview a cada abertura: o overlay muda com a plataforma, a
   // pasta do jogo e as edições salvas — um resumo velho levaria a um build
@@ -75,19 +83,11 @@ export function PsarcBuildDialog({
       .catch(() => {
         if (alive) setDefaults(null);
       });
-    void PreviewPsarcBuild(version)
-      .then((p) => {
-        if (alive) setPreview(p);
-      })
-      .catch((error) => {
-        if (!alive) return;
-        setPreview(null);
-        toast.error(parseError(error));
-      });
+    if (alive) loadPreview();
     return () => {
       alive = false;
     };
-  }, [open, version]);
+  }, [open, loadPreview]);
 
   const close = () => {
     if (busy) return;
@@ -109,7 +109,7 @@ export function PsarcBuildDialog({
   const run = async (): Promise<void> => {
     setBusy(true);
     try {
-      const res = await BuildPsarc(version, destDir, onlyChanged, true, deepVerify);
+      const res = await BuildPsarc(version, destDir);
       setResult(res);
       toast.success(`PSARC empacotado em ${res.out_dir}`);
     } catch (error) {
@@ -119,9 +119,10 @@ export function PsarcBuildDialog({
     }
   };
 
-  const blocking = preview !== null && preview.errors.length > 0;
-  const nothingToDo = preview !== null && !blocking && preview.files === 0;
-  const canBuild = !busy && preview !== null && !blocking && !nothingToDo;
+  const blocked = preview !== null && preview.errors.length > 0;
+  const empty = preview !== null && !blocked && preview.files === 0;
+  const showForm = result === null && !blocked && !empty;
+  const canBuild = !busy && preview !== null && !blocked && !empty;
 
   return (
     <Dialog
@@ -130,61 +131,57 @@ export function PsarcBuildDialog({
         if (!next) close();
       }}
     >
-      <DialogContent id="psarc-build-dialog" className="sm:max-w-140" showCloseButton={!busy}>
+      <DialogContent id="psarc-build-dialog" className="sm:max-w-lg" showCloseButton={!busy}>
         <DialogHeader>
           <DialogTitle>Empacotar PSARC</DialogTitle>
           <DialogDescription>
-            Gera um conjunto novo a partir do <code>mods/</code>: as entradas não alteradas são
-            copiadas <strong>verbatim</strong> (sem recomprimir) e só as substituídas são
-            recomprimidas. A árvore do jogo não é tocada.
+            Gera um conjunto novo com os arquivos do <code>mods/</code>. O resto do archive é
+            copiado intacto — a árvore do jogo não é tocada.
           </DialogDescription>
         </DialogHeader>
 
-        {preview !== null && preview.errors.length > 0 ? (
-          <Alert variant="destructive">
-            <AlertTriangle />
-            <AlertTitle>Nada a empacotar</AlertTitle>
-            <AlertDescription>
-              {preview.errors.map((message) => (
-                <p key={message}>{message}</p>
-              ))}
-            </AlertDescription>
-          </Alert>
+        {blocked ? (
+          <PsarcBuildMessages
+            title="Não dá para empacotar"
+            messages={preview.errors}
+            tone="destructive"
+          />
         ) : null}
 
-        {result === null ? (
+        {empty ? (
+          <PsarcBuildEmptyState
+            platform={preview?.platform ?? ''}
+            ignored={preview?.ignored_count ?? 0}
+            onCleaned={loadPreview}
+          />
+        ) : null}
+
+        {showForm ? (
           <>
-            <div className="grid gap-2">
-              <Label>Partes do conjunto</Label>
+            <div className="grid gap-1">
               {preview === null ? (
-                <p className="text-xs text-muted-foreground">Lendo o conjunto…</p>
-              ) : preview.parts.length === 0 ? (
-                <p className="text-xs text-muted-foreground">Nenhuma parte aberta.</p>
+                <p className="text-sm text-muted-foreground">Lendo o conjunto…</p>
               ) : (
-                <div className="max-h-48 overflow-auto rounded-md border border-border">
-                  <table className="w-full text-xs">
-                    <thead className="sticky top-0 bg-muted/60 text-left">
-                      <tr>
-                        <th className="px-2 py-1 font-medium">Parte</th>
-                        <th className="px-2 py-1 font-medium">Na saída</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.parts.map((part) => (
-                        <tr key={part.path} className="border-t border-border/60">
-                          <td className="px-2 py-1 font-mono">{partName(part.path)}</td>
-                          <td className="px-2 py-1">{partSummary(part)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    <span className="font-medium text-foreground">{preview.files}</span> arquivo(s)
+                    do mods · ~{formatBytes(preview.bytes_complete)} a gravar
+                    {preview.free_bytes > 0 ? (
+                      <> · {formatBytes(preview.free_bytes)} livres</>
+                    ) : null}
+                  </p>
+                  {preview.parts.length > 1 ? (
+                    <p className="text-xs text-muted-foreground">{partsSummary(preview.parts)}</p>
+                  ) : null}
+                  {preview.loose_count > 0 ? (
+                    <PsarcBuildLooseNotice count={preview.loose_count} />
+                  ) : null}
+                  {preview.ignored_count > 0 ? (
+                    <PsarcBuildIgnoredNotice count={preview.ignored_count} />
+                  ) : null}
+                  <PsarcBuildCleanupNotice onCleaned={loadPreview} />
+                </>
               )}
-              <p className="text-xs text-muted-foreground">
-                {preview === null
-                  ? ''
-                  : `${preview.files} arquivo(s) do mods substituem entradas do archive.`}
-              </p>
             </div>
 
             <div className="grid gap-1.5">
@@ -200,11 +197,13 @@ export function PsarcBuildDialog({
                 <Button
                   type="button"
                   variant="outline"
+                  size="icon"
                   disabled={busy}
                   onClick={() => void pickDir()}
+                  aria-label="Escolher pasta de saída"
+                  title="Escolher pasta de saída"
                 >
                   <FolderOpen size={16} />
-                  Escolher…
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -213,90 +212,56 @@ export function PsarcBuildDialog({
               </p>
             </div>
 
-            <div className="grid gap-2">
-              <label className="flex items-start gap-2 text-xs" htmlFor="PsarcOnlyChanged">
-                <Checkbox
-                  id="PsarcOnlyChanged"
-                  checked={onlyChanged}
-                  disabled={busy}
-                  onCheckedChange={(checked) => setOnlyChanged(checked === true)}
-                />
-                <span>
-                  <strong>Gravar só as partes alteradas.</strong> O conjunto fica incompleto (o jogo
-                  continua lendo as partes originais das outras) — útil para testar uma edição sem
-                  copiar os GBs.
-                </span>
-              </label>
-              <label className="flex items-start gap-2 text-xs" htmlFor="PsarcDeepVerify">
-                <Checkbox
-                  id="PsarcDeepVerify"
-                  checked={deepVerify}
-                  disabled={busy}
-                  onCheckedChange={(checked) => setDeepVerify(checked === true)}
-                />
-                <span>
-                  <strong>Verificação profunda.</strong> Compara também os blocos intocados com a
-                  fonte (lento: relê o conjunto inteiro).
-                </span>
-              </label>
-            </div>
-
             {preview !== null && preview.warnings.length > 0 ? (
-              <Alert variant="warning">
-                <AlertTriangle />
-                <AlertTitle>Atenção</AlertTitle>
-                <AlertDescription>
-                  {preview.warnings.map((message) => (
-                    <p key={message}>{message}</p>
-                  ))}
-                </AlertDescription>
-              </Alert>
+              <PsarcBuildMessages title="Atenção" messages={preview.warnings} tone="warning" />
             ) : null}
-
-            {preview !== null && preview.ignored_count > 0 ? (
-              <Alert>
-                <AlertTitle>
-                  {preview.ignored_count} arquivo(s) do mods ficam de fora (sem entrada no archive)
-                </AlertTitle>
-                <AlertDescription>
-                  {preview.ignored.length === 0 ? null : (
-                    <ul className="font-mono text-[11px]">
-                      {preview.ignored.map((rel) => (
-                        <li key={rel}>{rel}</li>
-                      ))}
-                    </ul>
-                  )}
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            <p className="text-xs text-muted-foreground">
-              Espaço livre no destino: {preview === null ? '—' : formatBytes(preview.free_bytes)} ·{' '}
-              conjunto completo {preview === null ? '—' : formatBytes(preview.bytes_complete)} · só
-              alteradas {preview === null ? '—' : formatBytes(preview.bytes_changed)}
-            </p>
           </>
-        ) : (
-          <div className="grid gap-2 text-sm">
+        ) : null}
+
+        {result !== null ? (
+          <div className="grid gap-1.5 text-sm">
             <p>
-              Gravado em <code>{result.out_dir}</code>.
+              Conjunto gravado em <code className="break-all">{result.out_dir}</code>.
             </p>
-            <ul className="list-disc pl-5 text-xs text-muted-foreground">
-              <li>
-                {countLabel(result.parts.length, 'parte reescrita', 'partes reescritas')},{' '}
-                {countLabel(result.copied.length, 'parte copiada', 'partes copiadas')} e{' '}
-                {countLabel(result.skipped.length, 'parte pulada', 'partes puladas')}.
-              </li>
-              <li>
-                {countLabel(result.replaced, 'entrada substituída', 'entradas substituídas')}.
-              </li>
-              <li>{formatBytes(result.bytes_written)} gravados.</li>
-            </ul>
+            <p className="text-xs text-muted-foreground">
+              {countLabel(result.replaced, 'entrada substituída', 'entradas substituídas')} ·{' '}
+              {countLabel(result.parts.length, 'parte reescrita', 'partes reescritas')} ·{' '}
+              {countLabel(result.copied.length, 'parte copiada', 'partes copiadas')}
+              {result.loose_count > 0
+                ? ` · ${countLabel(result.loose_count, 'arquivo solto copiado', 'arquivos soltos copiados')}`
+                : ''}
+              {result.redundant > 0
+                ? ` · ${countLabel(result.redundant, 'redundante pulado', 'redundantes pulados')}`
+                : ''}
+              {' · '}
+              {formatBytes(result.bytes_written)} gravados
+            </p>
+            {result.loose_count > 0 ? (
+              <div className="grid gap-1 rounded-md border border-muted bg-muted/30 p-2">
+                <p className="text-xs font-medium">
+                  Copiados ao lado do PSARC (fora do archive), com o caminho real:
+                </p>
+                <ul className="max-h-24 space-y-0.5 overflow-auto font-mono text-[11px] break-all text-muted-foreground">
+                  {result.loose.map((rel) => (
+                    <li key={rel}>{rel}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {result.ignored_count > 0 ? (
+              <PsarcBuildIgnoredNotice count={result.ignored_count} />
+            ) : null}
           </div>
-        )}
+        ) : null}
 
         <DialogFooter>
-          {result === null ? (
+          {result !== null ? (
+            <Button onClick={close}>Concluir</Button>
+          ) : blocked || empty ? (
+            <Button variant="outline" disabled={busy} onClick={close}>
+              Fechar
+            </Button>
+          ) : (
             <>
               <Button variant="outline" disabled={busy} onClick={close}>
                 Cancelar
@@ -306,8 +271,6 @@ export function PsarcBuildDialog({
                 {busy ? 'Empacotando…' : 'Empacotar'}
               </Button>
             </>
-          ) : (
-            <Button onClick={close}>Concluir</Button>
           )}
         </DialogFooter>
       </DialogContent>

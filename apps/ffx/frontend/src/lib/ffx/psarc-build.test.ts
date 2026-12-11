@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PsarcBuildPart } from '@/bindings/ffresources/internal/families/ffx/profile/common/models';
-import { countLabel, isPsarcPlatform, partActionLabel, partName, partSummary } from './psarc-build';
+import { countLabel, isPsarcPlatform, partsSummary } from './psarc-build';
 
 function part(overrides: Partial<PsarcBuildPart>): PsarcBuildPart {
   return {
@@ -14,36 +14,31 @@ function part(overrides: Partial<PsarcBuildPart>): PsarcBuildPart {
   } as PsarcBuildPart;
 }
 
-describe('partActionLabel', () => {
-  it('traduz as ações do preview', () => {
-    expect(partActionLabel('build')).toBe('reescreve');
-    expect(partActionLabel('copy')).toBe('copia');
-    expect(partActionLabel('skip')).toBe('pula');
+describe('partsSummary', () => {
+  it('sem partes abertas', () => {
+    expect(partsSummary([])).toBe('Nenhuma parte aberta.');
   });
 
-  it('cai em "pula" para ação desconhecida', () => {
-    expect(partActionLabel('')).toBe('pula');
-  });
-});
-
-describe('partName', () => {
-  it('devolve o basename nos dois separadores', () => {
-    expect(partName('D:\\dump\\FFX_Data_P2.psarc')).toBe('FFX_Data_P2.psarc');
-    expect(partName('/mnt/dump/FFX-2_Data_P8.psarc')).toBe('FFX-2_Data_P8.psarc');
-  });
-});
-
-describe('partSummary', () => {
-  it('parte copiada mostra o tamanho e a ação', () => {
-    expect(partSummary(part({ output_bytes: 2048, action: 'copy' }))).toBe('2.0 KB — copia');
+  it('partes só copiadas', () => {
+    expect(partsSummary([part({}), part({})])).toBe('2 partes copiadas');
   });
 
-  it('parte reescrita conta as substituições', () => {
-    expect(partSummary(part({ replaced: 1, action: 'build' }))).toBe(
-      '1.0 KB — 1 arquivo substituído(s), reescreve',
-    );
-    expect(partSummary(part({ replaced: 3, action: 'build' }))).toBe(
-      '1.0 KB — 3 arquivos substituído(s), reescreve',
+  it('parte única reescrita', () => {
+    expect(partsSummary([part({ replaced: 3, action: 'build' })])).toBe('1 parte: 1 reescrita');
+  });
+
+  it('todas as partes reescritas', () => {
+    expect(
+      partsSummary([
+        part({ replaced: 1, action: 'build' }),
+        part({ replaced: 2, action: 'build' }),
+      ]),
+    ).toBe('2 partes: 2 reescritas');
+  });
+
+  it('mistura partes reescritas e copiadas', () => {
+    expect(partsSummary([part({ replaced: 1, action: 'build' }), part({}), part({})])).toBe(
+      '3 partes: 1 reescrita, 2 copiadas',
     );
   });
 });
