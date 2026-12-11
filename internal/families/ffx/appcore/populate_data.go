@@ -160,17 +160,21 @@ func containerTotals(src populate.Source) (int, int64) {
 }
 
 // resolvePlatform converte o nome da plataforma; vazio = ativa.
+// ParsePlatform é a fonte dos aliases ("switch" → nsw, "playstation3" → ps3).
 func resolvePlatform(name string) (common.Platform, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
 		return common.CurrentPlatform(), nil
 	}
-	for _, p := range []common.Platform{common.PlatformSteam, common.PlatformPS3, common.PlatformPS4} {
+	for _, p := range common.ConfigurablePlatforms() {
 		if p.String() == name {
 			return p, nil
 		}
 	}
-	return common.PlatformSteam, fmt.Errorf("plataforma desconhecida: %q (use steam, ps3 ou ps4)", name)
+	if p := common.ParsePlatform(name); p != common.PlatformSteam || name == common.PlatformSteam.String() {
+		return p, nil
+	}
+	return common.PlatformSteam, fmt.Errorf("plataforma desconhecida: %q (use steam, ps3, ps4 ou nsw)", name)
 }
 
 // PopulateDataBetweenPlatforms copia a árvore pristine já materializada de

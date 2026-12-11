@@ -164,6 +164,79 @@ func TestDetectPlatformGNMTexture(t *testing.T) {
 	}
 }
 
+func TestDetectPlatformNSWDump(t *testing.T) {
+	// Raiz no romfs: data/*.vbf + .nrr.
+	romfs := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(romfs, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(romfs, "data", "Common_Data.vbf"), []byte("SRYK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(romfs, "data", "FFX_Data.vbf"), []byte("SRYK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(romfs, ".nrr"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(romfs, "GameSetting.ini"), []byte("Language=jp"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectPlatform(romfs); got != PlatformNSW {
+		t.Fatalf("dump NSW: %v (esperado nsw)", got)
+	}
+
+	// Apontando direto na pasta data.
+	if got := DetectPlatform(filepath.Join(romfs, "data")); got != PlatformNSW {
+		t.Fatalf("data/ do dump: %v (esperado nsw)", got)
+	}
+
+	// Só o .nrr já basta (sem os .vbf).
+	nrr := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(nrr, ".nrr"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectPlatform(nrr); got != PlatformNSW {
+		t.Fatalf(".nrr: %v (esperado nsw)", got)
+	}
+}
+
+func TestDetectPlatformNVNTexture(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "ffx_data", "gamedata", "ps3data", "x", "nvn")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	h := make([]byte, 16)
+	copy(h[0:4], "RYHP")
+	binary.LittleEndian.PutUint32(h[4:8], 88)
+	binary.LittleEndian.PutUint32(h[12:16], 0x4E564E00)
+	if err := os.WriteFile(filepath.Join(dir, "a.dds.phyre"), h, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := DetectPlatform(root); got != PlatformNSW {
+		t.Fatalf("textura NVN: %v (esperado nsw)", got)
+	}
+}
+
+func TestParseAndLocationKeyNSW(t *testing.T) {
+	for _, in := range []string{"nsw", "switch", "nintendo switch", "Nintendo-Switch"} {
+		if got := ParsePlatform(in); got != PlatformNSW {
+			t.Errorf("ParsePlatform(%q) = %q (esperado nsw)", in, got)
+		}
+	}
+	if PlatformNSW.String() != "nsw" {
+		t.Errorf("String = %q", PlatformNSW.String())
+	}
+	if key := PlatformLocationKey(PlatformNSW); key != "NSWGameFilesLocation" {
+		t.Errorf("chave de location = %q", key)
+	}
+	platforms := ConfigurablePlatforms()
+	if len(platforms) != 4 || platforms[3] != PlatformNSW {
+		t.Fatalf("ConfigurablePlatforms = %#v", platforms)
+	}
+}
+
 func TestEffectiveRootPS4File(t *testing.T) {
 	root := t.TempDir()
 	file := filepath.Join(root, "FFX_Data_P1.psarc")

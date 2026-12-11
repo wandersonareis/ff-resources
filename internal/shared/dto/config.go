@@ -30,13 +30,14 @@ type AppConfigSnapshot struct {
 	GameExeLocation string `json:"game_exe_location"`
 	EnableMods      bool   `json:"enable_mods"`
 	GameVersion     string `json:"game_version"`
-	// Platform é o eixo PS3/Steam ("steam"|"ps3"|"ps4").
+	// Platform é o eixo Steam/PS3/PS4/NSW ("steam"|"ps3"|"ps4"|"nsw").
 	Platform string `json:"platform"`
 	// Um caminho por plataforma: o input da pasta do jogo troca com a
 	// plataforma e cada uma guarda o último caminho apontado pelo usuário.
 	SteamGameFilesLocation string `json:"steam_game_files_location"`
 	PS3GameFilesLocation   string `json:"ps3_game_files_location"`
 	PS4GameFilesLocation   string `json:"ps4_game_files_location"`
+	NSWGameFilesLocation   string `json:"nsw_game_files_location"`
 	// Estado do overlay PSARC (PS3/PS4): qual archive foi aberto, quantas
 	// partes e quantas entradas o conjunto tem. Active=false quando a pasta
 	// não tem .psarc.

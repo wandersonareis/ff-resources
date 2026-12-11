@@ -68,6 +68,13 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 			return validatePS3(root, res)
 		case common.PlatformPS4:
 			return validatePS4(root, res)
+		case common.PlatformNSW:
+			return validateNSW(root, res)
+		}
+		// Config explícito NSW sobre a pasta data/ do dump (sem .nrr e sem
+		// Common_Data.vbf, o marcador some).
+		if common.CurrentPlatform() == common.PlatformNSW && hasFFXVBFs(root) {
+			return validateNSW(root, res)
 		}
 		// Config explícito PS3/PS4 sobre uma árvore sem textura/marcador:
 		// aceita se existe ffx_ps2 (a árvore de texto).
@@ -156,6 +163,87 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		}
 	}
 	return res
+}
+
+// validateNSW valida o dump do Nintendo Switch. Não há executável no romfs:
+// os containers vivem em <romfs>/data (Common_Data.vbf, FFX_Data.vbf,
+// FFX2_Data.vbf) e a raiz pode ser o romfs ou a pasta data dentro dele.
+func validateNSW(root string, res common.GameInstallValidation) common.GameInstallValidation {
+	res.Platform = string(common.PlatformNSW)
+	res.Root = root
+
+	found := map[string]bool{}
+	for _, dir := range nswContainerDirs(root) {
+		entries, readErr := os.ReadDir(dir)
+		if readErr != nil {
+			continue
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".vbf") {
+				continue
+			}
+			abs := filepath.Join(dir, entry.Name())
+			key := strings.ToLower(abs)
+			if found[key] {
+				continue
+			}
+			found[key] = true
+			res.Containers = append(res.Containers, probeFFXContainer(abs, entry.Name()))
+		}
+	}
+
+	valid := 0
+	for _, container := range res.Containers {
+		if container.OK {
+			valid++
+		}
+	}
+	switch {
+	case len(res.Containers) == 0:
+		res.OK = false
+		res.Errors = append(res.Errors,
+			"nenhum .vbf em "+filepath.Join(root, common.DirData)+" (esperado FFX_Data.vbf/FFX2_Data.vbf)")
+	case valid == 0:
+		res.OK = false
+		res.Errors = append(res.Errors, "os containers .vbf encontrados não são válidos")
+	}
+
+	if res.OK {
+		expected := expectedFFXContainer(common.CurrentGameVersion())
+		if expected != "" && !hasValidContainer(res.Containers, expected) {
+			res.Warnings = append(res.Warnings, fmt.Sprintf(
+				"a versão ativa (%s) espera %s, que não foi encontrado",
+				common.CurrentGameVersion().String(), expected,
+			))
+		}
+	}
+	return res
+}
+
+// nswContainerDirs devolve as pastas varridas atrás de .vbf no dump: a raiz
+// (que já pode ser a pasta data) e o data/ sob ela.
+func nswContainerDirs(root string) []string {
+	dirs := []string{root}
+	if data := filepath.Join(root, common.DirData); !strings.EqualFold(data, root) {
+		dirs = append(dirs, data)
+	}
+	return dirs
+}
+
+// hasFFXVBFs confere se a pasta (ou o data/ sob ela) tem algum .vbf.
+func hasFFXVBFs(root string) bool {
+	for _, dir := range nswContainerDirs(root) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".vbf") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func probeFFXContainer(path, name string) common.GameInstallContainer {

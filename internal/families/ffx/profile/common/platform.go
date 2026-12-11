@@ -17,8 +17,11 @@ import (
 //   - PS4: texturas .dds.phyre GNM, árvore dividida em
 //     FFX_Data_P1..P13.psarc (e FFX-2_Data_P1..P8.psarc), LocKit dentro da
 //     parte 1.
+//   - NSW (Nintendo Switch): texturas .dds.phyre NVN, containers .vbf em
+//     romfs/data (Common_Data/FFX_Data/FFX2_Data + metamenu), LocKit dentro
+//     do FFX_Data.vbf.
 //
-// O texto (ffx_ps2) é o MESMO layout nas três plataformas; o que muda é o
+// O texto (ffx_ps2) é o MESMO layout nas plataformas; o que muda é o
 // container da imagem, o diretório/nome do lockit e a validação da instalação.
 type Platform string
 
@@ -26,15 +29,18 @@ const (
 	PlatformSteam Platform = "steam"
 	PlatformPS3   Platform = "ps3"
 	PlatformPS4   Platform = "ps4"
+	PlatformNSW   Platform = "nsw"
 )
 
-// String devolve o rótulo canônico ("steam"|"ps3"|"ps4").
+// String devolve o rótulo canônico ("steam"|"ps3"|"ps4"|"nsw").
 func (p Platform) String() string {
 	switch p {
 	case PlatformPS3:
 		return "ps3"
 	case PlatformPS4:
 		return "ps4"
+	case PlatformNSW:
+		return "nsw"
 	default:
 		return "steam"
 	}
@@ -48,6 +54,8 @@ func ParsePlatform(s string) Platform {
 		return PlatformPS3
 	case "ps4", "playstation4", "playstation-4", "playstation 4":
 		return PlatformPS4
+	case "nsw", "switch", "nintendoswitch", "nintendo switch", "nintendo-switch":
+		return PlatformNSW
 	default:
 		return PlatformSteam
 	}
@@ -62,6 +70,8 @@ func PlatformLocationKey(p Platform) string {
 		return "PS3GameFilesLocation"
 	case PlatformPS4:
 		return "PS4GameFilesLocation"
+	case PlatformNSW:
+		return "NSWGameFilesLocation"
 	default:
 		return "SteamGameFilesLocation"
 	}
@@ -69,7 +79,7 @@ func PlatformLocationKey(p Platform) string {
 
 // ConfigurablePlatforms são as plataformas com pasta própria no config.
 func ConfigurablePlatforms() []Platform {
-	return []Platform{PlatformSteam, PlatformPS3, PlatformPS4}
+	return []Platform{PlatformSteam, PlatformPS3, PlatformPS4, PlatformNSW}
 }
 
 var currentPlatform = PlatformSteam
@@ -87,8 +97,9 @@ func SetCurrentPlatform(p Platform) { currentPlatform = p }
 //  2. marcadores de disco/extração do PS3 (PS3_GAME, PS3_UPDATE,
 //     FFX_Data.psarc, de_lockit, LocKit);
 //  3. marcadores do dump PS4 (eboot.bin exato, elfs phyreApp, sce_sys);
-//  4. amostra de texturas: GCM (PS3), GNM (PS4) ou DX11 (Steam);
-//  5. default Steam.
+//  4. marcadores do dump NSW (.nrr/, GameSetting.ini, Common_Data.vbf);
+//  5. amostra de texturas: GCM (PS3), GNM (PS4), NVN (NSW) ou DX11 (Steam);
+//  6. default Steam.
 //
 // A detecção é heurística e barata; o config permite a escolha explícita.
 func DetectPlatform(root string) Platform {
@@ -126,10 +137,35 @@ func DetectPlatform(root string) Platform {
 	if findDirWithin(root, "de_lockit", 5) {
 		return PlatformPS3
 	}
+	// NSW: o dump do Switch (yuzu/Atmosphere) tem romfs/data/*.vbf, a pasta
+	// .nrr dos shaders e o GameSetting.ini. Vem ANTES da amostra de textura
+	// e do default Steam — sem isso o dump caía como Steam.
+	if hasNSWMarkers(root) {
+		return PlatformNSW
+	}
 	if p := sampleTexturePlatform(root, 200); p != "" {
 		return p
 	}
 	return PlatformSteam
+}
+
+// hasNSWMarkers reconhece o dump do Nintendo Switch. O marcador mais forte
+// é o Common_Data.vbf, que só existe no Switch; .nrr (shaders NVN) e
+// GameSetting.ini fecham a conta. A raiz pode ser o romfs ou a pasta data
+// dentro dele — as duas são olhadas.
+func hasNSWMarkers(root string) bool {
+	for _, base := range []string{root, filepath.Join(root, DirData)} {
+		if _, ok := FindEntryCI(base, "Common_Data.vbf"); ok {
+			return true
+		}
+		if _, ok := FindEntryCI(base, ".nrr"); ok {
+			return true
+		}
+		if _, ok := FindEntryCI(base, "GameSetting.ini"); ok {
+			return true
+		}
+	}
+	return false
 }
 
 // hasPS4Markers reconhece o dump do PS4 fora das partes: eboot.bin minúsculo
@@ -313,6 +349,14 @@ func sampleTexturePlatform(root string, limit int) Platform {
 			binary.LittleEndian.Uint32(buf[4:8]) == 84 &&
 			binary.LittleEndian.Uint32(buf[12:16]) == 0x44583131 {
 			found = PlatformSteam
+			return filepath.SkipAll
+		}
+		// NVN (Switch): magic "RYHP" LE, header 88 (como o GNM) e platformId
+		// 0x4E564E00 ("NVN").
+		if string(buf[0:4]) == "RYHP" &&
+			binary.LittleEndian.Uint32(buf[4:8]) == 88 &&
+			binary.LittleEndian.Uint32(buf[12:16])&0xFFFFFF00 == 0x4E564E00 {
+			found = PlatformNSW
 			return filepath.SkipAll
 		}
 		return nil

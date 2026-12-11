@@ -65,19 +65,42 @@ func gameExePath() string {
 	return strings.TrimSpace(cfg.GetGameExeLocation())
 }
 
-// vbfSearchDirs devolve os diretórios varridos por *.vbf: a pasta do
-// executável e a pasta data/ ao lado dele.
-func vbfSearchDirs() []string {
-	if common.CurrentPlatform() != common.PlatformSteam {
-		// PS3 usa PSARC (overlay), não .vbf: sem raízes VBF na sidebar.
-		return nil
-	}
+// nswRomfsPath devolve a pasta romfs do dump do Switch. No NSW o campo
+// "executável" guarda essa PASTA (o romfs não tem executável) — é dela que
+// saem os .vbf de romfs/data.
+func nswRomfsPath() string {
 	exe := gameExePath()
 	if exe == "" {
+		return ""
+	}
+	if st, err := os.Stat(exe); err == nil && !st.IsDir() {
+		return filepath.Dir(exe)
+	}
+	return exe
+}
+
+// vbfSearchDirs devolve os diretórios varridos por *.vbf: a pasta do
+// executável e a pasta data/ ao lado dele. No NSW (que também é .vbf) a
+// busca é o romfs e o data/ dentro dele.
+func vbfSearchDirs() []string {
+	switch common.CurrentPlatform() {
+	case common.PlatformNSW:
+		romfs := nswRomfsPath()
+		if romfs == "" {
+			return nil
+		}
+		return []string{romfs, filepath.Join(romfs, common.DirData)}
+	case common.PlatformSteam:
+		exe := gameExePath()
+		if exe == "" {
+			return nil
+		}
+		dir := filepath.Dir(exe)
+		return []string{dir, filepath.Join(dir, common.DirData)}
+	default:
+		// PS3/PS4 usam PSARC (overlay), não .vbf: sem raízes VBF na sidebar.
 		return nil
 	}
-	dir := filepath.Dir(exe)
-	return []string{dir, filepath.Join(dir, common.DirData)}
 }
 
 // discoverVbfRoots varre os diretórios de busca. Sem executável configurado
@@ -138,7 +161,7 @@ var (
 // a descoberta é barata, então é refeita a cada chamada — o exe pode ter
 // mudado de lugar.
 func vbfArchiveFor(p string) (*vbf.Archive, error) {
-	if common.CurrentPlatform() != common.PlatformSteam {
+	if common.CurrentPlatform() != common.PlatformSteam && common.CurrentPlatform() != common.PlatformNSW {
 		return nil, fmt.Errorf("plataforma %s usa PSARC, não .vbf", common.CurrentPlatform())
 	}
 	abs, err := filepath.Abs(strings.TrimSpace(p))

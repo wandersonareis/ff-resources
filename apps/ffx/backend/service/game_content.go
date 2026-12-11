@@ -84,9 +84,9 @@ type GameContentService struct {
 }
 
 // active devolve a implementação da plataforma ativa. Este é o ÚNICO ponto do
-// navegador que consulta a plataforma.
+// navegador que consulta a plataforma. Steam e NSW são .vbf; PS3/PS4, PSARC.
 func (s *GameContentService) active() containerSource {
-	if common.CurrentPlatform() == common.PlatformSteam {
+	if common.CurrentPlatform() == common.PlatformSteam || common.CurrentPlatform() == common.PlatformNSW {
 		return s.vbf
 	}
 	return s.psarc

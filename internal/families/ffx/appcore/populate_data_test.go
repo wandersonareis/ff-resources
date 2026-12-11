@@ -158,9 +158,14 @@ func TestPopulateDataSemContainer(t *testing.T) {
 }
 
 // TestPopulateDataPlataformaDesconhecida: nome inválido não escolhe nada.
+// "switch" é alias válido do nsw — o que não pode passar é um nome que não
+// existe em plataforma nenhuma.
 func TestPopulateDataPlataformaDesconhecida(t *testing.T) {
-	if _, err := PopulateData(PopulateRequest{Platform: "switch"}); err == nil {
+	if _, err := PopulateData(PopulateRequest{Platform: "wii"}); err == nil {
 		t.Fatal("plataforma desconhecida devia ser erro")
+	}
+	if p, err := resolvePlatform("switch"); err != nil || p != common.PlatformNSW {
+		t.Fatalf("switch devia resolver nsw: %v/%v", p, err)
 	}
 }
 

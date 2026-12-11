@@ -188,7 +188,7 @@ func resolve() string {
 	}
 	// data/steam e as demais plataformas já extraídas.
 	for _, platform := range []common.Platform{
-		common.PlatformSteam, common.PlatformPS3, common.PlatformPS4,
+		common.PlatformSteam, common.PlatformPS3, common.PlatformPS4, common.PlatformNSW,
 	} {
 		if dir := platformDataDir(platform); dir != "" {
 			return dir

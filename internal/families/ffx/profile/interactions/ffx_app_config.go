@@ -127,6 +127,7 @@ func defaultLocations() map[string]string {
 		"SteamGameFilesLocation": steamDir,
 		"PS3GameFilesLocation":   "",
 		"PS4GameFilesLocation":   "",
+		"NSWGameFilesLocation":   "",
 		"ModsLocation":           modsDir,
 		"TranslateLocation":      common.DefaultTranslatedDir(modsDir),
 		"ExportsLocation":        common.DefaultExportsDir(modsDir),
@@ -166,6 +167,10 @@ func migrateDataLayout(locations map[string]string, execDir string) {
 	}
 	if sameLocation(locations["PS4GameFilesLocation"], oldData) {
 		locations["PS4GameFilesLocation"] = ""
+	}
+	// NSW idem: o dump do Switch nunca aponta para a raiz antiga.
+	if sameLocation(locations["NSWGameFilesLocation"], oldData) {
+		locations["NSWGameFilesLocation"] = ""
 	}
 }
 
@@ -399,7 +404,8 @@ func (c *AppConfig) validateConfig() error {
 	}
 	// Um PS3/PS4 apontando para data/steam é config corrompida pelo switch
 	// antigo; limpa para não ler o Steam como console (o usuário reaponte).
-	for _, key := range []string{"PS3GameFilesLocation", "PS4GameFilesLocation"} {
+	// NSW idem.
+	for _, key := range []string{"PS3GameFilesLocation", "PS4GameFilesLocation", "NSWGameFilesLocation"} {
 		if sameLocation(c.locations[key], steamDir) {
 			c.locations[key] = ""
 			changed = true
@@ -760,11 +766,42 @@ func NormalizeGameExe(path string) (string, bool) {
 	return p, true
 }
 
+// NormalizeGameRomfs valida a pasta romfs do dump do Nintendo Switch. No NSW
+// o campo do executável guarda essa PASTA — o romfs não tem executável — e é
+// dela que saem os .vbf de romfs/data. "" é aceito (desliga as raízes VBF);
+// o resto só passa se for um diretório reconhecido como dump do Switch.
+func NormalizeGameRomfs(path string) (string, bool) {
+	p := strings.TrimSpace(path)
+	if p == "" {
+		return "", true
+	}
+	info, err := os.Stat(p)
+	if err != nil || !info.IsDir() {
+		return "", false
+	}
+	if common.DetectPlatform(p) != common.PlatformNSW {
+		return "", false
+	}
+	return p, true
+}
+
 // SetGameExeLocation persiste o caminho do executável do jogo (fonte da
 // localização dos .vbf). Caminho que não seja FFX.exe/FFX-2.exe é
-// recusado em silêncio — o valor guardado continua o anterior, então o
+// recusado em silêncio - o valor guardado continua o anterior, então o
 // eco do config (event GameExeLocation) devolve a UI ao estado válido.
+//
+// No NSW o campo guarda a pasta romfs do dump (NormalizeGameRomfs).
 func (c *AppConfig) SetGameExeLocation(path string) {
+	if c.platform == common.PlatformNSW {
+		normalized, ok := NormalizeGameRomfs(path)
+		if !ok {
+			common.LogVerbose("romfs do Switch recusado (não é dump NSW): %q", path)
+			return
+		}
+		c.gameExeLoc = normalized
+		_ = c.ToJson()
+		return
+	}
 	normalized, ok := NormalizeGameExe(path)
 	if !ok {
 		common.LogVerbose("game exe rejeitado (só FFX.exe/FFX-2.exe): %q", path)

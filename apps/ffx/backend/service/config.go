@@ -44,6 +44,7 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 		SteamGameFilesLocation: config.GetPlatformLocation(common.PlatformSteam),
 		PS3GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS3),
 		PS4GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS4),
+		NSWGameFilesLocation:   config.GetPlatformLocation(common.PlatformNSW),
 		PsarcActive:            psarc.Active,
 		PsarcPath:              psarc.Path,
 		PsarcParts:             psarc.Parts,
@@ -214,9 +215,11 @@ func (c *ConfigService) SetGameLocation(path string) error {
 	service := interactions.NewInteractionService()
 	cfg := service.FFXAppConfig()
 	// Steam lê SEMPRE <app>/data/steam; o .vbf/install fica no GameExeLocation.
-	// O input de pasta do Steam é derivado e não muda a fonte de dados.
-	if cfg.GetPlatform() == common.PlatformSteam {
-		path = filepath.Join(common.GetExecDir(), common.DirData, common.PlatformSteam.String())
+	// O input de pasta do Steam é derivado e não muda a fonte de dados. O NSW
+	// segue a mesma forma: a árvore pristine é <app>/data/nsw e o dump (romfs)
+	// mora no GameExeLocation.
+	if cfg.GetPlatform() == common.PlatformSteam || cfg.GetPlatform() == common.PlatformNSW {
+		path = filepath.Join(common.GetExecDir(), common.DirData, cfg.GetPlatform().String())
 	}
 	// PS3: normaliza o disc root para o USRDIR (onde ficam árvore solta e
 	// .psarc); o input/config passa a mostrar a pasta efetiva.
@@ -289,12 +292,43 @@ func (c *ConfigService) SetExportsLocation(path string) error {
 	return nil
 }
 
+// gameExeDefaultDir devolve a pasta inicial dos seletores do executável/romfs:
+// o caminho atual quando ele existe, senão "" (o sistema escolhe).
+func (c *ConfigService) gameExeDefaultDir() string {
+	current := c.GetGameExeLocation()
+	if current == "" {
+		return ""
+	}
+	if info, err := os.Stat(current); err == nil && !info.IsDir() {
+		current = filepath.Dir(current)
+	}
+	if info, err := os.Stat(current); err == nil && info.IsDir() {
+		return current
+	}
+	return ""
+}
+
 // SelectGameExeFile abre o seletor nativo para escolher o executável do
 // jogo. O filtro é LITERAL — só FFX.exe e FFX-2.exe, sem curinga *.exe —
 // e a escolha é conferida de novo aqui: o diálogo do sistema aceita digitar
 // qualquer nome no campo de arquivo. Devolve "" no cancelamento e numa
 // escolha inválida.
 func (c *ConfigService) SelectGameExeFile() string {
+	// No NSW o campo guarda a pasta romfs do dump: o seletor é de PASTA e a
+	// validação é a do dump do Switch (não há executável no romfs).
+	if common.CurrentPlatform() == common.PlatformNSW {
+		selection := dialog.PickDirectory(
+			"Selecionar a pasta romfs do dump do Switch", c.gameExeDefaultDir())
+		normalized, ok := interactions.NormalizeGameRomfs(selection)
+		if !ok {
+			if selection != "" && c.notifier != nil {
+				c.notifier.NotifyWarn(
+					"Escolha a pasta romfs do dump (…/0100FE500D0CA000/romfs).")
+			}
+			return ""
+		}
+		return normalized
+	}
 	// Abre na pasta do executável atual quando ela ainda existe.
 	defaultDir := ""
 	if current := c.GetGameExeLocation(); current != "" {

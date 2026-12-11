@@ -147,8 +147,8 @@ func FindSources(platform common.Platform, roots ...string) []Source {
 			continue
 		}
 		for _, dir := range containerDirs(root) {
-			if platform == common.PlatformSteam {
-				for _, path := range vbfFiles(dir) {
+			if platform == common.PlatformSteam || platform == common.PlatformNSW {
+				for _, path := range vbfFiles(dir, platform) {
 					add(Source{Kind: KindVBF, Platform: platform, Paths: []string{path}})
 				}
 				continue
@@ -179,8 +179,11 @@ func containerDirs(root string) []string {
 	return []string{root, filepath.Join(root, common.DirData)}
 }
 
-// vbfFiles lista os *.vbf de dir ordenados por nome.
-func vbfFiles(dir string) []string {
+// vbfFiles lista os *.vbf de dir ordenados por nome. No NSW o dump tem mais
+// de um container além dos dois de conteúdo (Common_Data.vbf, metamenu.vbf):
+// os que carregam a árvore de texto/imagem vêm PRIMEIRO, porque a extração
+// usa o primeiro que abre.
+func vbfFiles(dir string, platform common.Platform) []string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -192,8 +195,27 @@ func vbfFiles(dir string) []string {
 		}
 		out = append(out, filepath.Join(dir, e.Name()))
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	sort.Slice(out, func(i, j int) bool {
+		if platform == common.PlatformNSW {
+			ci, cj := isNSWContentVBF(out[i]), isNSWContentVBF(out[j])
+			if ci != cj {
+				return ci
+			}
+		}
+		return out[i] < out[j]
+	})
 	return out
+}
+
+// isNSWContentVBF é true para os containers que carregam a árvore de
+// conteúdo (FFX_Data.vbf/FFX2_Data.vbf) — os demais (Common_Data, metamenu)
+// vêm depois na fila da extração.
+func isNSWContentVBF(path string) bool {
+	switch strings.ToLower(filepath.Base(path)) {
+	case "ffx_data.vbf", "ffx2_data.vbf":
+		return true
+	}
+	return false
 }
 
 // Populate extrai a árvore do container da plataforma para dest. Tenta cada

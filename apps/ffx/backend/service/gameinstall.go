@@ -70,11 +70,15 @@ func (s *GameInstallService) EnsureGameInstallResolved() {
 }
 
 // ValidateGameInstall valida o caminho configurado agora. Steam usa o
-// executável; PS3/PS4 validam a pasta de dados (não há FFX.exe no console).
+// executável; PS3/PS4 validam a pasta de dados (não há FFX.exe no console) e
+// o NSW valida o romfs guardado no campo do executável.
 func (s *GameInstallService) ValidateGameInstall() common.GameInstallValidation {
 	if common.CurrentPlatform() != common.PlatformSteam {
 		if svc := interactions.NewInteractionService(); svc != nil {
 			if cfg := svc.FFXAppConfig(); cfg != nil {
+				if common.CurrentPlatform() == common.PlatformNSW {
+					return s.validate(cfg.GetGameExeLocation())
+				}
 				return s.validate(cfg.GetLocation("GameFilesLocation"))
 			}
 		}
