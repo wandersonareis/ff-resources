@@ -53,5 +53,8 @@ func (FF13Service) SetPlatform(platform string) (config.ConfigSnapshot, error) {
 		core.InvalidateYkd(part)
 		text.InvalidateTextSearch(part)
 	}
+	// O eco avisa as OUTRAS janelas (o chip de plataforma do header principal
+	// mora em outra árvore React que a janela de config).
+	whiteservice.Service{}.EmitAppConfigChanged()
 	return config.Snapshot(), nil
 }
