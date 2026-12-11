@@ -40,6 +40,7 @@ type App struct {
 	psarc   *PsarcService
 	text    *TextService
 	image   *ImageService
+	content *GameContentService
 
 	unsavedMu    sync.Mutex
 	unsavedEdits bool
@@ -79,6 +80,10 @@ func NewApp() *App {
 		psarc:             &PsarcService{meta: meta},
 		text:              &TextService{meta: meta},
 		image:             &ImageService{meta: meta},
+		content: &GameContentService{
+			vbf:   &vbfSource{meta: meta},
+			psarc: &psarcSource{meta: meta},
+		},
 	}
 }
 
@@ -98,6 +103,7 @@ func Services(a *App) []application.Service {
 		application.NewService(a.psarc),
 		application.NewService(a.text),
 		application.NewService(a.image),
+		application.NewService(a.content),
 		application.NewService(&WindowService{}),
 		application.NewService(&LogService{}),
 		application.NewService(&UpdateService{}),

@@ -180,8 +180,8 @@ func (c *ConfigService) SetPlatform(platform string) error {
 	cfg := service.FFXAppConfig()
 	p := common.ParsePlatform(platform)
 
-	cfg.SetPlatform(p) // persiste Platform e aplica SetCurrentPlatform
-	newPath := cfg.GetLocation("GameFilesLocation")
+	cfg.SetPlatform(p) // persiste Platform, sincroniza GameFilesLocation e SetCurrentPlatform
+	newPath := cfg.GetPlatformLocation(p)
 
 	if newPath != "" {
 		newPath = common.EffectiveRoot(newPath, p)
@@ -213,6 +213,11 @@ func (c *ConfigService) SetPlatform(platform string) error {
 func (c *ConfigService) SetGameLocation(path string) error {
 	service := interactions.NewInteractionService()
 	cfg := service.FFXAppConfig()
+	// Steam lê SEMPRE <app>/data/steam; o .vbf/install fica no GameExeLocation.
+	// O input de pasta do Steam é derivado e não muda a fonte de dados.
+	if cfg.GetPlatform() == common.PlatformSteam {
+		path = filepath.Join(common.GetExecDir(), common.DirData, common.PlatformSteam.String())
+	}
 	// PS3: normaliza o disc root para o USRDIR (onde ficam árvore solta e
 	// .psarc); o input/config passa a mostrar a pasta efetiva.
 	path = common.EffectiveRoot(path, cfg.GetPlatform())

@@ -25,20 +25,6 @@ var (
 	interactionOnce     sync.Once
 )
 
-func resolveLocationPath(config IAppConfig, configKey, defaultDirName string) string {
-	if config != nil {
-		if path := config.GetLocation(configKey); path != "" {
-			return path
-		}
-	}
-
-	fa, err := common.NewFileAccessor(defaultDirName)
-	if err != nil {
-		return ""
-	}
-	return fa.ResolvedPath
-}
-
 // resolveTranslatePath resolve a raiz dos artefatos de tradução
 // (<mods>/translated por padrão).
 func resolveTranslatePath(config IAppConfig, modsRoot string) string {
@@ -82,8 +68,28 @@ func defaultAppConfig() *AppConfig {
 // CurrentPlatform). Usado pelo construtor normal e pelo construtor com
 // config customizado (testes/scripts).
 func (s *InteractionService) applyConfig(config IAppConfig) {
-	configured := resolveLocationPath(config, "GameFilesLocation", common.DirData)
 	platform := config.GetPlatform()
+	// A raiz de dados é POR PLATAFORMA e não tem fallback:
+	//   - Steam lê sempre <exec>/data/steam (o .vbf/install fica no
+	//     GameExeLocation); o <exec>/data antigo nunca é usado;
+	//   - PS3/PS4 leem a chave da plataforma (dump/workspace apontado); vazio
+	//     significa "não configurado", não herda o Steam.
+	steamDir := dataPlatformDir(common.GetExecDir(), common.PlatformSteam)
+	var configured string
+	if platform == common.PlatformSteam {
+		configured = steamDir
+	} else {
+		configured = strings.TrimSpace(config.GetPlatformLocation(platform))
+		if configured != "" && sameLocation(configured, steamDir) {
+			loggingService.Warn(
+				"config: %s apontava para a árvore do Steam (%s); ignore e reaponte o dump",
+				platform, configured)
+			configured = ""
+		}
+		if configured == "" {
+			configured = defaultLocations()[common.PlatformLocationKey(platform)]
+		}
+	}
 	// PS3: normaliza para a raiz de dados (USRDIR) quando o usuário apontou
 	// o disc root (PS3_GAME/USRDIR). A árvore solta e o .psarc vivem lá.
 	gameDir := common.EffectiveRoot(configured, platform)
