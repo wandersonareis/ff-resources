@@ -403,3 +403,95 @@ contador na UI. Nenhuma seo de zona por plataforma.## D. Testes
 - Rodada de dedup (ver C.5): trabalho futuro, sem dependncia desta
   correo.
 - Contador/lista de zonas por plataforma (ver C.6).
+---
+
+# Etapa 3 (planejada): gravar filelists EMBUTIDOS alterados no insert
+
+## O gap
+
+Hoje o insert (`InsertBlobs`) faz duas coisas: appenda o blob novo no white
+bin e reponta a entrada no filelist dono dela. O passo 5 de writer.go s
+grava filelists que existem como ARQUIVO em disco (`plan.order`).
+
+Um filelist de ZONA no existe em disco: ele  um blob DENTRO do white bin
+global (`filelist_z000u` vive dentro de `white_imgu.win32.bin`, e o arquivo
+em `white_data/zone/`  s o bin de contedo). Quando o usurio edita um .ztr
+de zona:
+
+1. o blob novo  appendado em `white_z000u_img.win32.bin` (ok);
+2. a entrada dentro do `filelist_z000u` embutido precisa ser repontada — e
+   no h arquivo para gravar. O repontamento  PERDIDO.
+
+Resultado: a traduo entra no bin, mas o jogo (e o app) continuam lendo o
+endereo antigo — a alterao no tem efeito, e o "reverter" no tem o que
+desfazer.
+
+## Modelo proposto: re-append em cadeia
+
+O formato do FF13 j  uma cadeia de "endereo no pai": o comentrio do
+writer.go descreve exatamente isso ("subindo a cadeia at o"). A etapa
+estende a cadeia para os ndices EMBUTIDOS:
+
+1. append do .ztr no bin da zona (`white_z000u_img`) -> pos/size novos;
+2. extrair o `filelist_z000u` embutido do bin global para a memria,
+   repontar a entrada nele;
+3. caber no slot original (mesmo tamanho ou menor, com padding)?
+   - sim -> gravar in-place no offset do ndice embutido;
+   - no -> append o filelist repontado no FIM do bin global
+     (`white_imgu`) e repontar a entrada do PAI que aponta para
+     `zone/filelist_z000u`;
+4. o pai pode ser disco (nvel 0) ou embutido (nvel 1) -> repetir 2-3 subindo
+   at o nvel 0, que  arquivo e j  gravado hoje;
+5. o ledger registra cada nvel: bin appendado + identidade do ndice
+   (`bin#virtual`), para o restore saber o que desfazer.
+
+## Decises que precisam de escolha
+
+**A. In-place quando cabe vs. sempre append.**
+In-place: dois caminhos de cdigo, mais testes, mas no cresce o bin a cada
+insert. Sempre append: um caminho s, idempotente e simples, mas cada
+alterao de zona grava uma nova cpia do filelist inteiro (o bin global
+cresce; nas vrias edies isso vira dezenas de MB). A medio nos dumps vale
+fazer antes: quantos % dos inserts cabem no slot (o filelist de zona s
+muda o endereo de UMA entrada — o tamanho do registro  fixo, então o
+tamanho do arquivo NO muda; ele s cresce se o nmero de entradas mudar, e o
+insert no cria entradas). Se o tamanho  fixo, o in-place  sempre possvel e
+a resposta  A-in-place.
+
+**B. Onde guardar o backup do ndice embutido.**
+Para o restore, o arquivo em branco precisa dos bytes originais do
+`filelist_z000u` embutido. Proposta:
+`mods/<plataforma>/[diskN/]partN/.filelist-backup/<bin>#zone/filelist_z000u`
+(mesmo padro do backup de filelist de disco, com o `#` codificado).
+
+**C. Restore.**
+Dois casos, simtricos ao insert:
+- append -> truncar o bin global no tamanho do snapshot (o
+  `rollbackBins` j faz isso: ele tem o snapshot de comprimento);
+- in-place -> regravar os bytes originais do ndice (do backup de B).
+
+**D. Disco.**
+O bin da zona e o bin global pertencem a um disco: o append tem de ir no
+bin daquele disco (j coberto por `ResolveDiscos`). O ledger passa a ser por
+disco tambm (`mods/<plataforma>/diskN/partN/filelist-inserts.dat`) — hoje
+ o caminho  por part, e com disco ele precisa da dimenso.
+
+**E. O que NO muda.**
+O import de TEXTO no  afetado: ele grava em mods/ e o app serve por cima.
+S o insert (que gruda no bin do jogo) passa pela corrente.
+
+## Testes
+
+- fixture sinttica: filelist embutido dentro de um bin (2 nveis), insert
+  que caiba no slot e insert que no caiba;
+- round-trip: insert -> restore devolve o bin e o ndice embutido ao estado
+  pristine (comparao byte a byte);
+- teste real opt-in com o dump (env `FF13_PS3_ROOT`/`FF13_X360_ROOT`);
+- o critrio de aceite  o que motivou a etapa: editar um .ztr de zona,
+  inserir, e o app passar a mostrar o texto novo (antes: continuava o
+  antigo).
+
+## Fora de escopo
+
+- Otimizar o crescimento do bin (poltica de GC/merge de appends).
+- Criar entradas novas em filelist (o formato no permite; s reponta).
