@@ -22,7 +22,7 @@ func TestResolvePathModsFirst(t *testing.T) {
 	}()
 
 	rel := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
-	modPath := filepath.Join(gameFiles, "mods", rel)
+	modPath := ModsPathFor(rel)
 	dataPath := filepath.Join(gameFiles, rel)
 	if err := os.MkdirAll(filepath.Dir(modPath), 0755); err != nil {
 		t.Fatal(err)

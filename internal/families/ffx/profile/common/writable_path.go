@@ -39,13 +39,6 @@ func CheckWritablePath(path string) error {
 	if withinDir(ModsRoot(), target) {
 		return nil
 	}
-	// Layout antigo do Steam: <gamefiles>/mods continua aceito (é o mesmo
-	// overlay, só sem o subtree da plataforma).
-	for _, legacy := range legacyModsRoots() {
-		if withinDir(legacy, target) {
-			return nil
-		}
-	}
 	if GameFilesRoot == "" {
 		return nil
 	}

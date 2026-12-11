@@ -47,20 +47,10 @@ func ActivePsarc() *psarc.Set {
 	return activePsarc
 }
 
-// ReopenPsarcForRoot fecha o overlay atual e abre o(s) PSARC da VERSÃO ativa
-// na raiz apontada (pasta do jogo/USRDIR, PS3_GAME ou o próprio disc root).
-// No PS4 abre TODAS as partes, em ordem natural, como um conjunto só. Sem
-// archive correspondente, o app segue na árvore extraída em disco.
-func ReopenPsarcForRoot(root string, version GameVersion) {
-	if strings.TrimSpace(root) == "" {
-		ClosePsarcArchive()
-		return
-	}
-	platform := CurrentPlatform()
-	if platform == PlatformSteam {
-		ClosePsarcArchive()
-		return
-	}
+// psarcCandidateSets devolve os conjuntos PSARC candidatos da VERSÃO na raiz
+// apontada, na ordem de busca (raiz, data/, PS3_GAME/USRDIR, USRDIR). Um
+// conjunto por pasta; o primeiro que ABRIR vira o overlay.
+func psarcCandidateSets(root string, version GameVersion) [][]string {
 	root = filepath.Clean(root)
 	if st, err := os.Stat(root); err == nil && !st.IsDir() {
 		root = filepath.Dir(root)
@@ -72,6 +62,7 @@ func ReopenPsarcForRoot(root string, version GameVersion) {
 	if d, ok := FindEntryCI(root, "USRDIR"); ok {
 		dirs = append(dirs, d)
 	}
+	out := make([][]string, 0, len(dirs))
 	seen := map[string]bool{}
 	for _, dir := range dirs {
 		key := strings.ToLower(filepath.Clean(dir))
@@ -81,7 +72,7 @@ func ReopenPsarcForRoot(root string, version GameVersion) {
 		seen[key] = true
 
 		var paths []string
-		if platform == PlatformPS4 {
+		if CurrentPlatform() == PlatformPS4 {
 			paths = PS4PartPaths(dir, version)
 			// Repack do PS4 pode ter gerado o arquivo único: aceita como
 			// fallback (mesmo leitor, sem partes).
@@ -93,9 +84,72 @@ func ReopenPsarcForRoot(root string, version GameVersion) {
 		} else if p, ok := PS3PsarcPath(dir, version); ok {
 			paths = []string{p}
 		}
-		if len(paths) == 0 {
-			continue
+		if len(paths) > 0 {
+			out = append(out, paths)
 		}
+	}
+	return out
+}
+
+// samePsarcPaths compara o conjunto ativo com um candidato, sem caixa
+// (Windows) e com caminho limpo.
+func samePsarcPaths(active, candidate []string) bool {
+	if len(active) != len(candidate) {
+		return false
+	}
+	for i := range active {
+		if !strings.EqualFold(filepath.Clean(active[i]), filepath.Clean(candidate[i])) {
+			return false
+		}
+	}
+	return true
+}
+
+// RefreshPsarcForRoot reabre o overlay da árvore quando o conjunto ativo não
+// corresponde mais à raiz/versão. É o gate do RELOAD: o usuário pode ter
+// renomeado/movido o PSARC com o app aberto (o arquivo ausente no boot deixa
+// `ActivePsarc()` nil e `ListRoots` vazio para sempre).
+//
+// Diferente de ReopenPsarcForRoot, NÃO fecha nem relê o TOC quando o conjunto
+// aberto já é um dos candidatos — o reload pode ser chamado várias vezes.
+func RefreshPsarcForRoot(root string, version GameVersion) {
+	if strings.TrimSpace(root) == "" || CurrentPlatform() == PlatformSteam {
+		ClosePsarcArchive()
+		return
+	}
+	sets := psarcCandidateSets(root, version)
+	if len(sets) == 0 {
+		ClosePsarcArchive()
+		return
+	}
+	if cur := ActivePsarc(); cur != nil {
+		for _, candidate := range sets {
+			if samePsarcPaths(cur.Paths(), candidate) {
+				return
+			}
+		}
+	}
+	ReopenPsarcForRoot(root, version)
+}
+
+// ReopenPsarcForRoot fecha o overlay atual e abre o(s) PSARC da VERSÃO ativa
+// na raiz apontada (pasta do jogo/USRDIR, PS3_GAME ou o próprio disc root).
+// No PS4 abre TODAS as partes, em ordem natural, como um conjunto só. Sem
+// archive correspondente, o app segue na árvore extraída em disco.
+func ReopenPsarcForRoot(root string, version GameVersion) {
+	if strings.TrimSpace(root) == "" {
+		ClosePsarcArchive()
+		return
+	}
+	if CurrentPlatform() == PlatformSteam {
+		ClosePsarcArchive()
+		return
+	}
+	root = filepath.Clean(root)
+	if st, err := os.Stat(root); err == nil && !st.IsDir() {
+		root = filepath.Dir(root)
+	}
+	for _, paths := range psarcCandidateSets(root, version) {
 		set, err := psarc.OpenSet(paths)
 		if err != nil {
 			loggingService.Warn("psarc: não abriu %s: %v", strings.Join(paths, ", "), err)

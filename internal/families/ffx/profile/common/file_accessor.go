@@ -135,18 +135,6 @@ func ModsPathFor(rel string) string {
 	return modsLayout().PathFor(rel)
 }
 
-// legacyModsPaths são os caminhos do layout ANTIGO (antes do ModsRoot por
-// plataforma). Só valem para o Steam — o store antigo foi montado lá, e ler
-// o legado no PS3 misturaria bytes de outra plataforma.
-func legacyModsPaths(rel string) []string {
-	rel = filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
-	var out []string
-	for _, root := range legacyModsRoots() {
-		out = append(out, filepath.Join(root, rel))
-	}
-	return out
-}
-
 // SetModsEnabled liga/desliga a preferência mods-first da resolução de
 // caminhos (FileAccessor + loaders de binário). O valor vem do config
 // (EnableMods) e é aplicado no bootstrap da aplicação.
@@ -220,54 +208,20 @@ func getRealFile(path string) string {
 }
 
 // getModdedFile resolve a LEITURA de um caminho relativo no overlay de
-// tradução: primeiro o subtree da plataforma ativa
-// (<mods>/<plataforma>/<rel>); no Steam, cai no layout antigo
-// (<gamefiles>/mods/<rel> e <mods>/<rel>) porque é lá que o store histórico
-// foi montado. No PS3 o legado NÃO é lido: o mesmo caminho guardaria bytes de
-// outra plataforma.
+// tradução: SEMPRE o subtree da plataforma ativa (<mods>/<plataforma>/<rel>).
+// O layout antigo (sem pasta de plataforma) não é lido: o mesmo caminho
+// guardaria bytes de outra plataforma.
 func getModdedFile(path string) string {
 	rel := filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(path, "\\", "/"), "/"))
-	current := filepath.Join(ModsDirFor(), rel)
-	if fileExists(current) {
-		return current
-	}
-	for _, legacy := range legacyModsPaths(rel) {
-		if fileExists(legacy) {
-			return legacy
-		}
-	}
-	return current
+	return filepath.Join(ModsDirFor(), rel)
 }
 
 // ResolveModsCIPath resolve um caminho relativo no overlay mods/ com a CAIXA
-// REAL do disco, incluindo o fallback do layout antigo (Steam). É o
-// equivalente CI de getModdedFile.
+// REAL do disco, sempre no subtree da plataforma ativa. Sem fallback para o
+// layout antigo.
 func ResolveModsCIPath(rel string) (string, bool) {
 	rel = filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
-	if p, ok := resolvePathCIFrom(ModsDirFor(), rel); ok {
-		return p, true
-	}
-	for _, legacyRoot := range legacyModsRoots() {
-		if p, ok := resolvePathCIFrom(legacyRoot, rel); ok {
-			return p, true
-		}
-	}
-	return "", false
-}
-
-// legacyModsRoots são as raízes do layout ANTIGO (ver legacyModsPaths).
-func legacyModsRoots() []string {
-	if CurrentPlatform() != PlatformSteam {
-		return nil
-	}
-	var out []string
-	if GameFilesRoot != "" {
-		out = append(out, filepath.Join(GameFilesRoot, ModsFolderName))
-	}
-	if root := ModsRoot(); root != "" && (len(out) == 0 || !strings.EqualFold(root, out[0])) {
-		out = append(out, root)
-	}
-	return out
+	return resolvePathCIFrom(ModsDirFor(), rel)
 }
 
 // WriteBytesToFileAnywhere writes a slice of integers as bytes to a file
@@ -378,27 +332,36 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 		}
 	}
 	// Overlay do PSARC (PS3): arquivo ou diretório que só existe no archive.
+	//
+	// O STAT vem antes da leitura: `psarcReadEntry` descomprime a entrada
+	// inteira, e quem só quer existência/tamanho (a árvore, os inventários de
+	// data/ vs mods/) pagaria dezenas de milhares de descompressões por
+	// listagem — no PS3 o `data/` local costuma estar vazio e TODA consulta
+	// caía no archive. `psarcStat` é consulta de índice (mapa), então o
+	// accessor nasce só com o stat e o payload é lido sob demanda em
+	// ReadBytes.
 	if !exists && !src.IsVbfSource() && src != SourceMods {
-		if data, ok := psarcReadEntry(path); ok {
+		if size, isDir, ok := psarcStat(path); ok {
+			if isDir {
+				return FileAccessor{
+					RootPath:     path,
+					ResolvedPath: resolvedPath,
+					Info:         psarcFileInfo{name: filepath.Base(path), dir: true, mod: psarcModTime()},
+					Exists:       true,
+					psarc:        true,
+					source:       src,
+				}, nil
+			}
 			return FileAccessor{
 				RootPath:     path,
 				ResolvedPath: "psarc:" + filepath.ToSlash(path),
-				Info:         psarcFileInfo{name: filepath.Base(path), size: int64(len(data)), mod: psarcModTime()},
-				Size:         int64(len(data)),
-				Exists:       true,
-				mem:          data,
-				psarc:        true,
-				source:       src,
-			}, nil
-		}
-		if _, isDir, ok := psarcStat(path); ok && isDir {
-			return FileAccessor{
-				RootPath:     path,
-				ResolvedPath: resolvedPath,
-				Info:         psarcFileInfo{name: filepath.Base(path), dir: true, mod: psarcModTime()},
-				Exists:       true,
-				psarc:        true,
-				source:       src,
+				Info:         psarcFileInfo{name: filepath.Base(path), size: int64(size), mod: psarcModTime()},
+				// Size do índice é o tamanho DESCOMPRIMIDO (o mesmo que a
+				// leitura devolvia antes) — leitores de tamanho não mudam.
+				Size:   int64(size),
+				Exists: true,
+				psarc:  true,
+				source: src,
 			}, nil
 		}
 	}
@@ -449,6 +412,18 @@ func (f *FileAccessor) Source() FileSource { return f.source }
 func (f *FileAccessor) ReadBytes() ([]byte, error) {
 	if f.vbf || f.psarc {
 		if f.mem == nil {
+			// PSARC lê SOB DEMANDA: o accessor nasceu só com o stat (ver
+			// NewFileAccessorFrom) e ninguém tinha pago a descompressão. A
+			// primeira leitura materializa e memoiza; as seguintes são de
+			// memória. `.vbf` continua exigindo o payload já resolvido.
+			if f.psarc {
+				data, ok := psarcReadEntry(f.RootPath)
+				if !ok {
+					return nil, ErrVbfMissing
+				}
+				f.mem = data
+				return f.mem, nil
+			}
 			return nil, ErrVbfMissing
 		}
 		return f.mem, nil

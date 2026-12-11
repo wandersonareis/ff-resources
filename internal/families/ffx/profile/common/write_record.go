@@ -83,11 +83,11 @@ func recordWrite(path string, n int, err error) {
 // padrão nas 8 raízes de idioma (e twin bins de eventtable também), e sem
 // tirar a raiz cada localização viraria uma linha própria.
 func ModsRelative(version GameVersion, path string) (loc, pattern string) {
-	roots := legacyModsRoots()
-	// O grafo de escrita do app é o subtree da plataforma ativa; o layout
-	// antigo (Steam) entra como raiz extra para o log continuar agrupando.
+	var roots []string
+	// O grafo de escrita do app é o subtree da plataforma ativa; não há mais
+	// raiz legada (o layout antigo sem plataforma deixou de ser lido).
 	if dir := ModsDirFor(); dir != "" {
-		roots = append([]string{dir}, roots...)
+		roots = append(roots, dir)
 	}
 	for _, root := range roots {
 		for _, code := range SupportedLanguageCodes() {
