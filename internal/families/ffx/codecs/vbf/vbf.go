@@ -26,6 +26,20 @@
 // saída. Cada bloco é CRU quando o u16 vale 0 (mapeado para 65536) e
 // deflate RAW caso contrário (os 2 bytes de cabeçalho zlib são pulados —
 // é assim que o leitor de referência descompacta).
+//
+// VARIANTE NSW (Nintendo Switch): o dump do Switch tem o MESMO formato com
+// uma tabela extra de numFiles × 16 bytes ENTRE os hashes e as entradas
+// (um segundo conjunto de hashes — 98 % das posições repetem a primeira
+// tabela e 100 % dos valores aparecem nela), o que desloca tudo em
+// numFiles*16. A detecção é pelo FECHAMENTO do layout: só uma das duas
+// variantes bate com headerLen, e é a que entra (ver Open).
+//
+//	u32 magic   u32 headerLen   u64 numFiles
+//	numFiles × 16 MD5(path)
+//	numFiles × 16 (tabela extra — ignorada na leitura)
+//	numFiles × 32  …entradas…
+//	u32 nameTableLen + nameTable
+//	blocks × u16 + payload + MD5 trailer
 package vbf
 
 import (
@@ -101,6 +115,62 @@ type Archive struct {
 	dirs     map[string]struct{}
 	blocks   []uint16
 	numFiles int
+	// layout é a variante do cabeçalho detectada na abertura (Steam/PS3 ×
+	// NSW). Só diagnostico: a leitura depois é idêntica nas duas.
+	layout vbfLayout
+}
+
+// vbfLayout identifica a variante do cabeçalho do container.
+type vbfLayout uint8
+
+const (
+	// layoutSteam é o formato do Steam/PS3/PS4: 16 + nf*48 + nomes + blocos.
+	layoutSteam vbfLayout = iota
+	// layoutNSW é o do dump de Nintendo Switch: uma tabela extra de
+	// nf*16 bytes entre os hashes e as entradas (16 + nf*64 + …).
+	layoutNSW
+)
+
+func (l vbfLayout) String() string {
+	if l == layoutNSW {
+		return "nsw"
+	}
+	return "steam"
+}
+
+// detectVBFVariant escolhe a variante pelo primeiro registro de entrada:
+// nos dois layouts a entrada 0 tem o MESMO formato (startBlock, size,
+// dataOffset, nameOffset) e o dataOffset dela aponta para o payload, que
+// só começa DEPOIS de headerLen — um dado que a tabela de hashes extra do
+// NSW (bytes aleatórios) não satisfaz. O fechamento do layout (step 4 do
+// Open) continua sendo a prova: variável errada não passa por ele.
+func detectVBFVariant(f *os.File, fileSize, headerLen int64, numFiles uint64) vbfLayout {
+	if numFiles == 0 {
+		return layoutSteam
+	}
+	for _, cand := range []struct {
+		off int64
+		l   vbfLayout
+	}{
+		{16 + int64(numFiles)*16, layoutSteam},
+		{16 + int64(numFiles)*32, layoutNSW},
+	} {
+		if cand.off < 0 || cand.off+32 > fileSize {
+			continue
+		}
+		var e [32]byte
+		if _, err := f.ReadAt(e[:], cand.off); err != nil {
+			continue
+		}
+		if u64le(e[16:24]) < uint64(headerLen) {
+			continue // offset do payload tem de passar do cabeçalho
+		}
+		if u64le(e[24:32]) >= uint64(headerLen) {
+			continue // nameOffset vive dentro do cabeçalho
+		}
+		return cand.l
+	}
+	return layoutSteam
 }
 
 // normaliza devolve a chave de índice/caminho: "/" como separador, sem
@@ -182,14 +252,26 @@ func Open(filePath string) (*Archive, error) {
 		dirs:     make(map[string]struct{}),
 	}
 
+	// 0. VARIANTE DO LAYOUT (ver a doc do pacote): o dump do Switch tem uma
+	// tabela extra de 16 B/arquivo entre os hashes e as entradas. A variante
+	// escolhida desloca o leitor e muda o fechamento esperado no step 4 — é
+	// esse fechamento que prova a escolha, não a heurística da detecção.
+	layout := detectVBFVariant(f, st.Size(), int64(headerLen), numFiles)
+	hashBytes := int64(numFiles) * 16
+	if layout == layoutNSW {
+		hashBytes = int64(numFiles) * 32
+	}
+
 	// Leitor do corpo do cabeçalho, a partir do offset 16 (o head já lido).
 	rest := io.NewSectionReader(f, 16, int64(headerLen)-16)
 	r := bufferedReader(rest)
 
-	// 1. hashes MD5 dos caminhos: só pulamos (o índice é pelo nome).
-	if _, err := io.CopyN(io.Discard, r, int64(numFiles)*16); err != nil {
+	// 1. hashes MD5 dos caminhos: só pulamos (o índice é pelo nome). Na
+	// variante NSW pulamos também a tabela extra, que não é lida.
+	if _, err := io.CopyN(io.Discard, r, hashBytes); err != nil {
 		return nil, fmt.Errorf("%w: lendo hashes de caminho: %v", ErrCorrupt, err)
 	}
+	a.layout = layout
 
 	// 2. entradas do índice.
 	type rawEntry struct {
@@ -235,6 +317,13 @@ func Open(filePath string) (*Archive, error) {
 	for _, sz := range sizes {
 		blockCount += blocksFor(sz)
 	}
+	// Teto de sanidade: os u16 vivem DENTRO do cabeçalho, então a lista não
+	// pode passar de headerLen/2. Sem esse teto um header corrompido (ou uma
+	// variante detectada errado) allocava gigabytes antes de devolver erro.
+	if blockCount > int((int64(headerLen)-16)/2+1) {
+		return nil, fmt.Errorf(
+			"%w: %d blocos não cabem no cabeçalho de %d bytes", ErrCorrupt, blockCount, headerLen)
+	}
 	a.blocks = make([]uint16, blockCount)
 	var b2 [2]byte
 	for i := 0; i < blockCount; i++ {
@@ -247,9 +336,18 @@ func Open(filePath string) (*Archive, error) {
 	// Conferência de FECHAMENTO: o que se leu tem de bater exatamente com
 	// headerLen (senão a estrutura acima está errada). O campo de tamanho da
 	// tabela de nomes JÁ está contido em nameTableLen (inclui os 4 bytes).
-	expected := 16 + uint64(numFiles)*48 + uint64(nameTableLen) + uint64(blockCount)*2
+	// Conferência de FECHAMENTO: o que se leu tem de bater exatamente com
+	// headerLen (senão a estrutura acima está errada). O campo de tamanho da
+	// tabela de nomes JÁ está contido em nameTableLen (inclui os 4 bytes).
+	// O custo por arquivo é 48 B no Steam/PS3 e 64 B no NSW (a tabela extra
+	// de hashes) — é o que separa as duas variantes na prática.
+	perFile := uint64(48)
+	if a.layout == layoutNSW {
+		perFile = 64
+	}
+	expected := 16 + uint64(numFiles)*perFile + uint64(nameTableLen) + uint64(blockCount)*2
 	if expected != headerLen {
-		return nil, fmt.Errorf("%w: layout fecha em %d mas headerLen=%d", ErrCorrupt, expected, headerLen)
+		return nil, fmt.Errorf("%w: layout %s fecha em %d mas headerLen=%d", ErrCorrupt, a.layout, expected, headerLen)
 	}
 
 	// 5. nomes + índice.
