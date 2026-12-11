@@ -9,14 +9,15 @@ Plano na branch `ff13-platforms`, seguindo o modelo já validado no FFX
 Separar os dados do Pulse por **plataforma de origem** — `win32` (Steam),
 `ps3` e `x360` — sem duplicar o app:
 
-- árvore pristine por plataforma: Steam mantém `data/partN`; consoles usam
-  `data/ps3/partN` e `data/x360/partN`;
-- traduções por plataforma: Steam mantém `mods/partN`; consoles usam
-  `mods/ps3/partN` e `mods/x360/partN`;
-- raiz de instalação por part **e** plataforma no config;
-- detecção da plataforma pela raiz (marcadores de filelist/white bin) e
-  escolha explícita na UI;
-- config antiga continua válida: o layout Steam não se move.
+- árvore pristine por plataforma, UNIFORME para as trs: data/<plataforma>/partN;
+- tradues por plataforma, igualmente: mods/<plataforma>/partN;
+- dimenso `discN` s onde a verso tem mais de um disco conhecido:
+  `data/<plataforma>/diskN/partN` e `mods/<plataforma>/diskN/partN`;
+- raiz de instalao por part **e** plataforma no config;
+- deteco da plataforma pela raiz (marcadores de filelist/white bin) e
+  escolha explcita na UI;
+- migrao nica do layout antigo: `data/partN` -> `data/steam/partN` e
+  `mods/partN` -> `mods/steam/partN` (LayoutVersion, uma vez s).
 
 ## 2. Estado atual e lacunas
 
@@ -42,8 +43,9 @@ Separar os dados do Pulse por **plataforma de origem** — `win32` (Steam),
    para `mods/<plataforma>/...`.
 
 > Adaptação no FF13: o Steam **não** ganha a subpasta `steam/` — o layout
-> histórico (`data/partN`, `mods/partN`) é preservado para não mover dados de
-> usuários nem quebrar fixtures. Consoles nascem em `data/ps3|data/x360`.
+> No FF13 a regra e UNIFORME: Steam tambem ganha data/steam/ e
+> mods/steam/. A migracao ocorre uma vez (LayoutVersion) e o que fica em
+> data/partN e movido, nao copiado - o app nao le mais o caminho antigo.
 
 ## 4. Arquitetura proposta (FF13)
 
@@ -65,22 +67,29 @@ Separar os dados do Pulse por **plataforma de origem** — `win32` (Steam),
 
 - `Platform string`;
 - `Roots map[string]string` com chave `"<part>|<platform>"` (ex.:
-  `"part1|ps3"`), mantendo `"part1"` como chave do Steam;
-- `RootFor`/`SetRootFor` centralizam a regra da chave.
+  `"part1|ps3"`, `"part1|x360"`); a chave `"part1"` deixou de ser lida;
+- `RootFor`/`SetRootFor` centralizam a regra da chave;
+- `LayoutVersion int` + migrao nica, uma vez s.
 
-Não há migração de diretórios: o layout Steam é o histórico e as pastas de
-console são novas. O `LayoutVersion` fica de fora desta rodada justamente
-porque nada precisa ser movido; raízes antigas continuam valendo para
-`win32`.
+Migrao (`LayoutVersion` 1 do FF13, que ainda no tem o campo):
+
+- `data/partN` -> `data/steam/partN`;
+- `mods/partN` -> `mods/steam/partN`;
+- `mods/translated`, `mods/edits` e os ledgers acompanham o disco/part de
+  origem (ver C.4);
+- aps migrar, o caminho antigo no lido de novo.
 
 `profile/config`:
 
-- `DataRoot(kind)` devolve `data`/`mods` no Steam e `data/ps3`,
-  `data/mods/ps3` (idem `x360`) nos consoles;
-- `PartRoot(kind, part)` usa a plataforma ativa;
-- `GameRoot(part)` consulta a raiz da part **na plataforma ativa**;
-- `SetPlatform` persiste a escolha e sincroniza `common.CurrentPlatform`.
-
+- `DataRoot(kind, platform)` devolve `data/<plataforma>` /
+  `mods/<plataforma>` para as trs plataformas, sem exceo;
+- `PartRoot(kind, part)` ganha a dimenso disco:
+  `PartRoot(kind, part, disc)` devolve
+  `data/<plataforma>/[diskN/]partN` (disco vazio = nico);
+- `GameRoot(part, platform)` consulta a raiz da part na plataforma ativa;
+- `SetPlatform` persiste a escolha e sincroniza `common.CurrentPlatform`;
+- helpers de escrita (espelhando o FFX): `ModsPathFor`,
+  `ModsPathForSource`, `ModsExportsDir`, `CheckWritablePath`.
 ### 4.3 Parts e filelists
 
 `profile/parts.Part` ganha as regras por plataforma (via
@@ -283,74 +292,97 @@ Cada plataforma registra o seu layout:
    conhecidos, para os bins de zona serem cobertos.
 5. `DiscoverFilelistsWith` consumindo o mesmo resultado (sem BFS às cegas).
 
-### C.4 Multi-disco (X360): dados e mods passam a ter `discN`
+### C.4 Multi-disco: dados e mods passam a ter `discN`
 
-Medido no dump: part1 X360 tem **3 discos complementares** —
-`Disc 1` (5 bins de zona), `Disc 2` (5), `Disc 3` (12), sem sobreposição.
+Medido no dump: part1 X360 tem **3 discos complementares** -
+`Disc 1` (5 bins de zona), `Disc 2` (5), `Disc 3` (12), sem sobreposio.
 Cada disco tem o marcador `white_data/sys/filelistu.x360.bin`. part2 X360
-tem **1** pasta só (não é multi-disco).
+tem **1** pasta s (no multi-disco).
 
-Quem tem mais de um disco conhecido hoje: **só part1 x360**. Steam (win32),
-PS3 e as demais parts continuam com um único conjunto.
+Quem tem mais de um disco conhecido hoje: **s part1 x360**.
 
-#### C.4.1 Um diretório por part/plataforma, discos descobertos pelo app
+#### C.4.1 Um diretrio por part/plataforma, discos descobertos pelo app
 
-A chave do config aponta para a pasta que **contém** os discos. O layout
-descobre os discos pelo marcador e um disco solto continua válido (a própria
+A chave do config aponta para a pasta que **contm** os discos. O layout
+descobre os discos pelo marcador e um disco solto continua vlido (a prpria
 raiz satisfaz o marcador).
 
-#### C.4.2 O layout em disco ganha a dimensão `discN`
+#### C.4.2 O layout em disco ganha a dimenso `discN`
 
 ```
-data/<plataforma>/<discN>/partN/        (só onde há >1 disco)
-mods/<plataforma>/<discN>/partN/        (divisão igual, espelhando data)
+data/<plataforma>/<discN>/partN/        (s onde h >1 disco)
+mods/<plataforma>/<discN>/partN/        (diviso igual, espelhando data)
 ```
 
-Exemplo real do part1 x360:
+Exemplo:
 
 ```
-data/x360/disc1/part1/zone/z000u/…      (original do disco 1)
-data/x360/disc2/part1/zone/z100u/…      (original do disco 2)
-data/x360/disc3/part1/zone/z200u/…      (original do disco 3)
+data/steam/part1/zone/z000u/.           (Steam, disco nico)
+data/ps3/part1/zone/z000u/.             (PS3, disco nico)
+data/x360/disc1/part1/zone/z000u/.      (X360, disco 1)
+data/x360/disc2/part1/zone/z100u/.      (X360, disco 2)
+data/x360/disc3/part1/zone/z200u/.      (X360, disco 3)
 
-mods/x360/disc1/part1/zone/z000u/…      (tradução do disco 1)
-mods/x360/disc2/part1/zone/z100u/…      (tradução do disco 2)
-mods/x360/disc3/part1/zone/z200u/…      (tradução do disco 3)
+mods/steam/part1/.                      (traduo Steam)
+mods/ps3/part1/.                        (traduo PS3)
+mods/x360/disc1/part1/.                 (traduo do disco 1)
+mods/x360/disc2/part1/.                 (traduo do disco 2)
+mods/x360/disc3/part1/.                 (traduo do disco 3)
 ```
 
-E o que **não** muda:
+Tabela completa (antes -> depois):
 
-| | antes | depois |
-|---|---|---|
-| part1/2/3 em win32 | `data/partN` | `data/partN` (igual) |
-| part1/2/3 em ps3 | `data/ps3/partN` | `data/ps3/partN` (igual) |
-| part2 em x360 | `data/x360/part2` | `data/x360/part2` (disco único) |
-| part1 em x360 | `data/x360/part1` | `data/x360/disc{1,2,3}/part1` |
+| part | plataforma | antes | depois |
+|---|---|---|---|
+| 1,2,3 | win32 | `data/partN` | `data/steam/partN` |
+| 1 | ps3 | `data/ps3/part1` | `data/ps3/part1` (disco nico) |
+| 2 | ps3 | `data/ps3/part2` | `data/ps3/part2` |
+| 1 | x360 | `data/x360/part1` | `data/x360/disc{1,2,3}/part1` |
+| 2 | x360 | `data/x360/part2` | `data/x360/part2` (disco nico) |
 
-Consequência: `mods/x360/disc1/part1/filelist-inserts.dat` e os binários
-traduzidos passam a ser por disco — coerente, porque o white bin que recebe
-o insert pertence a um disco específico.
+Consequncia: `mods/x360/disc1/part1/filelist-inserts.dat` e os binrios
+traduzidos passam a ser por disco - coerente, porque o white bin que recebe
+o insert pertence a um disco especfico. A separao tambm deixa explcito para
+o usurio **o que veio de que disco**, e portanto **o que j foi completado**
+e o que ainda falta.
 
-#### C.4.3 Onde o disco aparece para o usuário
+#### C.4.3 Onde o disco aparece para o usurio
 
-**Na árvore dos filelists** (o sidebar que hoje lista `filelistu (inglês)`,
-`Zone`, …), o disco vira um nível de agrupamento:
+**Na rvore dos filelists** (o sidebar que hoje lista `filelistu (ingls)`,
+`Zone`, .), o disco vira um nvel de agrupamento:
 
 ```
-filelist_scre (inglês)
-├── Disc 1 › z000u, z002u, z004u
-├── Disc 2 › z100u, z101u
-└── Disc 3 › z200u, z201u
+filelist_scre (ingls)
+ Disc 1 > z000u, z002u, z004u
+ Disc 2 > z100u, z101u
+ Disc 3 > z200u, z201u
 ```
 
-E o mesmo agrupamento na árvore de **data** (a cópia extraída), espelhando
-o caminho em disco — assim o que a UI mostra é literalmente o que existe em
+E o mesmo agrupamento na rvore de **data** (a cpia extrada), espelhando o
+caminho em disco - assim o que a UI mostra literalmente o que existe em
 `data/x360/discN/partN`.
 
-**Fora do chip, fora da lista de zonas**: nenhum contador de disco no header
-(ele continua mostrando só a plataforma, como já implementado).
+**Fora do chip**: nenhum contador de disco no header - ele continua
+mostrando s a plataforma (como j implementado).
 
-## D. Testes
+### C.5 Dedup: em sesso prpria, no bloqueia esta
+
+O app j tem dedup por payload; a rodada de disco **no precisa** dele para
+funcionar:
+
+- **`data/` carregado completo**: o dedup pode rodar imediato (a extrao j
+  traz o contedo inteiro, ento a comparao de payload  possvel sem clique);
+- **filelist**: o dedup continua ocorrendo no que **carregado no clique** -
+  a descoberta carrega os ndices, mas s extrai o binrio quando o usurio
+  abre o n, e  a que o hash de payload existe.
+
+Fica registrado como trabalho futuro, sem dependir desta correo.
+
+### C.6 Zonas: sem tratamento especial
+
+Zonas so mais um tipo de arquivo/registro: carregam como os demais, e a
+falta de par vira **registro de log** (como j acontece hoje), no lista nem
+contador na UI. Nenhuma seo de zona por plataforma.## D. Testes
 
 - fixture sintética por layout (2 disco => 3 discos, `sys2` duplicado,
   `udp` vazio) — nada de dado de jogo no git;
@@ -363,11 +395,11 @@ o caminho em disco — assim o que a UI mostra é literalmente o que existe em
 
 ## E. Fora de escopo
 
-- Corrigir o diagnóstico em si é o objetivo; reestruturar a árvore da UI
-  além do agrupamento por disco, não.
-- Contador de discos no chip/header.
-- Novas plataformas além de win32/ps3/x360.
-- Tratar part2/part3 X360 como multi-disco (não são: 1 pasta só).## E. Fora de escopo
-
-- Corrigir o diagnóstico em si é o objetivo; reestruturar a árvore da UI não.
-- Novas plataformas além de win32/ps3/x360.
+- Corrigir o diagnstico  o objetivo; reestruturar a rvore da UI alm do
+  agrupamento por disco, no.
+- Contador de discos no chip/header (o chip mostra s a plataforma).
+- Novas plataformas alm de win32/ps3/x360.
+- Tratar part2/part3 X360 como multi-disco (no so: 1 pasta s).
+- Rodada de dedup (ver C.5): trabalho futuro, sem dependncia desta
+  correo.
+- Contador/lista de zonas por plataforma (ver C.6).
