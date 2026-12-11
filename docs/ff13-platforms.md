@@ -495,3 +495,36 @@ S o insert (que gruda no bin do jogo) passa pela corrente.
 
 - Otimizar o crescimento do bin (poltica de GC/merge de appends).
 - Criar entradas novas em filelist (o formato no permite; s reponta).
+
+---
+
+## Correo (aps investigar o cdigo): o gap desta etapa NO existe
+
+A etapa acima foi planejada sem ler o fluxo de insert completo. Lendo
+`writer.go`, as duas peas que ela prope j esto implementadas:
+
+**1. Write-back de filelist embutido — j existe** (`writer.go:546-571`).
+A cadeia de ndices  reconstruda do mais profundo para o de disco; para cada
+ndice: nvel 0 (ou sem `IndexBin`)  gravado em disco
+(`plan.addWrite`), e o EMBUTIDO  appendado no bin pai
+(`plan.appendBlob(idx.IndexBin, ...)`) com a entrada do pai repontada
+(`parent.Coll.SetAddressByPathFold(idx.Virtual, ...)`). Ou seja: editar um
+.ztr de zona já regrava o `filelist_z000u` dentro do `white_imgu`.
+
+**2. Restore granular por entrada, persistido em gob — j existe** e com a
+semntica pedida:
+
+| Pedido | Onde est |
+|---|---|
+| ledger gob com backup do filelist | `insertManifest.Filelists` + `State[p].{Backup,LastWritten}SHA1` (`writer.go:1084`, `filelist-inserts.dat`) |
+| caminhos internos originais do que o app mudou | `PatchRecord.EntryPath/Occurrence/OriginalFileInfo/NewFileInfo` + `IndexVirtual` (a cadeia at o ndice embutido) |
+| achar o ndice embutido no restore | `findLiveIndex(disc, diskPath, patch.IndexVirtual)` (`writer.go:705`) |
+| restaurar s o que o app mudou | `idx.Coll.SetFileInfoByPathFold(...)` — uma entrada, no o arquivo (`writer.go:728`) |
+| filelist alterado externamente | `fileInfoMatchesNew` (`writer.go:718`): a linha que no  a que o app escreveu fica preservada, com aviso |
+| restore do arquivo inteiro s quando compatvel | `LastWrittenSHA1`/`BackupSHA1` (`writer.go:870-874`): diferente disso, avisa "alterado fora do app - no revertido; rebaseie primeiro" |
+| incompatvel + há linhas no ledger | delega a `restorePatches` (`writer.go:850-852`) — o caminho granular |
+
+Concluso: no h o que implementar nesta etapa. O que falta  TESTE, no
+cdigo: um teste que cubra o round-trip completo em ndice EMBUTIDO
+(insert de .ztr de zona -> restore -> bytes do bin e do ndice de volta ao
+pristine), que  o nico cenrio ainda no coberto pela suite.
