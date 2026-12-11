@@ -122,6 +122,10 @@ func cmdBuild(args []string) {
 	if *in == "" || *mods == "" || *out == "" {
 		usage()
 	}
+	// A fonte solta da plataforma (ex.: FFX_Data/.../LocKit) é relativa à
+	// pasta do jogo (USRDIR), que é o diretório do archive informado.
+	common.SetGameFilesRoot(filepath.Dir(*in))
+	common.SetCurrentPlatform(common.PlatformPS3)
 	modsDir := resolveModsDir(*mods, *platform)
 	if modsDir != filepath.Clean(*mods) {
 		fmt.Printf("mods: usando o subtree da plataforma %s\n", modsDir)
@@ -135,6 +139,8 @@ func cmdBuild(args []string) {
 	replacements := map[string][]byte{}
 	var matched, skipped int
 	var missing []string
+	var loose []string
+	loosePath := map[string]string{}
 	walkErr := filepath.WalkDir(modsDir, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d == nil || d.IsDir() {
 			return nil
@@ -155,6 +161,12 @@ func cmdBuild(args []string) {
 		}
 		idx, ok := a.Lookup(rel)
 		if !ok {
+			loc := common.ResolveSourceLocation(rel)
+			if loc.Exists && !loc.Psarc {
+				loose = append(loose, rel)
+				loosePath[rel] = p
+				return nil
+			}
 			skipped++
 			if len(missing) < 20 {
 				missing = append(missing, rel)
@@ -173,11 +185,14 @@ func cmdBuild(args []string) {
 		fail("%v", walkErr)
 	}
 
-	fmt.Printf("substituições casadas=%d ignoradas(sem entrada)=%d\n", matched, skipped)
+	fmt.Printf("substituições casadas=%d soltas=%d ignoradas(sem entrada)=%d\n", matched, len(loose), skipped)
 	for _, m := range missing {
 		fmt.Printf("  ignorado: %s\n", m)
 	}
-	if matched == 0 {
+	for _, l := range loose {
+		fmt.Printf("  solto (fora do PSARC, copiado ao lado): %s\n", l)
+	}
+	if matched == 0 && len(loose) == 0 {
 		fail("nenhum arquivo do mods casou com o PSARC")
 	}
 	if *dry {
@@ -199,6 +214,20 @@ func cmdBuild(args []string) {
 		fail("%v", err)
 	}
 	fmt.Printf("PSARC gerado: %s (%d entrada(s) substituída(s))\n", *out, n)
+	for _, rel := range loose {
+		data, rerr := os.ReadFile(loosePath[rel])
+		if rerr != nil {
+			fail("lendo solto %s: %v", rel, rerr)
+		}
+		dest := filepath.Join(filepath.Dir(*out), filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			fail("criando %s: %v", filepath.Dir(dest), err)
+		}
+		if err := os.WriteFile(dest, data, 0o644); err != nil {
+			fail("gravando solto %s: %v", dest, err)
+		}
+		fmt.Printf("  solto gravado: %s\n", dest)
+	}
 }
 
 func fail(f string, a ...any) {
@@ -229,10 +258,11 @@ func resolveParts(in string, version common.GameVersion) []string {
 }
 
 // scanMods coleta os arquivos do subtree do jogo (ffx_ps2/ffx_data/ffx-2_data)
-// para substituição, ignorando exports/, translated/, images/ e o resto.
-func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[string][]byte, []string, error) {
+// para substituição, separando os que vivem FORA do archive (soltos) e os
+// ignorados. exports/, translated/, images/ e o resto ficam de fora.
+func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[string][]byte, []string, []string, error) {
 	replacements := map[string][]byte{}
-	var missing []string
+	var loose, missing []string
 	err := filepath.WalkDir(modsDir, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d == nil || d.IsDir() {
 			return nil
@@ -253,6 +283,10 @@ func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[str
 		}
 		name, ok := lookup(rel)
 		if !ok {
+			if loc := common.ResolveSourceLocation(rel); loc.Exists && !loc.Psarc {
+				loose = append(loose, rel)
+				return nil
+			}
 			missing = append(missing, rel)
 			return nil
 		}
@@ -263,7 +297,7 @@ func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[str
 		replacements[name] = data
 		return nil
 	})
-	return replacements, missing, err
+	return replacements, loose, missing, err
 }
 
 func cmdBuildSet(args []string) {
@@ -290,6 +324,12 @@ func cmdBuildSet(args []string) {
 	if modsDir != filepath.Clean(*mods) {
 		fmt.Printf("mods: usando o subtree da plataforma %s\n", modsDir)
 	}
+	// Fonte solta (LocKit etc.) relativa à raiz do jogo.
+	gameRoot := *in
+	if st, serr := os.Stat(*in); serr == nil && !st.IsDir() {
+		gameRoot = filepath.Dir(*in)
+	}
+	common.SetGameFilesRoot(gameRoot)
 
 	parts := resolveParts(*in, version)
 	set, err := psarc.OpenSet(parts)
@@ -302,7 +342,7 @@ func cmdBuildSet(args []string) {
 		fmt.Printf("  ignorada: %s: %v\n", skipped.Path, skipped.Err)
 	}
 
-	replacements, missing, err := scanMods(modsDir, *only, func(rel string) (string, bool) {
+	replacements, loose, missing, err := scanMods(modsDir, *only, func(rel string) (string, bool) {
 		a, local, ok := set.Owner(rel)
 		if !ok || local <= 0 {
 			return "", false
@@ -312,7 +352,7 @@ func cmdBuildSet(args []string) {
 	if err != nil {
 		fail("%v", err)
 	}
-	fmt.Printf("substituições=%d ignoradas(sem entrada)=%d\n", len(replacements), len(missing))
+	fmt.Printf("substituições=%d soltas=%d ignoradas(sem entrada)=%d\n", len(replacements), len(loose), len(missing))
 	const maxShown = 20
 	for i, m := range missing {
 		if i >= maxShown {
@@ -321,7 +361,10 @@ func cmdBuildSet(args []string) {
 		}
 		fmt.Printf("  ignorado: %s\n", m)
 	}
-	if len(replacements) == 0 {
+	for _, l := range loose {
+		fmt.Printf("  solto (fora do PSARC, copiado ao lado): %s\n", l)
+	}
+	if len(replacements) == 0 && len(loose) == 0 {
 		fail("nenhum arquivo do mods casou com o conjunto")
 	}
 	planned := set.PlannedBytes(replacements, !*onlyChanged)
@@ -332,15 +375,27 @@ func cmdBuildSet(args []string) {
 	res, err := set.BuildSet(replacements, *out, psarc.SetBuildOptions{
 		BuildOptions:  psarc.BuildOptions{Verify: *verify, VerifyDeep: *deep},
 		CopyUntouched: !*onlyChanged,
-		Progress: func(part string, index, total int, written int64) {
-			fmt.Printf("  [%d/%d] %s\n", index, total, part)
-		},
 	})
 	if err != nil {
 		fail("%v", err)
 	}
-	fmt.Printf("gravado: %s (%d entrada(s) substituída(s), %d parte(s) reescrita(s), %d copiada(s), %d pulada(s))\n",
-		humanBytes(res.BytesWritten), res.Replaced, len(res.Parts), len(res.Copied), len(res.Skipped))
+	for _, rel := range loose {
+		src := filepath.Join(modsDir, filepath.FromSlash(rel))
+		data, rerr := os.ReadFile(src)
+		if rerr != nil {
+			fail("lendo solto %s: %v", src, rerr)
+		}
+		dest := filepath.Join(*out, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+			fail("criando %s: %v", filepath.Dir(dest), err)
+		}
+		if err := os.WriteFile(dest, data, 0o644); err != nil {
+			fail("gravando solto %s: %v", dest, err)
+		}
+		fmt.Printf("  solto gravado: %s\n", dest)
+	}
+	fmt.Printf("gravado: %s (%d entrada(s) substituída(s), %d parte(s) reescrita(s), %d copiada(s), %d pulada(s), %d solto(s))\n",
+		humanBytes(res.BytesWritten), res.Replaced, len(res.Parts), len(res.Copied), len(res.Skipped), len(loose))
 }
 
 func humanBytes(n int64) string {

@@ -20,7 +20,7 @@
 // Exemplo:
 //
 //	go run ./scripts/platformcov ^
-//	  -pc "F:\ff-resources\apps\ffx\bin\data" ^
+//	  -pc "F:\ff-resources\apps\ffx\bin\data\steam" ^
 //	  -ps3 "D:\Mestre\Compressed\ExtractedPSARC" ^
 //	  -out ".\platformcov-out"
 package main

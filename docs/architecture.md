@@ -210,9 +210,20 @@ O `main.go` fica na raiz do app (embeds, `application.New`, janela, menu e
 updater). O resto é dividido por responsabilidade:
 
 - **`backend/service`** — os serviços Wails por domínio: `App` (sessão e ciclo
-  de vida), `ConfigService`, `TextService`, `ImageService`, `VbfService`,
-  `LogService`, `UpdateService` e `WindowService`, mais o `Services()` que os
-  registra. Cada struct vira um módulo de bindings próprio.
+  de vida), `ConfigService`, `TextService`, `ImageService`,
+  `GameContentService` (fachada do navegador de conteúdo), `VbfService`
+  (só os seletores de pasta do Extrair), `PsarcService`, `LogService`,
+  `UpdateService` e `WindowService`, mais o `Services()` que os registra. Cada
+  struct vira um módulo de bindings próprio.
+- **`GameContentService`** é a fachada do navegador: resolve `vbfSource`
+  (Steam) ou `psarcSource` (PS3/PS4) a partir da plataforma e delega árvore,
+  texto, imagem, apply, extração e export. As duas implementações são
+  independentes (`game_content_source.go`); o frontend lê `Capabilities` para
+  decidir rótulos e ações, inclusive o gate do grupo `data/`
+  (`has_local_data`). O reload da árvore chama `Refresh`, que reabre o conjunto
+  PSARC da raiz/versão antes de listar (renomear/mover o arquivo em disco não
+  exige reiniciar). O repack fica no `PsarcService` (não é leitura de
+  container).
 - **`backend/dialog`** — os seletores nativos (pasta, arquivo e "Salvar
   como"), compartilhados pelos serviços.
 
@@ -262,7 +273,12 @@ ambos exclusivos do FFX.
   parseia texto; só o formato escolhido é lido.
 - As 4 versões (FFX, FFX-2, Eternal Calm, Last Mission) compartilham a pasta.
   Artefatos de outra versão são ignorados com aviso, não erro.
-- Destino: **texto → binário** em `mods/`; não há inserção no VBF.
+- Destino: **texto → binário** em `mods/`; não há inserção no VBF. O import
+  edita só o slot `us` (o PT-BR vive nele) e grava **apenas o binário `us`**
+  de cada entrada — e só quando o caminho existe na fonte da plataforma
+  (PSARC/árvore solta/.vbf). O destino usa o nome/caixa reais da fonte
+  (`SourceLocation`/`ModsPathForSource`); idiomas/caminhos que o jogo não
+  carrega não viram fantasma.
 - `translated/text` e `translated/images` são criados somente no clique de
   import; "Importar de…" de texto abre em `translated/text`.
 - A detecção compartilhada recebe o `root` como parâmetro
@@ -291,25 +307,35 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
 árvore do jogo). A raiz guarda:
 
 ```
-<ModsRoot>/
-  translated/{text,images}   artefatos de tradução (portáteis, compartilhados)
-  images/                    .dds/.png extraídos (o mesmo nas plataformas)
-  exports/                   artefatos de exportação de texto (global)
-    <plataforma>/            JSON/.strings/CSV/XLSX/PO + macrodic
-  <plataforma>/              steam | ps3 | ps4
-    ffx_ps2/…                binários de texto reconstruídos
-    ffx_data/… ffx-2_data/…  .dds.phyre compilados (DX11 × GCM)
+<app>/data/
+  steam/                     pristine local do Steam (árvore extraída)
+  ps3/                       workspace local do PS3 (cópia/extração opcional)
+  ps4/                       workspace local do PS4
+  mods/                      overlay GLOBAL
+    translated/{text,images} artefatos de tradução (portáteis, compartilhados)
+    images/                  .dds/.png extraídos (o mesmo nas plataformas)
+    exports/                 artefatos de exportação de texto (global)
+      <plataforma>/          JSON/.strings/CSV/XLSX/PO + macrodic
+    <plataforma>/            steam | ps3 | ps4
+      ffx_ps2/…              binários de texto reconstruídos
+      ffx_data/… ffx-2_data/…  .dds.phyre compilados (DX11 × GCM × GNM)
 ```
 
+- A árvore pristine é **por plataforma** (`<app>/data/<plataforma>`): textos e
+  imagens diferem entre Steam/PS3/PS4 e nunca compartilham a mesma raiz. A
+  `GameFilesLocation` ativa é a chave da plataforma (Steam **sempre**
+  `data/steam`; PS3/PS4 apontam o dump/extração, ou o workspace local).
+  Configs antigas migram uma vez (`LayoutVersion` 2/3): a árvore compartilhada
+  `<app>/data/{ffx_ps2,ffx_data,ffx-2_data}` vai para `data/steam` e o mods
+  direto `<mods>/{ffx_ps2,...}` vai para `<mods>/steam`.
 - **Escrita**: sempre no subtree da plataforma ativa
-  (`common.ModsPathFor`/`ModsExportsDir`/`ModsImagesRoot`). Os caminhos de
-  `mods`/`translated`/`exports` são **globais** (iguais nas três plataformas);
-  a pasta é que separa por plataforma (`<mods>/<plataforma>`,
-  `<exports>/<plataforma>`).
-- **Leitura** (`getModdedFile`/`ResolveModsCIPath`): o subtree da plataforma
-  ativa vence; no **Steam** o layout antigo (`<game>/mods/<rel>` e
-  `<mods>/<rel>`) continua legível como fallback — foi lá que o store
-  histórico foi montado. No PS3/PS4 o legado nunca é lido.
+  (`common.ModsPathFor`/`ModsPathForSource`/`ModsExportsDir`/`ModsImagesRoot`).
+  `ModsPathForSource` usa o nome/caixa reais da fonte: solto do PS3
+  (`FFX_Data/GameData/PS3Data/LocKit/…`) ou `Entry.Name` do PSARC.
+- **Leitura** (`getModdedFile`/`ResolveModsCIPath`): **somente** o subtree da
+  plataforma ativa (`<mods>/<plataforma>/<rel>`). Não existe fallback ao
+  layout antigo sem plataforma (`<game>/mods/<rel>`/`<mods>/<rel>`): o
+  `LayoutVersion` 3 migra o mods direto uma vez e ele deixa de ser lido.
 - `translated/` e `images/` são compartilhados: são a fonte portátil da
   tradução e a cópia entre plataformas é um diretório só.
 - **O que é portátil**: os artefatos de texto de `translated/text` (v3, com
@@ -367,6 +393,19 @@ arquivo (`os.Rename`/cópia em streaming), não reescritas.
 - **Fluxo no app**: `mods/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` são o
   conteúdo; `exports/`, `translated/` e `images/` ficam de fora. A saída padrão
   é `<mods>/repack/<plataforma>`, sempre **fora da árvore do jogo**.
+- **Dentro × fora do PSARC**: cada arquivo do mods é resolvido na fonte da
+  plataforma. Se existe no PSARC, vira substituição (o TOC usa o `Entry.Name`
+  original, preservando o case); se existe só SOLTO na árvore do jogo (ex.:
+  `FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN` no PS3), é copiado
+  para `<saída>/<caminho real>` ao lado do(s) PSARC(s), com a caixa do jogo.
+  Caminho sem fonte é **fantasma** e é ignorado.
+- **Idênticos e fantasmas**: uma substituição cujos bytes são iguais aos da
+  fonte é pulada (`Redundant`); fantasmas não entram. A ação **"Limpar
+  arquivos não usados"** (com confirmação) remove do mods os redundantes e os
+  fantasmas e normaliza a caixa dos mantidos — nunca apaga uma tradução real.
+- **Build só com soltos**: o conjunto pode ser gerado mesmo sem nenhuma
+  entrada do archive a substituir (as partes são copiadas e os soltos
+  estagiados).
 - **No PS3** o mesmo writer gera o `FFX_Data.psarc` completo; no **PS4** cada
   parte é um arquivo independente e o conjunto é reproduzido parte a parte.
 - Aceite: reempacotar uma parte real **sem substituições** reproduz o
@@ -467,16 +506,16 @@ O store real ainda é **v1**:
 - Os v1 de `translated/text`/`edits` (pasta antiga) podem ficar onde estão
   (não são lidos pelos fluxos novos); o reexport v3 convive em `exports/`.
   Recomendado limpar depois de conferir o reexport.
-- No primeiro start após a troca, o app lê o layout antigo (`<game>/mods/…`)
-  no Steam como fallback e grava no layout novo
-  (`<mods>/steam/{ffx_ps2,ffx_data}` + `exports/steam`). Nada é movido
-  automaticamente; copiar o store antigo para o layout novo é opcional (o
-  fallback já o lê no Steam).
+- No primeiro start após a troca, o `LayoutVersion` 2/3 migra a árvore
+  compartilhada para `data/steam` e o mods direto para `<mods>/steam`; depois
+  disso o layout antigo **não é mais lido** (não há fallback, nem no Steam).
 - **Reset de layout (`LayoutVersion`)**: config anterior ao formato atual
   (`ModsLocation`/`TranslateLocation`/`ExportsLocation`) volta aos defaults
-  `<app>/data/mods`, `<mods>/translated` e `<mods>/exports` uma única vez; só
-  o caminho do jogo é preservado. Mudar a pasta mods no diálogo também reseta
-  translated/exports para os defaults dentro da nova raiz.
+  `<app>/data/mods`, `<mods>/translated` e `<mods>/exports` uma única vez. O
+  caminho do jogo segue a chave da plataforma (Steam `data/steam`; PS3/PS4 o
+  dump ou vazio); trocar de plataforma não herda o caminho anterior. Mudar a
+  pasta mods no diálogo também reseta translated/exports para os defaults
+  dentro da nova raiz.
 
 ## Observabilidade e logs de sessão
 

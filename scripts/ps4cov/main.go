@@ -12,7 +12,7 @@
 // Exemplo:
 //
 //	go run ./scripts/ps4cov `
-//	  -pc "F:\ff-resources\apps\ffx\bin\data" `
+//	  -pc "F:\ff-resources\apps\ffx\bin\data\steam" `
 //	  -ps4 "D:\Anime\hgfgnr\...\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE" `
 //	  -images 200
 package main

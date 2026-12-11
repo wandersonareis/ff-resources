@@ -13,7 +13,7 @@
 // Exemplo:
 //
 //	go run ./scripts/ps3import ^
-//	  -pc "<worktree>\apps\ffx\bin\data" ^
+//	  -pc "<worktree>\apps\ffx\bin\data\steam" ^
 //	  -ps3 "D:\Mestre\Compressed\ExtractedPSARC" ^
 //	  -out "<worktree>\ps3-traduzido"
 package main
