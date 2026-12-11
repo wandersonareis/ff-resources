@@ -1,14 +1,13 @@
 // Command ff13import importa uma tradução PRONTA (7z ou árvore extraída) para
 // o layout do app FF13: extrai os ORIGINAIS que faltam do filelist/white bin
-// para data/partN e grava os arquivos traduzidos em mods/partN.
+// e grava os arquivos traduzidos em mods/.
 //
-// Layout de destino (decidido com o usuário):
+// O destino segue a plataforma (e o disco, quando há):
 //
-//	data/part1/
+//	data/<plataforma>/[diskN/]partN/
 //	  gui/ txtres/ vfx/            conteúdo GLOBAL (por caminho interno)
-//	  zone/<zona>/txtres/...       conteúdo de ZONA (uma pasta por zona, sem
-//	                               região c/u; todos os idiomas)
-//	mods/part1/                     espelho com os arquivos TRADUZIDOS
+//	  zone/<zona>/txtres/...       conteúdo de ZONA (uma pasta por zona)
+//	mods/<plataforma>/[diskN/]partN/   espelho com os TRADUZIDOS
 //
 // O nome do índice filelist e o white bin par saem do modelo de parts (o
 // mesmo do app), então isto não é um "if part==" espalhado.
@@ -16,9 +15,11 @@
 // Uso:
 //
 //	go run ./scripts/ff13import -part part1 -platform ps3 ^
-//	  -game "D:\dumps\PS3_GAME\USRDIR" ^
-//	  -7z "D:\MEGA\FF13-1\FF13-1.7z" ^
-//	  -data "<bin>\data\ps3\part1" -mods "<bin>\data\mods\ps3\part1"
+//	  -game "D:\dumps\PS3_GAME\USRDIR" -root "<bin>" ^
+//	  -7z "D:\MEGA\FF13-1\FF13-1.7z"
+//
+// Sem -data/-mods o destino sai de -root + plataforma. Com -data/-mods
+// explícitos o destino é o que foi dito (comportamento antigo).
 //
 // A tradução é externa: entra só pela linha de comando do utilitário. O app
 // nunca lê de fora de data/, mods/ e da pasta do jogo.
@@ -46,6 +47,20 @@ import (
 var extForeign = map[string]bool{
 	".exe": true, ".cmd": true, ".bat": true, ".dll": true,
 	".png": true, ".txt": true, ".psd": true, ".dds": true, ".strings": true,
+}
+
+// platformDataSubdir espelha common.DataSubdir: a subpasta do layout por
+// plataforma ("steam", "ps3", "x360"). Usa o PARMETRO porque no main() o
+// global ainda no foi setado (isso acontece dentro de run()).
+func platformDataSubdir(p common.Platform) string {
+	switch p {
+	case common.PlatformPS3:
+		return "ps3"
+	case common.PlatformX360:
+		return "x360"
+	default:
+		return "steam"
+	}
 }
 
 // index é um filelist carregado + o white bin par e o mapa caminho->caminho.
@@ -93,16 +108,26 @@ func main() {
 		part        = flag.String("part", "", "part1, part2 ou part3")
 		platform    = flag.String("platform", "win32", "win32 (Steam), ps3 ou x360")
 		gameRoot    = flag.String("game", "", "raiz da instalação do jogo")
-		dataDir     = flag.String("data", "", "diretório data/partN (originais)")
-		modsDir     = flag.String("mods", "", "diretório mods/partN (traduzidos)")
+		root        = flag.String("root", ".", "raiz do app (onde ficam data/ e mods/); default: diretório atual")
+		dataDir     = flag.String("data", "", "sobrescreve o destino dos originais (default: <root>/data/<plataforma>/partN)")
+		modsDir     = flag.String("mods", "", "sobrescreve o destino dos traduzidos (default: <root>/data/mods/<plataforma>/partN)")
 		translation = flag.String("translation", "", "árvore da tradução JÁ extraída")
 		sevenZip    = flag.String("7z", "", "arquivo .7z da tradução (extrai sozinho)")
 		force       = flag.Bool("force", false, "reextrair mesmo se o arquivo já existir")
 	)
 	flag.Parse()
-	if *part == "" || *gameRoot == "" || *dataDir == "" || *modsDir == "" {
+	if *part == "" || *gameRoot == "" {
 		flag.Usage()
 		os.Exit(2)
+	}
+	// Sem -data/-mods explícitos, o destino sai de -root + plataforma — o mesmo
+	// layout que o app l (data/<plataforma>/partN, mods/<plataforma>/partN).
+	sub := platformDataSubdir(common.ParsePlatform(*platform))
+	if *dataDir == "" {
+		*dataDir = filepath.Join(*root, "data", sub, parts.NormalizedPart(*part))
+	}
+	if *modsDir == "" {
+		*modsDir = filepath.Join(*root, "data", "mods", sub, parts.NormalizedPart(*part))
 	}
 	if *translation == "" && *sevenZip == "" {
 		fmt.Fprintln(os.Stderr, "ff13import: informe -translation <dir> ou -7z <arquivo>")
