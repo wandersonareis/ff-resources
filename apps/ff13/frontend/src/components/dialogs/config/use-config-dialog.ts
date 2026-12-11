@@ -22,12 +22,13 @@ import {
 } from '@/lib/ffx/language-labels';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
-  type LocalConfigSnapshot,
   invalidateLocalConfig,
+  type LocalConfigSnapshot,
   loadLocalConfig,
   localRoot,
   reloadLocalConfig,
 } from '@/lib/parts/local-config';
+import { applyPlatform, usePlatform as usePlatformStore } from '@/lib/parts/platform-store';
 import { notify, partLabel } from './config-labels';
 
 /**
@@ -70,7 +71,9 @@ export function useConfigDialog() {
     };
   }, []);
   const part = config.gameVersion;
-  const platform = local?.platform ?? 'win32';
+  // A plataforma ativa vem do store (fonte única): o combo, o chip e a árvore
+  // leem o mesmo valor, então não há divergência entre telas.
+  const platform = usePlatformStore();
   const installedRoot = localRoot(local, part, platform);
 
   // Validação da instalação da part ativa. O caminho NÃO é obrigatório: vazio
@@ -167,6 +170,9 @@ export function useConfigDialog() {
       invalidateLocalConfig();
       setLocal(await loadLocalConfig());
       setValidationNonce((n) => n + 1);
+      // O store avisa todo mundo (chip,根部, aba): a plataforma é dimensão de
+      // dados, então quem depende reage sem refetch.
+      applyPlatform(next);
       toast(
         `Plataforma: ${next === 'ps3' ? 'PlayStation 3' : next === 'x360' ? 'Xbox 360' : 'Steam'}`,
         { duration: 3500 },

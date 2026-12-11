@@ -15,11 +15,13 @@ import { type EntryKind, KIND_LABELS } from '@/lib/ffx/display-names';
 import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
 import { type EntryProgress, entryProgress } from '@/lib/ffx/entry-progress';
 import { sendErrorNotification, sendErrorNotificationWithMessage } from '@/lib/ffx/error-handler';
+import { loadLocalConfigPlatform } from '@/lib/parts/local-config';
 import {
   invalidateFilelistCache,
   loadFilelistDir,
   loadFilelistRoots,
   loadFilelistZone,
+  setActivePlatform,
   zoneRoot,
 } from '@/lib/ffx/filelist';
 import type { FilelistNode } from '@/lib/ffx/filelist-common';
@@ -710,6 +712,9 @@ export function createEntryView(version: GameVersionId): EntryView {
    * zona são do frontend); aqui só mora a carga.
    */
   const loadFilelistRootNodes = async (gen: number): Promise<void> => {
+    // A plataforma ativa entra na chave do cache: sem ela, trocar de
+    // plataforma serviria a árvore anterior (mesmos nomes, dados outros).
+    setActivePlatform(await loadLocalConfigPlatform());
     try {
       const roots = await loadFilelistRoots(version);
       if (gen !== generationCounter.current) return;

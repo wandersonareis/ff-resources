@@ -45,6 +45,16 @@ export function invalidateLocalConfig(): void {
   cached = null;
 }
 
+/** Plataforma ativa lida do backend (win32 quando não há config). */
+export async function loadLocalConfigPlatform(): Promise<string> {
+  try {
+    const cfg = await loadLocalConfig();
+    return cfg.platform ?? 'win32';
+  } catch {
+    return 'win32';
+  }
+}
+
 /** Relê a config local ignorando o cache (ex.: depois de trocar a raiz). */
 export async function reloadLocalConfig(): Promise<LocalConfigSnapshot> {
   cached = null;

@@ -32,6 +32,7 @@ import { SHORTCUTS, shortcutTip, versionTabKeys } from '@/lib/ffx/shortcuts';
 import { tabStorage } from '@/lib/ffx/tab-storage';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
+import { initPlatform } from '@/lib/parts/platform-store';
 
 /** Configurações só entram no boot quando o usuário abre o diálogo. */
 const ConfigDialog = lazy(() =>
@@ -80,6 +81,9 @@ export function AppShell() {
     // AppConfigChanged abaixo (o dialog de config lê o store, sem
     // fetch ao abrir).
     void loadConfigSnapshot();
+    // A plataforma ativa também mora no store (dimensão de dados: o chip
+    // lê, a aba reage). Carga inicial só; a troca vem pelo diálogo.
+    void initPlatform();
   }, [setVersion]);
 
   // ---- Atalhos globais (TanStack Hotkeys) ----

@@ -22,6 +22,7 @@ import { setActiveFile } from '@/lib/ffx/active-file-store';
 import { onEnableModsChanged, onSourceLanguageChanged } from '@/lib/ffx/config-store';
 import { KIND_LABELS } from '@/lib/ffx/display-names';
 import { useEditDraft } from '@/lib/ffx/edit-draft';
+import { setActivePlatform } from '@/lib/ffx/filelist';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { GAME_VERSIONS } from '@/lib/ffx/game-version';
 import { LAYOUT_DEFAULTS_PX } from '@/lib/ffx/layout-storage';
@@ -31,6 +32,7 @@ import { warmTextSearch } from '@/lib/ffx/tree-data';
 import { NARROW_QUERY, useMediaQuery } from '@/lib/ffx/use-media-query';
 import { usePersistedLayout } from '@/lib/ffx/use-persisted-layout';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
+import { onPlatformChanged } from '@/lib/parts/platform-store';
 
 /** Diálogos pesados da aba só entram quando abertos. */
 const TranslationDialog = lazy(() =>
@@ -154,6 +156,18 @@ export function GameVersionTab({ version }: { version: GameVersionId }) {
   // Trocar o source muda o primário de cada unidade e o filtro de imagens:
   // recarrega pelo mesmo caminho do toggle de mods.
   useEffect(() => onSourceLanguageChanged(() => void view.actions.coldReload()), [view]);
+  // A plataforma ativa mudou (store): os mesmos nomes de arquivo apontam para
+  // outros dados — a árvore, os kinds e o conteúdo são recarregados a frio.
+  useEffect(
+    () =>
+      onPlatformChanged((platform) => {
+        // O cache do front é só por part; a plataforma entra na chave para
+        // não servir a árvore anterior.
+        setActivePlatform(platform);
+        void view.actions.coldReload();
+      }),
+    [view],
+  );
 
   const onSaveAll = () => {
     void saveAllDrafts(() => saving, setSaving);
