@@ -5,6 +5,8 @@ export type {
   GameApi,
   ImportSummary,
 } from './api/GameApi';
+/* Bloqueio de import/preview/gravação compartilhado. */
+export { ImportLoadingDialog } from './components/dialogs/import-loading-dialog';
 /* Import de texto compartilhado (FFX e FF13). */
 export { ImportFormatSelector } from './components/import/format-selector';
 /* Primitivas de UI (shadcn) compartilhadas por FFX e FF13. */

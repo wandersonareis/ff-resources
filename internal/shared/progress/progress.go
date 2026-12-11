@@ -69,6 +69,13 @@ const (
 	StepError   = "error"
 )
 
+// Unidades da contagem de um step (o frontend formata a partir daqui).
+const (
+	// UnitBytes marca processed/total em BYTES: a barra avança pelo volume
+	// gravado e o texto sai em B/KB/MB/GB (repack do PSARC).
+	UnitBytes = "bytes"
+)
+
 // StepSnapshot é o estado serializável de UMA ação do batch.
 type StepSnapshot struct {
 	Label      string `json:"label"`
@@ -77,6 +84,8 @@ type StepSnapshot struct {
 	IssueCount int    `json:"issueCount"`
 	State      string `json:"state"`
 	Error      string `json:"error,omitempty"`
+	// Unit diz como interpretar Total/Processed ("" = itens).
+	Unit string `json:"unit,omitempty"`
 }
 
 // BatchSnapshot é o payload completo dos três eventos — o frontend apenas

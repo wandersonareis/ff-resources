@@ -12,6 +12,8 @@ export interface ProgressStep {
   issueCount: number;
   state: ProgressStepState;
   error?: string;
+  /** Como interpretar total/processed: 'bytes' = volume gravado. */
+  unit?: string;
 }
 
 /**

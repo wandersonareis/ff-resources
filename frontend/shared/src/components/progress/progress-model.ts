@@ -1,10 +1,24 @@
 import type { ProgressStep } from '../../app/progress-store';
+import { formatBytes } from '../../editor/bytes';
 
 export const fmt = (n: number): string => n.toLocaleString('pt-BR');
 
-/** Contagem da ação: "301/301" quando o total é conhecido. */
+/** Unidade de contagem declarada pelo backend: volume gravado em bytes. */
+export const UNIT_BYTES = 'bytes';
+
+/** Um lado da contagem, formatado pela unidade do step. */
+function stepValue(step: ProgressStep, n: number): string {
+  return step.unit === UNIT_BYTES ? formatBytes(n) : fmt(n);
+}
+
+/**
+ * Contagem da ação: "301/301" quando o total é conhecido. Ação medida por
+ * volume (unit "bytes") vira "2.1 GB/5.1 GB" — o backend conta bytes, não
+ * itens.
+ */
 export function stepCount(step: ProgressStep): string {
-  return step.total > 0 ? `${fmt(step.processed)}/${fmt(step.total)}` : fmt(step.processed);
+  if (step.total > 0) return `${stepValue(step, step.processed)}/${stepValue(step, step.total)}`;
+  return stepValue(step, step.processed);
 }
 
 /**
@@ -17,6 +31,6 @@ export function stepCount(step: ProgressStep): string {
 export function stepCountReserve(step: ProgressStep): string {
   const max = Math.max(step.total, step.processed);
   if (max <= 0) return '';
-  const n = fmt(max);
+  const n = stepValue(step, max);
   return step.total > 0 ? `${n}/${n}` : n;
 }

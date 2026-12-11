@@ -140,11 +140,22 @@ function hasUnloadedGroupChildren(node: SideNode): boolean {
  * consegue desmarcar. A regra aqui é a INTENÇÃO do clique: quando tudo o que
  * está listado abaixo do nó já está marcado, o próximo clique remove; senão
  * ele completa o que está listado.
+ *
+ * `current` é o estado que o checkbox ESTÁ exibindo (o mesmo que
+ * `tree-item` calcula, incluindo o override do app via `nodeState`). Quando
+ * ele é informado, o clique é um toggle do que está na tela: apps com fonte
+ * própria — o navegador de container do FFX, cuja seleção vive em
+ * `vbfSelection` e não em `selectedByKind` — não teriam como desmarcar, porque
+ * `nodeEntries` não alcança o estado real deles. Sem `current` (nó data/ ou
+ * filelist, cujo estado vem de `selectedByKind`) a intenção continua vindo da
+ * seleção.
  */
 export function nextCheckState(
   node: SideNode,
   selectedByKind: ReadonlyMap<EntryKind, ReadonlySet<string>>,
+  current?: boolean | 'indeterminate',
 ): boolean {
+  if (current !== undefined) return current !== true;
   const entries = nodeEntries(node);
   if (entries.length === 0) return true;
   const allSelected = entries.every((entry) => selectedByKind.get(entry.kind)?.has(entry.id));
