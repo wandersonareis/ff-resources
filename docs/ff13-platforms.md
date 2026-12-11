@@ -528,3 +528,33 @@ Concluso: no h o que implementar nesta etapa. O que falta  TESTE, no
 cdigo: um teste que cubra o round-trip completo em ndice EMBUTIDO
 (insert de .ztr de zona -> restore -> bytes do bin e do ndice de volta ao
 pristine), que  o nico cenrio ainda no coberto pela suite.
+
+---
+
+## Correo: "0 bins sem par" era falso para o win32/part1
+
+Medido depois do commit 0caf1ce (que afirmava 0 sem par nas trs plataformas):
+
+| plataforma | part | filelists | bins | sem par |
+|---|---|---|---|---|
+| win32 | part1 | 4 | 80 | **30** |
+| win32 | part2 | 8 | 96 | 0 |
+| ps3 | part1 | 2 | 24 | 0 |
+| ps3 | part2/3 | - | - | 0 |
+| x360 | part1 | 2 | 25 | 0 |
+| x360 | part2/3 | - | - | sem raiz configurada |
+
+Os 30 do win32/part1 so RFAROS REAIS da instalao Steam: o filelist global
+referencia 21 filelists de zona, mas `white_data/zone/` tem 122 arquivos (80
+chaves depois de colapsar `_img`/`_img2`). A diferena no tem par em lugar
+nenhum —  propriedade do dump, no bug do app. A mensagem de log
+("white bin sem par") est, portanto, CORRETA nesse caso: informa um bin que
+o jogo no referencia.
+
+Os consoles (ps3/x360) tm 0 porque os dumps so mais enxutos (24 e 25 bins,
+todos referenciados).
+
+O que o commit 0caf1ce de fato consertou foi o falso-positivo que existia
+ANTES: os bins de zona ficavam sem par porque o `CheckFilelistPairs` pulava
+os ndices de nvel 0. Depois da correo, bin sem par agora quer dizer
+"realmente no referenciado".
