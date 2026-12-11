@@ -1,5 +1,50 @@
 # Não lançado
 
+## FFX — Switch: todos os .vbf na árvore e mensagens sem .exe
+
+- **Todos os containers, não só dois**: a sidebar listava apenas
+  `FFX_Data.vbf`/`FFX2_Data.vbf` (filtro `isContentVbf` em `ListVbfRoots`). O
+  dump do Switch tem **quatro** em `romfs/data` — `Common_Data.vbf`,
+  `metamenu.vbf` e os dois de conteúdo — e a pasta do jogo do Steam também
+  pode ter mais. Agora entram todos; os de conteúdo vêm primeiro
+  (`sortVbfRootsContentFirst`: FFX, FFX-2, depois os extras em ordem
+  alfabética) e cada container abre o próprio índice. Arquivo que o app não
+  serve continua aparecendo na árvore, com o aviso na abertura.
+- **`common_data/` não é "formato incompatível"**: `Common_Data.vbf` guarda
+  tudo sob a raiz própria `common_data/` e o `metamenu.vbf` sob `metamenu/`.
+  O matcher de caminho comparava o caminho interno cru com o caminho canônico
+  de `data/` e não reconhecia **nenhum** arquivo desses containers — texto,
+  textura, nada. Agora a raiz do container é separada do caminho canônico
+  (`splitVbfContainerPrefix`) e o overlay lê o caminho real (`prefix +
+  canônico`): eventos, batalha, help, cloud, objects e macro do Common_Data
+  abrem como no container de conteúdo.
+- **Textura fora da raiz da versão também abre**: `common_data/gamedata/
+  comdata/nvn` (pool compartilhado de texturas) e `metamenu/gamedata/ps3data/
+  menucredit` não têm caminho canônico em `data/` para o `ddsphyre.RelPath`
+  montar. O matcher passou a reconhecer **qualquer** `.dds.phyre` pelo
+  formato (`Loose`), e a abertura lê os bytes direto do container (mods/
+  primeiro quando ligado) para extrair DDS/PNG. O import grava a substituição
+  no mesmo caminho interno do container.
+- **Mensagens sem `.exe` no Switch**: o aviso de "nenhum container .vbf"
+  mandava apontar `FFX.exe`/`FFX-2.exe` — que o romfs não tem. Passou a ser
+  por plataforma: no Switch pede a **pasta romfs do dump** (e, com o caminho
+  preenchido, procura nela e no `data/` dentro). O mesmo vale para a
+  validação da instalação (`ValidateGameInstallAt`): "a pasta romfs do dump
+  não existe", "no Switch o campo guarda a PASTA romfs…" e "não é um dump do
+  Switch: nenhum .vbf na pasta nem em data/".
+- **Nada de recusa silenciosa**: `NormalizeGameRomfs` exigia os marcadores do
+  `DetectPlatform`. Dump sem `Common_Data.vbf`, ou a pasta do título
+  (`0100FE500D0CA000`) em vez do `romfs`, eram descartados em silêncio — o
+  campo voltava ao valor anterior e a árvore aparecia vazia sem explicação.
+  Agora aceita também pasta com `romfs/` dentro e pasta com `.vbf` soltos; a
+  varredura (`nswContainerDirs`) desce no `romfs/` nos dois casos, e o
+  `hasNSWMarkers` reconhece o dump por lá também.
+- **Árvore local do Switch sempre local**: `GameFilesLocation` do NSW é
+  `<app>/data/nsw` e o **dump vive no campo do executável**. A chave da
+  plataforma (`NSWGameFilesLocation`) é forçada junto — `GetLocation` dá
+  preferência a ela, então uma config antiga com o caminho do dump nessa chave
+  anulava a árvore pristine e o container era lido como árvore solta.
+
 ## FFX — Recarregar reabre a fonte (PSARC)
 
 - **Reload reabre o overlay**: o botão Recarregar (`coldReload`) chama

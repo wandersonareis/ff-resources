@@ -253,3 +253,158 @@ func TestValidateGameInstallPS4MissingActiveVersionFails(t *testing.T) {
 		t.Fatalf("erro sem o arquivo necessário: %v", got.Errors)
 	}
 }
+
+// ---- NSW (Nintendo Switch) -------------------------------------------------
+//
+// O dump do Switch NÃO TEM executável: o campo guarda a pasta romfs e os
+// containers vivem em romfs/data. A validação lista TODOS os .vbf — o dump
+// tem quatro (Common_Data.vbf, FFX_Data.vbf, FFX2_Data.vbf, metamenu.vbf) —
+// e nenhuma mensagem pode pedir FFX.exe.
+
+func withNSWPlatform(t *testing.T) {
+	t.Helper()
+	prevPlatform := common.CurrentPlatform()
+	prevVersion := common.CurrentGameVersion()
+	t.Cleanup(func() {
+		common.SetCurrentPlatform(prevPlatform)
+		common.SetCurrentGameVersion(prevVersion)
+	})
+	common.SetCurrentPlatform(common.PlatformNSW)
+	common.SetCurrentGameVersion(common.GameVersionFFX)
+}
+
+// writeNSWInstall monta um dump do Switch: romfs/data com os quatro .vbf.
+func writeNSWInstall(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	for _, name := range []string{"Common_Data.vbf", "FFX_Data.vbf", "FFX2_Data.vbf", "metamenu.vbf"} {
+		writeProbeVBF(t, filepath.Join(root, "data", name), 1)
+	}
+	return root
+}
+
+func TestValidateGameInstallNSWListsEveryContainer(t *testing.T) {
+	withNSWPlatform(t)
+
+	got := ValidateGameInstallAt(writeNSWInstall(t))
+	if !got.Configured || !got.OK {
+		t.Fatalf("dump do Switch recusado: %+v", got)
+	}
+	if got.Platform != "nsw" {
+		t.Fatalf("Platform = %q", got.Platform)
+	}
+	// Todos os .vbf entram — inclusive metamenu/Common_Data, que a árvore mostra.
+	if len(got.Containers) != 4 {
+		t.Fatalf("Containers = %d (%+v)", len(got.Containers), got.Containers)
+	}
+	for _, c := range got.Containers {
+		if !c.OK {
+			t.Fatalf("container inválido: %+v", c)
+		}
+	}
+}
+
+// Quem aponta a pasta do título (0100FE500D0CA000) em vez do romfs também
+// funciona: a varredura desce no romfs/.
+func TestValidateGameInstallNSWAcceptsTitleFolder(t *testing.T) {
+	withNSWPlatform(t)
+
+	title := t.TempDir()
+	for _, name := range []string{"Common_Data.vbf", "FFX_Data.vbf", "FFX2_Data.vbf", "metamenu.vbf"} {
+		writeProbeVBF(t, filepath.Join(title, "romfs", "data", name), 1)
+	}
+
+	got := ValidateGameInstallAt(title)
+	if !got.Configured || !got.OK {
+		t.Fatalf("pasta do título recusada: %+v", got)
+	}
+	if len(got.Containers) != 4 {
+		t.Fatalf("Containers = %d (%+v)", len(got.Containers), got.Containers)
+	}
+}
+
+// Pasta sem .vbf no Switch: a mensagem fala do dump, nunca de FFX.exe.
+func TestValidateGameInstallNSWWithoutVBFDoesNotAskForExe(t *testing.T) {
+	withNSWPlatform(t)
+
+	got := ValidateGameInstallAt(t.TempDir())
+	if got.OK {
+		t.Fatalf("pasta vazia aceita: %+v", got)
+	}
+	joined := strings.Join(got.Errors, "\n")
+	if strings.Contains(joined, "FFX.exe") {
+		t.Fatalf("mensagem pede executável, que o Switch não tem: %v", got.Errors)
+	}
+	if !strings.Contains(joined, "romfs") {
+		t.Fatalf("mensagem não fala do romfs: %v", got.Errors)
+	}
+}
+
+// Caminho inexistente: "pasta romfs", não "executável do jogo".
+func TestValidateGameInstallNSWMissingPathMentionsRomfs(t *testing.T) {
+	withNSWPlatform(t)
+
+	got := ValidateGameInstallAt(filepath.Join(t.TempDir(), "nao-existe"))
+	if got.OK || len(got.Errors) == 0 {
+		t.Fatalf("caminho inexistente aceito: %+v", got)
+	}
+	joined := strings.Join(got.Errors, "\n")
+	if strings.Contains(joined, "executável") {
+		t.Fatalf("mensagem fala em executável: %v", got.Errors)
+	}
+	if !strings.Contains(joined, "romfs") {
+		t.Fatalf("mensagem não fala do romfs: %v", got.Errors)
+	}
+}
+
+// Arquivo no campo: no Switch o campo guarda uma PASTA — a mensagem explica.
+func TestValidateGameInstallNSWFileExplainsFolder(t *testing.T) {
+	withNSWPlatform(t)
+
+	romfs := writeNSWInstall(t)
+	got := ValidateGameInstallAt(filepath.Join(romfs, "data", "FFX_Data.vbf"))
+	if got.OK || len(got.Errors) == 0 {
+		t.Fatalf("arquivo aceito como campo do Switch: %+v", got)
+	}
+	joined := strings.Join(got.Errors, "\n")
+	if strings.Contains(joined, "FFX.exe") {
+		t.Fatalf("mensagem pede executável: %v", got.Errors)
+	}
+	if !strings.Contains(joined, "romfs") {
+		t.Fatalf("mensagem não fala do romfs: %v", got.Errors)
+	}
+}
+
+// Contra o dump REAL (opt-in: FFX_NSW_ROMFS = ...\0100FE500D0CA000\romfs):
+// ROMFS/DATA tem quatro .vbf e todos entram — nenhuma mensagem de executável.
+func TestValidateGameInstallRealNswDump(t *testing.T) {
+	base := strings.TrimSpace(os.Getenv("FFX_NSW_ROMFS"))
+	if base == "" {
+		t.Skip("dump NSW ausente (FFX_NSW_ROMFS)")
+	}
+	withNSWPlatform(t)
+
+	got := ValidateGameInstallAt(base)
+	if !got.Configured || !got.OK {
+		t.Fatalf("dump do Switch recusado: %+v", got)
+	}
+	if got.Platform != "nsw" {
+		t.Fatalf("Platform = %q", got.Platform)
+	}
+	// O dump tem metamenu.vbf e Common_Data.vbf além dos dois de conteúdo.
+	if len(got.Containers) < 4 {
+		t.Fatalf("Containers = %d (%+v), esperava os 4 do dump", len(got.Containers), got.Containers)
+	}
+	names := map[string]bool{}
+	for _, c := range got.Containers {
+		if !c.OK {
+			t.Fatalf("container inválido: %+v", c)
+		}
+		names[c.Name] = true
+	}
+	for _, want := range []string{"metamenu.vbf", "Common_Data.vbf", "FFX_Data.vbf", "FFX2_Data.vbf"} {
+		if !names[want] {
+			t.Errorf("%s ficou fora da validação (tem: %v)", want, names)
+		}
+	}
+}

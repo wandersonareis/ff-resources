@@ -766,10 +766,12 @@ export function createEntryView(version: GameVersionId): EntryView {
     try {
       const [caps, all] = await Promise.all([loadContentCapabilities(), loadVbfRoots()]);
       if (gen !== generationCounter.current) return;
-      // UM container por versão: FFX_Data.vbf na aba FFX, FFX2_Data.vbf na
+      // Container por versão: FFX_Data.vbf na aba FFX, FFX2_Data.vbf na
       // FFX-2 e NENHUM na Last Mission (que reusa a árvore do FFX-2 sem
-      // container próprio). Nomes sem a extensão — a seção acima da árvore
-      // já diz que é .vbf.
+      // container próprio). Os demais .vbf do dump/pasta do jogo
+      // (Common_Data.vbf, metamenu.vbf) entram na aba da versão que o nome
+      // indica. Nomes sem a extensão — a seção acima da árvore já diz que é
+      // .vbf.
       const list = all.filter((root) => root.version === version);
       patch({
         vbfStatus: 'ready',

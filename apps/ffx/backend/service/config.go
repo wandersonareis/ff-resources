@@ -44,7 +44,6 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 		SteamGameFilesLocation: config.GetPlatformLocation(common.PlatformSteam),
 		PS3GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS3),
 		PS4GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS4),
-		NSWGameFilesLocation:   config.GetPlatformLocation(common.PlatformNSW),
 		PsarcActive:            psarc.Active,
 		PsarcPath:              psarc.Path,
 		PsarcParts:             psarc.Parts,

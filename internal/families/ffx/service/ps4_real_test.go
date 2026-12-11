@@ -2,6 +2,7 @@ package services
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -55,12 +56,24 @@ func TestPS4TextLockitReal(t *testing.T) {
 	if len(val.Containers) < 13 {
 		t.Fatalf("containers = %d (esperado 13 do FFX)", len(val.Containers))
 	}
-	roots, err := svc.ListVbfRoots()
+	// PS3/PS4 não usam .vbf: a raiz da sidebar vem da fachada PSARC.
+	roots, err := svc.ListPsarcRoots()
 	if err != nil {
-		t.Fatalf("ListVbfRoots: %v", err)
+		t.Fatalf("ListPsarcRoots: %v", err)
 	}
 	if len(roots) != 1 || roots[0].Parts != 13 || roots[0].Version != "ffx" {
 		t.Fatalf("raiz da sidebar = %+v", roots)
+	}
+
+	// Textura do conjunto PS4 (GNM): o id sai do próprio índice e a leitura
+	// decodifica via overlay, sem árvore extraída.
+	imgID := firstPsarcImageID(t)
+	image, err := svc.GetImageFrom(KindImages, imgID, common.GameVersionFFX, common.SourceData)
+	if err != nil {
+		t.Fatalf("GetImageFrom %s: %v", imgID, err)
+	}
+	if image.Width == 0 || len(image.PNGData) == 0 {
+		t.Fatalf("textura %s veio vazia: %+v", imgID, image)
 	}
 
 	// Event bin que difere do PC/PS3 (azit0600: 5017 bytes no PS4).
@@ -112,4 +125,26 @@ func TestPS4TextLockitReal(t *testing.T) {
 	if len(macros) == 0 {
 		t.Fatal("macrodic.dcp sem chunks no PS4")
 	}
+}
+
+// firstPsarcImageID devolve o id de uma textura da árvore FFX no PSARC ativo
+// (caminho do índice → (kind, id) pelo mesmo matcher da árvore).
+func firstPsarcImageID(t *testing.T) string {
+	t.Helper()
+	a := common.ActivePsarc()
+	if a == nil {
+		t.Fatal("nenhum PSARC aberto")
+	}
+	for _, name := range a.Names() {
+		low := strings.TrimPrefix(strings.ToLower(name), "/")
+		if !strings.HasPrefix(low, "ffx_data/") || !strings.HasSuffix(low, ".dds.phyre") {
+			continue
+		}
+		tgt, ok := matchVbfPath(filepath.Base(a.Path()), name)
+		if ok && tgt.Kind == KindImages && !tgt.Loose {
+			return tgt.ID
+		}
+	}
+	t.Fatal("nenhuma textura .dds.phyre na árvore ffx do PSARC")
+	return ""
 }

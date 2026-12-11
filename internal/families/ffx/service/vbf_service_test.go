@@ -27,14 +27,18 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 	// O acesso ao config Ã© um singleton que tambÃ©m reassigna GameFilesRoot
 	// na primeira chamada: guarda e devolve tudo no fim.
 	prevRoot := common.GameFilesRoot
+	prevPlatform := common.CurrentPlatform()
 	cfg := interactions.NewInteractionService().FFXAppConfig()
 	prevExe := cfg.GetGameExeLocation()
 	common.GameFilesRoot = prevRoot
 	t.Cleanup(func() {
 		cfg.SetGameExeLocation(prevExe)
+		common.SetCurrentPlatform(prevPlatform)
 		common.GameFilesRoot = prevRoot
 		CloseVbfArchives()
 	})
+	// A descoberta dos .vbf depende da plataforma ativa (NSW varre o romfs).
+	common.SetCurrentPlatform(common.PlatformSteam)
 	cfg.SetGameExeLocation(filepath.Join(realGameDir, "FFX.exe"))
 
 	svc := NewMetadataService(nil)
@@ -145,6 +149,55 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 			t.Errorf("version_config/%s foi marcado como kind %q", n.Name, n.Kind)
 		}
 	}
+
+	// Conteúdo de verdade: um texto e uma textura decodificados de CADA
+	// container de conteúdo (FFX e FFX-2), sem árvore data/ extraída.
+	assertVbfTextAndImage(t, svc, ffx.Path, common.GameVersionFFX)
+	assertVbfTextAndImage(t, svc, ffx2.Path, common.GameVersionFFX2)
+}
+
+// assertVbfTextAndImage abre um texto e uma textura reais do container pelo
+// mesmo caminho que a sidebar usa (matchVbfPath → GetVbf*), conferindo que o
+// conteúdo decodifica — não só que o índice lista.
+func assertVbfTextAndImage(t *testing.T, svc *MetadataService, vbfPath string, version common.GameVersion) {
+	t.Helper()
+	a, err := vbfArchiveFor(vbfPath)
+	if err != nil {
+		t.Fatalf("abrir %s: %v", filepath.Base(vbfPath), err)
+	}
+	var textPath, imagePath string
+	for _, p := range a.Paths() {
+		tgt, ok := matchVbfPath(filepath.Base(vbfPath), p)
+		if !ok || tgt.Version != version {
+			continue
+		}
+		if textPath == "" && tgt.Kind == KindEvents {
+			textPath = p
+		}
+		if imagePath == "" && tgt.Kind == KindImages {
+			imagePath = p
+		}
+		if textPath != "" && imagePath != "" {
+			break
+		}
+	}
+	if textPath == "" || imagePath == "" {
+		t.Fatalf("%s: sem evento (%q) ou textura (%q)", filepath.Base(vbfPath), textPath, imagePath)
+	}
+	entry, err := svc.GetVbfTextEntry(vbfPath, textPath, "")
+	if err != nil {
+		t.Fatalf("%s: GetVbfTextEntry(%s): %v", filepath.Base(vbfPath), textPath, err)
+	}
+	if len(entry.Rows) == 0 {
+		t.Fatalf("%s: texto %s veio sem rows", filepath.Base(vbfPath), textPath)
+	}
+	image, err := svc.GetVbfImageEntry(vbfPath, imagePath)
+	if err != nil {
+		t.Fatalf("%s: GetVbfImageEntry(%s): %v", filepath.Base(vbfPath), imagePath, err)
+	}
+	if image.Width == 0 || len(image.PNGData) == 0 {
+		t.Fatalf("%s: textura %s veio vazia: %+v", filepath.Base(vbfPath), imagePath, image)
+	}
 }
 
 // Fase G: mods/ Ã³rfÃ£o (sem contraparte no container) gera UM alerta por
@@ -157,6 +210,7 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	}
 
 	prevRoot := common.GameFilesRoot
+	prevPlatform := common.CurrentPlatform()
 	cfg := interactions.NewInteractionService().FFXAppConfig()
 	prevExe := cfg.GetGameExeLocation()
 	common.GameFilesRoot = prevRoot
@@ -166,12 +220,14 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	vbfSyncMu.Unlock()
 	t.Cleanup(func() {
 		cfg.SetGameExeLocation(prevExe)
+		common.SetCurrentPlatform(prevPlatform)
 		common.GameFilesRoot = prevRoot
 		vbfSyncMu.Lock()
 		vbfSyncSeen = prevSeen
 		vbfSyncMu.Unlock()
 		CloseVbfArchives()
 	})
+	common.SetCurrentPlatform(common.PlatformSteam)
 	cfg.SetGameExeLocation(filepath.Join(realGameDir, "FFX.exe"))
 
 	roots, err := (&MetadataService{}).ListVbfRoots()
@@ -288,14 +344,18 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 	}
 
 	prevRoot := common.GameFilesRoot
+	prevPlatform := common.CurrentPlatform()
 	cfg := interactions.NewInteractionService().FFXAppConfig()
 	prevExe := cfg.GetGameExeLocation()
 	common.GameFilesRoot = prevRoot
 	t.Cleanup(func() {
 		cfg.SetGameExeLocation(prevExe)
+		common.SetCurrentPlatform(prevPlatform)
 		common.GameFilesRoot = prevRoot
 		CloseVbfArchives()
 	})
+	// A descoberta dos .vbf depende da plataforma ativa (NSW varre o romfs).
+	common.SetCurrentPlatform(common.PlatformSteam)
 	cfg.SetGameExeLocation(filepath.Join(realGameDir, "FFX.exe"))
 
 	svc := NewMetadataService(nil)
@@ -311,6 +371,15 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 	}
 	if ffx.Path == "" {
 		t.Fatal("FFX_Data.vbf nÃ£o apareceu")
+	}
+	ffx2 := common.VbfRoot{}
+	for _, r := range roots {
+		if r.Name == "FFX2_Data.vbf" {
+			ffx2 = r
+		}
+	}
+	if ffx2.Path == "" {
+		t.Fatal("FFX2_Data.vbf nÃ£o apareceu")
 	}
 
 	// ---- TEXTO: o evento que a navegaÃ§Ã£o do outro teste descobriu ----
@@ -376,11 +445,50 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 	if decoded == 0 {
 		t.Fatalf("nenhuma das %d texturas candidatas decodificou", tried)
 	}
+
+	// ---- FFX2_Data.vbf: o mesmo par texto + textura na outra árvore ----
+	a2, err := vbfArchiveFor(ffx2.Path)
+	if err != nil {
+		t.Fatalf("abrir FFX2_Data.vbf: %v", err)
+	}
+	var text2, img2 string
+	for _, p := range a2.Paths() {
+		tgt, ok := matchVbfPath(filepath.Base(ffx2.Path), p)
+		if !ok || tgt.Version != common.GameVersionFFX2 {
+			continue
+		}
+		if text2 == "" && tgt.Kind == KindEvents {
+			text2 = p
+		}
+		if img2 == "" && tgt.Kind == KindImages {
+			img2 = p
+		}
+		if text2 != "" && img2 != "" {
+			break
+		}
+	}
+	if text2 == "" || img2 == "" {
+		t.Fatalf("FFX2_Data.vbf sem texto (%q) ou textura (%q)", text2, img2)
+	}
+	entry2, err := svc.GetVbfTextEntry(ffx2.Path, text2, "")
+	if err != nil {
+		t.Fatalf("GetVbfTextEntry(ffx2 %s): %v", text2, err)
+	}
+	if len(entry2.Rows) == 0 {
+		t.Fatalf("texto ffx2 %s veio sem rows", text2)
+	}
+	image2, err := svc.GetVbfImageEntry(ffx2.Path, img2)
+	if err != nil {
+		t.Fatalf("GetVbfImageEntry(ffx2 %s): %v", img2, err)
+	}
+	if image2.Width == 0 || image2.PNGData == "" {
+		t.Fatalf("textura ffx2 %s veio vazia: %+v", img2, image2)
+	}
 }
 
-// A sidebar mostra UM container por versão (FFX_Data.vbf na aba FFX,
-// FFX2_Data.vbf na FFX-2): os containers de conteúdo entram, os outros que
-// existem na pasta do jogo — metamenu.vbf e companhia — ficam de fora.
+// Os containers de CONTEÚDO são os dois que a tradução usa (um por versão).
+// A sidebar mostra todos os .vbf — metamenu.vbf e companhia incluídos; este
+// predicado só decide quem vem primeiro e o que a validação exige.
 func TestIsContentVbf_SoOsDoisDeConteudo(t *testing.T) {
 	for _, name := range []string{"FFX_Data.vbf", "ffx_data.vbf", "FFX2_Data.vbf", "ffx2_data.vbf"} {
 		if !isContentVbf(name) {

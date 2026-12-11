@@ -151,10 +151,15 @@ func DetectPlatform(root string) Platform {
 
 // hasNSWMarkers reconhece o dump do Nintendo Switch. O marcador mais forte
 // é o Common_Data.vbf, que só existe no Switch; .nrr (shaders NVN) e
-// GameSetting.ini fecham a conta. A raiz pode ser o romfs ou a pasta data
-// dentro dele — as duas são olhadas.
+// GameSetting.ini fecham a conta. A raiz pode ser o romfs, a pasta data
+// dentro dele ou a pasta do título (0100FE500D0CA000) que contém romfs/ —
+// as três são olhadas.
 func hasNSWMarkers(root string) bool {
-	for _, base := range []string{root, filepath.Join(root, DirData)} {
+	bases := []string{root, filepath.Join(root, DirData)}
+	if romfs, ok := FindEntryCI(root, "romfs"); ok {
+		bases = append(bases, romfs, filepath.Join(romfs, DirData))
+	}
+	for _, base := range bases {
 		if _, ok := FindEntryCI(base, "Common_Data.vbf"); ok {
 			return true
 		}

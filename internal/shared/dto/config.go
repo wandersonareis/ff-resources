@@ -37,7 +37,6 @@ type AppConfigSnapshot struct {
 	SteamGameFilesLocation string `json:"steam_game_files_location"`
 	PS3GameFilesLocation   string `json:"ps3_game_files_location"`
 	PS4GameFilesLocation   string `json:"ps4_game_files_location"`
-	NSWGameFilesLocation   string `json:"nsw_game_files_location"`
 	// Estado do overlay PSARC (PS3/PS4): qual archive foi aberto, quantas
 	// partes e quantas entradas o conjunto tem. Active=false quando a pasta
 	// não tem .psarc.

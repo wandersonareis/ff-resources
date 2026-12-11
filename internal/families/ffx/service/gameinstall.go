@@ -22,12 +22,16 @@ import (
 var ffxGameExeNames = []string{"FFX.exe", "FFX-2.exe"}
 
 // ValidateGameInstall valida o caminho configurado no app. Steam usa o
-// executável; PS3/PS4 não têm FFX.exe e validam a pasta de dados ativa.
+// executável; PS3/PS4 não têm FFX.exe e validam a pasta de dados ativa; o
+// NSW valida a pasta romfs guardada no campo do executável (a árvore local
+// <app>/data/nsw não é o dump — é o destino da extração).
 func ValidateGameInstall() common.GameInstallValidation {
 	path := ""
 	if svc := interactions.NewInteractionService(); svc != nil {
 		if cfg := svc.FFXAppConfig(); cfg != nil {
-			if common.CurrentPlatform() != common.PlatformSteam {
+			if common.CurrentPlatform() == common.PlatformNSW {
+				path = cfg.GetGameExeLocation()
+			} else if common.CurrentPlatform() != common.PlatformSteam {
 				path = cfg.GetLocation("GameFilesLocation")
 			} else {
 				path = cfg.GetGameExeLocation()
@@ -56,7 +60,12 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 	info, err := os.Stat(res.Exe)
 	if err != nil {
 		res.OK = false
-		res.Errors = append(res.Errors, "o executável do jogo não existe: "+res.Exe)
+		// Switch: o campo guarda uma PASTA (o romfs não tem executável).
+		if common.CurrentPlatform() == common.PlatformNSW {
+			res.Errors = append(res.Errors, "a pasta romfs do dump não existe: "+res.Exe)
+		} else {
+			res.Errors = append(res.Errors, "o executável do jogo não existe: "+res.Exe)
+		}
 		return res
 	}
 
@@ -91,7 +100,14 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		exe, ok := findFFXGameExe(root)
 		if !ok {
 			res.OK = false
-			res.Errors = append(res.Errors, "a pasta não tem FFX.exe nem FFX-2.exe")
+			if common.CurrentPlatform() == common.PlatformNSW {
+				// Switch não tem FFX.exe: o campo é a pasta romfs do dump.
+				res.Errors = append(res.Errors,
+					"não é um dump do Switch: nenhum .vbf na pasta nem em data/ "+
+						"(aponte a pasta romfs, ex.: …\\0100FE500D0CA000\\romfs)")
+			} else {
+				res.Errors = append(res.Errors, "a pasta não tem FFX.exe nem FFX-2.exe")
+			}
 			return res
 		}
 		res.Exe = exe
@@ -110,7 +126,12 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		}
 		if !isFFXGameExe(filepath.Base(res.Exe)) {
 			res.OK = false
-			res.Errors = append(res.Errors, "escolha FFX.exe ou FFX-2.exe")
+			if common.CurrentPlatform() == common.PlatformNSW {
+				res.Errors = append(res.Errors,
+					"no Switch o campo guarda a PASTA romfs do dump (ex.: …\\0100FE500D0CA000\\romfs), não um arquivo")
+			} else {
+				res.Errors = append(res.Errors, "escolha FFX.exe ou FFX-2.exe")
+			}
 			return res
 		}
 		root = filepath.Dir(res.Exe)
@@ -167,7 +188,8 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 
 // validateNSW valida o dump do Nintendo Switch. Não há executável no romfs:
 // os containers vivem em <romfs>/data (Common_Data.vbf, FFX_Data.vbf,
-// FFX2_Data.vbf) e a raiz pode ser o romfs ou a pasta data dentro dele.
+// FFX2_Data.vbf, metamenu.vbf) e a raiz pode ser o romfs, a pasta data
+// dentro dele ou a pasta do título (0100FE500D0CA000) que contém romfs/.
 func validateNSW(root string, res common.GameInstallValidation) common.GameInstallValidation {
 	res.Platform = string(common.PlatformNSW)
 	res.Root = root
@@ -202,7 +224,7 @@ func validateNSW(root string, res common.GameInstallValidation) common.GameInsta
 	case len(res.Containers) == 0:
 		res.OK = false
 		res.Errors = append(res.Errors,
-			"nenhum .vbf em "+filepath.Join(root, common.DirData)+" (esperado FFX_Data.vbf/FFX2_Data.vbf)")
+			"nenhum .vbf no dump do Switch (esperado FFX_Data.vbf/FFX2_Data.vbf em <romfs>/data)")
 	case valid == 0:
 		res.OK = false
 		res.Errors = append(res.Errors, "os containers .vbf encontrados não são válidos")
@@ -221,11 +243,21 @@ func validateNSW(root string, res common.GameInstallValidation) common.GameInsta
 }
 
 // nswContainerDirs devolve as pastas varridas atrás de .vbf no dump: a raiz
-// (que já pode ser a pasta data) e o data/ sob ela.
+// (que já pode ser a pasta data), o data/ sob ela e o mesmo par dentro de
+// romfs/ — o usuário pode apontar a pasta do título (0100FE500D0CA000) em
+// vez do romfs em si.
 func nswContainerDirs(root string) []string {
 	dirs := []string{root}
 	if data := filepath.Join(root, common.DirData); !strings.EqualFold(data, root) {
 		dirs = append(dirs, data)
+	}
+	if romfs, ok := common.FindEntryCI(root, "romfs"); ok {
+		if !strings.EqualFold(romfs, root) {
+			dirs = append(dirs, romfs)
+		}
+		if data := filepath.Join(romfs, common.DirData); !strings.EqualFold(data, root) {
+			dirs = append(dirs, data)
+		}
 	}
 	return dirs
 }

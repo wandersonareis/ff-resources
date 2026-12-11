@@ -22,6 +22,8 @@ func TestMatchVbfPath_CaminhosReais(t *testing.T) {
 		kind    string
 		id      string
 		version common.GameVersion
+		prefix  string
+		loose   bool
 	}{
 		{
 			name: "evento em new_uspc", vbf: "FFX_Data.vbf",
@@ -95,6 +97,59 @@ func TestMatchVbfPath_CaminhosReais(t *testing.T) {
 				"15040_19_0_0_128_128.dds.phyre",
 			wantOk: true, kind: KindImages, version: common.GameVersionFFX2,
 		},
+		// ---- container com raiz própria (Common_Data/metamenu do Switch) ----
+		{
+			// O prefixo "common_data/" não é raiz canônica: sem tirá-lo, o
+			// caminho não casaria com nada e a árvore marcaria como fora do
+			// escopo TODO o Common_Data.vbf.
+			name: "evento no Common_Data", vbf: "Common_Data.vbf",
+			inner:  "common_data/ffx_ps2/ffx/master/new_chpc/event/obj_ps3/az/azit0000/azit0000.bin",
+			wantOk: true, kind: KindEvents, id: "azit0000", version: common.GameVersionFFX,
+			prefix: "common_data/",
+		},
+		{
+			name: "evento do ffx2 no Common_Data", vbf: "Common_Data.vbf",
+			inner:  "common_data/ffx_ps2/ffx2/master/new_uspc/event/obj_ps3/zn/znkd1500/znkd1500.bin",
+			wantOk: true, kind: KindEvents, id: "znkd1500", version: common.GameVersionFFX2,
+			prefix: "common_data/",
+		},
+		{
+			name: "texto de batalha no Common_Data", vbf: "Common_Data.vbf",
+			inner:  "common_data/ffx_ps2/ffx/master/new_chpc/battle/btl/bika00_10/bika00_10.bin",
+			wantOk: true, kind: KindBattleText, id: "bika00_10", version: common.GameVersionFFX,
+			prefix: "common_data/",
+		},
+		{
+			name: "cloudsave no Common_Data", vbf: "Common_Data.vbf",
+			inner:  "common_data/ffx_ps2/ffx/master/new_depc/cloudsave/cloud.bin",
+			wantOk: true, kind: KindCloud, id: "cloud", version: common.GameVersionFFX,
+			prefix: "common_data/",
+		},
+		{
+			// Textura compartilhada, fora da raiz da versão: o formato basta.
+			name: "textura solta no Common_Data", vbf: "Common_Data.vbf",
+			inner:  "common_data/gamedata/comdata/nvn/0000de4cde769f47b487ad91dd1d3d70.dds.phyre",
+			wantOk: true, kind: KindImages, id: "gamedata/comdata/nvn/0000de4cde769f47b487ad91dd1d3d70",
+			version: common.GameVersionFFX, prefix: "common_data/", loose: true,
+		},
+		{
+			name: "textura solta no metamenu", vbf: "metamenu.vbf",
+			inner:  "metamenu/gamedata/ps3data/menucredit/1080p/nvn/credits_logo_us.dds.phyre",
+			wantOk: true, kind: KindImages,
+			id: "gamedata/ps3data/menucredit/1080p/nvn/credits_logo_us", version: common.GameVersionFFX,
+			prefix: "metamenu/", loose: true,
+		},
+		{
+			// .phyre que não é textura (.ags) continua fora do escopo.
+			name: "ags no Common_Data não é textura", vbf: "Common_Data.vbf",
+			inner:  "common_data/gamedata/comdata/nvn/006d722aef817f3d4fc428531259e6a4.ags.phyre",
+			wantOk: false,
+		},
+		{
+			name: "wav do metamenu continua fora", vbf: "metamenu.vbf",
+			inner:  "metamenu/gamedata/ps3data/music/metamenu_left.wav",
+			wantOk: false,
+		},
 	}
 
 	for _, c := range cases {
@@ -115,7 +170,36 @@ func TestMatchVbfPath_CaminhosReais(t *testing.T) {
 			if got.Version != c.version {
 				t.Errorf("version = %s, queria %s", got.Version, c.version)
 			}
+			if got.Prefix != c.prefix {
+				t.Errorf("prefix = %q, queria %q", got.Prefix, c.prefix)
+			}
+			if got.Loose != c.loose {
+				t.Errorf("loose = %v, queria %v", got.Loose, c.loose)
+			}
 		})
+	}
+}
+
+// O prefixo do container é o primeiro segmento SÓ quando o resto começa numa
+// raiz canônica; as raízes da árvore (data/) passam intactas.
+func TestSplitVbfContainerPrefix(t *testing.T) {
+	cases := []struct {
+		inner, prefix, canonical string
+	}{
+		{"common_data/ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp", "common_data/", "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp"},
+		{"common_data/gamedata/comdata/nvn/x.dds.phyre", "common_data/", "gamedata/comdata/nvn/x.dds.phyre"},
+		{"metamenu/gamedata/ps3data/music/x.wav", "metamenu/", "gamedata/ps3data/music/x.wav"},
+		{"ffx_data/gamedata/ps3data/x.dds.phyre", "", "ffx_data/gamedata/ps3data/x.dds.phyre"},
+		{"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp", "", "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp"},
+		{"version_config/region.cfg", "", "version_config/region.cfg"},
+		{"arquivo.bin", "", "arquivo.bin"},
+	}
+	for _, c := range cases {
+		prefix, canonical := splitVbfContainerPrefix(c.inner)
+		if prefix != c.prefix || canonical != c.canonical {
+			t.Errorf("split(%q) = (%q, %q), queria (%q, %q)",
+				c.inner, prefix, canonical, c.prefix, c.canonical)
+		}
 	}
 }
 

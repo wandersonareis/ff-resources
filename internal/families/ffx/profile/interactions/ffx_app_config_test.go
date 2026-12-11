@@ -287,6 +287,101 @@ func TestSetLocationPersistsImmediately(t *testing.T) {
 // O seletor de arquivo e o campo de configuração só aceitam os DOIS
 // executáveis do jogo: sem curinga *.exe e sem qualquer .exe do disco. ""
 // (limpar) continua válido e mantém a árvore VBF desligada.
+func TestNormalizeGameRomfs(t *testing.T) {
+	// "" limpa a configuração (desliga as raízes VBF).
+	if got, ok := NormalizeGameRomfs("   "); !ok || got != "" {
+		t.Fatalf("vazio = (%q,%v)", got, ok)
+	}
+	// Pasta que não é dump do Switch.
+	plain := t.TempDir()
+	if _, ok := NormalizeGameRomfs(plain); ok {
+		t.Error("pasta sem marcadores do Switch não devia passar")
+	}
+	// O romfs do dump: .nrr + data/*.vbf.
+	romfs := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(romfs, ".nrr"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(romfs, "data", "FFX_Data.vbf"), nil, 0o644); err != nil {
+		// data/ pode não existir ainda — cria.
+		if err := os.MkdirAll(filepath.Join(romfs, "data"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(romfs, "data", "FFX_Data.vbf"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, ok := NormalizeGameRomfs(romfs)
+	if !ok || got != romfs {
+		t.Fatalf("romfs = (%q,%v), esperado (%q,true)", got, ok, romfs)
+	}
+	// Um ARQUIVO não é romfs (o campo guarda uma PASTA no NSW).
+	exe := filepath.Join(t.TempDir(), "FFX.exe")
+	if err := os.WriteFile(exe, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := NormalizeGameRomfs(exe); ok {
+		t.Error("arquivo não devia passar como romfs")
+	}
+	// A pasta do título (0100FE500D0CA000), com romfs/ dentro: vale —
+	// recusar aqui em silêncio escondia a escolha do usuário.
+	title := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(title, "romfs", "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := NormalizeGameRomfs(title); !ok {
+		t.Error("pasta do título com romfs/ devia passar")
+	}
+	// Dump sem Common_Data.vbf, mas com .vbf no data/: também vale.
+	partial := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(partial, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(partial, "data", "FFX_Data.vbf"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := NormalizeGameRomfs(partial); !ok {
+		t.Error("dump com .vbf mas sem Common_Data.vbf devia passar")
+	}
+}
+
+// O NSW é Steam-shaped: a árvore pristine é SEMPRE <app>/data/nsw (local) e o
+// dump vive no campo do executável. A chave da plataforma é forçada junto —
+// GetLocation("GameFilesLocation") dá preferência a ela, então uma config
+// antiga com o caminho do dump nessa chave anularia a árvore local.
+func TestValidateConfigNswForcesLocalTree(t *testing.T) {
+	tmp := tempdir.TempDir(t)
+	dump := filepath.Join(t.TempDir(), "romfs")
+
+	cfg := &AppConfig{
+		filePath: filepath.Join(tmp, "config.json"),
+		locations: map[string]string{
+			"GameFilesLocation":      dump,
+			"NSWGameFilesLocation":   dump,
+			"SteamGameFilesLocation": dump,
+			"ModsLocation":           filepath.Join(tmp, "mods"),
+			"TranslateLocation":      filepath.Join(tmp, "mods", "translated"),
+			"ExportsLocation":        filepath.Join(tmp, "mods", "exports"),
+		},
+		platform:      common.PlatformNSW,
+		layoutVersion: currentLayoutVersion,
+		gameVersion:   common.GameVersionFFX,
+		enableMods:    true,
+	}
+	if err := cfg.validateConfig(); err != nil {
+		t.Fatalf("validateConfig() error = %v", err)
+	}
+
+	want := dataPlatformDir(common.GetExecDir(), common.PlatformNSW)
+	if got := cfg.GetLocation("GameFilesLocation"); got != want {
+		t.Fatalf("GameFilesLocation = %q, esperado a árvore local %q", got, want)
+	}
+	if got := cfg.locations[common.PlatformLocationKey(common.PlatformNSW)]; got != want {
+		t.Fatalf("chave do NSW = %q, esperado %q (não pode sombrear a árvore local)",
+			got, want)
+	}
+}
+
 func TestNormalizeGameExe_SoAceitaFFXeFFX2(t *testing.T) {
 	cases := []struct {
 		in     string

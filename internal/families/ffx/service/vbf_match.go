@@ -29,6 +29,16 @@ type vbfTarget struct {
 	// ffx2. Vem do PRÓPRIO caminho, não da aba aberta — um .vbf só tem
 	// conteúdo de uma das duas árvores.
 	Version common.GameVersion
+	// Prefix é a raiz do container quando ela não é uma raiz canônica da
+	// árvore: "common_data/" no Common_Data.vbf, "metamenu/" no
+	// metamenu.vbf. Serve para o overlay traduzir o caminho canônico que os
+	// readers pedem de volta para o caminho real do índice.
+	Prefix string
+	// Loose marca a textura que NÃO vive sob a raiz da versão
+	// (common_data/gamedata/comdata/nvn, metamenu/gamedata/ps3data/…). Ela
+	// não tem correspondente em data/ para o ddsphyre.RelPath resolver: a
+	// leitura decodifica os bytes direto do container.
+	Loose bool
 }
 
 // vbfVersionOf devolve a versão a que pertence um .vbf (ou um caminho
@@ -68,6 +78,45 @@ func cleanVbfPathCase(p string) string {
 
 // eqPath compara dois caminhos de arquivo (separador e caixa ignorados).
 func eqPath(a, b string) bool { return normPath(a) == normPath(b) }
+
+// vbfCanonicalRoots são os primeiros segmentos que JÁ são raízes canônicas da
+// árvore (data/): um .vbf que começa por eles não tem prefixo de container.
+var vbfCanonicalRoots = map[string]bool{
+	"ffx_ps2":        true,
+	"ffx_data":       true,
+	"ffx-2_data":     true,
+	"version_config": true,
+}
+
+// splitVbfContainerPrefix separa o prefixo de raiz do container do caminho
+// canônico. O Common_Data.vbf do Switch guarda TUDO sob "common_data/" e o
+// metamenu.vbf sob "metamenu/" — sem tirar esse segmento nenhum arquivo
+// casaria com o caminho que o app resolve em data/ (e a árvore marcaria todo
+// mundo como fora do escopo). Os .vbf de conteúdo já começam na raiz
+// canônica e passam intactos.
+//
+// O prefixo não é "adivinhado pelo nome do .vbf": é o primeiro segmento
+// quando o restante começa por uma raiz que o app conhece (ffx_ps2/,
+// ffx_data/…, gamedata/). Assim qualquer container novo (o "common" do NSW)
+// funciona sem uma lista fixa de nomes.
+func splitVbfContainerPrefix(inner string) (prefix, canonical string) {
+	slash := cleanVbfPathCase(inner)
+	i := strings.IndexByte(slash, '/')
+	if i <= 0 {
+		return "", slash
+	}
+	if vbfCanonicalRoots[strings.ToLower(slash[:i])] {
+		return "", slash
+	}
+	rest := slash[i+1:]
+	lower := strings.ToLower(rest)
+	for _, root := range []string{"ffx_ps2/", "ffx_data/", "ffx-2_data/", "gamedata/"} {
+		if strings.HasPrefix(lower, root) {
+			return slash[:i+1], rest
+		}
+	}
+	return "", slash
+}
 
 // matchesAnyLoc confere se o caminho é EXATAMENTE o binário da entrada em
 // ALGUMA localização — a confirmação de que o app sabe servir o arquivo, e
@@ -137,11 +186,17 @@ func isKnownObject(version common.GameVersion, stem string) bool {
 // em vez de quebrar.
 func matchVbfPath(vbfName, inner string) (vbfTarget, bool) {
 	version := vbfVersionOf(vbfName, inner)
-	slash := cleanVbfPathCase(inner)
+	raw := cleanVbfPathCase(inner)
+	if raw == "" {
+		return vbfTarget{}, false
+	}
+	// O caminho canônico é o interno sem a raiz do container (Common_Data →
+	// "common_data/"): é ele que os readers e o originalRelPath usam.
+	prefix, slash := splitVbfContainerPrefix(raw)
 	if slash == "" {
 		return vbfTarget{}, false
 	}
-	if common.IsSkippedFilePath(slash, version) {
+	if common.IsSkippedFilePath(slash, version) || common.IsSkippedFilePath(raw, version) {
 		// Lista estática: formato conhecido mas não servido — o navegador
 		// mostra o arquivo como incompatível em vez de decodificar.
 		return vbfTarget{}, false
@@ -153,12 +208,21 @@ func matchVbfPath(vbfName, inner string) (vbfTarget, bool) {
 	// Heurística de FORMA → (kind, id) candidato. A confirmação é a
 	// igualdade com o caminho que o próprio app resolveria, adiante.
 	var kind, id string
+	loose := false
 	switch {
 	case strings.HasSuffix(lower, ddsphyre.Suffix):
-		// Textura: <raiz da versão>/<id>.dds.phyre.
+		// Textura: <raiz da versão>/<id>.dds.phyre. Fora da raiz da versão
+		// (common_data/gamedata/comdata/nvn, metamenu/gamedata/ps3data/…)
+		// continua sendo uma textura do formato que o app decodifica: o id
+		// é o caminho canônico sem o sufixo e a leitura vai direto ao
+		// container, sem o ddsphyre.RelPath de data/.
 		kind = KindImages
 		if id = imageIDFor(version, slash); id == "" {
-			return vbfTarget{}, false
+			id = strings.TrimSuffix(slash, ddsphyre.Suffix)
+			if id == "" || strings.HasPrefix(id, "/") || strings.Contains(id, "..") {
+				return vbfTarget{}, false
+			}
+			loose = true
 		}
 
 	case lockit.IsLockitKey(lower):
@@ -233,10 +297,13 @@ func matchVbfPath(vbfName, inner string) (vbfTarget, bool) {
 		kind, id = KindEvents, stem
 	}
 
-	if !matchesAnyLoc(kind, id, version, slash) {
+	// Textura "solta" (fora da raiz da versão) é servida pelo próprio
+	// formato: não há caminho canônico em data/ para confirmar, mas o
+	// ddsphyre decodifica os bytes do container.
+	if !loose && !matchesAnyLoc(kind, id, version, slash) {
 		return vbfTarget{}, false
 	}
-	return vbfTarget{Kind: kind, ID: id, Version: version}, true
+	return vbfTarget{Kind: kind, ID: id, Version: version, Prefix: prefix, Loose: loose}, true
 }
 
 // vbfOverlayPaths devolve os caminhos RELATIVOS que o decodificador de

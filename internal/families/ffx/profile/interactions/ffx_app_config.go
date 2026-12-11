@@ -127,7 +127,6 @@ func defaultLocations() map[string]string {
 		"SteamGameFilesLocation": steamDir,
 		"PS3GameFilesLocation":   "",
 		"PS4GameFilesLocation":   "",
-		"NSWGameFilesLocation":   "",
 		"ModsLocation":           modsDir,
 		"TranslateLocation":      common.DefaultTranslatedDir(modsDir),
 		"ExportsLocation":        common.DefaultExportsDir(modsDir),
@@ -167,10 +166,6 @@ func migrateDataLayout(locations map[string]string, execDir string) {
 	}
 	if sameLocation(locations["PS4GameFilesLocation"], oldData) {
 		locations["PS4GameFilesLocation"] = ""
-	}
-	// NSW idem: o dump do Switch nunca aponta para a raiz antiga.
-	if sameLocation(locations["NSWGameFilesLocation"], oldData) {
-		locations["NSWGameFilesLocation"] = ""
 	}
 }
 
@@ -404,8 +399,7 @@ func (c *AppConfig) validateConfig() error {
 	}
 	// Um PS3/PS4 apontando para data/steam é config corrompida pelo switch
 	// antigo; limpa para não ler o Steam como console (o usuário reaponte).
-	// NSW idem.
-	for _, key := range []string{"PS3GameFilesLocation", "PS4GameFilesLocation", "NSWGameFilesLocation"} {
+	for _, key := range []string{"PS3GameFilesLocation", "PS4GameFilesLocation"} {
 		if sameLocation(c.locations[key], steamDir) {
 			c.locations[key] = ""
 			changed = true
@@ -428,17 +422,33 @@ func (c *AppConfig) validateConfig() error {
 		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
 		changed = true
 	}
-	// O caminho ATIVO (legado GameFilesLocation) acompanha a plataforma. PS3/PS4
-	// sem caminho apontado ficam VAZIOS (não herdam o do Steam).
-	activeLoc := c.GetPlatformLocation(c.GetPlatform())
-	if activeLoc != "" {
-		if c.locations["GameFilesLocation"] != activeLoc {
-			c.locations["GameFilesLocation"] = activeLoc
+	// O NSW é Steam-shaped: a árvore pristine é SEMPRE <app>/data/nsw (local)
+	// e o dump vive no campo do executável. O caminho ativo NUNCA herda o dump
+	// — o container seria lido como árvore solta. A chave da plataforma é
+	// forçada junto: GetLocation("GameFilesLocation") dá preferência a ela, e
+	// uma config antiga (GameFilesLocation apontando para o dump) a preencheria
+	// por compatibilidade, anulando a árvore local.
+	if c.GetPlatform() == common.PlatformNSW {
+		nswDir := dataPlatformDir(common.GetExecDir(), common.PlatformNSW)
+		for _, key := range []string{"GameFilesLocation", common.PlatformLocationKey(common.PlatformNSW)} {
+			if !sameLocation(c.locations[key], nswDir) {
+				c.locations[key] = nswDir
+				changed = true
+			}
+		}
+	} else {
+		// O caminho ATIVO (legado GameFilesLocation) acompanha a plataforma.
+		// PS3/PS4 sem caminho apontado ficam VAZIOS (não herdam o do Steam).
+		activeLoc := c.GetPlatformLocation(c.GetPlatform())
+		if activeLoc != "" {
+			if c.locations["GameFilesLocation"] != activeLoc {
+				c.locations["GameFilesLocation"] = activeLoc
+				changed = true
+			}
+		} else if c.GetPlatform() != common.PlatformSteam && c.locations["GameFilesLocation"] != "" {
+			c.locations["GameFilesLocation"] = ""
 			changed = true
 		}
-	} else if c.GetPlatform() != common.PlatformSteam && c.locations["GameFilesLocation"] != "" {
-		c.locations["GameFilesLocation"] = ""
-		changed = true
 	}
 
 	if changed {
@@ -531,11 +541,25 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	c.locations = merged
 	c.layoutVersion = aux.LayoutVersion
 	c.gameVersion = aux.GameVersion
+	// Plataforma ANTES do caminho do container: a validação do campo depende
+	// dela (no NSW ele guarda a pasta romfs do dump). Ausente no arquivo,
+	// detecta da árvore já mesclada.
+	if p := strings.TrimSpace(aux.Platform); p != "" {
+		c.platform = common.ParsePlatform(p)
+	} else {
+		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+	}
 	// Caminho do executável: vazio mantém "sem VBF configurado" (a árvore
 	// vbf simplesmente não aparece na sidebar).
 	// Valor que não seja FFX.exe/FFX-2.exe vem de versões antigas do
 	// config e é descartado ("" mantém "sem VBF configurado").
-	if exe, ok := NormalizeGameExe(aux.GameExeLocation); ok {
+	//
+	// No NSW o mesmo campo guarda a pasta romfs do dump (NormalizeGameRomfs).
+	if c.platform == common.PlatformNSW {
+		if romfs, ok := NormalizeGameRomfs(aux.GameExeLocation); ok {
+			c.gameExeLoc = romfs
+		}
+	} else if exe, ok := NormalizeGameExe(aux.GameExeLocation); ok {
 		c.gameExeLoc = exe
 	}
 	// EnableMods ausente no arquivo → mantém o default (true).
@@ -546,13 +570,6 @@ func (c *AppConfig) UnmarshalJSON(data []byte) error {
 	switch theme := strings.TrimSpace(aux.Theme); theme {
 	case "dark", "light":
 		c.theme = theme
-	}
-	// Platform ausente → detectar da árvore já mesclada (mantém a escolha
-	// explícita do usuário quando presente).
-	if p := strings.TrimSpace(aux.Platform); p != "" {
-		c.platform = common.ParsePlatform(p)
-	} else {
-		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
 	}
 	// Migração de config antigo: o GameFilesLocation legado vira o caminho da
 	// plataforma ativa quando ela ainda não tem um.
@@ -769,7 +786,15 @@ func NormalizeGameExe(path string) (string, bool) {
 // NormalizeGameRomfs valida a pasta romfs do dump do Nintendo Switch. No NSW
 // o campo do executável guarda essa PASTA — o romfs não tem executável — e é
 // dela que saem os .vbf de romfs/data. "" é aceito (desliga as raízes VBF);
-// o resto só passa se for um diretório reconhecido como dump do Switch.
+// o resto passa quando é um diretório que parece dump do Switch.
+//
+// "Parece" é deliberadamente largo: marcadores do DetectPlatform, um romfs/
+// dentro (a pasta do título 0100FE500D0CA000) ou .vbf soltos na raiz/no data/
+// (dump parcial, sem Common_Data.vbf). Recusar aqui EM SILÊNCIO escondia a
+// escolha do usuário: o campo voltava ao valor anterior e a árvore aparecia
+// vazia, com um aviso mandando apontar FFX.exe — que o Switch não tem. Quem
+// dá o veredito sobre o CONTEÚDO é a validação da instalação (validateNSW),
+// que fala a língua da plataforma.
 func NormalizeGameRomfs(path string) (string, bool) {
 	p := strings.TrimSpace(path)
 	if p == "" {
@@ -779,10 +804,35 @@ func NormalizeGameRomfs(path string) (string, bool) {
 	if err != nil || !info.IsDir() {
 		return "", false
 	}
-	if common.DetectPlatform(p) != common.PlatformNSW {
+	if !looksLikeNswDump(p) {
+		common.LogVerbose("romfs do Switch recusado (não é dump NSW): %q", p)
 		return "", false
 	}
 	return p, true
+}
+
+// looksLikeNswDump informa se a pasta pode ser o dump do Switch: pelos
+// marcadores do DetectPlatform, por um romfs/ dentro dela (a pasta do título)
+// ou por haver .vbf na raiz ou no data/ (dump sem Common_Data.vbf).
+func looksLikeNswDump(dir string) bool {
+	if common.DetectPlatform(dir) == common.PlatformNSW {
+		return true
+	}
+	if _, ok := common.FindEntryCI(dir, "romfs"); ok {
+		return true
+	}
+	for _, base := range []string{dir, filepath.Join(dir, common.DirData)} {
+		entries, err := os.ReadDir(base)
+		if err != nil {
+			continue
+		}
+		for _, e := range entries {
+			if !e.IsDir() && strings.EqualFold(filepath.Ext(e.Name()), ".vbf") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SetGameExeLocation persiste o caminho do executável do jogo (fonte da
@@ -795,7 +845,7 @@ func (c *AppConfig) SetGameExeLocation(path string) {
 	if c.platform == common.PlatformNSW {
 		normalized, ok := NormalizeGameRomfs(path)
 		if !ok {
-			common.LogVerbose("romfs do Switch recusado (não é dump NSW): %q", path)
+			// NormalizeGameRomfs já registra o motivo no modo verboso.
 			return
 		}
 		c.gameExeLoc = normalized
