@@ -22,6 +22,15 @@
 // uma gambiarra de ponteiros do PS2 e as otimizações de layout do writer
 // (offsets compartilhados no dedupe de armazenamento) são aceitáveis. A
 // garantia é sobre o CONTEÚDO — o resto se valida jogando.
+//
+// LIMITAÇÃO CONHECIDA (não corrigida, documentada): a asserção (1) falha em
+// parte do corpus CJK porque o encoding tem slots repetidos e duas formas de
+// gravar o mesmo slot, e a forma varia por locale (o chinês tradicional usa a
+// extensão 0x04; jp/kr/cn/us usam a seção). Ver docs/architecture.md
+// ("Encoding do FFX e a limitação conhecida do CJK") e
+// docs/plano-encoding-forma-ambigua.md. O CJK serve de referência de busca,
+// não de re-encode. As asserções (2) e (3) — o que garante o conteúdo —
+// passam em todos os arquivos.
 package event_test
 
 import (

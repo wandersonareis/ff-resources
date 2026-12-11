@@ -111,8 +111,9 @@ func TestEncodingTemFormasAmbiguas(t *testing.T) {
 }
 
 // TestCorpusFormaUsadaPeloJogo mede a forma que o JOGO usa nos slots
-// ambíguos. A medição é feita nas posições onde o encoder diverge do arquivo
-// original: lá o byte cru diz qual forma o autor escolheu.
+// ambíguos, POR LOCALE. A medição é feita nas posições onde o encoder
+// diverge do arquivo original: lá o byte cru diz qual forma o autor
+// escolheu.
 //
 // (Contar bytes soltos não serve: 0x2F e 0x04 também aparecem como
 // argumento de operador. Só a posição divergente é inequívoca.)
@@ -125,74 +126,95 @@ func TestCorpusFormaUsadaPeloJogo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	base := filepath.Join(tree, "ffx_ps2", "ffx2", "master", "new_chpc", "event")
-	if _, err := os.Stat(base); err != nil {
-		t.Skipf("corpus inacessível: %v", err)
+	// locale -> [2]int{secao, extensao}
+	porLocale := map[string][2]int{}
+	porCharset := map[string][2]int{}
+	totalAmostra := 0
+
+	for _, loc := range common.SupportedLanguageCodes() {
+		charset := ffxencoding.GetCharsetForLanguage(loc)
+		bases := []string{}
+		for _, sub := range []string{"event", filepath.Join("battle", "btl"), "cloudsave", "menu"} {
+			b := filepath.Join(tree, "ffx_ps2", "ffx2", "master", "new_"+loc+"pc", sub)
+			if _, err := os.Stat(b); err == nil {
+				bases = append(bases, b)
+			}
+		}
+		if len(bases) == 0 {
+			continue
+		}
+		porLocaleArquivo := 0
+		for _, base := range bases {
+			_ = filepath.WalkDir(base, func(path string, d fs.DirEntry, werr error) error {
+				if werr != nil || d == nil || d.IsDir() {
+					return nil
+				}
+				if porLocaleArquivo >= 150 {
+					return fs.SkipAll
+				}
+				if !strings.EqualFold(filepath.Ext(path), ".bin") {
+					return nil
+				}
+				raw, rerr := os.ReadFile(path)
+				if rerr != nil {
+					return nil
+				}
+				porLocaleArquivo++
+				totalAmostra++
+				rows, derr := event.FromFieldStringData(raw, charset, common.GameVersionFFX2)
+				if derr != nil {
+					return nil
+				}
+				for _, r := range rows {
+					if r == nil {
+						continue
+					}
+					enc, eerr := converter.StringToBytes(r.GetRegularString(), charset, common.GameVersionFFX2)
+					if eerr != nil || bytes.Equal(enc, r.RegularBytes) {
+						continue
+					}
+					i := 0
+					for i < len(enc) && i < len(r.RegularBytes) && enc[i] == r.RegularBytes[i] {
+						i++
+					}
+					if i+1 >= len(r.RegularBytes) {
+						continue
+					}
+					secao, extensao := porLocale[loc][0], porLocale[loc][1]
+					cs, ce := porCharset[charset][0], porCharset[charset][1]
+					switch {
+					case r.RegularBytes[i] == 0x04 && r.RegularBytes[i+1] < 0x2B:
+						extensao++
+						ce++
+					case r.RegularBytes[i] >= 0x2C && r.RegularBytes[i] <= 0x2F:
+						secao++
+						cs++
+					}
+					porLocale[loc] = [2]int{secao, extensao}
+					porCharset[charset] = [2]int{cs, ce}
+				}
+				return nil
+			})
+		}
 	}
 
-	secao, extensao, outras := 0, 0, 0
-	amostra := 0
-	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, werr error) error {
-		if werr != nil || d == nil || d.IsDir() {
-			return nil
-		}
-		if amostra >= 400 {
-			return fs.SkipAll
-		}
-		if !strings.EqualFold(filepath.Ext(path), ".bin") {
-			return nil
-		}
-		raw, rerr := os.ReadFile(path)
-		if rerr != nil {
-			return nil
-		}
-		amostra++
-		rows, derr := event.FromFieldStringData(raw, "ch", common.GameVersionFFX2)
-		if derr != nil {
-			return nil
-		}
-		for _, r := range rows {
-			if r == nil {
-				continue
-			}
-			enc, eerr := converter.StringToBytes(r.GetRegularString(), "ch", common.GameVersionFFX2)
-			if eerr != nil || bytes.Equal(enc, r.RegularBytes) {
-				continue
-			}
-			// Primeira divergência: o byte cru do arquivo frozen a forma.
-			i := 0
-			for i < len(enc) && i < len(r.RegularBytes) && enc[i] == r.RegularBytes[i] {
-				i++
-			}
-			if i+1 >= len(r.RegularBytes) {
-				outras++
-				continue
-			}
-			switch {
-			case r.RegularBytes[i] == 0x04 && r.RegularBytes[i+1] < 0x2B:
-				extensao++
-			case r.RegularBytes[i] >= 0x2C && r.RegularBytes[i] <= 0x2F:
-				secao++
-			default:
-				outras++
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Skipf("corpus inacessível: %v", err)
-	}
-	if amostra == 0 {
+	if totalAmostra == 0 {
 		t.Skip("nenhum arquivo do corpus na amostra")
 	}
-	fmt.Printf("amostra: %d arquivos | divergências: seção=%d extensão(04)=%d outras=%d\n",
-		amostra, secao, extensao, outras)
-	if extensao+secao == 0 {
-		t.Skip("amostra sem divergência de forma")
+	fmt.Printf("amostra: %d arquivos\n", totalAmostra)
+	fmt.Printf("%-8s %-8s %-8s %s\n", "locale", "charset", "secao", "extensao")
+	for _, loc := range common.SupportedLanguageCodes() {
+		v, ok := porLocale[loc]
+		if !ok || v[0]+v[1] == 0 {
+			continue
+		}
+		fmt.Printf("%-8s %-8s %-8d %d\n", loc, ffxencoding.GetCharsetForLanguage(loc), v[0], v[1])
 	}
-	if extensao <= secao {
-		t.Errorf("o jogo usa a forma canônica (%d) tanto ou mais que a extensão (%d): "+
-			"a divergência tem outra causa", secao, extensao)
+	for cs, v := range porCharset {
+		if v[0]+v[1] == 0 {
+			continue
+		}
+		fmt.Printf("  total charset %s: secao=%d extensao=%d\n", cs, v[0], v[1])
 	}
 }
 

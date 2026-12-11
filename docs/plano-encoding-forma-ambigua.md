@@ -1,6 +1,10 @@
 # Plano: fidelidade de bytes do encoding (forma ambígua)
 
-**Estado:** proposto — investigado e medido, **não implementado**.
+**Estado:** investigado e medido; **correção adiada por decisão** — a
+limitação está documentada em `docs/architecture.md` ("Encoding do FFX e a
+limitação conhecida do CJK"). O CJK não é aproveitado no encoding (só
+referência de busca) e o encoding não precisa ser perfeito. A correção
+fica em aberto para quem tiver conhecimento do idioma.
 **Origem:** avaliação da suíte de testes do FFX. Das falhas reais encontradas,
 esta é a única de código.
 
@@ -124,12 +128,25 @@ Mudar (1) para comparar `decode(encode(bytes))` em vez de bytes.
 
 ## Recomendação
 
-1. **A agora** (baixo risco, ganho medido, destrava 490/497).
-2. **C a seguir**, como dona da classe de problema: com A no lugar, C fica
-   menor porque o resto é só a janela 2 em linhas de lixo.
-3. **B só com medição prévia**; se a medição for ambígua, cobrir o caso
-   como exceção documentada no corpus.
-4. **D não.**
+**Atualizada após a medição por locale** (ver `shape_alias_test.go`,
+`TestCorpusFormaUsadaPeloJogo`):
+
+1. **A — NÃO fazer.** A medição por locale mostra que a forma varia por
+   locale: o `ch` usa a extensão (`0x04`) na janela ambígua, e
+   `jp`/`kr`/`cn`/`us` usam a seção. Forçar a extensão globalmente foi
+   testado e **piorou**: a suíte foi de 497 para 2.457 falhas, quebrando
+   jp/kr. Uma escolha única no encoder não serve.
+2. **C — a correção de fato**, quando alguém for fazer: preservar os bytes
+   originais no writer quando o texto não muda. Mata a classe inteira
+   (slots repetidos, formas alternativas, linhas de lixo) sem depender de
+   adivinhar a forma do autor.
+3. **B — só com medição prévia por locale**; hoje sabendo que a forma
+   varia, B tende a criar divergência onde não havia.
+4. **D — não.**
+
+Enquanto isso não acontece, o comportamento está documentado em
+`docs/architecture.md` e os testes de `shape_alias_test.go` medem e
+registram o estado.
 
 ## Critério de aceite
 

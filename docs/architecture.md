@@ -484,6 +484,47 @@ plataforma gera o seu binário.
   16 bytes. A validação usa o gêmeo DX11: ARGB8 bate byte-a-byte e DXT5
   mantém >99% dos blocos únicos na posição.
 
+### Encoding do FFX e a limitação conhecida do CJK
+
+O encoding do jogo (`ffx_encoding/*.bin` do PS2/PC, constant-folded para
+`internal/families/ffx/codecs/encoding/charset_tables.go`) é um charset
+customizado com slots de `0x30` em diante, em seções de `0xD0` bytes
+(`0x2B..0x2F` + byte baixo) mais uma extensão de 5 seções com prefixo
+`0x04`. Os **glifos reais** moram nas fonts `.dds.phyre`: a tabela diz
+*qual rune* cada slot representa, o font atlas desenha — o mesmo rune pode
+aparecer em vários slots com desenhos diferentes (é por isso que slots
+repetidos existem de propósito).
+
+**O decode é funcional e completo.** `converter.BytesToString` lê qualquer
+byte do jogo: slot simples, seção, extensão de 5 seções, operadores
+(`{UNKOP}`, `{UNKCHR}`, `{UNKDBLCHR}`, `{UNKTPLCHR}`) e slots repetidos
+(`{PUA:XX:CHAR}`, que preserva o byte exato). Nada é perdido na leitura.
+
+**Limitação conhecida do encode (não corrigida, documentada).** O mapa
+reverso é injetor por construção — um slot canônico por rune (a 1ª
+ocorrência na tabela) — então os slots repetidos e as duas formas de
+gravar o mesmo slot não têm como ser escolhidos de forma única. O
+resultado medido no corpus (13.629 arquivos de texto do jogo):
+
+| locale | divergência `encode(decode(bytes)) != bytes` |
+|---|---|
+| `ch` (chinês tradicional) | 196 em 150 arquivos — **todas** com o arquivo usando a forma `0x04` e o encoder a forma seção |
+| `jp`, `kr`, `cn`, `us`, `de`, `fr`, `it`, `sp` | 0 na amostra |
+
+Ou seja: a forma usada pelo jogo **varia por locale**, e uma escolha única
+no encoder quebra os outros locales (medido: forçar a forma `0x04` levou a
+suíte de 497 para 2.457 falhas, quebrando jp/kr). Por isso a correção não
+é um ajuste local: exigiria preservar os bytes originais no writer quando
+o texto não muda (ver `docs/plano-encoding-forma-ambigua.md`, solução C).
+
+**Impacto aceito:** o CJK **não é aproveitado no encoding** — serve apenas
+como referência de busca no texto (o texto extraído continua legível e
+pesquisável, e o round-trip semântico preserva o conteúdo). O encoding
+não precisa ser perfeito. A correção fica em aberto para quem tiver
+conhecimento do idioma e do formato; os testes de medição
+(`internal/families/ffx/codecs/event/shape_alias_test.go`) registram o
+comportamento e abortam sem fixture.
+
 ### Migração do store existente (medido em `apps/ffx/bin/data/mods`)
 
 O store real ainda é **v1**:
