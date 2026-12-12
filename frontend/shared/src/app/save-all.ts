@@ -41,17 +41,14 @@ export function setAfterSaveHook(fn: (() => void) | null): void {
  * errado no binário traduzido etc.). O dicionário reconstrói o arquivo
  * inteiro, então a prévia vem do backend; nos demais kinds o save só toca as
  * entradas sujas e o próprio rascunho sabe quais linhas são órfãs.
- */
-/**
- * Linhas que o save vai EXCLUIR por não existirem no original (ponteiro
- * errado no binário traduzido etc.). O dicionário reconstrói o arquivo
- * inteiro, então a prévia vem do backend; nos demais kinds o save só toca as
- * entradas sujas e o próprio rascunho sabe quais linhas são órfãs.
  *
  * Esta versão coleta de TODOS os estados abertos (não apenas sujos), porque
  * linhas órfãs existentes no mods/ precisam ser listadas mesmo sem edições.
+ *
+ * Retorna apenas órfãs NÃO deletadas pelo usuário na tabela — as já deletadas
+ * não geram aviso, apenas são removidas do binário ao salvar.
  */
-async function collectPruneRowsAll(): Promise<PrunedRowView[]> {
+async function collectPruneRowsNonDeleted(): Promise<PrunedRowView[]> {
   const api = getCurrentApi();
   const out: PrunedRowView[] = [];
   const seen = new Set<string>();
@@ -70,7 +67,7 @@ async function collectPruneRowsAll(): Promise<PrunedRowView[]> {
         add(await api.previewSavePrune(kind, version));
         continue;
       }
-      add(editDraft.allOrphanRows(version, kind as EntryKind));
+      add(editDraft.nonDeletedOrphanRows(version, kind as EntryKind));
     }
   }
   return out;
@@ -84,12 +81,18 @@ export async function saveAllDrafts(
   // sujas), porque linhas órfãs existentes no mods/ precisam ser removidas
   // mesmo quando o usuário não editou nenhuma célula. Cancelar aborta o
   // save inteiro — nada é gravado.
-  const pruned = await collectPruneRowsAll();
+  //
+  // Órfãs já deletadas pelo usuário na tabela não abrem o modal: são
+  // removidas diretamente do binário ao salvar. O modal só aparece para
+  // órfãs que ainda não foram deletadas.
+  const pruned = await collectPruneRowsNonDeleted();
   if (pruned.length > 0) {
     const proceed = await askPruneConfirm(pruned);
     if (!proceed) return false;
-    // Marca todas as órfãs como deletadas para o save as remover do binário.
-    // Isso torna a entrada dirty e o buildCollection as filtra do payload.
+    // Marca as órfãs confirmadas como deletadas para o save as remover do
+    // binário. Isso torna a entrada dirty e o buildCollection as filtra do
+    // payload. Órfãs já deletadas na tabela já estão sujas (deleteRow →
+    // touch(key, true)) e não entram neste modal.
     for (const version of editDraft.allVersions()) {
       for (const kind of editDraft.allKindsForVersion(version)) {
         editDraft.deleteAllOrphanRows(version, kind as EntryKind);

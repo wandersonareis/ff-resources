@@ -398,6 +398,35 @@ class EditDraftStore {
   }
 
   /**
+   * Como `allOrphanRows`, mas exclui as linhas já deletadas pelo usuário na
+   * tabela. É usado pelo save-all para exibir o modal de confirmação apenas
+   * para órfãs que ainda não foram excluídas — as já deletadas não geram
+   * aviso, apenas são removidas do binário ao salvar.
+   */
+  nonDeletedOrphanRows(version: GameVersionId, kind: EntryKind): PrunedRowView[] {
+    const out: PrunedRowView[] = [];
+    for (const state of this.states.values()) {
+      if (state.version !== version || state.kind !== kind) continue;
+      if (state.source !== '') continue;
+      for (const row of state.entry.rows) {
+        if (row.missingInOriginal !== true) continue;
+        const rowId = rowKey(row);
+        if (state.deleted.has(rowId)) continue; // já deletada pelo usuário na tabela
+        out.push({
+          file: state.entry.metadata.key,
+          block: chunkOfEntry(state.entry),
+          index: row.index,
+          name: row.name ?? '',
+          text: row.text?.[DRAFT_SOURCE_LANG] ?? '',
+          version: state.version,
+          kind: state.kind,
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
    * Marca uma linha ÓRFÃ como excluída no rascunho (o save a deixa fora do
    * binário). Guarda: linha que existe no original é intocável — o binário
    * não aceita menos linhas que o original (tradução parcial preenche com as
