@@ -42,7 +42,16 @@ export function setAfterSaveHook(fn: (() => void) | null): void {
  * inteiro, então a prévia vem do backend; nos demais kinds o save só toca as
  * entradas sujas e o próprio rascunho sabe quais linhas são órfãs.
  */
-async function collectPruneRows(): Promise<PrunedRowView[]> {
+/**
+ * Linhas que o save vai EXCLUIR por não existirem no original (ponteiro
+ * errado no binário traduzido etc.). O dicionário reconstrói o arquivo
+ * inteiro, então a prévia vem do backend; nos demais kinds o save só toca as
+ * entradas sujas e o próprio rascunho sabe quais linhas são órfãs.
+ *
+ * Esta versão coleta de TODOS os estados abertos (não apenas sujos), porque
+ * linhas órfãs existentes no mods/ precisam ser listadas mesmo sem edições.
+ */
+async function collectPruneRowsAll(): Promise<PrunedRowView[]> {
   const api = getCurrentApi();
   const out: PrunedRowView[] = [];
   const seen = new Set<string>();
@@ -55,18 +64,13 @@ async function collectPruneRows(): Promise<PrunedRowView[]> {
     }
   };
 
-  for (const [version, byKind] of editDraft.dirtyBatches()) {
-    for (const kind of byKind.keys()) {
+  for (const version of editDraft.allVersions()) {
+    for (const kind of editDraft.allKindsForVersion(version)) {
       if (kind === 'macro') {
         add(await api.previewSavePrune(kind, version));
         continue;
       }
-      add(editDraft.orphanRows(version, kind));
-    }
-  }
-  for (const [version, byRoot] of editDraft.dirtySourceBatches()) {
-    for (const byKind of byRoot.values()) {
-      for (const kind of byKind.keys()) add(editDraft.orphanRows(version, kind));
+      add(editDraft.allOrphanRows(version, kind as EntryKind));
     }
   }
   return out;
@@ -76,6 +80,23 @@ export async function saveAllDrafts(
   isSaving: () => boolean,
   setSaving: (value: boolean) => void,
 ): Promise<boolean> {
+  // Poda do save: coleta órfãs de TODAS as entradas abertas (não apenas as
+  // sujas), porque linhas órfãs existentes no mods/ precisam ser removidas
+  // mesmo quando o usuário não editou nenhuma célula. Cancelar aborta o
+  // save inteiro — nada é gravado.
+  const pruned = await collectPruneRowsAll();
+  if (pruned.length > 0) {
+    const proceed = await askPruneConfirm(pruned);
+    if (!proceed) return false;
+    // Marca todas as órfãs como deletadas para o save as remover do binário.
+    // Isso torna a entrada dirty e o buildCollection as filtra do payload.
+    for (const version of editDraft.allVersions()) {
+      for (const kind of editDraft.allKindsForVersion(version)) {
+        editDraft.deleteAllOrphanRows(version, kind as EntryKind);
+      }
+    }
+  }
+
   if (!editDraft.getSnapshot().hasDirty || isSaving()) return false;
   // Gate de tags protegidas: restaura o que sumiu e aborta se ainda houver
   // valor perdido ou `{…` aberto — o texto não vai ao binário quebrado.
@@ -96,14 +117,6 @@ export async function saveAllDrafts(
       { duration: 8000 },
     );
     return false;
-  }
-
-  // Poda do save: avisa (lista completa) antes de excluir qualquer linha.
-  // Cancelar aborta o save inteiro — nada é gravado.
-  const pruned = await collectPruneRows();
-  if (pruned.length > 0) {
-    const proceed = await askPruneConfirm(pruned);
-    if (!proceed) return false;
   }
 
   const api = getCurrentApi();
@@ -141,3 +154,4 @@ export async function saveAllDrafts(
     setSaving(false);
   }
 }
+

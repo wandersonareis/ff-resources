@@ -372,6 +372,32 @@ class EditDraftStore {
   }
 
   /**
+   * Como `orphanRows`, mas coleta de TODOS os estados abertos (não apenas os
+   * sujos). É usado pelo save-all para listar órfãs existentes no mods/
+   * mesmo quando o usuário não editou nenhuma célula.
+   */
+  allOrphanRows(version: GameVersionId, kind: EntryKind): PrunedRowView[] {
+    const out: PrunedRowView[] = [];
+    for (const state of this.states.values()) {
+      if (state.version !== version || state.kind !== kind) continue;
+      if (state.source !== '') continue;
+      for (const row of state.entry.rows) {
+        if (row.missingInOriginal !== true) continue;
+        out.push({
+          file: state.entry.metadata.key,
+          block: chunkOfEntry(state.entry),
+          index: row.index,
+          name: row.name ?? '',
+          text: row.text?.[DRAFT_SOURCE_LANG] ?? '',
+          version: state.version,
+          kind: state.kind,
+        });
+      }
+    }
+    return out;
+  }
+
+  /**
    * Marca uma linha ÓRFÃ como excluída no rascunho (o save a deixa fora do
    * binário). Guarda: linha que existe no original é intocável — o binário
    * não aceita menos linhas que o original (tradução parcial preenche com as
@@ -395,6 +421,52 @@ class EditDraftStore {
     state.divergentRows.delete(rowId);
     this.touch(key, true);
     return true;
+  }
+
+  /**
+   * Marca TODAS as linhas órfãs (só em mods, sem par no original) de um
+   * kind/versão como deletadas no rascunho. É usado pelo save-all para
+   * remover órfãs existentes no mods/ mesmo quando o usuário não editou
+   * nenhuma célula. Devolve quantas linhas foram marcadas.
+   */
+  deleteAllOrphanRows(version: GameVersionId, kind: EntryKind): number {
+    let count = 0;
+    for (const state of this.states.values()) {
+      if (state.version !== version) continue;
+      if (state.kind !== kind) continue;
+      if (state.source !== '') continue;
+      let marked = 0;
+      for (const row of state.entry.rows) {
+        if (row.missingInOriginal !== true) continue;
+        const rowId = rowKey(row);
+        if (!state.deleted.has(rowId)) {
+          state.deleted.add(rowId);
+          marked++;
+        }
+      }
+      if (marked > 0) {
+        count += marked;
+        state.edits.forEach((_, rKey) => state.divergentRows.delete(rKey));
+        this.touch(draftKey(version, kind, state.id, state.source), true);
+      }
+    }
+    return count;
+  }
+
+  /** Todas as versões que têm entradas abertas no rascunho. */
+  allVersions(): GameVersionId[] {
+    return [...new Set([...this.states.values()].map((s) => s.version))];
+  }
+
+  /** Todos os kinds que têm entradas abertas para uma versão. */
+  allKindsForVersion(version: GameVersionId): EntryKind[] {
+    return [
+      ...new Set(
+        [...this.states.values()]
+          .filter((s) => s.version === version && s.source === '')
+          .map((s) => s.kind),
+      ),
+    ];
   }
 
   /** Linha marcada para exclusão no rascunho (a tabela a esconde). */
@@ -514,3 +586,4 @@ export function useEditDraft(): { store: EditDraftStore; snapshot: DraftSnapshot
   const snapshot = useSelector(editStore);
   return { store: editDraft, snapshot };
 }
+

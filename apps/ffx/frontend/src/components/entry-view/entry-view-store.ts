@@ -620,10 +620,15 @@ export function createEntryView(version: GameVersionId): EntryView {
       patch({ refLinks: (full.refs ?? {}) as Record<string, dto.RefLink> });
       // Filtro de linhas: para .vbf de idioma não-us, olha o idioma do
       // binário clicado (o .vbf é só visualização — nada a traduzir).
+      // Linha ÓRFÃ (só em mods, sem par no original) NUNCA é descartada:
+      // mesmo com 'us' em branco ela é conteúdo real do binário traduzido
+      // e é o que o log de desalinhamento e a confirmação de poda do save
+      // reportam — escondê-la aqui deixava o aviso sem linha visível.
       const vbfLoc = entry.vbf ? locFromVbfPath(entry.vbf.path) : null;
       const searchRowKey = searchMatch ? `${searchMatch.index}:${searchMatch.name ?? ''}` : null;
       const rows = (full.rows ?? []).filter(
         (r) =>
+          r.missingInOriginal === true ||
           (vbfLoc && vbfLoc !== SOURCE_LANG
             ? !isBlankSourceRow(r.text?.[vbfLoc])
             : !isBlankSourceRow(r.text?.[SOURCE_LANG])) ||

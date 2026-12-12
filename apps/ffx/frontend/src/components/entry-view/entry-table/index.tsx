@@ -47,7 +47,8 @@ export const EntryTable = memo(function EntryTable({
   const refLinks = useSelector(store, (s) => s.refLinks);
   const version = view.version;
   // Re-render quando o rascunho muda (exclusões manuais escondem a linha).
-  useEditDraft();
+  const snapshot = useEditDraft().snapshot;
+  void snapshot.revision;
 
   const { tableRef, rowRefs, focusedRowId, setFocusedRowId } = useEntryTableHotkeys({
     rows,
