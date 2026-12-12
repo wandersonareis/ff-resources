@@ -3,7 +3,6 @@ import { Button } from '../../components/ui/button';
 import {
   Popover,
   PopoverContent,
-  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
@@ -24,9 +23,9 @@ export interface ColorPopoverProps {
 }
 
 /**
- * Botão único de cor com popover. A paleta útil (nomeadas) fica no grid
- * principal; as Ex — semitransparentes e majoritariamente sem uso — ficam
- * num grupo recolhido, com xadrez/opacidade para indicar transparência.
+ * Botão único de cor com popover. A paleta útil fica no grid principal; as
+ * Ex — semitransparentes e majoritariamente sem uso — ficam num grupo
+ * recolhido, com xadrez/opacidade para indicar transparência.
  */
 export function ColorPopover({
   colors,
@@ -62,7 +61,6 @@ export function ColorPopover({
       <PopoverContent align="start" className="w-96">
         <PopoverHeader>
           <PopoverTitle>Cor do texto</PopoverTitle>
-          <PopoverDescription>{colorHint(main.length, error, lang)}</PopoverDescription>
         </PopoverHeader>
 
         {error ? (
@@ -125,6 +123,12 @@ export function ColorPopover({
   );
 }
 
+/**
+ * Grid de amostras: só o QUADRADO com a cor — o nome não aparece na tela
+ * (fica no `title`, no hover, e no `aria-label`, para leitor de tela). O
+ * `gap` somado ao padding do botão mantém os quadrados separados, sem
+ * colar um no outro.
+ */
 function ColorGrid({
   colors,
   activeTag,
@@ -137,14 +141,14 @@ function ColorGrid({
   maxHeight?: string;
 }) {
   return (
-    <div className="grid grid-cols-4 gap-1 overflow-y-auto p-0.5" style={{ maxHeight }}>
+    <div className="grid grid-cols-7 gap-2 overflow-y-auto p-0.5" style={{ maxHeight }}>
       {colors.map((color) => {
         const active = activeTag !== null && activeTag === color.tag;
         return (
           <button
             key={color.tag ?? color.name}
             type="button"
-            className="flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded p-1 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="flex cursor-pointer items-center justify-center rounded-md p-1 transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             title={color.tag ?? `Cor ${color.label}`}
             aria-label={`Cor ${color.label}`}
             aria-pressed={active}
@@ -162,9 +166,6 @@ function ColorGrid({
                 backgroundPosition: color.semiTransparent ? '0 0, 4px 4px' : undefined,
               }}
             />
-            <span className="w-full truncate text-center text-[10px] leading-tight">
-              {color.label}
-            </span>
           </button>
         );
       })}
@@ -174,8 +175,3 @@ function ColorGrid({
 
 const SEMI_TRANSPARENT =
   'linear-gradient(45deg, rgba(0,0,0,.18) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.18) 75%), linear-gradient(45deg, rgba(0,0,0,.18) 25%, transparent 25%, transparent 75%, rgba(0,0,0,.18) 75%)';
-
-function colorHint(mainCount: number, error: string | null, lang: string): string {
-  if (error) return 'Paleta indisponível';
-  return `${mainCount} cores · idioma ${lang}`;
-}
