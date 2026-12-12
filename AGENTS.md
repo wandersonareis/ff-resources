@@ -2,6 +2,19 @@
 
 Instruções para agentes/contribuidores que mexem neste repositório.
 
+## ⚠️ Repositório principal — nunca excluir, nunca worktree
+
+Este diretório (`F:\ff-resources`) **é o repositório principal** do projeto
+`ff-resources` e está na branch **`main`**. Nunca é um worktree temporário:
+- **Nunca** exclua este diretório nem os arquivos que nele estão.
+- **Nunca** rode `git worktree remove` nesta raiz nem `git worktree add` apontando
+  para dentro dela.
+- Se precisar de um worktree para testar algo isolado, crie-o **fora** desta
+  raiz (ex.: outro diretório) e, quando terminar, faça o merge na `main` aqui e
+  remova o worktree externo.
+- Qualquer alteração feita neste diretório afeta diretamente a `main`; commite
+  só o que estiver pronto e revisado.
+
 ## Build de uso: Wails, orquestrado pelo Task
 
 Este é um app **Wails v3** (Go + WebView). O binário utilizável **só** sai de
