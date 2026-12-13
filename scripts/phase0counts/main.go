@@ -2,13 +2,15 @@ package main
 
 // Diagnóstico read-only ("Fase 0" do alinhamento por chave): contagens por
 // idioma e casamento posicional × por chave (SourceKey) entre plataformas,
-// lendo as fontes como o app lê (SourceData, incl. overlay PSARC).
+// lendo as fontes como o app lê (SourceData, incl. overlay PSARC; NSW via
+// archive .vbf do dump).
 //
 // Uso:
 //
-//	go run ./scripts/phase0counts [-steam <raiz>] [-ps3 <raiz>] [-ps4 <raiz>]
+//	go run ./scripts/phase0counts [-game ffx|ffx2] [-steam <raiz>] [-ps3 <raiz>] [-ps4 <raiz>] [-nsw <romfs>]
 //
 // As raízes default são as do config local do autor; ajuste pelas flags.
+// Raiz vazia (ex.: -nsw "") pula a plataforma.
 
 import (
 	"flag"
@@ -21,6 +23,7 @@ import (
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/helpfile"
+	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
 )
 
@@ -28,42 +31,93 @@ var platforms = []struct {
 	name     string
 	root     string
 	platform common.Platform
+	nsw      bool
 }{
-	{"steam", `F:\ff-resources\apps\ffx\bin\data\steam`, common.PlatformSteam},
-	{"ps3", `D:\Mestre\Compressed\Final Fantasy X  X2 HD Remaster\Final Fantasy X  X2 HD Remaster\PS3_GAME\USRDIR`, common.PlatformPS3},
-	{"ps4", `D:\Anime\hgfngrnr\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE`, common.PlatformPS4},
+	{"steam", `F:\ff-resources\apps\ffx\bin\data\steam`, common.PlatformSteam, false},
+	{"ps3", `D:\Mestre\Compressed\Final Fantasy X  X2 HD Remaster\Final Fantasy X  X2 HD Remaster\PS3_GAME\USRDIR`, common.PlatformPS3, false},
+	{"ps4", `D:\Anime\hgfngrnr\Final.Fantasy.X.X-2.HD.Remaster.MULTI.PS4-PRELUDE`, common.PlatformPS4, false},
+	{"nsw", `C:\Users\wande\AppData\Roaming\yuzu\dump\0100FE500D0CA000\romfs`, common.PlatformNSW, true},
 }
+
+var (
+	version     = common.GameVersionFFX
+	gameName    = "ffx"
+	archives    []*vbf.Archive // NSW: [jogo, Common_Data]
+	presentPlat []string
+)
 
 var details = map[string]bool{"luca0100": true, "nagi0000": true, "credits": true}
 
 // data[platform][id][lang] = textos (nil = arquivo do idioma ausente)
 var data = map[string]map[string]map[string][]string{}
 
-func setup(root string, p common.Platform) {
+func setup(root string, p common.Platform, isNSW bool) {
+	if isNSW {
+		// Dump NSW (romfs do yuzu): textos nos .vbf em data/ — o do jogo
+		// primeiro, o outro jogo e Common_Data.vbf depois (eventos
+		// compartilhados entre FFX e FFX-2 podem viver fora do archive do jogo).
+		gameVBF, otherVBF := "FFX_Data.vbf", "FFX2_Data.vbf"
+		if version == common.GameVersionFFX2 {
+			gameVBF, otherVBF = otherVBF, gameVBF
+		}
+		for _, name := range []string{gameVBF, otherVBF, "Common_Data.vbf"} {
+			path := filepath.Join(root, "data", name)
+			a, err := vbf.Open(path)
+			if err != nil {
+				panic(fmt.Sprintf("abrir %s: %v", path, err))
+			}
+			archives = append(archives, a)
+			fmt.Printf("NSW archive %s: %d entradas, %d em %s, %d em common_data/%s\n", path, a.Len(), len(a.FilesUnder(usEventsDir())), usEventsDir(), len(a.FilesUnder("common_data/"+usEventsDir())), usEventsDir())
+		}
+		return
+	}
 	root = common.EffectiveRoot(root, p)
 	common.SetGameFilesRoot(root)
 	common.SetCurrentPlatform(p)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	common.SetCurrentGameVersion(version)
 	common.SetModsRoot(os.TempDir())
 	common.SetModsEnabled(false)
-	common.ReopenPsarcForRoot(root, common.GameVersionFFX)
+	common.ReopenPsarcForRoot(root, version)
+}
+
+func closeNSW() {
+	for _, a := range archives {
+		_ = a.Close()
+	}
+	archives = nil
+}
+
+func usEventsDir() string {
+	return filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(version, "us"), "event", "obj_ps3"))
 }
 
 func discoverIDs() []string {
 	ids := map[string]bool{}
-	if set := common.ActivePsarc(); set != nil {
-		for _, name := range set.FilesUnder("ffx_ps2/ffx/master/new_uspc/event/obj_ps3") {
-			if !strings.HasSuffix(strings.ToLower(name), ".bin") {
-				continue
+	addFromPath := func(name string) {
+		if !strings.HasSuffix(strings.ToLower(name), ".bin") {
+			return
+		}
+		parts := strings.Split(filepath.ToSlash(name), "/")
+		if len(parts) >= 2 {
+			ids[parts[len(parts)-2]] = true
+		}
+	}
+	if len(archives) > 0 {
+		for _, a := range archives {
+			for _, e := range a.FilesUnder(usEventsDir()) {
+				addFromPath(e.Path)
 			}
-			parts := strings.Split(filepath.ToSlash(name), "/")
-			if len(parts) >= 2 {
-				ids[strings.TrimSuffix(parts[len(parts)-2], "")] = true
-				ids[parts[len(parts)-2]] = true
+			// Common_Data.vbf guarda os eventos sob common_data/<canônico>.
+			for _, e := range a.FilesUnder("common_data/" + usEventsDir()) {
+				addFromPath(e.Path)
 			}
 		}
+	} else if set := common.ActivePsarc(); set != nil {
+		for _, name := range set.FilesUnder(usEventsDir()) {
+			addFromPath(name)
+		}
 	} else {
-		root := filepath.Join(common.GameFilesRoot, "ffx_ps2", "ffx", "master", "new_uspc", "event", "obj_ps3")
+		root := filepath.Join(common.GameFilesRoot, filepath.FromSlash(usEventsDir()))
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			panic(err)
@@ -95,8 +149,32 @@ func readLang(id, lang string) []string {
 	if err != nil {
 		return nil
 	}
-	full := filepath.Join(common.GetLocalizationRootForVersion(common.GameVersionFFX, lang), rel)
-	fields := event.ReadStringFileFrom(full, lang, common.GameVersionFFX, common.SourceData)
+	full := filepath.Join(common.GetLocalizationRootForVersion(version, lang), rel)
+	var fields []*event.FieldString
+	if len(archives) > 0 {
+		var raw []byte
+		for _, a := range archives {
+			// Nome canônico e a forma do Common_Data.vbf (prefixo common_data/).
+			for _, candidate := range []string{filepath.ToSlash(full), "common_data/" + filepath.ToSlash(full)} {
+				if b, rerr := a.Read(candidate); rerr == nil {
+					raw = b
+					break
+				}
+			}
+			if raw != nil {
+				break
+			}
+		}
+		if raw == nil {
+			return nil
+		}
+		fields, err = event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(lang), version)
+		if err != nil {
+			return nil
+		}
+	} else {
+		fields = event.ReadStringFileFrom(full, lang, version, common.SourceData)
+	}
 	if fields == nil {
 		return nil
 	}
@@ -210,20 +288,30 @@ func compareLang(a []string, b []string) pairStats {
 }
 
 func main() {
+	gameFlag := flag.String("game", "ffx", "jogo: ffx | ffx2")
 	flag.StringVar(&platforms[0].root, "steam", platforms[0].root, "raiz da árvore steam (extraída)")
 	flag.StringVar(&platforms[1].root, "ps3", platforms[1].root, "raiz do dump PS3 (USRDIR ou PS3_GAME)")
 	flag.StringVar(&platforms[2].root, "ps4", platforms[2].root, "raiz do dump PS4 (partes FFX_Data_P*.psarc)")
+	flag.StringVar(&platforms[3].root, "nsw", platforms[3].root, "raiz do dump NSW (romfs, com data/*.vbf)")
 	flag.Parse()
-	if err := ffxencoding.PrepareVersionCharsets(common.GameVersionFFX); err != nil {
+	if strings.EqualFold(*gameFlag, "ffx2") {
+		version = common.GameVersionFFX2
+		gameName = "ffx2"
+	}
+	if err := ffxencoding.PrepareVersionCharsets(version); err != nil {
 		panic(err)
 	}
 	langs := common.SupportedLanguageCodes()
-	fmt.Printf("idiomas: %v\n", langs)
+	fmt.Printf("jogo=%s idiomas: %v\n", gameName, langs)
 
 	for _, pf := range platforms {
-		setup(pf.root, pf.platform)
+		if pf.root == "" {
+			continue
+		}
+		presentPlat = append(presentPlat, pf.name)
+		setup(pf.root, pf.platform, pf.nsw)
 		ids := discoverIDs()
-		fmt.Printf("\n=== %s: %d eventos (ffx) ===\n", pf.name, len(ids))
+		fmt.Printf("\n=== %s: %d eventos (%s) ===\n", pf.name, len(ids), gameName)
 		per := map[string]map[string][]string{}
 		for _, id := range ids {
 			per[id] = map[string][]string{}
@@ -279,22 +367,43 @@ func main() {
 		}
 		fmt.Printf(" us vazias: %d rows; arquivos com us duplicado: %d\n", emptyUs, dupFiles)
 
-		// 3) ajuda: segmentos por idioma nos 6 painéis
-		for _, name := range helpfile.HelpEntryNames() {
-			parts := []string{}
-			for _, lang := range langs {
-				f, err := helpfile.ReadHelpFileFrom(common.GameVersionFFX, lang, name, common.SourceData)
-				if err == nil && f != nil {
-					parts = append(parts, fmt.Sprintf("%s=%d", lang, len(f.Segments)))
+		// 3) ajuda: segmentos por idioma nos 6 painéis (só FFX não-NSW;
+		// no NSW os .sps2 vivem no .vbf, fora deste leitor)
+		if version == common.GameVersionFFX && !pf.nsw {
+			for _, name := range helpfile.HelpEntryNames() {
+				parts := []string{}
+				for _, lang := range langs {
+					f, err := helpfile.ReadHelpFileFrom(version, lang, name, common.SourceData)
+					if err == nil && f != nil {
+						parts = append(parts, fmt.Sprintf("%s=%d", lang, len(f.Segments)))
+					}
 				}
+				fmt.Printf(" HELP %s %s\n", name, strings.Join(parts, " "))
 			}
-			fmt.Printf(" HELP %s %s\n", name, strings.Join(parts, " "))
+		}
+
+		// 4) loader corrigido: comprimento fundido == contagem do us da fonte
+		if !pf.nsw {
+			for _, id := range []string{"credits", "luca0100", "nagi0000"} {
+				if per[id] == nil {
+					continue
+				}
+				strs, lerr := event.ReadLocalizedEventStringsFrom(id, version, common.SourceData)
+				if lerr != nil {
+					fmt.Printf(" LOADER %s erro: %v\n", id, lerr)
+					continue
+				}
+				fmt.Printf(" LOADER %s mergedLen=%d usCount=%d\n", id, len(strs), len(per[id]["us"]))
+			}
+		}
+		if pf.nsw {
+			closeNSW()
 		}
 	}
 	common.ClosePsarcArchive()
 
 	// comparações cruzadas de plataformas
-	names := []string{"steam", "ps3", "ps4"}
+	names := presentPlat
 	for ai := 0; ai < len(names); ai++ {
 		for bi := ai + 1; bi < len(names); bi++ {
 			A, B := names[ai], names[bi]
@@ -324,13 +433,47 @@ func main() {
 					tot.emptyA += s.emptyA
 					tot.emptyB += s.emptyB
 				}
+				var fileDiffs []struct {
+					id string
+					s  pairStats
+				}
 				for _, id := range ids {
-					add(compareLang(data[A][id][lang], data[B][id][lang]))
+					st := compareLang(data[A][id][lang], data[B][id][lang])
+					add(st)
+					if lang == "us" && A == "steam" && st.posDiff > 0 {
+						fileDiffs = append(fileDiffs, struct {
+							id string
+							s  pairStats
+						}{id, st})
+					}
 				}
 				fmt.Printf(" [%s] files=%d countEq=%d posEq=%d (spaceOnly=%d) posDiff=%d | keyMatched=%d (diffIndex=%d) onlyA=%d onlyB=%d | posDiffKeyOK=%d posDiffKeyDead=%d | emptyA=%d emptyB=%d\n",
 					lang, tot.filesBoth, tot.countEq, tot.posEqual, tot.posSpaceOnly, tot.posDiff,
 					tot.keyMatched, tot.keyMatchedDiff, tot.keyOnlyA, tot.keyOnlyB,
 					tot.posDiffKeyOK, tot.posDiffKeyDead, tot.emptyA, tot.emptyB)
+				if len(fileDiffs) > 0 {
+					sort.Slice(fileDiffs, func(i, j int) bool { return fileDiffs[i].s.posDiff > fileDiffs[j].s.posDiff })
+					shown := 0
+					for _, fd := range fileDiffs {
+						if shown >= 8 {
+							break
+						}
+						shown++
+						fmt.Printf("  TOPDIFF %s×%s us %s posDiff=%d countA=%d countB=%d onlyA=%d onlyB=%d\n",
+							A, B, fd.id, fd.s.posDiff, len(data[A][fd.id][lang]), len(data[B][fd.id][lang]), fd.s.keyOnlyA, fd.s.keyOnlyB)
+						a, b := data[A][fd.id][lang], data[B][fd.id][lang]
+						n := len(a)
+						if len(b) < n {
+							n = len(b)
+						}
+						for i := 0; i < n; i++ {
+							if baseOf(a[i]) != baseOf(b[i]) {
+								fmt.Printf("    [%d] steam=%q %s=%q\n", i, trunc(a[i], 80), B, trunc(b[i], 80))
+								break
+							}
+						}
+					}
+				}
 			}
 		}
 	}
@@ -354,8 +497,11 @@ func main() {
 			}
 			fmt.Printf(" %s: %s\n", pn, strings.Join(parts, " "))
 		}
-		// diffs posicional us steam×ps3 e steam×ps4 (primeiros 12)
-		for _, other := range []string{"ps3", "ps4"} {
+		// diffs posicional us steam×demais (primeiros 12)
+		for _, other := range names {
+			if other == "steam" {
+				continue
+			}
 			a, b := data["steam"][id]["us"], data[other][id]["us"]
 			if a == nil || b == nil {
 				continue
