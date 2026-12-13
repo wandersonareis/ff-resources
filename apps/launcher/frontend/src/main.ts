@@ -11,7 +11,7 @@ const FALLBACK_APPS: AppEntry[] = [
         title: "FFX Series",
         subtitle: "FINAL FANTASY X · X-2 HD Remaster",
         exe: "ffx/spira.exe",
-        cover: "covers/ffx-series.avif",
+        cover: "covers/ffx-series.webp",
         profiles: [
             { id: "ffx", display: "FFX" },
             { id: "ffx2", display: "FFX-2" },
@@ -25,7 +25,7 @@ const FALLBACK_APPS: AppEntry[] = [
         title: "FFXIII Series",
         subtitle: "FINAL FANTASY XIII Trilogy",
         exe: "ff13/pulse.exe",
-        cover: "covers/ff13-series.avif",
+        cover: "covers/ff13-series.webp",
         profiles: [
             { id: "part1", display: "FINAL FANTASY XIII" },
             { id: "part2", display: "FINAL FANTASY XIII-2" },

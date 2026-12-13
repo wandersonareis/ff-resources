@@ -47,7 +47,7 @@ const LOGO_HEIGHT: Partial<Record<GameVersionId, string>> = {
  * Título do header (fica à esquerda; o wrap do header cuida do mobile).
  *
  * `version` decide o título via `lib/parts/partN.ts`: quando a part define
- * `titleLogoSrc`, o texto é substituído pelo AVIF. Com `titleEffect: 'lightning'`
+ * `titleLogoSrc`, o texto é substituído pelo WebP. Com `titleEffect: 'lightning'`
  * (part3) os raios recortam na imagem; sem efeito (part1/part2) o logo aparece
  * com glow pulsante.
  */
@@ -62,7 +62,7 @@ export function AppHeaderTitle({ version }: { version: GameVersionId }) {
         {titleEffect === 'lightning' ? (
           <LightningText src={titleLogoSrc} alt={TITLE} className={logoClass} />
         ) : (
-          // biome-ignore lint/performance/noImgElement: app Vite/Wails sem next/image — o AVIF vem de public/ já otimizado.
+          // biome-ignore lint/performance/noImgElement: app Vite/Wails sem next/image — o WebP vem de public/ já otimizado.
           <img
             src={titleLogoSrc}
             alt={TITLE}

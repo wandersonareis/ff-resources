@@ -1236,7 +1236,7 @@ frontend/shared/
 ## Launcher (UI, build e modos)
 
 `apps/launcher` é a tela inicial da suíte: dois cards (**FFX Series** e
-**FFXIII Series**) com capas AVIF embutidas, manifesto lido de `manifest.json`
+**FFXIII Series**) com capas WebP embutidas, manifesto lido de `manifest.json`
 ao lado do executável e abertura dos apps via `LauncherService.Launch`.
 
 - O contrato do manifesto (`AppEntry`, `ProfileRef`, `Manifest`,
@@ -1287,7 +1287,7 @@ ao lado do executável e abertura dos apps via `LauncherService.Launch`.
   com os pares principais; falta abrir os filelists de zona e extrair os
   originais correspondentes.
 - **Launcher**: UI própria com os cards **FFX Series** e **FFXIII Series**
-  (capas AVIF embutidas no frontend), `LauncherService` com
+  (capas WebP embutidas no frontend), `LauncherService` com
   `Load`/`Launch`/`Installed`/`Mode` e `build:launcher` que builda FFX + FF13,
   compila o launcher e stageia `spira.exe`/`pulse.exe` em
   `apps/launcher/bin/{ffx,ff13}`. Em dev/server os cards ficam desativados

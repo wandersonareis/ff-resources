@@ -69,7 +69,7 @@ Link fixo para a última suíte:
 
 ### Launcher
 
-- Cards **FFX Series** e **FFXIII Series** com capas AVIF, lidos de
+- Cards **FFX Series** e **FFXIII Series** com capas WebP, lidos de
   `manifest.json`.
 - Abre `ffx/spira.exe` ou `ff13/pulse.exe` no build de produção.
 - Ícone na bandeja, detecção de apps em execução (nomeada, via mutex/`flock`)

@@ -34,7 +34,7 @@ export function part3FilelistOrder(name: string): string {
 export const part3: PartUi = {
   id: 'part3',
   titleEffect: 'lightning',
-  titleLogoSrc: '/part3-logo.avif',
+  titleLogoSrc: '/part3-logo.webp',
   dataGroupLabel: 'Data',
   filelistGroupLabel: 'Filelist',
   filelistZoneLabel: 'zone',

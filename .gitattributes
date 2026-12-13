@@ -19,7 +19,6 @@ apps/*/build/ios/icon.png text eol=lf
 *.jpeg binary
 *.gif binary
 *.webp binary
-*.avif binary
 *.ico binary
 *.icns binary
 *.otf binary

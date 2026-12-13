@@ -1,5 +1,19 @@
 # Não lançado
 
+## Launcher/FF13 — Imagens em WebP e build Linux no WSL
+
+- **Capas do launcher e logos `part*-logo` convertidos de AVIF para WebP**
+  (único formato agora; saem também os PNG duplicados dos logos part1/part2,
+  sem uso). O WebKitGTK do Linux (Ubuntu/Debian) não decodifica AVIF — o
+  `libwebkitgtk-6.0` dessas distros não linka `libavif` — enquanto o WebView2
+  do Windows decodifica; as imagens sumiam nos builds Linux e voltam com WebP
+  nos dois motores.
+- **`scripts/release-linux.sh`**: etapa Linux do release no WSL/Linux —
+  instala as dependências de build (GTK4/WebKitGTK 6.0, Go/Bun/wails3 pinados),
+  builda os três apps e monta zips portable + suíte Linux em
+  `dist/release-linux/` com `SHA256SUMS`, sem publicar (a publicação segue no
+  `release.ps1` do Windows).
+
 ## Compartilhado — Export uniforme: `exports/` única, plataforma no nome
 
 - **Convenção única de nome de artefato de texto** em

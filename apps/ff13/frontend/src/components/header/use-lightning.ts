@@ -108,7 +108,7 @@ export function useLightning({
     /**
      * Aplica a IMAGEM como máscara alfa do que já foi desenhado no canvas:
      * desenha o logo na caixa medida e o `destination-in` recorta os raios
-     * nos glifos dele (o alfa do AVIF faz o papel do fillText do modo texto).
+     * nos glifos dele (o alfa do WebP faz o papel do fillText do modo texto).
      */
     const clipToImage = () => {
       // Imagem quebrada ou ainda decodificando: máscara vazia, sem raios —

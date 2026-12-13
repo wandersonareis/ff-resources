@@ -437,7 +437,7 @@
 
 /* ══════════════════════════════════════════════════════════════════════
    LOGO DO PART1 — glow pulsante em VERDES tirados da própria arte.
-   Amostras do AVIF (pixels saturados): #A0C0B0 (jade claro, 20% sat),
+   Amostras do WebP (pixels saturados): #A0C0B0 (jade claro, 20% sat),
    #80A090 (jade profundo) e #D0F0D0 (menta quase branca do cristal). Como a
    arte é dessaturada, o MATIZ é o dela (≈150°) e só o halo externo ganha
    saturação (jade #79D8A8 / #5AB082) para o verde ler no chrome escuro.
@@ -462,7 +462,7 @@
 
 /* ══════════════════════════════════════════════════════════════════════
    LOGO DO PART2 — glow pulsante vermelho → rosa.
-   `drop-shadow` segue o alfa do AVIF, então o brilho contorna o logo em vez
+   `drop-shadow` segue o alfa do WebP, então o brilho contorna o logo em vez
    de caixar. Respeita prefers-reduced-motion (sem movimento = sem pulso).
    ══════════════════════════════════════════════════════════════════════ */
 @keyframes part2-logo-glow {
