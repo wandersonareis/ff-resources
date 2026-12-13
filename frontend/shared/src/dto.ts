@@ -6,6 +6,8 @@
 
 export interface TextRow {
   index: number;
+  /** Identidade estável da row (hash do `us` pristine + ocorrência). Vazia em rows sem contraparte no original. */
+  key?: string;
   character?: string;
   kind?: string;
   name?: string;

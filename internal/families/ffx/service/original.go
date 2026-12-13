@@ -498,6 +498,21 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 	var onlyInMods []DiagRow
 	var onlyInData []DiagRow
 
+	// Identidade estável (hash do `us` pristine + ocorrência no arquivo
+	// completo, a mesma contagem do export v3) das rows do original. Vai
+	// para as rows casadas e para as só-no-original: é a chave que o payload
+	// do editor devolve e que a poda do save usa para casar sem confiar só
+	// no índice.
+	origKeys := make(map[rowKey]string, len(orig.Rows))
+	{
+		counts := make(map[string]int, len(orig.Rows))
+		for _, r := range orig.Rows {
+			if k := common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts); k != "" {
+				origKeys[rowKey{r.Index, r.Name}] = k
+			}
+		}
+	}
+
 	byKey := make(map[rowKey]map[string]string, len(orig.Rows))
 	seenOrig := make(map[rowKey]bool, len(orig.Rows))
 	for _, r := range orig.Rows {
@@ -516,6 +531,7 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 			continue
 		}
 		cur.Original = copyTextMap(src)
+		cur.Key = origKeys[k]
 		rows = append(rows, cur)
 		seenOrig[k] = true
 		matched++
@@ -530,6 +546,7 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 		// O ponteiro é preenchido adiante, junto das rows casadas.
 		rows = append(rows, dto.TextRow{
 			Index:               r.Index,
+			Key:                 origKeys[k],
 			Name:                r.Name,
 			Original:            copyTextMap(r.Text),
 			MissingInTranslated: true,
@@ -542,6 +559,56 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 		modsRows:   rawMods,
 		onlyInMods: onlyInMods,
 		onlyInData: onlyInData,
+	}
+
+	// Referências (idiomas ≠ us) realinhadas pela chave DO IDIOMA entre
+	// source e target: uma cópia de referência editada/corrompida (row
+	// inserida/removida) não pode deslocar o texto das demais. O casamento é
+	// por hash(texto do idioma)+ocorrência sobre o arquivo completo; sem
+	// par no target, a célula daquele idioma fica vazia. O slot `us`
+	// continua posicional — é a cópia física do binário da mesma plataforma.
+	{
+		refLangs := map[string]bool{}
+		for _, r := range orig.Rows {
+			for lang := range r.Text {
+				if lang != common.DefaultLocalization {
+					refLangs[lang] = true
+				}
+			}
+		}
+		for lang := range refLangs {
+			origKeyOf := make(map[rowKey]string, len(orig.Rows))
+			counts := make(map[string]int, len(orig.Rows))
+			for _, r := range orig.Rows {
+				if k := common.SourceKey(r.Text[lang], r.Name, counts); k != "" {
+					origKeyOf[rowKey{r.Index, r.Name}] = k
+				}
+			}
+			curByKey := make(map[string]dto.TextRow, len(current.Rows))
+			counts = make(map[string]int, len(current.Rows))
+			for _, r := range current.Rows {
+				if k := common.SourceKey(r.Text[lang], r.Name, counts); k != "" {
+					curByKey[k] = r
+				}
+			}
+			for i := range rows {
+				if rows[i].Original == nil || rows[i].MissingInTranslated || rows[i].MissingInOriginal {
+					continue
+				}
+				k, ok := origKeyOf[rowKey{rows[i].Index, rows[i].Name}]
+				if !ok {
+					continue // original sem texto neste idioma: mantém o posicional
+				}
+				if cur, found := curByKey[k]; found {
+					if rows[i].Text == nil {
+						rows[i].Text = map[string]string{}
+					}
+					rows[i].Text[lang] = cur.Text[lang]
+				} else {
+					delete(rows[i].Text, lang)
+				}
+			}
+		}
 	}
 
 	// Ponteiro estrutural por row casada: hash do original por idioma.
@@ -596,8 +663,10 @@ func unionSingleSide(current, orig dto.FileEntry) dto.FileEntry {
 	}
 	if len(current.Rows) == 0 {
 		rows := make([]dto.TextRow, 0, len(orig.Rows))
+		counts := make(map[string]int, len(orig.Rows))
 		for _, r := range orig.Rows {
 			cp := r
+			cp.Key = common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts)
 			cp.Original = copyTextMap(r.Text)
 			cp.Text = nil
 			cp.Hash = nil

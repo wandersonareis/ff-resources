@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
 )
 
@@ -56,10 +57,18 @@ func (p PrunedRow) SampleText(loc string) string {
 //   - se sobrar linha sem nenhum texto, ela vira placeholder (o rebuild grava
 //     entrada zero, preservando a posição).
 //
+// Casamento: row COM chave estável (SourceKey do pristine, carimbada na
+// exibição) casa por IDENTIDADE — o índice físico é resolvido aqui pelo
+// pristine local e chave sem par local é podada (nunca aplicada na posição
+// chutada). Sem chave em nenhuma row do payload, vale o posicional
+// (Index, Name) de sempre (artefatos legados).
+//
 // Guarda: as rows do original são intocáveis. Se uma entrada do payload não
-// contiver algum (Index, Name) do original — ou ficar com menos rows que o
-// original — a poda aborta com erro: o binário não suporta linhas a menos que
-// o original (a tradução parcial completa com as linhas originais).
+// contiver alguma linha exigida do original — no modo por chave, só as com
+// slot `us` (as só de referência não são linhas físicas do target) — ou
+// ficar com menos rows que o exigido, a poda aborta com erro: o binário não
+// suporta linhas a menos que o original (a tradução parcial completa com as
+// linhas originais).
 func PruneNotInOriginal(c, original dto.Collection) (dto.Collection, map[string][]PrunedRow, error) {
 	out := make(dto.Collection, len(c))
 	pruned := make(map[string][]PrunedRow)
@@ -78,12 +87,48 @@ func PruneNotInOriginal(c, original dto.Collection) (dto.Collection, map[string]
 			originalRows[rowIdentity(r)] = r
 		}
 
+		// Chaves estáveis do original (mesma contagem da exibição/export):
+		// identidade → row do pristine, para o casamento por chave.
+		origByKey := make(map[string]dto.TextRow, len(orig.Rows))
+		origKeyOf := make(map[string]string, len(orig.Rows))
+		{
+			counts := make(map[string]int, len(orig.Rows))
+			for _, r := range orig.Rows {
+				if k := common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts); k != "" {
+					origByKey[k] = r
+					origKeyOf[rowIdentity(r)] = k
+				}
+			}
+		}
+		anyKey := false
+		for _, r := range entry.Rows {
+			if r.Key != "" {
+				anyKey = true
+				break
+			}
+		}
+
 		keep := make([]dto.TextRow, 0, len(entry.Rows))
 		foundOriginal := make(map[string]bool, len(orig.Rows))
 		var dropped []PrunedRow
 		for _, r := range entry.Rows {
-			key := rowIdentity(r)
-			origRow, hasRow := originalRows[key]
+			var origRow dto.TextRow
+			var hasRow bool
+			foundID := ""
+			if r.Key != "" {
+				// Por identidade: resolve a coordenada física pelo pristine
+				// local. Sem par local, a row é podada — nunca posicional.
+				if orow, ok := origByKey[r.Key]; ok {
+					origRow = orow
+					hasRow = true
+					foundID = rowIdentity(orow)
+					r.Index = orow.Index
+					r.Name = orow.Name
+				}
+			} else {
+				origRow, hasRow = originalRows[rowIdentity(r)]
+				foundID = rowIdentity(r)
+			}
 			if !hasRow {
 				dropped = append(dropped, PrunedRow{
 					Index: r.Index,
@@ -93,7 +138,7 @@ func PruneNotInOriginal(c, original dto.Collection) (dto.Collection, map[string]
 				})
 				continue
 			}
-			foundOriginal[key] = true
+			foundOriginal[foundID] = true
 
 			// A linha existe no original: mantém, limpando os idiomas cujo
 			// texto o original não tem. Sem limpeza, o ponteiro errado de um
@@ -127,16 +172,32 @@ func PruneNotInOriginal(c, original dto.Collection) (dto.Collection, map[string]
 			keep = append(keep, r)
 		}
 
-		if missing := len(originalRows) - len(foundOriginal); missing > 0 {
+		// Exigidas: no modo por chave, só as rows do original COM identidade
+		// (texto `us` não-vazio — as só de referência não têm slot no target);
+		// sem nenhuma chave no payload, todas (comportamento anterior).
+		required := originalRows
+		if anyKey {
+			required = make(map[string]dto.TextRow, len(origByKey))
+			for ident := range origKeyOf {
+				required[ident] = originalRows[ident]
+			}
+		}
+		missing := 0
+		for ident := range required {
+			if !foundOriginal[ident] {
+				missing++
+			}
+		}
+		if missing > 0 {
 			return nil, nil, fmt.Errorf(
 				"entrada %q: %d linha(s) do original não estão no rascunho — o binário não aceita menos linhas que o original (%d)",
 				id, missing, len(orig.Rows),
 			)
 		}
-		if len(keep) < len(orig.Rows) {
+		if len(keep) < len(required) {
 			return nil, nil, fmt.Errorf(
 				"entrada %q: rascunho com %d linha(s) e o original tem %d — o binário não aceita menos linhas que o original",
-				id, len(keep), len(orig.Rows),
+				id, len(keep), len(required),
 			)
 		}
 

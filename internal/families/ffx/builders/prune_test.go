@@ -121,6 +121,103 @@ func TestPruneNotInOriginalPorIdioma(t *testing.T) {
 	}
 }
 
+// Com chave estável, o casamento é por identidade (não pelo índice que o
+// payload carrega — ele pode vir deslocado de outra plataforma) e o índice
+// físico é resolvido pelo pristine local.
+func TestPruneMatchesByKeyResolvesIndex(t *testing.T) {
+	counts := map[string]int{}
+	kAlpha := common.SourceKey("Alpha line", "name", counts)
+	kBeta := common.SourceKey("Beta line", "name", counts)
+
+	original := collection("chunk_07", entryWith(
+		row(10, "name", "Alpha line"),
+		row(11, "name", "Beta line"),
+	))
+	// Payload com índices trocados (cross-plataforma): só a chave diz quem é quem.
+	beta := row(0, "name", "Beta traduzido")
+	beta.Key = kBeta
+	alpha := row(1, "name", "Alpha traduzido")
+	alpha.Key = kAlpha
+	entrada := collection("chunk_07", entryWith(beta, alpha))
+
+	out, _, err := builders.PruneNotInOriginal(entrada, original)
+	if err != nil {
+		t.Fatalf("poda por chave não deveria falhar: %v", err)
+	}
+	rows := out["chunk_07"].Rows
+	if len(rows) != 2 {
+		t.Fatalf("esperava 2 linhas, veio %d: %+v", len(rows), rows)
+	}
+	byText := map[string]dto.TextRow{}
+	for _, r := range rows {
+		byText[r.Text["us"]] = r
+	}
+	if got := byText["Alpha traduzido"]; got.Index != 10 {
+		t.Errorf("Alpha pela chave resolveu para index=%d, esperado 10", got.Index)
+	}
+	if got := byText["Beta traduzido"]; got.Index != 11 {
+		t.Errorf("Beta pela chave resolveu para index=%d, esperado 11", got.Index)
+	}
+}
+
+// Chave presente no payload mas ausente no pristine local: a row é podada
+// (nunca aplicada na posição chutada) — e o guarda continua cobrindo as
+// rows do original que faltarem no payload.
+func TestPruneKeyAbsentLocallyDropsRow(t *testing.T) {
+	counts := map[string]int{}
+	kAlpha := common.SourceKey("Alpha line", "name", counts)
+	original := collection("chunk_07", entryWith(
+		row(10, "name", "Alpha line"),
+		row(11, "name", "Beta line"),
+	))
+	alpha := row(10, "name", "Alpha traduzido")
+	alpha.Key = kAlpha
+	ghost := row(11, "name", "Fantasma traduzido")
+	ghost.Key = "0123456789abcdef#0|name"
+	entrada := collection("chunk_07", entryWith(alpha, ghost))
+
+	if _, _, err := builders.PruneNotInOriginal(entrada, original); err == nil {
+		t.Fatal("esperava erro: a linha do Beta (original) sumiu do payload")
+	}
+
+	// Com o Beta presente, a fantasma sai podada e o save segue.
+	kBeta := common.SourceKey("Beta line", "name", map[string]int{})
+	beta := row(99, "name", "Beta traduzido")
+	beta.Key = kBeta
+	entrada2 := collection("chunk_07", entryWith(alpha, beta, ghost))
+	out, pruned, err := builders.PruneNotInOriginal(entrada2, original)
+	if err != nil {
+		t.Fatalf("poda não deveria falhar: %v", err)
+	}
+	if len(out["chunk_07"].Rows) != 2 {
+		t.Fatalf("fantasma deveria sair: rows=%d", len(out["chunk_07"].Rows))
+	}
+	if len(pruned["chunk_07"]) != 1 || pruned["chunk_07"][0].TextOf("us") != "Fantasma traduzido" {
+		t.Fatalf("relatório: %+v", pruned["chunk_07"])
+	}
+}
+
+// No modo por chave, a guarda só exige as rows do original COM slot `us`
+// (as de referência, sem texto us, não são linhas físicas do target).
+func TestPruneKeyModeReferenceOnlyOriginalNotRequired(t *testing.T) {
+	kAlpha := common.SourceKey("Alpha line", "name", map[string]int{})
+	original := collection("chunk_07", entryWith(
+		row(10, "name", "Alpha line"),
+		dto.TextRow{Index: 11, Name: "name", Text: map[string]string{"jp": "び"}},
+	))
+	alpha := row(10, "name", "Alpha traduzido")
+	alpha.Key = kAlpha
+	entrada := collection("chunk_07", entryWith(alpha))
+
+	out, _, err := builders.PruneNotInOriginal(entrada, original)
+	if err != nil {
+		t.Fatalf("row só de referência não pode bloquear o save: %v", err)
+	}
+	if len(out["chunk_07"].Rows) != 1 {
+		t.Fatalf("esperava só a linha do us: %+v", out["chunk_07"].Rows)
+	}
+}
+
 // Sem original (arquivo só em mods ou fora de data/) nada é podado nem
 // rejeitado: não há com o que comparar.
 func TestPruneNotInOriginalSemOriginal(t *testing.T) {

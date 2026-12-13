@@ -111,6 +111,26 @@ func TestToBytesRoundTrip(t *testing.T) {
 	}
 }
 
+// SegmentCount segue o arquivo do idioma padrão (`us`) quando presente —
+// nunca um arquivo arbitrário do mapa (ordem de iteração não determinística
+// se os idiomas divergirem em contagem).
+func TestSegmentCountFollowsDefaultLocalization(t *testing.T) {
+	panel := NewHelpKeyedStringFile("now_help")
+	panel.Files["us"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 2)}
+	panel.Files["jp"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 3)}
+	panel.Files["fr"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 5)}
+	for i := 0; i < 20; i++ {
+		if got := panel.SegmentCount(); got != 2 {
+			t.Fatalf("SegmentCount=%d na volta %d, esperado 2 (do us)", got, i)
+		}
+	}
+	// Sem `us` no painel, vale o primeiro idioma presente na ordem estável.
+	delete(panel.Files, "us")
+	if got := panel.SegmentCount(); got != 3 && got != 5 {
+		t.Fatalf("sem us: SegmentCount=%d", got)
+	}
+}
+
 // EnsureHelpLoaded popula o store da versão; GetHelp devolve os painéis.
 func TestEnsureHelpLoadedStore(t *testing.T) {
 	useTestDataRoot(t)

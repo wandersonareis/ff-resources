@@ -596,3 +596,99 @@ func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.
 		t.Errorf("reload ressuscitou órfãs: %+v", reloaded.Rows)
 	}
 }
+
+// O comprimento das rows segue o arquivo do idioma alvo (`us`) NA FONTE
+// lida, não o idioma mais longo: um jp pristine mais longo (credits-like)
+// não pode esticar a tabela nem criar rows-fantasma no original.
+func TestOriginalLengthFollowsSourceUsNotLongestLanguage(t *testing.T) {
+	svc := seedDisplayRoot(t)
+	const id = "zev001"
+	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, common.GameVersionFFX2, id)
+
+	// data/jp passa a ter 3 rows; data/us continua com 1.
+	mkJp := func(text string) *event.LocalizedFieldStringObject {
+		fs := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
+		fs.SetRegularString(text)
+		return event.NewLocalizedFieldStringObjectWithContent("jp", fs)
+	}
+	buf, err := event.EncodeLocalizedStrings([]*event.LocalizedFieldStringObject{
+		mkJp("きょうゆう"), mkJp("よぶんいち"), mkJp("よぶんに"),
+	}, "jp", common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("codificar jp longo: %v", err)
+	}
+	rel, err := event.EventRelPath(id)
+	if err != nil {
+		t.Fatalf("relpath: %v", err)
+	}
+	jpData := filepath.Join(common.GameFilesRoot, common.GetLocalizationRootForVersion(common.GameVersionFFX2, "jp"), rel)
+	if err := os.WriteFile(jpData, buf, 0o644); err != nil {
+		t.Fatalf("gravar data jp longo: %v", err)
+	}
+	clearDedupViewCache()
+
+	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if len(entry.Rows) != 1 {
+		t.Fatalf("rows=%d, esperado 1 (comprimento do us pristine): %+v", len(entry.Rows), entry.Rows)
+	}
+	if got := entry.Rows[0].Original[common.DefaultLocalization]; got != sharedOriginal {
+		t.Errorf("original us = %q, esperado %q", got, sharedOriginal)
+	}
+}
+
+// A exibição carrega a identidade estável (SourceKey do pristine) nas rows
+// casadas com o original — é ela que o payload do editor e a poda do save
+// usam para casar sem confiar só no índice.
+func TestGetEntryAssignsSourceKeyFromOriginal(t *testing.T) {
+	svc := seedDisplayRoot(t)
+	const id = "zev001"
+	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, common.GameVersionFFX2, id)
+
+	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	want := common.SourceKey(sharedOriginal, "", map[string]int{})
+	if len(entry.Rows) != 1 || entry.Rows[0].Key != want {
+		t.Fatalf("rows=%+v, esperado Key=%q", entry.Rows, want)
+	}
+}
+
+// Referência deslocada no target (jp de mods com row inserida no topo) é
+// realinhada pela chave DO IDIOMA entre source e target — não pela posição:
+// o texto jp inserido não pode parar na row errada.
+func TestWithOriginalRealignsReferenceByLanguageKey(t *testing.T) {
+	row := func(index int, us, jp string) dto.TextRow {
+		return dto.TextRow{
+			Index: index,
+			Text:  map[string]string{common.DefaultLocalization: us, "jp": jp},
+		}
+	}
+	orig := dto.FileEntry{Rows: []dto.TextRow{
+		row(0, "Alpha line", "あ"),
+		row(1, "Beta line", "び"),
+	}}
+	current := dto.FileEntry{Rows: []dto.TextRow{
+		row(0, "Alpha line", "ず"), // jp inserido (corrupção/edição externa)
+		row(1, "Beta line", "あ"),  // jp do Alpha deslocado; jp do Beta sumiu
+	}}
+
+	merged, _ := withOriginal(entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}, current, orig)
+	if len(merged.Rows) != 2 {
+		t.Fatalf("rows=%d, esperado 2: %+v", len(merged.Rows), merged.Rows)
+	}
+	if got := merged.Rows[0].Text["jp"]; got != "あ" {
+		t.Errorf("row0 jp=%q, esperado %q (realinhado pela chave)", got, "あ")
+	}
+	if got := merged.Rows[1].Text["jp"]; got != "" {
+		t.Errorf("row1 jp=%q, esperado vazio (jp do Beta ausente no target)", got)
+	}
+	if want := common.SourceKey("Alpha line", "", map[string]int{}); merged.Rows[0].Key != want {
+		t.Errorf("row0 Key=%q, esperado %q", merged.Rows[0].Key, want)
+	}
+}

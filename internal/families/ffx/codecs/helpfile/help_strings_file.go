@@ -7,9 +7,9 @@ import (
 	"strings"
 	"sync"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/components"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 )
 
@@ -75,10 +75,14 @@ func NewHelpKeyedStringFile(name string) *HelpKeyedStringFile {
 	}
 }
 
-// SegmentCount devolve a contagem de segmentos (igual entre localizações).
+// SegmentCount devolve a contagem de segmentos seguindo o arquivo do
+// idioma padrão (`us`) quando presente — nunca um arquivo arbitrário do
+// mapa. Sem `us`, vale o primeiro idioma presente na ordem estável de carga.
 func (h *HelpKeyedStringFile) SegmentCount() int {
-	for _, f := range h.Files {
-		return len(f.Segments)
+	for _, loc := range sortedSupportedLocalizations() {
+		if f, ok := h.Files[loc]; ok && f != nil {
+			return len(f.Segments)
+		}
 	}
 	return 0
 }

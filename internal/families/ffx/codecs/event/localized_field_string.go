@@ -1,8 +1,8 @@
 package event
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"fmt"
 	"path/filepath"
 	"strings"
@@ -156,18 +156,46 @@ func ReadLocalizedStringFiles(path string, version common.GameVersion) []*Locali
 // ReadLocalizedStringFilesFrom é ReadLocalizedStringFiles lendo da árvore
 // indicada. SourceData entrega o original pristine (data/); não registra
 // nada em store — quem monta o DTO original usa este retorno direto.
+//
+// O comprimento do slice segue o arquivo do idioma PADRÃO (`us`) resolvido
+// NESTA fonte — nunca o idioma mais longo. Fundir pelo máximo deixava um
+// idioma de referência mais longo (mods jp truncado/esticado, ou pristine
+// de outra plataforma com mais rows) esticar a tabela e criar rows-fantasmas
+// no slot editável (caso nagi0000: us=361, jp em mods=363). Idiomas além do
+// comprimento do `us` são truncados aqui; sem arquivo `us` na fonte, vale
+// o máximo entre os presentes (comportamento anterior).
 func ReadLocalizedStringFilesFrom(path string, version common.GameVersion, src common.FileSource) []*LocalizedFieldStringObject {
-	localized := make([]*LocalizedFieldStringObject, 0)
-
+	byLang := make(map[string][]*FieldString)
+	usCount := -1
+	maxCount := 0
 	for _, key := range SortedSupportedLocalizations() {
 		fullPath := filepath.Join(common.GetLocalizationRootForVersion(version, key), path)
 		localizedStrings := ReadStringFileFrom(fullPath, key, version, src)
+		if localizedStrings == nil {
+			continue
+		}
+		byLang[key] = localizedStrings
+		if len(localizedStrings) > maxCount {
+			maxCount = len(localizedStrings)
+		}
+		if key == common.DefaultLocalization {
+			usCount = len(localizedStrings)
+		}
+	}
 
+	n := usCount
+	if n < 0 {
+		n = maxCount
+	}
+	localized := make([]*LocalizedFieldStringObject, n)
+	for i := range localized {
+		localized[i] = NewLocalizedFieldStringObject()
+	}
+	for key, localizedStrings := range byLang {
 		for i, fieldString := range localizedStrings {
-			for len(localized) <= i {
-				localized = append(localized, NewLocalizedFieldStringObject())
+			if i >= n {
+				break
 			}
-
 			localized[i].SetLocalizedContent(key, fieldString)
 		}
 	}

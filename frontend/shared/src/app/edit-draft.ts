@@ -23,7 +23,12 @@ function chunkOfEntry(entry: dto.FileEntry): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Chave de linha no rascunho: mesma que o backend usa (Index + Name). */
+/**
+ * Chave de linha no rascunho: o par posicional (Index + Name) — a mesma do
+ * backend nos mapas de refs. A identidade estável (`key`, SourceKey do
+ * pristine) viaja no payload para a poda casar por chave no save, mas a
+ * identidade interna do rascunho continua posicional.
+ */
 export function rowKey(row: Pick<dto.TextRow, 'index' | 'name'>): string {
   return `${row.index}:${row.name ?? ''}`;
 }
@@ -563,11 +568,14 @@ class EditDraftStore {
             text[lang] = value;
           }
         }
-        // Payload de apply: só o que o binário precisa (index/name/hash/text).
+        // Payload de apply: só o que o binário precisa (index/name/hash/text)
+        // mais a identidade estável (`key`) para a poda casar a row pelo
+        // pristine mesmo com o índice deslocado entre plataformas.
         // `original` é exclusivo de EXIBIÇÃO (vem de data/) e não pode viajar
         // no payload — o backend o ignora, mas o contrato é não enviá-lo.
         return dto.textRow({
           index: row.index,
+          key: row.key,
           name: row.name,
           hash: row.hash,
           text,

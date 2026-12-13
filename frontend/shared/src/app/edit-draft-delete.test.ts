@@ -84,6 +84,36 @@ describe('editDraft.deleteRow (linha órfã)', () => {
 });
 
 // Mantém o rowKey exportado em uso (contrato compartilhado com o backend).
+// A identidade interna do rascunho continua posicional (mesma dos mapas de
+// refs); a chave estável viaja no payload (teste abaixo).
 it('rowKey é índice:nome', () => {
   expect(rowKey({ index: 7, name: 'name' })).toBe('7:name');
+});
+
+it('o payload do save carrega a chave estável da row editada', () => {
+  editDraft.clearAll();
+  const entry = dto.fileEntry({
+    metadata: dto.metadata({ key: 'ffx2/event/obj_ps3/ze/zev001/zev001.bin', id: 'zev001' }),
+    rows: [
+      dto.textRow({
+        index: 3,
+        key: '188ddca878c0c739#0',
+        text: { us: 'Frase compartilhada entre eventos' },
+      }),
+    ] as unknown as dto.TextRow[],
+  });
+  editDraft.setBase('ffx2', 'events', 'zev001', entry);
+  editDraft.setCell(
+    'ffx2',
+    'events',
+    'zev001',
+    entry.rows[0],
+    'us',
+    'Tradução da frase compartilhada',
+  );
+
+  const payload = editDraft.buildCollection('ffx2', 'events');
+  expect(payload.zev001.rows).toHaveLength(1);
+  expect(payload.zev001.rows[0].key).toBe('188ddca878c0c739#0');
+  editDraft.clearAll();
 });

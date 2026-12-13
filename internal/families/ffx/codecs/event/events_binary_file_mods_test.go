@@ -71,7 +71,7 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 
 	// Semeia mods com UM evento (alvo) cujo conteúdo é o do donor. Com a
 	// descoberta por mods (bug), carregaria apenas 1 evento.
-	modFile := filepath.Join(game, "mods", "ffx_ps2", "ffx2", "master", "new_uspc",
+	modFile := filepath.Join(common.ModsDirFor(), "ffx_ps2", "ffx2", "master", "new_uspc",
 		"event", "obj_ps3", targetID[:2], targetID, targetID+".bin")
 	if err := os.MkdirAll(filepath.Dir(modFile), 0755); err != nil {
 		t.Fatal(err)
