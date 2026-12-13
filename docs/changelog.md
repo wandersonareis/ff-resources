@@ -1,5 +1,27 @@
 # Não lançado
 
+## FFX — Switch: binários do NSW sob `<TITLE_ID>/romfs`
+
+- **Prefixo obrigatório no overlay do NSW**: os binários salvos no Switch
+  iam para `mods/nsw/<caminho interno>` (ffx_ps2/…, ffx_data/…), onde o
+  jogo não os vê — sem injetar no `.vbf`, o arquivo solto só é aplicado por
+  cima do container a partir de `<TITLE_ID>/romfs/<caminho interno>`. Agora
+  o destino é `mods/nsw/<TITLE_ID>/romfs/<caminho interno>` para texto e
+  imagens `.dds.phyre`. O segmento de binário do `modslayout` foi separado
+  do de exportação: `exports/nsw`, `translated/` e `images/` não ganham o
+  prefixo. Steam/PS3/PS4 inalterados.
+- **Título resolvido da origem, com fallback constante**: o
+  `ResolveNSWTitleSegment` lê a pasta do dump configurada — segmento de 16
+  hex (qualquer title id, em geral antes do `romfs/`) e `romfs/` presentes
+  no caminho mandam; o que faltar (apontar `romfs/data`, pasta com `.vbf`
+  soltos, nada configurado) cai para a constante `0100FE500D0CA000/romfs`.
+  A config reaplica o segmento ao carregar, ao trocar de plataforma e ao
+  trocar a pasta do dump.
+- **Migração de layout 4**: binários do NSW salvos no formato antigo em
+  `mods/nsw/{ffx_ps2,ffx_data,ffx-2_data}` são movidos uma vez para sob o
+  título resolvido, sem mesclar destino existente e sem fallback de
+  leitura (mesma regra das migrações 2/3).
+
 ## FFX — Switch: todos os .vbf na árvore e mensagens sem .exe
 
 - **Todos os containers, não só dois**: a sidebar listava apenas

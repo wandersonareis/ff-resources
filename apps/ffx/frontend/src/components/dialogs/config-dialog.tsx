@@ -146,7 +146,7 @@ function gameFilesHint(platform: string): string {
     case 'ps4':
       return 'PS4: pasta do dump (eboot.bin + FFX_Data_P1..P13.psarc). O app abre todas as partes como uma árvore; as edições ficam em mods/ps4.';
     case 'nsw':
-      return 'Switch: <app>/data/nsw (árvore local). Os .vbf vêm da pasta romfs do dump; a pasta data antiga do app não é usada.';
+      return 'Switch: <app>/data/nsw (árvore local). Os .vbf vêm da pasta romfs do dump; a pasta data antiga do app não é usada. O título da pasta do dump (ex.: 0100FE500D0CA000) antes do romfs define o prefixo dos binários em mods; sem título no caminho, o app usa 0100FE500D0CA000/romfs.';
     default:
       return 'Steam: <app>/data/steam (árvore local). O .vbf vem do executável configurado; a pasta data antiga do app não é usada.';
   }
@@ -186,7 +186,7 @@ function platformNotice(platform: string): ReactNode {
 /** Aviso do store de mods no console: texto somente leitura; imagem por codec. */
 function consoleTextNotice(platform: string): string {
   if (platform === 'nsw') {
-    return 'Switch: os binários de texto são gravados em mods/nsw com o MESMO caminho e a MESMA caixa do jogo (ffx_ps2/ffx/master/new_uspc/…). O container .vbf é somente leitura: para entrar no jogo, o patch do Switch (0100FE500D0CA000/romfs) consome esses arquivos — o app nunca escreve no exefs.';
+    return 'Switch: os binários são gravados em mods/nsw/<TITLE_ID>/romfs/… com o MESMO caminho e a MESMA caixa do jogo (ffx_ps2/ffx/master/new_uspc/…). O prefixo <TITLE_ID>/romfs é obrigatório — sem injetar no .vbf, o jogo/emulador só aplica o arquivo solto a partir dele. O título sai da pasta do dump quando ela o traz; sem título no caminho, vale 0100FE500D0CA000. O container .vbf é somente leitura — o app nunca escreve no exefs.';
   }
   const name = platform === 'ps4' ? 'PS4' : 'PS3';
   const codec = platform === 'ps4' ? 'GNM' : 'GCM';

@@ -101,6 +101,9 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 
 	common.SetCurrentGameVersion(config.GetGameVersion())
 	common.SetCurrentPlatform(platform)
+	// O prefixo "<TITLE_ID>/romfs" do overlay do NSW sai da origem
+	// configurada (a pasta do dump); sem ela vale o fallback constante.
+	common.SetNSWTitleSegmentFromPath(config.GetGameExeLocation())
 	if gameDir != "" {
 		common.SetGameFilesRoot(gameDir)
 		common.ReopenPsarcForRoot(gameDir, config.GetGameVersion())

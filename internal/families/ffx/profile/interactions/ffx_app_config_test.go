@@ -10,6 +10,133 @@ import (
 	"ffresources/testdata/ffx/tempdir"
 )
 
+// TestMigrateNSWModsLayoutMovesTreesUnderTitleRomfs: as árvores salvas
+// direto em <mods>/nsw vão para <mods>/nsw/<TITLE_ID>/romfs (título da
+// origem configurada); destino existente não é mesclado e o resto do
+// mods (exports/translated/images) fica intocado.
+func TestMigrateNSWModsLayoutMovesTreesUnderTitleRomfs(t *testing.T) {
+	execDir := t.TempDir()
+	modsRoot := filepath.Join(execDir, "data", "mods")
+	nswDir := filepath.Join(modsRoot, "nsw")
+
+	seed := func(rel, body string) string {
+		p := filepath.Join(nswDir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	seed("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp", "texto")
+	seed("ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin", "lockit")
+	seed("ffx-2_data/x.bin", "ffx2")
+	// Artefatos do app em mods/nsw (não são árvore de jogo): ficam.
+	seed("exports/artefato.json", "{}")
+
+	// Destino de ffx_data já existe: não mescla, o antigo fica.
+	dstBase := filepath.Join(nswDir, "0100ABCDEF012345", "romfs")
+	existing := filepath.Join(dstBase, "ffx_data", "ja", "existe.bin")
+	if err := os.MkdirAll(filepath.Dir(existing), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(existing, []byte("novo"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	locations := map[string]string{"ModsLocation": modsRoot}
+	// O título sai da origem configurada (pasta do dump com título/romfs).
+	migrateNSWModsLayout(locations, execDir, filepath.Join("dump", "0100ABCDEF012345", "romfs"))
+
+	moved := filepath.Join(dstBase, "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
+	if _, err := os.Stat(moved); err != nil {
+		t.Fatalf("binário migrado não está em %q: %v", moved, err)
+	}
+	if _, err := os.Stat(filepath.Join(nswDir, "ffx_ps2")); !os.IsNotExist(err) {
+		t.Fatalf("árvore antiga ffx_ps2 deveria ter sido movida (stat err = %v)", err)
+	}
+	if _, err := os.Stat(filepath.Join(nswDir, "ffx-2_data")); !os.IsNotExist(err) {
+		t.Fatalf("árvore antiga ffx-2_data deveria ter sido movida (stat err = %v)", err)
+	}
+	// ffx_data com destino existente: o antigo NÃO foi movido/mesclado.
+	if _, err := os.Stat(existing); err != nil {
+		t.Fatalf("destino pré-existente sumiu: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(nswDir, "ffx_data", "gamedata", "ps3data", "lockit", "ffx_loc_kit_ps3_us.bin")); err != nil {
+		t.Fatalf("ffx_data antigo deveria ficar (sem mescla): %v", err)
+	}
+	// exports/ sob mods/nsw não é árvore de jogo: intocado.
+	if _, err := os.Stat(filepath.Join(nswDir, "exports", "artefato.json")); err != nil {
+		t.Fatalf("artefato em exports/ deveria ficar: %v", err)
+	}
+}
+
+// Sem árvore de jogo em <mods>/nsw a migração 4 é no-op (não cria nada).
+func TestMigrateNSWModsLayoutNoopWithoutTrees(t *testing.T) {
+	execDir := t.TempDir()
+	modsRoot := filepath.Join(execDir, "data", "mods")
+	if err := os.MkdirAll(filepath.Join(modsRoot, "nsw"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	migrateNSWModsLayout(map[string]string{"ModsLocation": modsRoot}, execDir, "")
+	if _, err := os.Stat(filepath.Join(modsRoot, "nsw", common.NSWTitleID)); !os.IsNotExist(err) {
+		t.Fatalf("nada deveria ser criado sem árvores (stat err = %v)", err)
+	}
+}
+
+// O prefixo "<TITLE_ID>/romfs" do overlay do NSW acompanha a config:
+// trocar a pasta do dump (SetGameExeLocation) ou a plataforma
+// (SetPlatform) reaplica o segmento resolvido da origem.
+func TestNSWTitleSegmentFollowsConfig(t *testing.T) {
+	defer common.SetNSWTitleSegmentFromPath("") // volta ao fallback constante
+
+	romfs := filepath.Join(t.TempDir(), "0100ABCDEF012345", "romfs")
+	if err := os.MkdirAll(filepath.Join(romfs, "data"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(romfs, "data", "FFX_Data.vbf"), []byte("SRYK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c := &AppConfig{
+		filePath:    filepath.Join(t.TempDir(), "config.json"),
+		locations:   map[string]string{},
+		gameVersion: common.GameVersionFFX,
+		platform:    common.PlatformNSW,
+	}
+	c.SetGameExeLocation(romfs)
+	if got, want := common.NSWTitleSegment(), "0100ABCDEF012345/romfs"; got != want {
+		t.Fatalf("após SetGameExeLocation: segmento = %q (esperado %q)", got, want)
+	}
+
+	// Apontar romfs/data mantém o título da ancestralidade.
+	c.SetGameExeLocation(filepath.Join(romfs, "data"))
+	if got, want := common.NSWTitleSegment(), "0100ABCDEF012345/romfs"; got != want {
+		t.Fatalf("após apontar romfs/data: segmento = %q (esperado %q)", got, want)
+	}
+
+	// Origem sem título em nenhum segmento: volta à constante.
+	loose := filepath.Join(t.TempDir(), "extraido")
+	if err := os.MkdirAll(loose, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(loose, "FFX_Data.vbf"), []byte("SRYK"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c.SetGameExeLocation(loose)
+	if got, want := common.NSWTitleSegment(), common.NSWTitleID+"/romfs"; got != want {
+		t.Fatalf("após apontar pasta solta: segmento = %q (esperado %q)", got, want)
+	}
+
+	// Entrar no NSW com a origem já guardada resolve o segmento também.
+	c.gameExeLoc = romfs
+	c.SetPlatform(common.PlatformNSW)
+	if got, want := common.NSWTitleSegment(), "0100ABCDEF012345/romfs"; got != want {
+		t.Fatalf("após SetPlatform(nsw): segmento = %q (esperado %q)", got, want)
+	}
+}
+
 // TestMigrateDataLayoutMovesSteamTree: a árvore compartilhada antiga vai
 // para data/steam, os caminhos que apontavam para a raiz antiga são
 // reapontados e os workspaces ps3/ps4 nascem; caminhos externos são

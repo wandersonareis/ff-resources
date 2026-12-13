@@ -47,9 +47,10 @@ var (
 	// — sem isso, um ModsLocation de outra instalação continuaria em uso.
 	//
 	// O texto e os binários de cada plataforma vivem em
-	// <mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}; os artefatos de
-	// exportação ficam em <mods>/exports/<plataforma>: Steam e PS3 têm os
-	// MESMOS caminhos internos com bytes diferentes, então a cópia entre
+	// <mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data} — no NSW sob
+	// <mods>/nsw/<TITLE_ID>/romfs/…; os artefatos de exportação ficam em
+	// <mods>/exports/<plataforma>: Steam e PS3 têm os MESMOS caminhos
+	// internos com bytes diferentes, então a cópia entre
 	// plataformas/distribuição é um diretório só.
 	modsRootConfigured string
 	modsRootForRoot    string
@@ -97,13 +98,25 @@ func ModsRoot() string {
 // modsLayout monta o layout neutro do overlay (modslayout) com o estado
 // atual do FFX: raiz do config, plataforma ativa e raiz de exportação
 // global (ExportsLocation).
+//
+// No NSW o segmento de BINÁRIO é composto — "nsw/<TITLE_ID>/romfs": o
+// overlay solto só é aplicado pelo jogo/emulador a partir de
+// "<TITLE_ID>/romfs/<caminho interno>" (sem injetar no .vbf), então o
+// prefixo é obrigatório no destino. O segmento de EXPORTAÇÃO continua
+// sendo só "nsw" (exports/nsw), e steam/ps3/ps4 usam o segmento simples
+// nas duas pontas.
 func modsLayout() modslayout.Layout {
-	return modslayout.New(ModsRoot(), CurrentPlatform().String(), modsExportsRootConfigured)
+	platform := CurrentPlatform()
+	binarySegment := platform.String()
+	if platform == PlatformNSW {
+		binarySegment = filepath.Join(binarySegment, filepath.FromSlash(NSWTitleSegment()))
+	}
+	return modslayout.NewWithBinarySegment(ModsRoot(), platform.String(), binarySegment, modsExportsRootConfigured)
 }
 
 // ModsDirFor devolve a raiz do overlay da PLATAFORMA ATIVA:
-// <mods>/<plataforma>. É onde ficam os binários reconstruídos (ffx_ps2/…,
-// ffx_data/…).
+// <mods>/<plataforma> — no NSW, <mods>/nsw/<TITLE_ID>/romfs. É onde ficam
+// os binários reconstruídos (ffx_ps2/…, ffx_data/…).
 func ModsDirFor() string {
 	return modsLayout().PlatformDir()
 }
@@ -129,8 +142,9 @@ func IsTextRelPath(path string) bool {
 }
 
 // ModsPathFor devolve o destino de gravação do overlay mods/ para um caminho
-// relativo do jogo: SEMPRE <mods>/<plataforma>/<rel> (a plataforma ativa é a
-// única que escreve; o store da outra fica intocado).
+// relativo do jogo: SEMPRE <mods>/<plataforma>/<rel> — no NSW,
+// <mods>/nsw/<TITLE_ID>/romfs/<rel> (a plataforma ativa é a única que
+// escreve; o store da outra fica intocado).
 func ModsPathFor(rel string) string {
 	return modsLayout().PathFor(rel)
 }

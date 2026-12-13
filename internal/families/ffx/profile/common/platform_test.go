@@ -201,6 +201,38 @@ func TestDetectPlatformNSWDump(t *testing.T) {
 	}
 }
 
+// O prefixo "<TITLE_ID>/romfs" do overlay do NSW sai da origem: título e
+// romfs presentes no caminho mandam; o que faltar cai para as constantes.
+// Sem origem alguma, o fallback constante mantém o destino estável.
+func TestResolveNSWTitleSegment(t *testing.T) {
+	const fallback = NSWTitleID + "/romfs"
+	cases := []struct {
+		name   string
+		origin string
+		want   string
+	}{
+		{"romfs com título", `C:\dump\0100FE500D0CA000\romfs`, "0100FE500D0CA000/romfs"},
+		{"pasta do título", `C:\dump\0100FE500D0CA000`, "0100FE500D0CA000/romfs"},
+		{"romfs/data sem título", `C:\dump\romfs\data`, fallback},
+		{"outro título qualquer manda", `D:\yuzu\dump\0100ABCDEF012345\romfs`, "0100ABCDEF012345/romfs"},
+		{"título em caixa baixa normaliza", `D:\dump\0100abcdef012345\Romfs`, "0100ABCDEF012345/romfs"},
+		{"barras invertidas da UI", `C:/dump/0100FE500D0CA000/romfs/data`, "0100FE500D0CA000/romfs"},
+		{"pasta solta com vbf", `C:\extraido`, fallback},
+		{"vazio", "", fallback},
+		{"só espaços", "   ", fallback},
+		// 15 e 17 caracteres não são title id.
+		{"quase-título de 15", `C:\dump\0100FE500D0CA00\romfs`, fallback},
+		{"quase-título de 17", `C:\dump\0100FE500D0CA0000\romfs`, fallback},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ResolveNSWTitleSegment(tc.origin); got != tc.want {
+				t.Fatalf("ResolveNSWTitleSegment(%q) = %q, esperado %q", tc.origin, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestDetectPlatformNVNTexture(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "ffx_data", "gamedata", "ps3data", "x", "nvn")

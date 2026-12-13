@@ -11,8 +11,15 @@
 //	  images/              imagens extraídas (compartilhadas)
 //	  exports/             raiz dos artefatos de exportação (global)
 //	    <Platform>/        separação por plataforma
-//	  <Platform>/          binários/overlay da plataforma ativa
+//	  <BinarySegment>/     binários/overlay da plataforma ativa
 //	    <caminho do jogo>
+//
+// BinarySegment é o segmento dos BINÁRIOS do jogo e Platform é o dos
+// artefatos de exportação: normalmente são iguais ("steam", "ps3", …),
+// mas plataformas cujo overlay precisa de um prefixo próprio dentro do
+// subtree (ex.: o "<TITLE_ID>/romfs" do Nintendo Switch) usam um
+// BinarySegment composto ("nsw/<TITLE_ID>/romfs") sem arrastar o prefixo
+// para exports/.
 //
 // Root e ExportsRoot vêm do config do app (ModsLocation/ExportsLocation);
 // ExportsRoot vazio deriva <Root>/exports.
@@ -39,20 +46,36 @@ const (
 
 // Layout resolve os caminhos do overlay de mods de um app.
 type Layout struct {
-	root        string
-	platform    string
-	exportsRoot string
+	root     string
+	platform string
+	// binarySegment é o segmento dos binários do jogo sob a raiz; vazio
+	// cai para platform (caso comum).
+	binarySegment string
+	exportsRoot   string
 }
 
 // New monta um Layout sanitizando os caminhos (espaços fora, caminho
 // limpo). Platform vazia não separa nada (o diretório da plataforma fica
-// igual à raiz).
+// igual à raiz). O segmento de binário é o próprio platform.
 func New(root, platform, exportsRoot string) Layout {
-	return Layout{
+	return NewWithBinarySegment(root, platform, "", exportsRoot)
+}
+
+// NewWithBinarySegment monta um Layout com segmento de binário próprio
+// (ex.: "nsw/<TITLE_ID>/romfs"): PlatformDir/PathFor usam esse segmento,
+// enquanto ExportsDir continua usando platform. BinarySegment vazio
+// (ou só espaços) volta a ser platform.
+func NewWithBinarySegment(root, platform, binarySegment, exportsRoot string) Layout {
+	l := Layout{
 		root:        sanitize(root),
 		platform:    sanitize(platform),
 		exportsRoot: sanitize(exportsRoot),
 	}
+	l.binarySegment = sanitize(binarySegment)
+	if l.binarySegment == "" {
+		l.binarySegment = l.platform
+	}
+	return l
 }
 
 // sanitize normaliza um caminho de config: vazio continua vazio e um valor
@@ -68,8 +91,18 @@ func sanitize(path string) string {
 // Root devolve a raiz do overlay ("" quando ainda não configurada).
 func (l Layout) Root() string { return l.root }
 
-// Platform devolve o segmento de separação por plataforma.
+// Platform devolve o segmento de separação por plataforma (o dos
+// artefatos de exportação).
 func (l Layout) Platform() string { return l.platform }
+
+// BinarySegment devolve o segmento dos binários do jogo sob a raiz
+// (platform, salvo quando a plataforma exige um prefixo próprio).
+func (l Layout) BinarySegment() string {
+	if l.binarySegment != "" {
+		return l.binarySegment
+	}
+	return l.platform
+}
 
 // ExportsRoot devolve a raiz dos artefatos de exportação: o valor do config
 // ou o default <Root>/exports.
@@ -80,18 +113,18 @@ func (l Layout) ExportsRoot() string {
 	return DefaultExportsDir(l.root)
 }
 
-// PlatformDir devolve <Root>/<Platform> — onde vivem os binários do overlay
-// e os caminhos internos do jogo.
+// PlatformDir devolve <Root>/<BinarySegment> — onde vivem os binários do
+// overlay e os caminhos internos do jogo.
 func (l Layout) PlatformDir() string {
 	if l.root == "" {
 		return ""
 	}
-	return filepath.Join(l.root, l.platform)
+	return filepath.Join(l.root, l.BinarySegment())
 }
 
 // PathFor devolve o destino de gravação de um caminho relativo do jogo:
-// <Root>/<Platform>/<rel>. Caminho absoluto não é esperado aqui (o chamador
-// sempre passa o caminho interno do jogo).
+// <Root>/<BinarySegment>/<rel>. Caminho absoluto não é esperado aqui (o
+// chamador sempre passa o caminho interno do jogo).
 func (l Layout) PathFor(rel string) string {
 	dir := l.PlatformDir()
 	if dir == "" {

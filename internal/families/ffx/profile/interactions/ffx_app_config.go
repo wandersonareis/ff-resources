@@ -70,7 +70,13 @@ type AppConfig struct {
 //  3. sem fallback ao layout antigo: o mods direto (<mods>/{ffx_ps2,...}) é
 //     migrado para <mods>/steam e deixa de ser lido; a árvore Steam antiga
 //     (<app>/data/ffx_ps2) idem.
-const currentLayoutVersion = 3
+//  4. o overlay de binários do NSW ganha o prefixo obrigatório
+//     "<TITLE_ID>/romfs" (<mods>/nsw/<TITLE_ID>/romfs/...): as árvores já
+//     salvas em <mods>/nsw/{ffx_ps2,ffx_data,ffx-2_data} são movidas para
+//     baixo do título resolvido da origem configurada (ou do título
+//     constante) e o layout antigo deixa de ser lido. exports/nsw,
+//     translated/ e images/ não mudam.
+const currentLayoutVersion = 4
 
 type appConfigJSON struct {
 	Locations       map[string]string  `json:"Locations"`
@@ -222,6 +228,46 @@ func migrateModsLayout(locations map[string]string, execDir string) {
 	}
 }
 
+// migrateNSWModsLayout é a migração para o layout 4: move as árvores de
+// jogo que ficaram DIRETO em <mods>/nsw/ para
+// <mods>/nsw/<TITLE_ID>/romfs/, o prefixo obrigatório do overlay do
+// Switch (sem ele o arquivo solto não é aplicado por cima do .vbf). O
+// título sai da origem configurada (a pasta do dump) ou da constante de
+// fallback. Sem árvore em <mods>/nsw nada acontece; destino já existente
+// não é mesclado (mesma regra da migração 3) e exports/, translated/ e
+// images/ ficam fora.
+func migrateNSWModsLayout(locations map[string]string, execDir, romfsOrigin string) {
+	modsRoot := strings.TrimSpace(locations["ModsLocation"])
+	if modsRoot == "" {
+		modsRoot = filepath.Join(execDir, common.DirData, common.ModsFolderName)
+	}
+	nswDir := filepath.Join(modsRoot, common.PlatformNSW.String())
+	if !dirHasGameTree(nswDir) {
+		return
+	}
+	dstBase := filepath.Join(nswDir, filepath.FromSlash(common.ResolveNSWTitleSegment(romfsOrigin)))
+	if err := os.MkdirAll(dstBase, 0o755); err != nil {
+		common.LogWarning("mods: migração para %s falhou ao criar a pasta: %v", dstBase, err)
+		return
+	}
+	for _, name := range gameTreeDirs {
+		src := filepath.Join(nswDir, name)
+		if st, err := os.Stat(src); err != nil || !st.IsDir() {
+			continue
+		}
+		dst := filepath.Join(dstBase, name)
+		if st, err := os.Stat(dst); err == nil && st.IsDir() {
+			common.LogWarning("mods: %s já existe; %s antigo não será mesclado", dst, src)
+			continue
+		}
+		if err := os.Rename(src, dst); err != nil {
+			common.LogWarning("mods: migração de %s para %s falhou: %v", src, dst, err)
+			continue
+		}
+		common.LogVerbose("mods: %s migrado para %s", src, dst)
+	}
+}
+
 // gameTreeDirs são os diretórios que identificam uma árvore de jogo extraída.
 var gameTreeDirs = []string{"ffx_ps2", "ffx_data", "ffx-2_data"}
 
@@ -348,7 +394,8 @@ func (c *AppConfig) validateConfig() error {
 
 	// Migração de layout. 0 → 1 reseta os três caminhos derivados do mods;
 	// 1 → 2 move a árvore compartilhada para data/steam; 2 → 3 move o mods
-	// direto para <mods>/steam e elimina o fallback ao layout antigo.
+	// direto para <mods>/steam e elimina o fallback ao layout antigo;
+	// 3 → 4 move os binários do NSW para <mods>/nsw/<TITLE_ID>/romfs.
 	if c.layoutVersion < currentLayoutVersion {
 		execDir := common.GetExecDir()
 		if c.layoutVersion < 1 {
@@ -367,6 +414,11 @@ func (c *AppConfig) validateConfig() error {
 			// vai para data/steam; depois disto não há fallback.
 			migrateLegacySteamTree(filepath.Join(execDir, common.DirData),
 				dataPlatformDir(execDir, common.PlatformSteam))
+		}
+		if c.layoutVersion < 4 {
+			// gameExeLoc já foi resolvido do arquivo (o campo do NSW
+			// guarda a pasta do dump): é dele que sai o título.
+			migrateNSWModsLayout(c.locations, execDir, c.gameExeLoc)
 		}
 		c.layoutVersion = currentLayoutVersion
 		changed = true
@@ -729,10 +781,20 @@ func (c *AppConfig) GetPlatform() common.Platform {
 	return c.platform
 }
 
+// syncNSWTitleSegment reaplica o prefixo "<TITLE_ID>/romfs" do overlay
+// do NSW a partir da origem (pasta do dump) já configurada. Fora do NSW
+// é no-op: o segmento só é consultado com a plataforma NSW ativa.
+func (c *AppConfig) syncNSWTitleSegment() {
+	if c.platform == common.PlatformNSW {
+		common.SetNSWTitleSegmentFromPath(c.gameExeLoc)
+	}
+}
+
 // SetPlatform persiste a escolha explícita (PS3/Steam).
 func (c *AppConfig) SetPlatform(platform common.Platform) {
 	c.platform = platform
 	common.SetCurrentPlatform(platform)
+	c.syncNSWTitleSegment()
 	// O caminho ATIVO acompanha a plataforma DESTINO. PS3/PS4 sem caminho
 	// ficam vazios; Steam usa sempre data/steam. Sem isto o SetPlatform do
 	// backend lia o caminho da plataforma anterior e o PS3 herdava o Steam.
@@ -849,6 +911,9 @@ func (c *AppConfig) SetGameExeLocation(path string) {
 			return
 		}
 		c.gameExeLoc = normalized
+		// A origem nova pode trazer (ou deixar de trazer) título/romfs:
+		// o prefixo do overlay do NSW acompanha na hora.
+		c.syncNSWTitleSegment()
 		_ = c.ToJson()
 		return
 	}

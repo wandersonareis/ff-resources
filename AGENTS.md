@@ -308,12 +308,18 @@ duplicar diagnóstico.
 - **Steam lê sempre `<app>/data/steam`**; o `GameExeLocation` (FFX.exe/FFX-2.exe)
   define as raízes `.vbf`, e o Extrair binário grava em `data/steam/…`. O
   `<app>/data` antigo não é lido, nem no Steam.
-- Layout: `<mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` por plataforma;
-  `<mods>/translated` e `<mods>/images` compartilhados; artefatos de
+- Layout: `<mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}` por plataforma —
+  **exceto o NSW**, cujo overlay de binários é
+  `<mods>/nsw/<TITLE_ID>/romfs/{ffx_ps2,ffx_data,ffx-2_data}` (prefixo
+  obrigatório: sem injetar no `.vbf`, o Switch só aplica o arquivo solto a
+  partir de `<TITLE_ID>/romfs/<caminho interno>`; o título sai da pasta do
+  dump configurada e, sem título no caminho, vale a constante
+  `common.NSWTitleID` = `0100FE500D0CA000`; `exports/nsw` não ganha o
+  prefixo). `<mods>/translated` e `<mods>/images` compartilhados; artefatos de
   exportação em `<mods>/exports/<plataforma>` (config `ExportsLocation`,
   global). **Não há fallback ao layout antigo** (`<game>/mods/<rel>` ou
   `<mods>/<rel>` sem plataforma): o `LayoutVersion` 3 migra o mods direto para
-  `<mods>/steam` uma vez.
+  `<mods>/steam` uma vez e o 4 migra os binários do NSW para sob o título.
 - O import de texto edita só o slot `us` e grava **apenas o binário `us`** de
   cada entrada (events/eventtable/objects/macro/lockit). O repack copia
   arquivos soltos (LocKit do PS3) para ao lado do(s) PSARC(s) com a caixa

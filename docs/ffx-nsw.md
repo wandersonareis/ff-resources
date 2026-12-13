@@ -33,7 +33,7 @@ C:\Users\wande\AppData\Roaming\yuzu\dump\0100FE500D0CA000\romfs
 | Validação de instalação | exige `FFX.exe`/`FFX-2.exe` | não funciona (romfs não tem exe) |
 | Navegador de `.vbf` | raízes só na plataforma Steam, a partir do exe | não enxerga o NSW |
 | Popular dados (`data/nsw`) | `populate` só conhece VBF do Steam | falta extrair NSW (e `Common_Data`) |
-| Aplicar edições | grava em `mods/<plataforma>`; nenhuma plataforma tem escritor de container | paridade com o Steam: produz mods, não reescreve o jogo |
+| Aplicar edições | grava em `mods/<plataforma>` (NSW: `mods/nsw/<TITLE_ID>/romfs`); nenhuma plataforma tem escritor de container | paridade com o Steam: produz mods, não reescreve o jogo; no NSW o arquivo solto sob `<TITLE_ID>/romfs` é aplicado por cima do `.vbf` (§4.9) |
 
 **Conclusão:** o trabalho de **texto** (o core do produto) é quase
 direto — os binários são os mesmos formatos, com o mesmo layout de pastas.
@@ -248,12 +248,16 @@ o melhor esforço/log, não travar a aba.
 ### 4.9 Escrita / aplicação
 
 - Nenhuma plataforma escreve container (`CheckWritablePath` → `mods/`; docs
-  de arquitetura: "não há inserção no VBF"). Para NSW o destino continua
-  sendo `mods/nsw/...`.
-- **Em aberto:** como o jogo consome `mods/nsw`. O vapor do Switch lê o
-  `.vbf`; se o motor aceitar arquivos soltos por cima (como no PC), dá para
-  usar layered FS do emulador; senão é preciso um repacotador de `.vbf`.
-  Verificar antes de prometer "aplicar no jogo".
+  de arquitetura: "não há inserção no VBF"). Para NSW o destino é
+  **`mods/nsw/<TITLE_ID>/romfs/<caminho interno do .vbf>`** — o segmento de
+  binário do `modslayout` é composto (`nsw/<TITLE_ID>/romfs`, resolvido por
+  `common.ResolveNSWTitleSegment` da pasta do dump, com fallback constante
+  `0100FE500D0CA000`); `exports/nsw` não ganha o prefixo. LayoutVersion 4
+  migra os binários salvos no formato antigo (`mods/nsw/<interno>`).
+- **Resolvido (testado no jogo/emulador):** o motor lê arquivos soltos por
+  cima do `.vbf` a partir de `<TITLE_ID>/romfs/<caminho interno>` — é o
+  prefixo **obrigatório** para o overlay funcionar sem injetar no container.
+  Plantar em `mods/nsw/<interno>` salva dentro do app, mas o jogo não vê.
 
 ## 5. Plano sugerido (ordem de valor)
 

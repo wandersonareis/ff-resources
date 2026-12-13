@@ -54,6 +54,39 @@ func TestLayoutReportsGlobalExportsRoot(t *testing.T) {
 	}
 }
 
+// O segmento de binário pode ser composto (NSW: "nsw/<TITLE_ID>/romfs")
+// sem arrastar o prefixo para os artefatos de exportação, que continuam
+// sob <ExportsRoot>/<platform>.
+func TestLayoutBinarySegmentSeparateFromPlatform(t *testing.T) {
+	root := filepath.Join(t.TempDir(), FolderName)
+	l := NewWithBinarySegment(root, "nsw", filepath.Join("nsw", "0100FE500D0CA000", "romfs"), "")
+
+	if got, want := l.Platform(), "nsw"; got != want {
+		t.Fatalf("Platform = %q, esperado %q", got, want)
+	}
+	if got, want := l.BinarySegment(), filepath.Join("nsw", "0100FE500D0CA000", "romfs"); got != want {
+		t.Fatalf("BinarySegment = %q, esperado %q", got, want)
+	}
+	if got, want := l.PlatformDir(), filepath.Join(root, "nsw", "0100FE500D0CA000", "romfs"); got != want {
+		t.Fatalf("PlatformDir = %q, esperado %q", got, want)
+	}
+	if got, want := l.PathFor(`ffx_ps2/ffx/master/a.bin`), filepath.Join(root, "nsw", "0100FE500D0CA000", "romfs", "ffx_ps2", "ffx", "master", "a.bin"); got != want {
+		t.Fatalf("PathFor = %q, esperado %q", got, want)
+	}
+	if got, want := l.ExportsDir(), filepath.Join(root, ExportsDir, "nsw"); got != want {
+		t.Fatalf("ExportsDir = %q, esperado %q (sem o prefixo do binário)", got, want)
+	}
+
+	// Segmento vazio volta ao platform (New delega nisso).
+	def := NewWithBinarySegment(root, "ps3", "  ", "")
+	if got, want := def.BinarySegment(), "ps3"; got != want {
+		t.Fatalf("BinarySegment default = %q, esperado %q", got, want)
+	}
+	if got, want := def.PathFor(`ffx_data/a.bin`), filepath.Join(root, "ps3", "ffx_data", "a.bin"); got != want {
+		t.Fatalf("PathFor default = %q, esperado %q", got, want)
+	}
+}
+
 func TestLayoutEmptyRoot(t *testing.T) {
 	l := New("  ", "ps3", "")
 	for name, got := range map[string]string{

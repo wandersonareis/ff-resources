@@ -208,6 +208,52 @@ func TestModsRootPerPlatform(t *testing.T) {
 	}
 }
 
+// No NSW os binários vão para <mods>/nsw/<TITLE_ID>/romfs/<rel> (prefixo
+// obrigatório do overlay solto); exports continua em exports/nsw e as
+// demais plataformas não ganham prefixo.
+func TestModsPathForNSWTitleRomfs(t *testing.T) {
+	modsRoot := tempdir.TempDir(t)
+	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
+	defer func() {
+		GameFilesRoot = prevRoot
+		SetModsRoot("")
+		SetModsExportsRoot("")
+		SetCurrentPlatform(prevPlatform)
+		SetNSWTitleSegmentFromPath("") // volta ao fallback constante
+	}()
+	SetGameFilesRoot(tempdir.TempDir(t))
+	SetModsRoot(modsRoot)
+	SetCurrentPlatform(PlatformNSW)
+
+	textRel := filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
+	want := filepath.Join(modsRoot, "nsw", NSWTitleID, "romfs", textRel)
+	if got := ModsPathFor(textRel); got != want {
+		t.Fatalf("ModsPathFor NSW (fallback) = %q (esperado %q)", got, want)
+	}
+	if got, want := ModsDirFor(), filepath.Join(modsRoot, "nsw", NSWTitleID, "romfs"); got != want {
+		t.Fatalf("ModsDirFor NSW = %q (esperado %q)", got, want)
+	}
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "nsw"); got != want {
+		t.Fatalf("ModsExportsDir NSW = %q (esperado %q, sem título/romfs)", got, want)
+	}
+	if err := CheckWritablePath(want); err != nil {
+		t.Fatalf("binário do NSW deveria ser gravável: %v", err)
+	}
+
+	// Origem com outro título: o overlay acompanha a pasta do dump.
+	SetNSWTitleSegmentFromPath(filepath.Join("D:", "dump", "0100ABCDEF012345", "romfs"))
+	want = filepath.Join(modsRoot, "nsw", "0100ABCDEF012345", "romfs", textRel)
+	if got := ModsPathFor(textRel); got != want {
+		t.Fatalf("ModsPathFor NSW (título da origem) = %q (esperado %q)", got, want)
+	}
+
+	// Fora do NSW o segmento volta a ser o simples da plataforma.
+	SetCurrentPlatform(PlatformSteam)
+	if got, want := ModsPathFor(textRel), filepath.Join(modsRoot, "steam", textRel); got != want {
+		t.Fatalf("ModsPathFor steam = %q (esperado %q)", got, want)
+	}
+}
+
 // A raiz de exportação do config é GLOBAL (o mesmo caminho nas três
 // plataformas); a subpasta da plataforma é acrescentada por ModsExportsDir.
 func TestModsExportsRootOverride(t *testing.T) {

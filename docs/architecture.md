@@ -325,17 +325,27 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
   imagens diferem entre Steam/PS3/PS4 e nunca compartilham a mesma raiz. A
   `GameFilesLocation` ativa é a chave da plataforma (Steam **sempre**
   `data/steam`; PS3/PS4 apontam o dump/extração, ou o workspace local).
-  Configs antigas migram uma vez (`LayoutVersion` 2/3): a árvore compartilhada
-  `<app>/data/{ffx_ps2,ffx_data,ffx-2_data}` vai para `data/steam` e o mods
-  direto `<mods>/{ffx_ps2,...}` vai para `<mods>/steam`.
+  Configs antigas migram uma vez (`LayoutVersion` 2/3/4): a árvore compartilhada
+  `<app>/data/{ffx_ps2,ffx_data,ffx-2_data}` vai para `data/steam`, o mods
+  direto `<mods>/{ffx_ps2,...}` vai para `<mods>/steam` e os binários do NSW
+  em `<mods>/nsw/{...}` vão para `<mods>/nsw/<TITLE_ID>/romfs/{...}`.
 - **Escrita**: sempre no subtree da plataforma ativa
   (`common.ModsPathFor`/`ModsPathForSource`/`ModsExportsDir`/`ModsImagesRoot`).
   `ModsPathForSource` usa o nome/caixa reais da fonte: solto do PS3
-  (`FFX_Data/GameData/PS3Data/LocKit/…`) ou `Entry.Name` do PSARC.
+  (`FFX_Data/GameData/PS3Data/LocKit/…`) ou `Entry.Name` do PSARC. **Exceção
+  NSW**: o subtree de binários é composto —
+  `<mods>/nsw/<TITLE_ID>/romfs/<rel>` (segmento de binário separado do de
+  exportação no `modslayout`): sem injetar no `.vbf`, o Switch só aplica o
+  arquivo solto por cima do container a partir de `<TITLE_ID>/romfs/`. O
+  título é resolvido da origem configurada (segmento de 16 hex no caminho
+  do dump, colado ou não no `romfs/`); sem título, vale a constante
+  `common.NSWTitleID` (`0100FE500D0CA000`). `exports/nsw` não ganha prefixo.
 - **Leitura** (`getModdedFile`/`ResolveModsCIPath`): **somente** o subtree da
-  plataforma ativa (`<mods>/<plataforma>/<rel>`). Não existe fallback ao
-  layout antigo sem plataforma (`<game>/mods/<rel>`/`<mods>/<rel>`): o
-  `LayoutVersion` 3 migra o mods direto uma vez e ele deixa de ser lido.
+  plataforma ativa (`<mods>/<plataforma>/<rel>`; no NSW, o subtree
+  `<TITLE_ID>/romfs` acima). Não existe fallback ao layout antigo sem
+  plataforma (`<game>/mods/<rel>`/`<mods>/<rel>`): o `LayoutVersion` 3 migra
+  o mods direto uma vez e ele deixa de ser lido; o 4 faz o mesmo com os
+  binários do NSW salvos direto em `<mods>/nsw/`.
 - `translated/` e `images/` são compartilhados: são a fonte portátil da
   tradução e a cópia entre plataformas é um diretório só.
 - **O que é portátil**: os artefatos de texto de `translated/text` (v3, com
@@ -547,9 +557,10 @@ O store real ainda é **v1**:
 - Os v1 de `translated/text`/`edits` (pasta antiga) podem ficar onde estão
   (não são lidos pelos fluxos novos); o reexport v3 convive em `exports/`.
   Recomendado limpar depois de conferir o reexport.
-- No primeiro start após a troca, o `LayoutVersion` 2/3 migra a árvore
-  compartilhada para `data/steam` e o mods direto para `<mods>/steam`; depois
-  disso o layout antigo **não é mais lido** (não há fallback, nem no Steam).
+- No primeiro start após a troca, o `LayoutVersion` 2/3/4 migra a árvore
+  compartilhada para `data/steam`, o mods direto para `<mods>/steam` e os
+  binários do NSW para `<mods>/nsw/<TITLE_ID>/romfs`; depois disso o layout
+  antigo **não é mais lido** (não há fallback, nem no Steam).
 - **Reset de layout (`LayoutVersion`)**: config anterior ao formato atual
   (`ModsLocation`/`TranslateLocation`/`ExportsLocation`) volta aos defaults
   `<app>/data/mods`, `<mods>/translated` e `<mods>/exports` uma única vez. O

@@ -32,6 +32,90 @@ const (
 	PlatformNSW   Platform = "nsw"
 )
 
+// NSWTitleID é o fallback do título do Switch (FFX/X-2 HD Remaster) quando
+// a origem configurada não carrega um title id em nenhum segmento do
+// caminho. NSWTitleSegment resolve sempre "<TITLE_ID>/romfs".
+const NSWTitleID = "0100FE500D0CA000"
+
+// NSWRomfsDir é o nome da pasta do romfs dentro do título no dump do
+// Switch — e o segmento final obrigatório do overlay de mods do NSW.
+const NSWRomfsDir = "romfs"
+
+// ResolveNSWTitleSegment resolve o prefixo de título/romfs do overlay de
+// mods do NSW a partir da ORIGEM configurada (a pasta romfs do dump no
+// campo do executável): "<title id>/romfs".
+//
+// A origem manda quando ela tem os dois segmentos: um title id (segmento
+// de exatamente 16 caracteres hexadecimais, qualquer um — em geral o que
+// fica colado antes do romfs/) e o romfs/. O que faltar cai para as
+// constantes NSWTitleID/NSWRomfsDir: apontar "…/romfs/data", uma pasta
+// com .vbf soltos ou nada rende o segmento constante
+// "0100FE500D0CA000/romfs". O prefixo é OBRIGATÓRIO no destino: sem
+// injetar no .vbf, o jogo/emulador só aplica o arquivo solto do overlay
+// a partir de "<TITLE_ID>/romfs/<caminho interno>".
+//
+// O retorno usa "/" (formato de caminho interno); quem monta caminho de
+// disco converte com filepath.FromSlash.
+func ResolveNSWTitleSegment(origin string) string {
+	title := NSWTitleID
+	if segments := nswPathSegments(origin); len(segments) > 0 {
+		if t, ok := nswTitleIDInSegments(segments); ok {
+			title = t
+		}
+	}
+	return title + "/" + NSWRomfsDir
+}
+
+// nswPathSegments quebra um caminho (com "\" ou "/") em segmentos não
+// vazios. Segmento de volume ("C:") fica na lista, inofensivo: não é
+// title id nem romfs.
+func nswPathSegments(origin string) []string {
+	origin = strings.TrimSpace(strings.ReplaceAll(origin, "\\", "/"))
+	if origin == "" {
+		return nil
+	}
+	var segments []string
+	for _, s := range strings.Split(origin, "/") {
+		if s != "" {
+			segments = append(segments, s)
+		}
+	}
+	return segments
+}
+
+// nswTitleIDInSegments procura o title id dos segmentos: primeiro o que
+// fica imediatamente antes de um romfs (a forma canônica
+// "…/<TITLE_ID>/romfs"), senão o ÚLTIMO segmento de 16 hex do caminho
+// (pasta do título apontada sem o romfs junto). Devolve em maiúsculas.
+func nswTitleIDInSegments(segments []string) (string, bool) {
+	for i, s := range segments {
+		if strings.EqualFold(s, NSWRomfsDir) && i > 0 && IsNSWTitleIDSegment(segments[i-1]) {
+			return strings.ToUpper(segments[i-1]), true
+		}
+	}
+	for i := len(segments) - 1; i >= 0; i-- {
+		if IsNSWTitleIDSegment(segments[i]) {
+			return strings.ToUpper(segments[i]), true
+		}
+	}
+	return "", false
+}
+
+// IsNSWTitleIDSegment informa se o segmento é um title id do Switch:
+// exatamente 16 caracteres hexadecimais.
+func IsNSWTitleIDSegment(segment string) bool {
+	if len(segment) != 16 {
+		return false
+	}
+	for _, r := range segment {
+		isHex := ('0' <= r && r <= '9') || ('a' <= r && r <= 'f') || ('A' <= r && r <= 'F')
+		if !isHex {
+			return false
+		}
+	}
+	return true
+}
+
 // String devolve o rótulo canônico ("steam"|"ps3"|"ps4"|"nsw").
 func (p Platform) String() string {
 	switch p {
@@ -89,6 +173,24 @@ func CurrentPlatform() Platform { return currentPlatform }
 
 // SetCurrentPlatform define a plataforma ativa.
 func SetCurrentPlatform(p Platform) { currentPlatform = p }
+
+// nswTitleSegment é o prefixo "<TITLE_ID>/romfs" ativo do overlay de mods
+// do NSW, resolvido da origem configurada (ver ResolveNSWTitleSegment).
+// Sem origem configurada vale o fallback constante — o destino em mods/
+// precisa ser estável mesmo antes de o usuário apontar o dump.
+var nswTitleSegment = ResolveNSWTitleSegment("")
+
+// NSWTitleSegment devolve o prefixo "<TITLE_ID>/romfs" ativo do overlay
+// do NSW (formato de caminho interno, com "/").
+func NSWTitleSegment() string { return nswTitleSegment }
+
+// SetNSWTitleSegmentFromPath resolve o prefixo de título/romfs a partir
+// da origem configurada e o aplica ao overlay. É chamado pela config
+// sempre que a plataforma muda para o NSW ou o caminho do romfs muda;
+// origem vazia/inválida volta ao fallback constante.
+func SetNSWTitleSegmentFromPath(origin string) {
+	nswTitleSegment = ResolveNSWTitleSegment(origin)
+}
 
 // DetectPlatform tenta descobrir a plataforma a partir da raiz de dados
 // (GameFilesLocation ou pasta do jogo):
