@@ -780,7 +780,7 @@ func applyVbfCollectionScoped(vbfPath, kind string, version common.GameVersion, 
 		if !ok {
 			return fmt.Errorf("nenhum arquivo %s aberto na sessão de %s", kind, base)
 		}
-		return builders.ApplyTextDTOWithScope(kind, c, scope)
+		return builders.ApplyTextDTOWithScopeForSave(kind, c, scope)
 
 	case KindHelp:
 		scope, ok := vbfSessionHelpScope(vbfPath)

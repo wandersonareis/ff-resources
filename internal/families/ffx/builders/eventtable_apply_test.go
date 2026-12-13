@@ -3,11 +3,11 @@ package builders
 import (
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 )
 
@@ -172,4 +172,64 @@ func TestApplyTextDTOOrphanRefKeepsCurrent(t *testing.T) {
 	if got := f.Strings[0].GetLocalizedContent(common.DefaultLocalization).GetRegularString(); got != orig {
 		t.Fatalf("ref órfã não pode tocar a célula: %q (esperava %q)", got, orig)
 	}
+}
+
+// Somente o save estrutural pode interpretar rows ausentes como delete. O
+// apply comum (import/codec avulso) continua text-only e não regrava sem edits.
+func TestApplyTextDTOSaveDeletesBlankRowsAndForcesWrite(t *testing.T) {
+	if err := ffxencoding.PrepareVersionCharsets(common.GameVersionFFX2); err != nil {
+		t.Skipf("charsets: %v", err)
+	}
+	charset := ffxencoding.GetCharsetForLanguage(common.DefaultLocalization)
+	str := func(us string) *event.LocalizedFieldStringObject {
+		fs := event.NewEmptyFieldString(charset, common.GameVersionFFX2)
+		fs.SetRegularString(us)
+		return event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs)
+	}
+	newFile := func() *eventtable.File {
+		return &eventtable.File{Kind: eventtable.KindBattleText, ID: "bika00_03", Version: common.GameVersionFFX2,
+			Strings: []*event.LocalizedFieldStringObject{str("primeira"), str("segunda"), str(""), str("")}}
+	}
+	c := dto.Collection{"bika00_03": {Rows: []dto.TextRow{
+		{Index: 0, Text: map[string]string{common.DefaultLocalization: "primeira"}},
+		{Index: 1, Text: map[string]string{common.DefaultLocalization: "segunda"}},
+	}}}
+
+	t.Run("save estrutural compacta e grava", func(t *testing.T) {
+		f := newFile()
+		saved := 0
+		scope := TableApplyScope{
+			Ids:        []string{"bika00_03"},
+			StringsFor: func(string) []*event.LocalizedFieldStringObject { return f.Strings },
+			SetStrings: func(_ string, strings []*event.LocalizedFieldStringObject) { f.Strings = strings },
+			Save:       func(string) error { saved++; return nil },
+		}
+		if err := applyTextDTOForSave(eventtable.KindBattleText, c, nil, scope); err != nil {
+			t.Fatalf("save: %v", err)
+		}
+		if len(f.Strings) != 2 || saved != 1 {
+			t.Fatalf("rows=%d saves=%d, esperava 2 e 1", len(f.Strings), saved)
+		}
+		for i, want := range []string{"primeira", "segunda"} {
+			if got := f.Strings[i].GetLocalizedString(common.DefaultLocalization); got != want {
+				t.Errorf("row %d = %q, esperada %q", i, got, want)
+			}
+		}
+	})
+
+	t.Run("apply comum não infere delete", func(t *testing.T) {
+		f := newFile()
+		saved := 0
+		scope := TableApplyScope{
+			Ids:        []string{"bika00_03"},
+			StringsFor: func(string) []*event.LocalizedFieldStringObject { return f.Strings },
+			Save:       func(string) error { saved++; return nil },
+		}
+		if err := applyTextDTO(eventtable.KindBattleText, c, nil, scope); err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+		if len(f.Strings) != 4 || saved != 0 {
+			t.Fatalf("rows=%d saves=%d, esperava 4 e 0", len(f.Strings), saved)
+		}
+	})
 }

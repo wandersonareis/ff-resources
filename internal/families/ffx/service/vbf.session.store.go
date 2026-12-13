@@ -281,6 +281,20 @@ func vbfSessionApplyScope(vbfPath, kind string) (builders.TableApplyScope, bool)
 			}
 			return nil
 		},
+		SetStrings: func(id string, strings []*event.LocalizedFieldStringObject) {
+			if e := estado[id]; e != nil {
+				e.strings = strings
+			}
+		},
+		AlignAfterDelete: func(id string, kept []*event.LocalizedFieldStringObject) error {
+			switch kind {
+			case KindEvents:
+				return event.AlignModsLocalizations(k.version, id, kept)
+			case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
+				return eventtable.AlignModsLocalizations(kind, k.version, id, kept)
+			}
+			return nil
+		},
 		Save: func(id string) error {
 			vbfSessionMu.Lock()
 			defer vbfSessionMu.Unlock()

@@ -165,35 +165,39 @@ var (
 
 func (s *MetadataService) rawViewOf(kind string, version common.GameVersion) (rawView, error) {
 	key := version.String() + "|" + kind
-	if v, ok := dedupViewCached(key); ok {
-		return v, nil
+	for {
+		if v, ok := dedupViewCached(key); ok {
+			return v, nil
+		}
+		dedupViewBuildMu.Lock()
+		// Outra goroutine pode ter completado a build enquanto esperávamos a
+		// trava — o view dela serve (mesma árvore, mesmo store).
+		if v, ok := dedupViewCached(key); ok {
+			dedupViewBuildMu.Unlock()
+			return v, nil
+		}
+		generation := dedupViewGeneration.Load()
+		// Build FORA do dedupViewMu (ver o bloco var acima): o clear interno
+		// de GetCollection não esbarra no lock da própria build.
+		full, err := s.GetCollection(kind, version, nil, progress.Nop())
+		if err != nil {
+			dedupViewBuildMu.Unlock()
+			return rawView{}, err
+		}
+		normalized := s.normalizeCollection(kind, version, full)
+		v := rawView{collection: normalized, order: builders.NewHashOrder(normalized)}
+		if dedupViewGeneration.Load() == generation {
+			dedupViewMu.Lock()
+			dedupViewCache[key] = v
+			dedupViewMu.Unlock()
+			dedupViewBuildMu.Unlock()
+			return v, nil
+		}
+		// Um apply/import/reload atravessou a build: o DTO é velho e não pode
+		// ser entregue ao clique que já estava esperando (reload pós-save).
+		// Destrava e repete; a próxima geração lê o store que ficou.
+		dedupViewBuildMu.Unlock()
 	}
-	dedupViewBuildMu.Lock()
-	defer dedupViewBuildMu.Unlock()
-	// Outra goroutine pode ter completado a build enquanto esperávamos a
-	// trava — o view dela serve (mesma árvore, mesmo store).
-	if v, ok := dedupViewCached(key); ok {
-		return v, nil
-	}
-	generation := dedupViewGeneration.Load()
-	// Build FORA do dedupViewMu (ver o bloco var acima): o clear interno
-	// de GetCollection não esbarra no lock da própria build.
-	full, err := s.GetCollection(kind, version, nil, progress.Nop())
-	if err != nil {
-		return rawView{}, err
-	}
-	normalized := s.normalizeCollection(kind, version, full)
-	v := rawView{collection: normalized, order: builders.NewHashOrder(normalized)}
-	// Ninguém limpou o cache durante a build: grava. Alguém limpou (apply,
-	// import ou o próprio reload de frescura): o view construído é anterior
-	// ao clear — entrega ao chamador atual e deixa o cache vazio para o
-	// próximo leitor reconstruir do store que ficou.
-	if dedupViewGeneration.Load() == generation {
-		dedupViewMu.Lock()
-		dedupViewCache[key] = v
-		dedupViewMu.Unlock()
-	}
-	return v, nil
 }
 
 func dedupViewCached(key string) (rawView, bool) {
@@ -849,7 +853,7 @@ func (s *MetadataService) applyTextCollection(kind string, version common.GameVe
 			if err := s.ensureEventsLoaded(version); err != nil {
 				return err
 			}
-			return builders.ApplyEventsDTO(version, c, c.SortedKeys())
+			return builders.ApplyEventsDTOForSave(version, c, c.SortedKeys())
 
 		case KindObjects:
 			// Aplica as rows de todas as entradas antes de salvar cada binário:
@@ -881,12 +885,17 @@ func (s *MetadataService) applyTextCollection(kind string, version common.GameVe
 			if !eventtableKindUsable(kind, version) {
 				return nil
 			}
-			return builders.ApplyTableDTO(kind, version, c)
+			return builders.ApplyTableDTOForSave(kind, version, c)
 
 		default:
 			return fmt.Errorf("unknown kind: %s", kind)
 		}
 	})
+	if err == nil {
+		// A invalidação do início evita base velha no apply; esta evita que
+		// precargas paralelas repovoem a view com o mods ANTES da gravação.
+		clearDedupViewCache()
+	}
 	return err
 }
 

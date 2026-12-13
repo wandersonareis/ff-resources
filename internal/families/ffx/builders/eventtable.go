@@ -8,10 +8,10 @@ import (
 	"fmt"
 	"sort"
 
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 	"ffresources/internal/shared/progress"
 )
@@ -132,10 +132,19 @@ func buildTableEntry(kind, id string, version common.GameVersion, strings []*eve
 // participa (dedupe é de original para original). Refs "$hash" do payload
 // (view dedupada) resolvem contra as defs do lote.
 func ApplyTableDTO(kind string, version common.GameVersion, c dto.Collection) error {
+	return applyTableDTO(kind, version, c, false)
+}
+
+// ApplyTableDTOForSave aplica também a deleção física das órfãs do editor.
+func ApplyTableDTOForSave(kind string, version common.GameVersion, c dto.Collection) error {
+	return applyTableDTO(kind, version, c, true)
+}
+
+func applyTableDTO(kind string, version common.GameVersion, c dto.Collection, structuralDelete bool) error {
 	if err := eventtable.Validate(kind); err != nil {
 		return err
 	}
-	return applyTextDTO(kind, c, nil, TableApplyScope{
+	scope := TableApplyScope{
 		Ids: eventtable.List(kind, version),
 		StringsFor: func(id string) []*event.LocalizedFieldStringObject {
 			f := eventtable.Get(kind, version, id)
@@ -144,6 +153,14 @@ func ApplyTableDTO(kind string, version common.GameVersion, c dto.Collection) er
 			}
 			return f.Strings
 		},
+		SetStrings: func(id string, strings []*event.LocalizedFieldStringObject) {
+			if f := eventtable.Get(kind, version, id); f != nil {
+				f.Strings = strings
+			}
+		},
+		AlignAfterDelete: func(id string, kept []*event.LocalizedFieldStringObject) error {
+			return eventtable.AlignModsLocalizations(kind, version, id, kept)
+		},
 		Save: func(id string) error {
 			f := eventtable.Get(kind, version, id)
 			if f == nil {
@@ -151,5 +168,9 @@ func ApplyTableDTO(kind string, version common.GameVersion, c dto.Collection) er
 			}
 			return f.Save()
 		},
-	})
+	}
+	if structuralDelete {
+		return applyTextDTOForSave(kind, c, nil, scope)
+	}
+	return applyTextDTO(kind, c, nil, scope)
 }

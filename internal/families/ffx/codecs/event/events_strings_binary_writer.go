@@ -6,6 +6,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
 	"fmt"
+	"os"
 	"path/filepath"
 )
 
@@ -86,6 +87,54 @@ func ExportLocalizedStringsToLocalizations(gameVersion common.GameVersion, event
 
 	info := models.NewEventFileInfo(eventID, gameVersion)
 	return writeEventStringsToDefaultLocalization(info.LocalizationPattern, localizedStrings, gameVersion)
+}
+
+// AlignModsLocalizations trunca, nas cópias JÁ EXISTENTES em mods/ dos demais
+// idiomas, as rows além do tamanho pós-deleção estrutural do save. A leitura
+// funde os idiomas pelo máximo (ReadLocalizedStringFilesFrom), então uma
+// cópia antiga mais longa (ex.: jp com órfãs que o `us` já não tem) ressuscita
+// as linhas deletadas a cada reload. Só trunca: nunca cria binário novo nem
+// estica idioma mais curto — os demais idiomas seguem referência de leitura e
+// não são reescritos em salvamentos comuns.
+func AlignModsLocalizations(version common.GameVersion, eventID string, kept []*LocalizedFieldStringObject) error {
+	if len(eventID) < 2 {
+		return fmt.Errorf("invalid event ID: %s", eventID)
+	}
+	if len(kept) == 0 {
+		return nil
+	}
+	info := models.NewEventFileInfo(eventID, version)
+	for _, loc := range SortedSupportedLocalizations() {
+		if loc == common.DefaultLocalization {
+			continue
+		}
+		localeRel := filepath.Join(common.GetLocalizationRootForVersion(version, loc), info.LocalizationPattern)
+		target, ok := common.ModsPathForSource(localeRel)
+		if !ok {
+			continue
+		}
+		target = filepath.FromSlash(target)
+		raw, err := os.ReadFile(target)
+		if err != nil {
+			continue // sem cópia em mods/ deste idioma: nada a alinhar
+		}
+		fields, err := FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(loc), version)
+		if err != nil {
+			return fmt.Errorf("alinhar %s/%s em mods: decodificar: %w", loc, eventID, err)
+		}
+		if len(fields) <= len(kept) {
+			continue
+		}
+		buf, err := convertEventStringsToBytes(kept, loc, version)
+		if err != nil {
+			return fmt.Errorf("alinhar %s/%s em mods: codificar: %w", loc, eventID, err)
+		}
+		if err := common.WriteBytesToFile(target, buf); err != nil {
+			return fmt.Errorf("alinhar %s/%s em mods: gravar: %w", loc, eventID, err)
+		}
+		common.LogVerbose("[event] %s: cópia %s em mods truncada de %d para %d rows (deleção estrutural)", eventID, loc, len(fields), len(kept))
+	}
+	return nil
 }
 
 // writeEventStringsToDefaultLocalization grava o binário do idioma PADRÃO

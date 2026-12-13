@@ -104,16 +104,10 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 	}
 
 	// A build atravessou o clear interno (o reload re-carimbou o zev002):
-	// ela não pode gravar no cache — o próximo leitor reconstrói.
-	if _, cached := dedupViewCached(viewKey); cached {
-		t.Fatal("build que atravessou o clear não deveria popular o cache")
-	}
-
-	// A carga seguinte reconstrói SEM evento vencido e grava no cache.
-	if _, err := svc.GetEntry(KindEvents, "zev001", common.GameVersionFFX2); err != nil {
-		t.Fatalf("segunda carga: %v", err)
-	}
+	// o view velho é descartado e a MESMA carga repete antes de responder.
+	// Não se pode entregar a build velha e deixar a tabela correta para um
+	// segundo clique — o reload pós-save acontece uma única vez.
 	if _, cached := dedupViewCached(viewKey); !cached {
-		t.Fatal("segunda carga deveria popular o cache do view")
+		t.Fatal("carga que atravessou o clear deveria repetir e popular o cache fresco")
 	}
 }

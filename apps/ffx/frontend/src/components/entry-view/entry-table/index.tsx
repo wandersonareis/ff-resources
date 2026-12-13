@@ -2,7 +2,7 @@
 
 import { useSelector } from '@tanstack/react-store';
 import { useTable } from '@tanstack/react-table';
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useMemo } from 'react';
 import { EntryTableBody } from '@/components/entry-view/entry-table/entry-table-body';
 import { EntryTableEmpty } from '@/components/entry-view/entry-table/entry-table-empty';
 import { EntryTableHeader } from '@/components/entry-view/entry-table/entry-table-header';
@@ -48,7 +48,24 @@ export const EntryTable = memo(function EntryTable({
   const version = view.version;
   // Re-render quando o rascunho muda (exclusões manuais escondem a linha).
   const snapshot = useEditDraft().snapshot;
-  void snapshot.revision;
+  const visibleRows = useMemo(
+    () =>
+      rows.filter(
+        (row) =>
+          snapshot.revision < 0 ||
+          selectedEntry == null ||
+          !editDraft.isRowDeleted(
+            version,
+            selectedEntry.kind,
+            selectedEntry.id,
+            row,
+            selectedEntry.vbf?.root ?? '',
+          ),
+      ),
+    // A revisão precisa estar no PREDICADO: o React Compiler a retira das
+    // dependências se ela ficar só num guard externo, mantendo rows velhas.
+    [rows, selectedEntry, version, snapshot.revision],
+  );
 
   const { tableRef, rowRefs, focusedRowId, setFocusedRowId } = useEntryTableHotkeys({
     rows,
@@ -70,7 +87,7 @@ export const EntryTable = memo(function EntryTable({
   const table = useTable({
     features,
     columns,
-    data: rows,
+    data: visibleRows,
     // A união da tabela pode ter duas rows com o mesmo índice (uma em cada
     // lado) — o id da row precisa do nome junto para não colidir no React.
     getRowId: (row) => rowKey(row),

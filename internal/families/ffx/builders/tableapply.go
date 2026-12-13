@@ -38,14 +38,28 @@ type TableApplyScope struct {
 	Ids []string
 	// StringsFor devolve as strings do arquivo; nil/vazio = não carregado.
 	StringsFor func(id string) []*event.LocalizedFieldStringObject
+	// SetStrings substitui o slice do dono após a deleção estrutural do save.
+	// Reslicing o retorno de StringsFor não alteraria EventFile/File/sessão.
+	SetStrings func(id string, strings []*event.LocalizedFieldStringObject)
+	// AlignAfterDelete, quando presente, roda após o Save de um arquivo que
+	// sofreu deleção estrutural: alinha as cópias em mods/ dos demais idiomas
+	// ao novo tamanho (a leitura funde os idiomas pelo máximo — cópia antiga
+	// mais longa ressuscitaria as órfãs no próximo reload).
+	AlignAfterDelete func(id string, kept []*event.LocalizedFieldStringObject) error
 	// Save grava o binário do arquivo tocado em mods/.
 	Save func(id string) error
 }
 
-// ApplyTextDTOWithScope roda o motor com um escopo montado pelo chamador
-// (o .vbf usa o da sessão).
+// ApplyTextDTOWithScope roda o motor text-only com um escopo montado pelo
+// chamador (o codec avulso também usa: row ausente NÃO significa delete).
 func ApplyTextDTOWithScope(label string, c dto.Collection, scope TableApplyScope) error {
 	return applyTextDTO(label, c, nil, scope)
+}
+
+// ApplyTextDTOWithScopeForSave roda o save do editor, no qual o payload já
+// podado representa as rows físicas desejadas e as órfãs ausentes são deletadas.
+func ApplyTextDTOWithScopeForSave(label string, c dto.Collection, scope TableApplyScope) error {
+	return applyTextDTOForSave(label, c, nil, scope)
 }
 
 // applyTarget é um segmento 'us' alvo de escrita, com seu arquivo.
@@ -71,9 +85,22 @@ type applyChange struct {
 	newText string
 }
 
-// applyTextDTO roda as 4 fases sobre o lote e o escopo. label é o nome do
-// kind para os logs/erros.
+// applyTextDTO roda as 4 fases text-only sobre o lote e o escopo.
 func applyTextDTO(label string, c dto.Collection, ids []string, scope TableApplyScope) error {
+	return applyTextDTOMode(label, c, ids, scope, false)
+}
+
+// applyTextDTOForSave adiciona a remoção física das rows ausentes do payload.
+func applyTextDTOForSave(label string, c dto.Collection, ids []string, scope TableApplyScope) error {
+	return applyTextDTOMode(label, c, ids, scope, true)
+}
+
+// applyTextDTOMode roda as 4 fases sobre o lote e o escopo. label é o nome do
+// kind para os logs/erros. structuralDelete é exclusivo do save do editor.
+func applyTextDTOMode(label string, c dto.Collection, ids []string, scope TableApplyScope, structuralDelete bool) error {
+	if structuralDelete && scope.SetStrings == nil {
+		return fmt.Errorf("%s: escopo do save sem suporte a deleção de linhas", label)
+	}
 	filter := make(map[string]bool)
 	if len(ids) > 0 {
 		for _, id := range ids {
@@ -185,8 +212,37 @@ func applyTextDTO(label string, c dto.Collection, ids []string, scope TableApply
 	write(dirChanges)
 	write(usChanges)
 
-	// Save: só o que recebeu texto novo (lote ou propagação) — o binário
-	// compilado vai para mods/; a fonte (data/ ou container) fica intacta.
+	// Delete estrutural: os textos já foram aplicados nos índices ORIGINAIS.
+	// Agora as rows físicas ausentes do payload podado saem e o restante é
+	// compactado na mesma ordem. Mesmo um delete só de rows vazias suja o
+	// arquivo e força a gravação — sem isto saveSet continuaria vazio.
+	truncated := map[string][]*event.LocalizedFieldStringObject{}
+	if structuralDelete {
+		for _, id := range applied {
+			current := scope.StringsFor(id)
+			keepSlot := make(map[int]bool, len(c[id].Rows))
+			for _, row := range c[id].Rows {
+				if slot, ok := applySlot(row); ok {
+					keepSlot[slot] = true
+				}
+			}
+			kept := make([]*event.LocalizedFieldStringObject, 0, len(current))
+			for slot, obj := range current {
+				if keepSlot[slot] {
+					kept = append(kept, obj)
+				}
+			}
+			if len(kept) != len(current) {
+				scope.SetStrings(id, kept)
+				saveSet[id] = true
+				truncated[id] = kept
+			}
+		}
+	}
+
+	// Save: texto novo ou delete estrutural — o binário compilado vai para
+	// mods/; a fonte (data/ ou container) fica intacta. Arquivo truncado
+	// alinha as cópias dos demais idiomas em mods/ logo após gravar o `us`.
 	var saveFailed []string
 	for _, id := range scope.Ids {
 		if !saveSet[id] {
@@ -195,6 +251,13 @@ func applyTextDTO(label string, c dto.Collection, ids []string, scope TableApply
 		if err := scope.Save(id); err != nil {
 			common.LogVerbose("Error saving %s %s: %v", label, id, err)
 			saveFailed = append(saveFailed, id)
+			continue
+		}
+		if kept, ok := truncated[id]; ok && scope.AlignAfterDelete != nil {
+			if err := scope.AlignAfterDelete(id, kept); err != nil {
+				common.LogVerbose("Error aligning %s %s after delete: %v", label, id, err)
+				saveFailed = append(saveFailed, id)
+			}
 		}
 	}
 	if len(failed) > 0 || len(saveFailed) > 0 {

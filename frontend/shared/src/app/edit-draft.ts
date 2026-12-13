@@ -188,7 +188,7 @@ class EditDraftStore {
       if (divergent === true) state.divergentRows.add(rKey);
       else if (divergent === false) state.divergentRows.delete(rKey);
     }
-    this.touch(key, state.edits.size > 0);
+    this.touch(key, state.edits.size > 0 || state.deleted.size > 0);
   }
 
   /** Valor editado da célula (undefined = sem edição). */
@@ -236,7 +236,7 @@ class EditDraftStore {
 
   isDirty(version: GameVersionId, kind: EntryKind, id: string, source = ''): boolean {
     const state = this.states.get(draftKey(version, kind, id, source));
-    return !!state && state.edits.size > 0;
+    return !!state && (state.edits.size > 0 || state.deleted.size > 0);
   }
 
   /** Limpa o rascunho (após salvar a entrada). */
@@ -475,7 +475,9 @@ class EditDraftStore {
       }
       if (marked > 0) {
         count += marked;
-        state.edits.forEach((_, rKey) => state.divergentRows.delete(rKey));
+        state.edits.forEach((_, rKey) => {
+          state.divergentRows.delete(rKey);
+        });
         this.touch(draftKey(version, kind, state.id, state.source), true);
       }
     }
@@ -615,4 +617,3 @@ export function useEditDraft(): { store: EditDraftStore; snapshot: DraftSnapshot
   const snapshot = useSelector(editStore);
   return { store: editDraft, snapshot };
 }
-

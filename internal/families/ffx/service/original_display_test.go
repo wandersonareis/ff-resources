@@ -416,3 +416,183 @@ func TestGetEntryWithoutOriginalKeepsRawPointers(t *testing.T) {
 		t.Fatalf("ponteiro RAW deveria prevalecer: %q != %q", got, wantRaw)
 	}
 }
+
+// O delete manual de órfãs não muda texto nenhum: o save precisa remover os
+// objetos físicos e regravar mesmo assim, em vez de apenas podá-los do DTO.
+func TestApplyTextCollectionDeletesTrailingOrphansAndRewritesBinary(t *testing.T) {
+	svc := seedDisplayRoot(t)
+	const id = "zev001"
+	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, common.GameVersionFFX2, id)
+
+	// O pristine fica com uma row; o mods corrente ganha duas vazias, como
+	// nagi0000 (361 no original e 363 no mods).
+	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal, "", ""})
+	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, id); err != nil {
+		t.Fatalf("export com órfãs: %v", err)
+	}
+	clearDedupViewCache()
+	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("get com órfãs: %v", err)
+	}
+	if len(entry.Rows) != 3 || !entry.Rows[1].MissingInOriginal || !entry.Rows[2].MissingInOriginal {
+		t.Fatalf("setup: esperava duas órfãs no display: %+v", entry.Rows)
+	}
+	entry.Rows = entry.Rows[:1] // mesmo payload do rascunho após deletar as duas
+	if err := svc.ApplyTextCollection(KindEvents, common.GameVersionFFX2, dto.Collection{id: entry}); err != nil {
+		t.Fatalf("save sem mudança de texto: %v", err)
+	}
+
+	ev := event.GetEvent(common.GameVersionFFX2, id)
+	if got := len(ev.Strings); got != 1 {
+		t.Errorf("estado após save tem %d rows, esperava 1", got)
+	} else if got := ev.Strings[0].GetLocalizedString(common.DefaultLocalization); got != sharedOriginal {
+		t.Errorf("linha original mudou: %q", got)
+	}
+	rel, err := event.EventRelPath(id)
+	if err != nil {
+		t.Fatalf("relpath: %v", err)
+	}
+	path := filepath.Join(common.ModsDirFor(), common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization), rel)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ler mods salvo: %v", err)
+	}
+	fields, err := event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("decodificar mods salvo: %v", err)
+	}
+	if got := len(fields); got != 1 {
+		t.Errorf("binário salvo tem %d rows, esperava 1", got)
+	}
+	reloaded, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("reload após save: %v", err)
+	}
+	if len(reloaded.Rows) != 1 || reloaded.Rows[0].MissingInOriginal {
+		t.Errorf("reload após save manteve órfãs em cache: %+v", reloaded.Rows)
+	}
+}
+
+// O caso real do nagi0000: o binário `us` em mods/ já está (ou passa a ficar)
+// com o tamanho certo, mas as cópias dos outros idiomas em mods/ seguem com
+// as órfãs. A leitura funde os idiomas pelo máximo, então essas cópias
+// ressuscitavam as linhas deletadas a cada reload. O save com deleção
+// estrutural precisa truncar as cópias já existentes em mods/ dos demais
+// idiomas (sem criar as que não existem nem tocar nas mais curtas).
+func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.T) {
+	svc := seedDisplayRoot(t)
+	const id = "zev001"
+	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, common.GameVersionFFX2, id)
+
+	mkObj := func(us, jp string) *event.LocalizedFieldStringObject {
+		obj := event.NewLocalizedFieldStringObject()
+		u := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), common.GameVersionFFX2)
+		u.SetRegularString(us)
+		obj.SetLocalizedContent(common.DefaultLocalization, u)
+		j := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
+		j.SetRegularString(jp)
+		obj.SetLocalizedContent("jp", j)
+		return obj
+	}
+	objs := []*event.LocalizedFieldStringObject{
+		mkObj(sharedOriginal, "きょうゆう"),
+		mkObj("", "よぶんいち"),
+		mkObj("", "よぶんに"),
+	}
+	event.SetEvent(common.GameVersionFFX2, id, &event.EventFile{ID: id, Version: common.GameVersionFFX2, Strings: objs})
+	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, id); err != nil {
+		t.Fatalf("export us com órfãs: %v", err)
+	}
+	rel, err := event.EventRelPath(id)
+	if err != nil {
+		t.Fatalf("relpath: %v", err)
+	}
+	modsPathFor := func(loc string) string {
+		return filepath.Join(common.ModsDirFor(), common.GetLocalizationRootForVersion(common.GameVersionFFX2, loc), rel)
+	}
+	writeModsLang := func(loc string, rows []*event.LocalizedFieldStringObject) []byte {
+		t.Helper()
+		buf, err := event.EncodeLocalizedStrings(rows, loc, common.GameVersionFFX2)
+		if err != nil {
+			t.Fatalf("codificar mods %s: %v", loc, err)
+		}
+		p := modsPathFor(loc)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatalf("mkdir mods %s: %v", loc, err)
+		}
+		if err := os.WriteFile(p, buf, 0o644); err != nil {
+			t.Fatalf("gravar mods %s: %v", loc, err)
+		}
+		return buf
+	}
+	// jp/fr em mods com as 3 rows (órfãs inclusive); kr com 1 row (não pode
+	// ser tocado); de sem cópia em mods (não pode ser criada).
+	writeModsLang("jp", objs)
+	writeModsLang("fr", objs)
+	krBefore := writeModsLang("kr", objs[:1])
+	// Carimbo sobre o `us` de 3 rows: o reload pós-save percebe a troca e
+	// relê os binários do disco (é a prova de que nada ressuscita).
+	event.StampEvent(common.GameVersionFFX2, id)
+
+	clearDedupViewCache()
+	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("get com órfãs: %v", err)
+	}
+	if len(entry.Rows) != 3 {
+		t.Fatalf("setup: esperava 3 rows no display, tem %d", len(entry.Rows))
+	}
+	entry.Rows = entry.Rows[:1] // payload do rascunho após deletar as órfãs
+	if err := svc.ApplyTextCollection(KindEvents, common.GameVersionFFX2, dto.Collection{id: entry}); err != nil {
+		t.Fatalf("save: %v", err)
+	}
+
+	decodeMods := func(loc string) []string {
+		t.Helper()
+		raw, err := os.ReadFile(modsPathFor(loc))
+		if err != nil {
+			t.Fatalf("ler mods %s: %v", loc, err)
+		}
+		fields, err := event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(loc), common.GameVersionFFX2)
+		if err != nil {
+			t.Fatalf("decodificar mods %s: %v", loc, err)
+		}
+		out := make([]string, len(fields))
+		for i, f := range fields {
+			out[i] = f.GetRegularString()
+		}
+		return out
+	}
+	if got := decodeMods(common.DefaultLocalization); len(got) != 1 || got[0] != sharedOriginal {
+		t.Errorf("mods us = %v, esperado só a linha boa", got)
+	}
+	if got := decodeMods("jp"); len(got) != 1 || got[0] != "きょうゆう" {
+		t.Errorf("mods jp = %v, esperado truncado na linha boa", got)
+	}
+	if got := decodeMods("fr"); len(got) != 1 {
+		t.Errorf("mods fr tem %d rows, esperado truncado em 1", len(got))
+	}
+	krAfter, err := os.ReadFile(modsPathFor("kr"))
+	if err != nil {
+		t.Fatalf("ler mods kr: %v", err)
+	}
+	if string(krAfter) != string(krBefore) {
+		t.Error("mods kr (1 row) não deveria ter sido tocado")
+	}
+	if _, err := os.Stat(modsPathFor("de")); !os.IsNotExist(err) {
+		t.Errorf("mods de não deveria ter sido criado (err=%v)", err)
+	}
+
+	// Reload relendo o disco: sem o alinhamento, jp/fr de 3 rows fundidas
+	// pelo máximo trariam as órfãs de volta aqui.
+	reloaded, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("reload após save: %v", err)
+	}
+	if len(reloaded.Rows) != 1 || reloaded.Rows[0].MissingInOriginal {
+		t.Errorf("reload ressuscitou órfãs: %+v", reloaded.Rows)
+	}
+}

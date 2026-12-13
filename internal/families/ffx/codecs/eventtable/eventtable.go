@@ -18,11 +18,13 @@ package eventtable
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 
+	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
 )
@@ -271,6 +273,51 @@ func (f *File) Save() error {
 		}
 		if err := common.WriteBytesToFile(target, buf); err != nil {
 			return fmt.Errorf("%s: gravar %s: %w", f.Kind, target, err)
+		}
+	}
+	return nil
+}
+
+// AlignModsLocalizations trunca, nas cópias JÁ EXISTENTES em mods/ dos demais
+// idiomas, as rows além do tamanho pós-deleção estrutural do save — o mesmo
+// alinhamento dos events (AlignModsLocalizations do pacote event): a leitura
+// funde os idiomas pelo máximo, então cópia antiga mais longa ressuscita as
+// órfãs deletadas. Só trunca: nunca cria binário novo nem estica idioma mais
+// curto; salvamentos comuns não reescrevem os demais idiomas.
+func AlignModsLocalizations(kind string, version common.GameVersion, id string, kept []*event.LocalizedFieldStringObject) error {
+	if len(kept) == 0 {
+		return nil
+	}
+	for _, loc := range event.SortedSupportedLocalizations() {
+		if loc == common.DefaultLocalization {
+			continue
+		}
+		for _, rel := range RelPaths(kind, id) {
+			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(version, loc), rel))
+			target, ok := common.ModsPathForSource(localeRel)
+			if !ok {
+				continue
+			}
+			target = filepath.FromSlash(target)
+			raw, err := os.ReadFile(target)
+			if err != nil {
+				continue // sem cópia em mods/ deste idioma/bin: nada a alinhar
+			}
+			fields, err := event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(loc), version)
+			if err != nil {
+				return fmt.Errorf("alinhar %s/%s/%s em mods: decodificar: %w", kind, loc, id, err)
+			}
+			if len(fields) <= len(kept) {
+				continue
+			}
+			buf, err := event.EncodeLocalizedStrings(kept, loc, version)
+			if err != nil {
+				return fmt.Errorf("alinhar %s/%s/%s em mods: codificar: %w", kind, loc, id, err)
+			}
+			if err := common.WriteBytesToFile(target, buf); err != nil {
+				return fmt.Errorf("alinhar %s/%s/%s em mods: gravar: %w", kind, loc, id, err)
+			}
+			common.LogVerbose("[eventtable] %s/%s (%s): cópia em mods truncada de %d para %d rows (deleção estrutural)", kind, id, loc, len(fields), len(kept))
 		}
 	}
 	return nil

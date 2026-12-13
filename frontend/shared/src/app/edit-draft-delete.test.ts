@@ -65,6 +65,22 @@ describe('editDraft.deleteRow (linha órfã)', () => {
     expect(rows[0].text).toBe('anarkand Abes');
     editDraft.clearAll();
   });
+
+  it('mantém a exclusão suja ao editar e reverter outra linha', () => {
+    editDraft.clearAll();
+    editDraft.setBase('ffx2', 'macro', 'chunk_07', macroEntry());
+    const entry = macroEntry();
+    expect(editDraft.deleteRow('ffx2', 'macro', 'chunk_07', entry.rows[1], '')).toBe(true);
+    expect(editDraft.getSnapshot().hasDirty).toBe(true);
+
+    editDraft.setCell('ffx2', 'macro', 'chunk_07', entry.rows[0], 'us', 'Texto temporário');
+    editDraft.setCell('ffx2', 'macro', 'chunk_07', entry.rows[0], 'us', 'Zanarkand Abes');
+
+    expect(editDraft.getSnapshot().hasDirty).toBe(true);
+    expect(editDraft.isDirty('ffx2', 'macro', 'chunk_07', '')).toBe(true);
+    expect(editDraft.buildCollection('ffx2', 'macro').chunk_07.rows).toHaveLength(1);
+    editDraft.clearAll();
+  });
 });
 
 // Mantém o rowKey exportado em uso (contrato compartilhado com o backend).

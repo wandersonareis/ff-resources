@@ -146,7 +146,17 @@ func buildEventEntry(id string, version common.GameVersion, strings []*event.Loc
 // binários tocados são recompilados. O motor é o mesmo do .vbf (sessão) —
 // ver tableapply.go.
 func ApplyEventsDTO(version common.GameVersion, c dto.Collection, ids []string) error {
-	return applyTextDTO("event", c, ids, TableApplyScope{
+	return applyEventsDTO(version, c, ids, false)
+}
+
+// ApplyEventsDTOForSave é o caminho do editor: além dos textos, remove as
+// rows físicas que a poda do save excluiu do payload.
+func ApplyEventsDTOForSave(version common.GameVersion, c dto.Collection, ids []string) error {
+	return applyEventsDTO(version, c, ids, true)
+}
+
+func applyEventsDTO(version common.GameVersion, c dto.Collection, ids []string, structuralDelete bool) error {
+	scope := TableApplyScope{
 		Ids: event.GetAllEventIDs(version),
 		StringsFor: func(id string) []*event.LocalizedFieldStringObject {
 			ev := event.GetEvent(version, id)
@@ -155,8 +165,20 @@ func ApplyEventsDTO(version common.GameVersion, c dto.Collection, ids []string) 
 			}
 			return ev.Strings
 		},
+		SetStrings: func(id string, strings []*event.LocalizedFieldStringObject) {
+			if ev := event.GetEvent(version, id); ev != nil {
+				ev.Strings = strings
+			}
+		},
+		AlignAfterDelete: func(id string, kept []*event.LocalizedFieldStringObject) error {
+			return event.AlignModsLocalizations(version, id, kept)
+		},
 		Save: func(id string) error {
 			return event.ExportEventStringsToLocalizations(version, id)
 		},
-	})
+	}
+	if structuralDelete {
+		return applyTextDTOForSave("event", c, ids, scope)
+	}
+	return applyTextDTO("event", c, ids, scope)
 }
