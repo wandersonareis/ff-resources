@@ -1,5 +1,45 @@
 # Não lançado
 
+## FFX — Popular dados por lista embutida (menu nativo)
+
+- **Item de menu novo**: *Arquivo ▸ Popular dados da plataforma ativa…*
+  (Wails, message boxes nativos, sem frontend) — preview com a contagem da
+  lista e o alerta de fonte, confirmação, populate por complemento e resumo
+  (gravados/reparados/pulados/faltantes/divergentes). Sempre a plataforma
+  ativa e as duas versões (FFX + FFX-2), todos os idiomas da lista.
+- **Lista congelada por plataforma, embutida no binário**:
+  `populate/lists/<plataforma>.bin.gz` (formato binário com checksum xxh64,
+  `go:embed`, sem edição pelo usuário e sem fallback para disco). Gerada uma
+  vez por `scripts/populate-list` dos caminhos de `data/steam` contra os
+  containers de cada plataforma (Steam 14.708, PS3 12.050, PS4 12.035,
+  NSW 7.761 entradas), já com caminho nativo, tamanho e hash pristine por
+  plataforma. Em runtime o populate depende só da lista embutida e dos
+  containers configurados — app novo e vazio popula até o próprio Steam.
+  Só entram **formatos compatíveis com o app** (`service.IsServableRel`):
+  texto servível e imagens `.dds.phyre`; arquivos internos do runtime do
+  jogo (`texlist.txt`, cache `.ftc`, áudio/vídeo) ficam fora. Exceção: a
+  pasta `flash/*.swf` entra — são as fontes de letras do menu especial
+  adicionado ao remaster, editáveis externamente com o
+  [JPEXS Decompiler](https://github.com/jindrapetrik/jpexs-decompiler)
+  (limite do formato: a fonte embutida só admite substituição/redesenho de
+  glifos já existentes — não permite criar glifo novo nem adicionar
+  caractere inexistente; texto do menu especial só pode usar caracteres já
+  presentes na fonte daquele `.swf`).
+  Os idiomas da lista são os do dump fonte — dumps ocidentais de console
+  não trazem CJK; outra fonte/região regenera a lista sob demanda
+  (`gen:populate-list` + commit do `.bin` novo). Arquivos que existam só na
+  plataforma de destino não entram na lista.
+- **Integridade**: escrita atômica (tmp+rename); existente com tamanho
+  divergente é reparado; hash da fonte ≠ lista recusa a escrita — fonte
+  não-pristine (PSARC recriado com a tradução, `.vbf` appendado por
+  ferramenta externa) é detectada arquivo a arquivo. O app nunca modifica
+  o container de origem.
+- **Removido** o espelho entre plataformas
+  (`PopulateDataBetweenPlatforms`, cópia de `data/<origem>`): os bytes
+  corretos de imagens/LocKit são os do container da própria plataforma.
+  A extração total de um container (`populate.Populate`) fica só para os
+  fixtures de teste.
+
 ## FFX — Switch: binários do NSW sob `<TITLE_ID>/romfs`
 
 - **Prefixo obrigatório no overlay do NSW**: os binários salvos no Switch

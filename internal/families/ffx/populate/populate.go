@@ -2,13 +2,15 @@
 // container da plataforma — o .vbf do Steam e o PSARC do PS3/PS4 — para
 // <app>/data/<plataforma>.
 //
-// Duas pontas de uso, o mesmo núcleo:
+// Duas pontas de uso, núcleos distintos:
 //
-//   - o APP: popular data/ manualmente (ação de menu, "Popular dados"),
-//     para a fonte da verdade existir no disco em vez de só no container;
-//   - os TESTES: quando nenhuma árvore extraída existe, a suíte extrai o
-//     container para um diretório de cache em vez de falhar por arquivo
-//     ausente (ver testdata/fixtures).
+//   - o APP: popular data/ por COMPLEMENTO guiado pela lista congelada
+//     embutida da plataforma (PopulateList/PreviewList, ver list.go) —
+//     ação manual do menu nativo, plataforma ativa, todas as versões;
+//   - os TESTES: quando nenhuma árvore extraída existe, a suíte extrai UM
+//     container inteiro para um diretório de cache com Populate (extração
+//     total de uma fonte, sem lista) em vez de falhar por arquivo ausente
+//     (ver testdata/fixtures). Populate NÃO é o caminho do app.
 //
 // A extração copia BYTES: nenhum writer de texto é envolvido, o container
 // nunca é modificado e o destino recebe exatamente a estrutura interna de

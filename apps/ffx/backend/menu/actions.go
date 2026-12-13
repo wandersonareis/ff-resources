@@ -20,6 +20,8 @@ import (
 
 	"ffresources/internal/families/ffx/appcore"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/interactions"
+	ffxservice "ffresources/internal/families/ffx/service"
 	"ffresources/internal/platform/appupdater"
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/logging"
@@ -440,6 +442,95 @@ func (c *Controller) emitImportDone() {
 	if a := app(); a != nil {
 		a.Event.Emit("ImportDone")
 	}
+}
+
+// onPopulateData é Arquivo ▸ Popular dados da plataforma ativa…: ÚNICO
+// caminho do populate no app — menu nativo do Wails, sem frontend React.
+// Sempre a plataforma ATIVA e todas as versões do jogo (FFX + FFX-2),
+// por complemento a partir da lista embutida e dos containers configurados:
+// preview → confirmação (com o alerta de fonte) → populate → resumo.
+// Erros e avisos são message boxes nativos.
+func (c *Controller) onPopulateData() {
+	platform := common.CurrentPlatform()
+	roots, looseRoots := c.populateRoots(platform)
+	req := appcore.PopulateRequest{Roots: roots, LooseRoots: looseRoots}
+
+	preview, err := appcore.PreviewPopulateData(req)
+	if err != nil {
+		c.failure("Popular dados", err)
+		return
+	}
+	if !c.confirmPopulate(preview) {
+		return
+	}
+
+	res, err := appcore.PopulateData(req)
+	if err != nil {
+		c.failure("Popular dados", err)
+		return
+	}
+	// A árvore pristine mudou embaixo das views: descarta os caches derivados
+	// (originais/coleções) para a próxima leitura reler o data/ populado.
+	ffxservice.InvalidateViewCaches()
+
+	loggingService.Info("menu: popular dados %s — gravados=%d reparados=%d pulados=%d faltantes=%d divergentes=%d",
+		res.Platform, res.Files, res.Repaired, res.Skipped, res.Missing, res.Divergent)
+
+	summary := fmt.Sprintf(
+		"Plataforma: %s\nDestino: %s\n\n"+
+			"Gravados: %d (%d reparados)\nJá existiam (pulados): %d\n"+
+			"Faltantes no container: %d\nDivergentes de hash (não escritos): %d\nBytes gravados: %s",
+		res.Platform, res.Dest,
+		res.Files, res.Repaired, res.Skipped,
+		res.Missing, res.Divergent, formatBytes(res.Bytes))
+	if len(res.MissingSample) > 0 {
+		summary += "\n\nFaltantes (amostra):\n" + joinCapped(res.MissingSample, 8)
+	}
+	if len(res.DivergentSample) > 0 {
+		summary += "\n\nDivergentes (amostra):\n" + joinCapped(res.DivergentSample, 8)
+	}
+	if len(res.Failed) > 0 {
+		summary += "\n\nFalhas:\n" + joinCapped(res.Failed, 8)
+	}
+	if res.Divergent > 0 || len(res.Failed) > 0 {
+		c.warn("Popular dados — concluído com ressalvas", summary)
+		return
+	}
+	c.info("Popular dados — concluído", summary)
+}
+
+// populateRoots resolve as pastas de containers/soltos da platform a partir da
+// CONFIG do app (nunca de uma lista em disco): Steam = pasta do exe do jogo;
+// NSW = romfs apontado no campo do executável; PS3 = raiz efetiva (USRDIR),
+// que também é a raiz dos soltos (LocKit); PS4 = pasta do dump. Vazio/resulta
+// nil cai no fallback de CandidateRoots (env + GameFilesRoot) do populate.
+func (c *Controller) populateRoots(platform common.Platform) (roots, looseRoots []string) {
+	svc := interactions.NewInteractionService()
+	if svc == nil {
+		return nil, nil
+	}
+	cfg := svc.FFXAppConfig()
+	switch platform {
+	case common.PlatformSteam:
+		if exe := strings.TrimSpace(cfg.GetGameExeLocation()); exe != "" {
+			roots = []string{filepath.Dir(exe)}
+		}
+	case common.PlatformNSW:
+		if romfs := strings.TrimSpace(cfg.GetGameExeLocation()); romfs != "" {
+			roots = []string{romfs}
+		}
+	case common.PlatformPS3:
+		if loc := strings.TrimSpace(cfg.GetPlatformLocation(common.PlatformPS3)); loc != "" {
+			eff := common.EffectiveRoot(loc, common.PlatformPS3)
+			roots = []string{eff, loc}
+			looseRoots = []string{eff}
+		}
+	case common.PlatformPS4:
+		if loc := strings.TrimSpace(cfg.GetPlatformLocation(common.PlatformPS4)); loc != "" {
+			roots = []string{loc}
+		}
+	}
+	return roots, looseRoots
 }
 
 // onCheckUpdates é Ajuda ▸ Procurar atualizações…: abre a janela nativa do

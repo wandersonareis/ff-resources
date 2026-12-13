@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"crypto/md5"
 	"encoding/binary"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
-	"strings"
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
@@ -42,7 +40,6 @@ func buildVBFForPopulate(t *testing.T, files map[string][]byte) []byte {
 	var buf bytes.Buffer
 	u32 := func(v uint32) { var b [4]byte; binary.LittleEndian.PutUint32(b[:], v); buf.Write(b[:]) }
 	u64 := func(v uint64) { var b [8]byte; binary.LittleEndian.PutUint64(b[:], v); buf.Write(b[:]) }
-	u16 := func(v uint16) { var b [2]byte; binary.LittleEndian.PutUint16(b[:], v); buf.Write(b[:]) }
 
 	u32(0x4B595253) // "SRYK"
 	u32(uint32(headerLen))
@@ -68,7 +65,9 @@ func buildVBFForPopulate(t *testing.T, files map[string][]byte) []byte {
 	buf.Write(nameTable)
 	for _, n := range names {
 		if len(files[n]) > 0 {
-			u16(uint16(len(files[n])))
+			var b2 [2]byte
+			binary.LittleEndian.PutUint16(b2[:], uint16(len(files[n])))
+			buf.Write(b2[:])
 		}
 	}
 	for _, n := range names {
@@ -79,66 +78,64 @@ func buildVBFForPopulate(t *testing.T, files map[string][]byte) []byte {
 	return buf.Bytes()
 }
 
-// TestPopulateDataVbf: o menu pede para popular a plataforma e a árvore
-// pristine sai do container com os bytes intactos.
-func TestPopulateDataVbf(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "FFX_Data.vbf"), buildVBFForPopulate(t, map[string][]byte{
-		"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp": []byte("MACRODIC"),
-	}), 0o644); err != nil {
-		t.Fatal(err)
-	}
+// caminhoMacroSteam é uma entrada que ESTÁ na lista embutida do steam
+// (ffx/new_uspc/menu/macrodic.dcp): o populate por lista a reconhece.
+const caminhoMacroSteam = "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp"
 
-	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := PopulateData(PopulateRequest{
-		Platform: "steam",
-		DestRoot: dest,
-		Roots:    []string{dir},
-	})
-	if err != nil {
-		t.Fatalf("PopulateData: %v", err)
-	}
-	if res.Files != 1 || res.SourceKind != "vbf" {
-		t.Fatalf("resultado = %+v", res)
-	}
-	got, err := os.ReadFile(filepath.Join(dest, "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp"))
-	if err != nil {
-		t.Fatalf("lendo destino: %v", err)
-	}
-	if string(got) != "MACRODIC" {
-		t.Fatalf("conteúdo = %q", got)
+func writeVBF(t *testing.T, dir string, files map[string][]byte) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "FFX_Data.vbf"), buildVBFForPopulate(t, files), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// TestPreviewPopulateDataContaSemGravar: o preview do diálogo não cria
-// árvore e sabe o tamanho do trabalho.
+// TestPreviewPopulateDataContaSemGravar: o preview do diálogo de confirmação
+// enxerga a lista embutida inteira, conta o 1 arquivo sintético como a gravar
+// e o resto como faltante — sem criar o destino.
 func TestPreviewPopulateDataContaSemGravar(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "FFX_Data.vbf"), buildVBFForPopulate(t, map[string][]byte{
-		"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp":           []byte("MACRODIC"),
-		"ffx_ps2/ffx/master/new_uspc/help/now_help/now_help.sps2": []byte("HELP"),
-	}), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeVBF(t, dir, map[string][]byte{caminhoMacroSteam: []byte("MACRODIC")})
 
 	dest := filepath.Join(t.TempDir(), "steam")
 	res, err := PreviewPopulateData(PopulateRequest{Platform: "steam", DestRoot: dest, Roots: []string{dir}})
 	if err != nil {
 		t.Fatalf("PreviewPopulateData: %v", err)
 	}
-	if res.Files != 2 {
-		t.Fatalf("arquivos no preview = %d, queria 2", res.Files)
+	if res.Total < 10000 {
+		t.Fatalf("total da lista embutida = %d, esperado >10000", res.Total)
 	}
-	if res.SourceKind != "vbf" {
-		t.Fatalf("fonte = %q, queria vbf", res.SourceKind)
+	if res.ToWrite != 1 || res.Missing != res.Total-1 {
+		t.Fatalf("preview = %+v, queria ToWrite=1 e Missing=Total-1", res)
+	}
+	if res.SourceKind != "list" {
+		t.Fatalf("fonte = %q, queria list", res.SourceKind)
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
 		t.Fatalf("preview não devia criar o destino: %v", err)
 	}
 }
 
-// TestPopulateDataSemContainer: sem fonte, o erro é explícito (o menu diz
-// qual plataforma não tem container) e nada é gravado.
+// TestPopulateDataDivergenteNaoEscreve: bytes sintéticos não casam com o
+// xxh64 pristine da lista embutida — o arquivo é recusado (fonte tratada
+// como não-pristine) e nada é gravado para ele.
+func TestPopulateDataDivergenteNaoEscreve(t *testing.T) {
+	dir := t.TempDir()
+	writeVBF(t, dir, map[string][]byte{caminhoMacroSteam: []byte("MACRODIC")})
+
+	dest := filepath.Join(t.TempDir(), "steam")
+	res, err := PopulateData(PopulateRequest{Platform: "steam", DestRoot: dest, Roots: []string{dir}})
+	if err != nil {
+		t.Fatalf("PopulateData: %v", err)
+	}
+	if res.Files != 0 || res.Divergent != 1 {
+		t.Fatalf("resultado = %+v, queria Files=0 Divergent=1", res)
+	}
+	if _, err := os.Stat(filepath.Join(dest, filepath.FromSlash(caminhoMacroSteam))); !os.IsNotExist(err) {
+		t.Fatalf("arquivo divergente não devia ter sido escrito: %v", err)
+	}
+}
+
+// TestPopulateDataSemContainer: sem fonte, o erro é explícito e nada é gravado.
 func TestPopulateDataSemContainer(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "steam")
 	res, err := PopulateData(PopulateRequest{
@@ -167,78 +164,4 @@ func TestPopulateDataPlataformaDesconhecida(t *testing.T) {
 	if p, err := resolvePlatform("switch"); err != nil || p != common.PlatformNSW {
 		t.Fatalf("switch devia resolver nsw: %v/%v", p, err)
 	}
-}
-
-// TestPopulateDataBetweenPlatformsPreencheSemSobrescrever: o atalho entre
-// plataformas copia o que falta e preserva o que o destino já tem.
-func TestPopulateDataBetweenPlatformsPreencheSemSobrescrever(t *testing.T) {
-	base := t.TempDir()
-	src := filepath.Join(base, "steam")
-	dst := filepath.Join(base, "ps3")
-
-	for path, body := range map[string]string{
-		"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp":  "DO STEAM",
-		"ffx_ps2/ffx/master/new_uspc/help/now_help.sps2": "OUTRO",
-	} {
-		full := filepath.Join(src, filepath.FromSlash(path))
-		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(full, []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	// O destino já tem um dos dois, com conteúdo diferente.
-	preexisting := filepath.Join(dst, "ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
-	if err := os.MkdirAll(filepath.Dir(preexisting), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(preexisting, []byte("JÁ EXISTIA"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	res, err := populateDataBetweenDirs(src, dst, common.PlatformPS3)
-	if err != nil {
-		t.Fatalf("PopulateDataBetweenPlatforms: %v", err)
-	}
-	if res.Platform != "ps3" {
-		t.Fatalf("plataforma = %q, queria ps3", res.Platform)
-	}
-	kept, err := os.ReadFile(preexisting)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(kept) != "JÁ EXISTIA" {
-		t.Fatalf("arquivo pré-existente foi sobrescrito: %q", kept)
-	}
-	filled, err := os.ReadFile(filepath.Join(dst, "ffx_ps2", "ffx", "master", "new_uspc", "help", "now_help.sps2"))
-	if err != nil {
-		t.Fatalf("arquivo ausente não foi copiado: %v", err)
-	}
-	if string(filled) != "OUTRO" {
-		t.Fatalf("conteúdo copiado = %q", filled)
-	}
-}
-
-// TestPopulateDataBetweenPlatformasSemOrigem: sem árvore na origem, erro
-// claro em vez de cópia vazia.
-func TestPopulateDataBetweenPlatformasSemOrigem(t *testing.T) {
-	if _, err := PopulateDataBetweenPlatforms(common.PlatformPS4, common.PlatformPS3); err == nil {
-		t.Fatal("origem sem árvore devia ser erro")
-	} else if !strings.Contains(err.Error(), "não tem árvore") {
-		t.Fatalf("erro pouco claro: %v", err)
-	}
-}
-
-// populateDataBetweenDirs é a PopulateDataBetweenPlatforms com raízes
-// explícitas — o teste não mexe em <app>/data real.
-func populateDataBetweenDirs(src, dst string, to common.Platform) (PopulateResult, error) {
-	if src == "" || !common.DirHasFiles(src) {
-		return PopulateResult{Platform: to.String(), Dest: dst},
-			fmt.Errorf("plataforma %s não tem árvore materializada em %s", to, src)
-	}
-	if err := os.MkdirAll(dst, 0o755); err != nil {
-		return PopulateResult{}, fmt.Errorf("criando %s: %w", dst, err)
-	}
-	return PopulateResult{Platform: to.String(), Dest: dst}, copyTreeFilling(src, dst)
 }

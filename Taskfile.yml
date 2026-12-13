@@ -36,6 +36,14 @@ tasks:
     cmds:
       - go test ./... -count=1
 
+  # Geração DEV (não roda em build): congela a lista embutida de UMA
+  # plataforma a partir dos caminhos de data/steam contra o dump pristine
+  # apontado. Ex.: task gen:populate-list PLATFORM=ps3 ROOT="D:\...\PS3_GAME\USRDIR"
+  gen:populate-list:
+    desc: "Regenera lists/<PLATFORM>.bin.gz do populate (dev, requer dump pristine)"
+    cmds:
+      - go run ./scripts/populate-list -platform {{.PLATFORM}} -root {{.ROOT}}
+
   # Frontend: Bun é o único gerenciador (bun.lock versionado).
   install:
     desc: "bun install nos três frontends + pacote compartilhado"

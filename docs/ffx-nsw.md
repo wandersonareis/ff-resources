@@ -198,14 +198,37 @@ o melhor esforço/log, não travar a aba.
 - Mensagens/`expectedFFXContainer` já funcionam.
 
 ### 4.6 Popular dados (`internal/families/ffx/appcore/populate_data.go`,
-`internal/families/ffx/populate/populate.go`)
+`internal/families/ffx/populate/`)
 
-- `FindSources` só devolve VBF para `PlatformSteam`; `resolvePlatform`
-  rejeita `nsw`. Precisa aceitar NSW e varrer `romfs/data`.
-- `Populate` extrai **um** container por chamada — no NSW a árvore completa
-  é `FFX_Data.vbf` + `Common_Data.vbf` (26.118 arquivos, em sua maioria
-  texturas de UI). Ou a extração itera os containers, ou a UI chama o
-  popular por container.
+**Resolvido**: o populate é por **lista congelada embutida no binário**
+(`populate/lists/<plataforma>.bin.gz`, `go:embed`), gerada uma única vez por
+`scripts/populate-list` a partir dos caminhos de `data/steam` de referência
+procurados nos containers da plataforma — com caminho nativo (twin
+`nvn`, sem o prefixo `common_data/`), size e xxh64 pristine por plataforma.
+Em runtime nada depende de `data/steam` nem de arquivo em disco: app novo
+e vazio popula qualquer plataforma (incluindo o próprio Steam) só a partir
+dos containers configurados. A lista é do menu nativo Wails (preview →
+confirmação → populate por complemento, plataforma ativa, FFX+FFX-2);
+arquivo existente com tamanho esperado é pulado, tamanho divergente é
+reparado, e hash da fonte ≠ lista recusa a escrita (fonte não-pristine:
+PSARC recriado com tradução ou `.vbf` appendado externamente — o app nunca
+modifica o container de origem).
+
+A regra de formatos da lista (só servíveis pelo app + exceção `flash/*.swf`,
+incluindo o limite de edição das fontes dos `.swf`, que vale em todas as
+plataformas) está em `docs/architecture.md` — “Popular dados: lista
+congelada por plataforma”.
+
+Os idiomas de cada lista são os que o dump fonte tem:
+dumps ocidentais de console não trazem CJK (o PS3 NTSC usado na geração tem
+jp/kr/ch só no FFX e nada de `cn` no FFX-2; o PS4 MULTI não tem ch/kr) —
+outra região de dump muda a lista: regenere com `scripts/populate-list`
+(task `gen:populate-list`) e commite o `.bin` novo.
+
+Limites conhecidos da lista NSW (7.750 entradas geradas): as texturas de
+evento do NSW são assets diferentes sob `obj_<lang>/…/font/nvn/…` (sem
+correspondente 1:1 com `tex_<lang>/d3d11/…`) — arquivos que existam só na
+plataforma não entram na lista e não são populados.
 
 ### 4.7 Imagens (`internal/families/ffx/codecs/ddsphyre`)
 

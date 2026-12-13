@@ -306,6 +306,19 @@ func matchVbfPath(vbfName, inner string) (vbfTarget, bool) {
 	return vbfTarget{Kind: kind, ID: id, Version: version, Prefix: prefix, Loose: loose}, true
 }
 
+// IsServableRel informa se o caminho canônico (relativo à árvore data/) é um
+// arquivo que o app sabe servir — texto (events/objects/macro/lockit/help/
+// battletext/cloud/tutorial/menumain) ou imagem .dds.phyre — segundo o mesmo
+// matcher do navegador de container (matchVbfPath). É o predicado oficial de
+// "formato compatível com o app": arquivos internos do runtime do jogo
+// (texlist.txt, cache .ftc, flash .swf, dumps de áudio/vídeo) devolvem false
+// porque nenhum reader os resolve. Usado pelo gerador da lista do populate
+// (scripts/populate-list) para a lista congelada só conter formatos servíveis.
+func IsServableRel(rel string) bool {
+	_, ok := matchVbfPath("", rel)
+	return ok
+}
+
 // vbfOverlayPaths devolve os caminhos RELATIVOS que o decodificador de
 // (kind, id) vai tocar — todos eles, não só o clicado.
 //

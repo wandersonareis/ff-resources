@@ -21,6 +21,12 @@ func Build(a *application.App, c *Controller) *application.Menu {
 
 	// ---- Arquivo ------------------------------------------------------
 	fileMenu := menu.AddSubmenu("Arquivo")
+	// Popular dados: ÚNICO caminho do populate (menu nativo Wails, sem
+	// frontend) — sempre a plataforma ativa, todas as versões, por
+	// complemento a partir da lista embutida e dos containers disponíveis.
+	fileMenu.Add("Popular dados da plataforma ativa…").
+		OnClick(func(*application.Context) { c.onPopulateData() })
+	fileMenu.AddSeparator()
 	fileMenu.Add("Sair").
 		SetAccelerator("Ctrl+Q").
 		OnClick(func(*application.Context) { a.Quit() })

@@ -361,6 +361,57 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
 - Distribuição: `psarc build -mods <ModsRoot>` acha o subtree do PS3 sozinho
   (`-platform` força); `ps3import` grava com `-out <ModsRoot>/ps3`.
 
+### Popular dados: lista congelada por plataforma
+
+Materializar `data/<plataforma>` a partir dos containers é ação manual do
+menu nativo (*Arquivo ▸ Popular dados da plataforma ativa…*), por
+complemento: preview → confirmação → gravação, sempre a plataforma ativa e
+todas as versões (FFX + FFX-2). Não há caminho pelo frontend.
+
+- **Lista embutida, não disco**: cada plataforma tem lista própria
+  (`internal/families/ffx/populate/lists/<plataforma>.bin.gz`, formato
+  binário com checksum xxh64 via `go:embed`, fail-closed, sem edição pelo
+  usuário e sem fallback para disco). Ela foi gerada uma vez por
+  `scripts/populate-list` dos caminhos de `data/steam` de referência
+  procurados nos containers da plataforma — já com o caminho nativo (twin
+  de imagem, caixa real do solto do PS3, sem prefixo `common_data/` do NSW),
+  tamanho e hash pristine **daquela** plataforma. App novo e vazio popula
+  qualquer plataforma, inclusive o próprio Steam, só com a lista embutida e
+  os containers configurados. Arquivos que existam só na plataforma de
+  destino não entram na lista e não são populados.
+- **Só formatos compatíveis com o app** (`service.IsServableRel`, o mesmo
+  matcher dos readers): texto servível e imagens `.dds.phyre`. Arquivos
+  internos do runtime do jogo (`texlist.txt`, cache `.ftc`, áudio/vídeo)
+  nunca são populados. **Exceção**: a pasta `flash/*.swf` entra em todas as
+  plataformas — são as fontes de letras do menu especial adicionado ao
+  remaster, editáveis externamente com o
+  [JPEXS Decompiler](https://github.com/jindrapetrik/jpexs-decompiler) para
+  o trabalho de tradução dessas fontes.
+  - **Limite das fontes nos `.swf` (todas as plataformas)**: as fontes
+    embutidas nesses arquivos são conjuntos fechados de glifos vetoriais já
+    desenhados. No JPEXS dá para abrir o sprite de cada letra e
+    **substituir/redesenhar o glifo de um caractere existente**, mas o
+    formato **não permite criar um glifo novo nem adicionar um caractere
+    inexistente** à fonte. Na prática, todo texto do menu especial só pode
+    ser composto com caracteres que já existam na fonte embutida daquele
+    `.swf`; uma letra da tradução sem glifo correspondente precisa
+    reaproveitar (e redesenhar) a forma de um glifo existente — substituição
+    1:1 — ou o texto precisa evitar esse caractere. Não há como “incluir a
+    fonte” ou “adicionar o caractere que falta” no `.swf` original.
+- **Idiomas**: os que o dump fonte realmente tem. Dumps ocidentais de
+  console não trazem CJK completo (o PS3 NTSC de referência tem jp/kr/ch
+  só no FFX e nada de `cn` no FFX-2; o PS4 MULTI não tem ch/kr; `cn` não é
+  servível em nenhuma plataforma porque os readers não têm esse locale).
+  Outra fonte/região muda a lista: regenere sob demanda com
+  `task gen:populate-list PLATFORM=… ROOT=…`, confira o relatório
+  (found/missing por idioma) e commite o `.bin` novo — nenhum build do app
+  regenera listas.
+- **Integridade da fonte**: escrita atômica (tmp+rename); existente com
+  tamanho divergente é reparado; hash da fonte ≠ lista recusa a escrita
+  (fonte não-pristine: PSARC recriado com a tradução aplicada ou `.vbf`
+  appendado por ferramenta externa). O app nunca modifica o container de
+  origem.
+
 ### Container por plataforma: PSARC único × partes
 
 - **PS3**: um `FFX_Data.psarc` / `FFX-2_Data.psarc` no USRDIR.
