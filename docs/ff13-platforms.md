@@ -75,8 +75,10 @@ Migrao (`LayoutVersion` 1 do FF13, que ainda no tem o campo):
 
 - `data/partN` -> `data/steam/partN`;
 - `mods/partN` -> `mods/steam/partN`;
-- `mods/translated`, `mods/edits` e os ledgers acompanham o disco/part de
-  origem (ver C.4);
+- `mods/translated` e os ledgers acompanham o disco/part de
+  origem (ver C.4); `mods/exports` (ex-`mods/edits` por plataforma) virou
+  pasta única no LayoutVersion 2 — plataforma no nome do texto, imagens
+  em `exports/images/` com o rel preservado;
 - aps migrar, o caminho antigo no lido de novo.
 
 `profile/config`:

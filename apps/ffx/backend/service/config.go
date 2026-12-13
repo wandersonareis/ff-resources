@@ -196,8 +196,8 @@ func (c *ConfigService) SetPlatform(platform string) error {
 		common.ClosePsarcArchive()
 	}
 	// Os roots de mods/translated/exports são GLOBAIS: trocar a plataforma
-	// só muda o subtree lido/escrito (<mods>/<plataforma>,
-	// <exports>/<plataforma>). Nada de caminho por plataforma aqui.
+	// só muda o subtree de binários lido/escrito (<mods>/<plataforma>) —
+	// exports/ é pasta única, a plataforma vai no nome do arquivo.
 	common.SetModsRoot(cfg.GetLocation("ModsLocation"))
 	common.SetModsExportsRoot(cfg.GetLocation("ExportsLocation"))
 
@@ -276,8 +276,8 @@ func (c *ConfigService) SetTranslateLocation(path string) error {
 }
 
 // SetExportsLocation persiste a raiz dos artefatos de exportação
-// (ExportsLocation). O caminho é GLOBAL — a subpasta da plataforma ativa é
-// acrescentada em runtime (<exports>/<plataforma>).
+// (ExportsLocation). O caminho é GLOBAL e único — a plataforma ativa entra
+// no nome de cada arquivo, não numa subpasta.
 func (c *ConfigService) SetExportsLocation(path string) error {
 	cfg := interactions.NewInteractionService().FFXAppConfig()
 	cfg.SetLocation("ExportsLocation", path)

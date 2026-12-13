@@ -155,17 +155,17 @@ func TestExportArtifactPath(t *testing.T) {
 		want string
 	}{
 		// O kind legado "ztr" (todos os kinds) mantém o nome antigo.
-		{"ztr", nil, "text_all_localizations_US_BR_part1.json"},
-		{"", nil, "text_all_localizations_US_BR_part1.json"},
+		{"ztr", nil, "text_all_localizations_US_BR_part1_steam.json"},
+		{"", nil, "text_all_localizations_US_BR_part1_steam.json"},
 		// Cada kind tem o SEU artefato: nunca colidem no mesmo arquivo.
-		{"resident", nil, "resident_all_localizations_US_BR_part1.json"},
-		{"event", nil, "event_all_localizations_US_BR_part1.json"},
-		{"scenario", nil, "scenario_all_localizations_US_BR_part1.json"},
+		{"resident", nil, "resident_all_localizations_US_BR_part1_steam.json"},
+		{"event", nil, "event_all_localizations_US_BR_part1_steam.json"},
+		{"scenario", nil, "scenario_all_localizations_US_BR_part1_steam.json"},
 		// Uma entrada: o kind prefixa e o "/" do id vira "_".
-		{"resident", []string{"txtres/resident/book/txtres"}, "resident_txtres_resident_book_txtres_all_localizations_US_BR_part1.json"},
-		{"ztr", []string{"txtres/resident/book/txtres"}, "text_txtres_resident_book_txtres_all_localizations_US_BR_part1.json"},
+		{"resident", []string{"txtres/resident/book/txtres"}, "resident_txtres_resident_book_txtres_all_localizations_US_BR_part1_steam.json"},
+		{"ztr", []string{"txtres/resident/book/txtres"}, "text_txtres_resident_book_txtres_all_localizations_US_BR_part1_steam.json"},
 		// Subconjunto: escopo entra no nome.
-		{"resident", []string{"a/one", "b/two"}, "resident_sel_2_a_one_all_localizations_US_BR_part1.json"},
+		{"resident", []string{"a/one", "b/two"}, "resident_sel_2_a_one_all_localizations_US_BR_part1_steam.json"},
 	}
 	for _, c := range cases {
 		got, err := export.ExportArtifactPath("part1", c.kind, c.ids)
@@ -175,7 +175,7 @@ func TestExportArtifactPath(t *testing.T) {
 		if filepath.Base(got) != c.want {
 			t.Errorf("export.ExportArtifactPath(%q, %v) = %q, quer %q", c.kind, c.ids, filepath.Base(got), c.want)
 		}
-		wantDir := filepath.Join(root, "mods", "steam", "edits")
+		wantDir := filepath.Join(root, "mods", "exports")
 		if filepath.Dir(got) != wantDir {
 			t.Errorf("pasta do artefato: %q, quer %q", filepath.Dir(got), wantDir)
 		}
@@ -183,7 +183,7 @@ func TestExportArtifactPath(t *testing.T) {
 }
 
 // TestExportArtifactBatchWritesFile confere o lote: o arquivo é gravado em
-// mods/edits com o nome do escopo e o conteúdo traz o pristine de data/
+// mods/exports com o nome do escopo e o conteúdo traz o pristine de data/
 // (text/source) e a tradução de mods/ (target) — o export lê mods/ direto,
 // independente da flag enableMods.
 func TestExportArtifactBatchWritesFile(t *testing.T) {
@@ -205,7 +205,7 @@ func TestExportArtifactBatchWritesFile(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("paths: %v, quer 1 arquivo", paths)
 	}
-	want := filepath.Join(root, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.json")
+	want := filepath.Join(root, "mods", "exports", "text_all_localizations_US_BR_part1_steam.json")
 	if paths[0] != want {
 		t.Fatalf("caminho: %q, quer %q", paths[0], want)
 	}
@@ -243,7 +243,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(event, dto.ExportOptions{}): %v", err)
 	}
-	want := filepath.Join(root, "mods", "steam", "edits", "event_all_localizations_US_BR_part1.json")
+	want := filepath.Join(root, "mods", "exports", "event_all_localizations_US_BR_part1_steam.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -263,7 +263,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(resident, dto.ExportOptions{}): %v", err)
 	}
-	want = filepath.Join(root, "mods", "steam", "edits", "resident_all_localizations_US_BR_part1.json")
+	want = filepath.Join(root, "mods", "exports", "resident_all_localizations_US_BR_part1_steam.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -280,7 +280,7 @@ func TestExportArtifactBatchKindScopesUnidades(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch(ztr, dto.ExportOptions{}): %v", err)
 	}
-	want = filepath.Join(root, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.json")
+	want = filepath.Join(root, "mods", "exports", "text_all_localizations_US_BR_part1_steam.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("caminho: %v, quer %q", paths, want)
 	}
@@ -365,7 +365,7 @@ func TestExportOnlyEmptyUnitsWritesNothing(t *testing.T) {
 	if len(paths) != 0 {
 		t.Fatalf("lote só com unidade vazia não deveria escrever arquivo: %v", paths)
 	}
-	if _, serr := os.Stat(filepath.Join(root, "mods", "steam", "edits", "zone_all_localizations_US_BR_part1.strings")); serr == nil {
+	if _, serr := os.Stat(filepath.Join(root, "mods", "exports", "zone_all_localizations_US_BR_part1_steam.strings")); serr == nil {
 		t.Error("nenhum artefato deveria existir para o kind vazio")
 	}
 
@@ -446,9 +446,9 @@ func TestExportArtifactBatchMultiKindUmStepPorKind(t *testing.T) {
 	}
 	// Um arquivo por kind — nenhum colide.
 	want := []string{
-		filepath.Join(root, "mods", "steam", "edits", "event_all_localizations_US_BR_part3.json"),
-		filepath.Join(root, "mods", "steam", "edits", "resident_all_localizations_US_BR_part3.json"),
-		filepath.Join(root, "mods", "steam", "edits", "scenario_all_localizations_US_BR_part3.json"),
+		filepath.Join(root, "mods", "exports", "event_all_localizations_US_BR_part3_steam.json"),
+		filepath.Join(root, "mods", "exports", "resident_all_localizations_US_BR_part3_steam.json"),
+		filepath.Join(root, "mods", "exports", "scenario_all_localizations_US_BR_part3_steam.json"),
 	}
 	if len(paths) != len(want) {
 		t.Fatalf("arquivos: %v, quer %d", paths, len(want))
@@ -525,8 +525,8 @@ func TestExportEntryWritesPair(t *testing.T) {
 	if len(paths) != 2 {
 		t.Fatalf("paths: %v, quer o par json + strings", paths)
 	}
-	wantJSON := filepath.Join(root, "mods", "steam", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.json")
-	wantStrings := filepath.Join(root, "mods", "steam", "edits", "text_txtres_txtres_all_localizations_US_BR_part1.strings")
+	wantJSON := filepath.Join(root, "mods", "exports", "text_txtres_txtres_all_localizations_US_BR_part1_steam.json")
+	wantStrings := filepath.Join(root, "mods", "exports", "text_txtres_txtres_all_localizations_US_BR_part1_steam.strings")
 	if paths[0] != wantJSON || paths[1] != wantStrings {
 		t.Fatalf("caminhos: %v, quer %v e %v", paths, wantJSON, wantStrings)
 	}
@@ -561,7 +561,7 @@ func TestExportArtifactBatchStringsV3(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatalf("paths: %v, quer 1 arquivo", paths)
 	}
-	want := filepath.Join(root, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.strings")
+	want := filepath.Join(root, "mods", "exports", "text_all_localizations_US_BR_part1_steam.strings")
 	if paths[0] != want {
 		t.Fatalf("caminho: %q, quer %q", paths[0], want)
 	}
@@ -630,7 +630,7 @@ func countUnescapedSep(s string) int {
 
 // TestExportWritesIntoDataModsEdits reproduz o layout real do app: o
 // executável fica na raiz e os dados em <raiz>/data/mods. O export deve
-// gravar o artefato em <raiz>/data/mods/edits.
+// gravar o artefato em <raiz>/data/mods/exports.
 func TestExportWritesIntoDataModsEdits(t *testing.T) {
 	root := servicetest.TempDir(t)
 	data := filepath.Join(root, "data")
@@ -646,7 +646,7 @@ func TestExportWritesIntoDataModsEdits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ExportArtifactBatch: %v", err)
 	}
-	want := filepath.Join(data, "mods", "steam", "edits", "text_all_localizations_US_BR_part1.json")
+	want := filepath.Join(data, "mods", "exports", "text_all_localizations_US_BR_part1_steam.json")
 	if len(paths) != 1 || paths[0] != want {
 		t.Fatalf("paths: %v, quer [%s]", paths, want)
 	}
@@ -661,7 +661,7 @@ func TestExportWritesIntoDataModsEdits(t *testing.T) {
 
 // TestExportRealDataSmoke roda o export de UMA unidade com os dados reais de
 // bin/data (pula se ausente) no layout real do app, e confere que o artefato
-// sai em bin/data/mods/edits. Remove o artefato no fim.
+// sai em bin/data/mods/exports. Remove o artefato no fim.
 func TestExportRealDataSmoke(t *testing.T) {
 	data := filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data")
 	if _, err := os.Stat(data); err != nil {

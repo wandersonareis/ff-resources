@@ -19,6 +19,7 @@ import (
 	"ffresources/internal/families/white/profile/appconfig"
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/shared/modslayout"
 )
 
 // NormalizePart devolve o id canônico da part (part1/part2/part3). Ids
@@ -67,10 +68,11 @@ func SetPlatform(platform string) error {
 	return nil
 }
 
-// DataRoot devolve a raiz de dados do FF13. Steam mantém o layout histórico
-// (data/, data/mods/); consoles usam a subpasta da plataforma (data/ps3/,
-// data/x360/). Overrides: FF_RESOURCES_DATA e FF_RESOURCES_MODS.
-func DataRoot(kind string) (string, error) {
+// rawRoot devolve a raiz de dados SEM a subpasta de plataforma (o ponto de
+// partida de DataRoot e da raiz de exports, que NÃO leva plataforma no
+// caminho — ela vai no nome do artefato). Overrides: FF_RESOURCES_DATA e
+// FF_RESOURCES_MODS.
+func rawRoot(kind string) (string, error) {
 	var root string
 	if kind == "data" {
 		root = strings.TrimSpace(os.Getenv("FF_RESOURCES_DATA"))
@@ -87,12 +89,36 @@ func DataRoot(kind string) (string, error) {
 			root = filepath.Join(root, "mods")
 		}
 	}
+	return root, nil
+}
+
+// DataRoot devolve a raiz de dados do FF13. Steam mantém o layout histórico
+// (data/, data/mods/); consoles usam a subpasta da plataforma (data/ps3/,
+// data/x360/). Overrides: FF_RESOURCES_DATA e FF_RESOURCES_MODS.
+func DataRoot(kind string) (string, error) {
+	root, err := rawRoot(kind)
+	if err != nil {
+		return "", err
+	}
 	if sub := common.DataSubdir(Platform()); sub != "" {
 		if !strings.EqualFold(filepath.Base(filepath.Clean(root)), sub) {
 			root = filepath.Join(root, sub)
 		}
 	}
 	return root, nil
+}
+
+// ExportsRoot devolve a pasta ÚNICA dos artefatos de exportação do FF13:
+// <mods-raw>/exports (texto e imagens/ sob ela), SEM subpasta de
+// plataforma — a plataforma vai no nome do arquivo de texto, na convenção
+// compartilhada (shared/artifact). Os binários continuam em
+// mods/<plataforma>/partN (DataRoot).
+func ExportsRoot() (string, error) {
+	root, err := rawRoot("mods")
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(root, modslayout.ExportsDir), nil
 }
 
 // PartRoot garante que data/<plataforma>/[diskN/]partN existem e devolve o

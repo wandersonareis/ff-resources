@@ -127,7 +127,7 @@ func (s *TextService) PreviewBulkImport(part, mode, textFormat string) (common.B
 func (s *TextService) PreviewBulkImportWithOptions(part, mode, textFormat string, opts common.TextImportOptions) (common.BulkImportPreview, error) {
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
-	detected, derr := s.ListImportSources(part, mode, textFormat, opts.IncludeEdits)
+	detected, derr := s.ListImportSources(part, mode, textFormat, opts.IncludeExports)
 	if derr != nil {
 		return common.BulkImportPreview{}, derr
 	}

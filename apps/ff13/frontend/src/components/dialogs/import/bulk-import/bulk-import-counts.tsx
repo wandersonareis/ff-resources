@@ -56,7 +56,7 @@ export function BulkCounts({
               <code>mods/translated/text</code> e imagens de <code>mods/translated/images</code>.
             </li>
             <li>
-              <code>mods/edits</code> e <code>mods/edits/images</code> só entram com{' '}
+              <code>mods/exports</code> e <code>mods/exports/images</code> só entram com{' '}
               <b>Incluir exportados</b> marcado.
             </li>
             <li>

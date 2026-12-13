@@ -1,5 +1,26 @@
 # Não lançado
 
+## Compartilhado — Export uniforme: `exports/` única, plataforma no nome
+
+- **Convenção única de nome de artefato de texto** em
+  `internal/shared/artifact` (`ArtifactNameSpec` + `ResolveExportPath`/
+  `ExportText`), junto aos formatos: base+escopo, par de idiomas,
+  qualificadores do app (versão/part) e **plataforma por último**
+  (`events_all_localizations_US_BR_ffx_ps3.json`,
+  `resident_all_localizations_US_BR_part1_steam.json`). As fachadas de cada
+  app só traduzem kind/raiz; app novo herda nome+gravação de graça.
+- **FFX (LayoutVersion 5)**: artefatos saem da subpasta
+  `exports/<plataforma>/` para a pasta única `exports/` — migração move e
+  renomeia os existentes (sem sobrescrever), leitura mantém fallback para
+  nome/pasta antigos. Binários seguem por plataforma.
+- **FF13 (LayoutVersion 2)**: export de texto e imagens sai de
+  `mods/<plataforma>/edits/` para `mods/exports/` (imagens em
+  `exports/images/<part>[_<sigla>]`, rel preservado, **sem** sufixo de
+  plataforma — o DDS é portátil entre plataformas); migração move e
+  renomeia o existente. O opt-in do lote vira `IncludeExports`
+  (frontend shared + bindings regenerados); o import bulk ainda lê a
+  `edits/` legada como fallback.
+
 ## FFX — Popular dados por lista embutida (menu nativo)
 
 - **Item de menu novo**: *Arquivo ▸ Popular dados da plataforma ativa…*

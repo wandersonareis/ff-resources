@@ -15,13 +15,13 @@ import (
 // SELETORES de imagem do app. O núcleo (internal/families/white/service) só
 // lê/grava; quem abre o diálogo nativo é o app.
 
-// imageExportRoot é a raiz padrão dos exports de imagem (mods/edits/images).
+// imageExportRoot é a raiz padrão dos exports de imagem (mods/exports/images).
 func imageExportRoot(part string) string {
-	root, err := config.DataRoot("mods")
+	root, err := config.ExportsRoot()
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(root, "edits", "images", config.NormalizePart(part))
+	return filepath.Join(root, "images", config.NormalizePart(part))
 }
 
 // SelectImageExportDir escolhe a pasta raiz do "Extrair para…".

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"ffresources/internal/families/ffx/profile/common"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -76,7 +78,11 @@ type AppConfig struct {
 //     baixo do título resolvido da origem configurada (ou do título
 //     constante) e o layout antigo deixa de ser lido. exports/nsw,
 //     translated/ e images/ não mudam.
-const currentLayoutVersion = 4
+//  5. os artefatos de exportação saem da subpasta por plataforma
+//     (<exports>/<plataforma>/…) para a pasta única <exports>/, com a
+//     plataforma no NOME do arquivo (…_<plataforma>.<ext>), na convenção
+//     compartilhada de shared/artifact. Binários seguem por plataforma.
+const currentLayoutVersion = 5
 
 type appConfigJSON struct {
 	Locations       map[string]string  `json:"Locations"`
@@ -268,6 +274,103 @@ func migrateNSWModsLayout(locations map[string]string, execDir, romfsOrigin stri
 	}
 }
 
+// migrateExportsLayout é a migração para o layout 5: os artefatos de
+// exportação saem da subpasta por plataforma (<exports>/<plataforma>/…) para
+// a pasta ÚNICA <exports>/, e a plataforma passa a ir no NOME do arquivo
+// (…_<plataforma>.<ext> — convenção de shared/artifact). Move preservando o
+// caminho interno (macrodic/ continua subpasta); destino já existente NÃO é
+// sobrescrito — o arquivo fica no lugar antigo (a leitura tem fallback para
+// lá) e o aviso fica no log. Dirs de plataforma vazios são removidos.
+func migrateExportsLayout(locations map[string]string, execDir string) {
+	exportsRoot := strings.TrimSpace(locations["ExportsLocation"])
+	if exportsRoot == "" {
+		modsRoot := strings.TrimSpace(locations["ModsLocation"])
+		if modsRoot == "" {
+			modsRoot = filepath.Join(execDir, common.DirData, common.ModsFolderName)
+		}
+		exportsRoot = common.DefaultExportsDir(modsRoot)
+	}
+	entries, err := os.ReadDir(exportsRoot)
+	if err != nil {
+		return
+	}
+	known := map[string]bool{}
+	for _, p := range common.ConfigurablePlatforms() {
+		known[p.String()] = true
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || !known[entry.Name()] {
+			continue
+		}
+		migrateExportsPlatformDir(exportsRoot, entry.Name())
+	}
+}
+
+// migrateExportsPlatformDir achata <exports>/<plat>/… em <exports>/…,
+// acrescentando _<plat> ao nome de cada arquivo (antes da extensão).
+func migrateExportsPlatformDir(exportsRoot, platform string) {
+	srcBase := filepath.Join(exportsRoot, platform)
+	var dirs []string
+	_ = filepath.WalkDir(srcBase, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if d.IsDir() {
+			dirs = append(dirs, path)
+			return nil
+		}
+		rel, rerr := filepath.Rel(srcBase, path)
+		if rerr != nil {
+			return nil
+		}
+		dst := filepath.Join(exportsRoot, relDir(rel), exportsPlatformFileName(filepath.Base(rel), platform))
+		if _, serr := os.Stat(dst); serr == nil {
+			common.LogWarning("exports: %s já existe; %s não será sobrescrito na migração", dst, path)
+			return nil
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			common.LogWarning("exports: migração de %s falhou ao criar a pasta: %v", path, err)
+			return nil
+		}
+		if err := os.Rename(path, dst); err != nil {
+			common.LogWarning("exports: migração de %s para %s falhou: %v", path, dst, err)
+			return nil
+		}
+		common.LogVerbose("exports: %s migrado para %s", path, dst)
+		return nil
+	})
+	// Poda de baixo para cima: só dirs vazios e nunca um link/junction.
+	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
+	for _, dir := range dirs {
+		if info, err := os.Lstat(dir); err != nil || info.Mode()&os.ModeSymlink != 0 {
+			continue
+		}
+		if entries, err := os.ReadDir(dir); err == nil && len(entries) == 0 {
+			_ = os.Remove(dir)
+		}
+	}
+}
+
+// relDir é o diretório de um caminho relativo ("." na raiz).
+func relDir(rel string) string {
+	dir := filepath.Dir(rel)
+	if dir == "." {
+		return ""
+	}
+	return dir
+}
+
+// exportsPlatformFileName acrescenta _<platform> antes da extensão (se o
+// nome já terminar assim, devolve intacto).
+func exportsPlatformFileName(name, platform string) string {
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	if strings.HasSuffix(stem, "_"+platform) {
+		return name
+	}
+	return stem + "_" + platform + ext
+}
+
 // gameTreeDirs são os diretórios que identificam uma árvore de jogo extraída.
 var gameTreeDirs = []string{"ffx_ps2", "ffx_data", "ffx-2_data"}
 
@@ -354,8 +457,8 @@ func ensureTranslateDerived(locations map[string]string) {
 }
 
 // ensureExportsDerived preenche ExportsLocation derivando do ModsLocation
-// atual quando a chave está ausente/vazia. O caminho é GLOBAL: a subpasta de
-// plataforma é acrescentada em runtime (<exports>/<plataforma>).
+// atual quando a chave está ausente/vazia. O caminho é GLOBAL e único: a
+// plataforma entra no nome do arquivo, não numa subpasta.
 func ensureExportsDerived(locations map[string]string) {
 	if strings.TrimSpace(locations["ExportsLocation"]) != "" {
 		return
@@ -395,7 +498,9 @@ func (c *AppConfig) validateConfig() error {
 	// Migração de layout. 0 → 1 reseta os três caminhos derivados do mods;
 	// 1 → 2 move a árvore compartilhada para data/steam; 2 → 3 move o mods
 	// direto para <mods>/steam e elimina o fallback ao layout antigo;
-	// 3 → 4 move os binários do NSW para <mods>/nsw/<TITLE_ID>/romfs.
+	// 3 → 4 move os binários do NSW para <mods>/nsw/<TITLE_ID>/romfs;
+	// 4 → 5 achata exports/<plataforma>/ na pasta única, com a plataforma
+	// no nome do arquivo.
 	if c.layoutVersion < currentLayoutVersion {
 		execDir := common.GetExecDir()
 		if c.layoutVersion < 1 {
@@ -419,6 +524,9 @@ func (c *AppConfig) validateConfig() error {
 			// gameExeLoc já foi resolvido do arquivo (o campo do NSW
 			// guarda a pasta do dump): é dele que sai o título.
 			migrateNSWModsLayout(c.locations, execDir, c.gameExeLoc)
+		}
+		if c.layoutVersion < 5 {
+			migrateExportsLayout(c.locations, execDir)
 		}
 		c.layoutVersion = currentLayoutVersion
 		changed = true

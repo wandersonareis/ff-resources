@@ -4,7 +4,6 @@ import (
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 
@@ -16,7 +15,7 @@ import (
 
 // ListImportSources devolve as fontes realmente detectadas no modo/formato.
 // É read-only: não cria diretórios.
-func (s *TextService) ListImportSources(part, mode, format string, includeEdits bool) ([]common.ImportSource, error) {
+func (s *TextService) ListImportSources(part, mode, format string, includeExports bool) ([]common.ImportSource, error) {
 	part = config.NormalizePart(part)
 	p := parts.Get(part)
 	mode = normalizeBulkMode(mode)
@@ -54,9 +53,8 @@ func (s *TextService) ListImportSources(part, mode, format string, includeEdits 
 			}
 			add(variant, root, files, formats, 0)
 		}
-		if includeEdits {
-			if mods, err := config.DataRoot("mods"); err == nil {
-				root := filepath.Join(mods, "edits")
+		if includeExports {
+			for _, root := range exportScanRoots() {
 				files, formats, err := textSourceFiles(root, format)
 				if err != nil {
 					return nil, err
@@ -66,18 +64,24 @@ func (s *TextService) ListImportSources(part, mode, format string, includeEdits 
 		}
 
 		// Imagens: cada variante tem a sua raiz translated/images e, com
-		// IncludeEdits, também edits/images. Uma fonte só de imagens precisa
-		// aparecer para o lote poder selecioná-la.
+		// IncludeExports, também exports/images (e a legada edits/images).
+		// Uma fonte só de imagens precisa aparecer para o lote poder
+		// selecioná-la.
 		for _, variant := range append([]string{core.SourceNeutral}, p.Siglas()...) {
 			root := core.TranslatedImagesRootVariant(part, variant)
 			imageCount := 0
 			if rels, ierr := images.WalkTranslatedDDS(root); ierr == nil {
 				imageCount += len(rels)
 			}
-			if includeEdits {
-				if edits, eerr := core.ImageExportRootVariant(part, variant); eerr == nil {
-					if rels, ierr := images.WalkTranslatedDDS(edits); ierr == nil {
-						imageCount += len(rels)
+			if includeExports {
+				for _, imgRoot := range []func() (string, error){
+					func() (string, error) { return core.ImageExportRootVariant(part, variant) },
+					func() (string, error) { return core.LegacyImageExportRootVariant(part, variant) },
+				} {
+					if exports, eerr := imgRoot(); eerr == nil {
+						if rels, ierr := images.WalkTranslatedDDS(exports); ierr == nil {
+							imageCount += len(rels)
+						}
 					}
 				}
 			}

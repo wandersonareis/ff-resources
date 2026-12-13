@@ -190,12 +190,12 @@ export type ImageImportOptions = ImportDestination;
 export type TextImportOptions = ImportDestination;
 
 /**
- * Opções do import em lote. `include_edits` inclui mods/edits
- * (exportações/edições avulsas) nas fontes; desligado por padrão, o lote lê
+ * Opções do import em lote. `include_exports` inclui a pasta exports
+ * (exportações avulsas do app) nas fontes; desligado por padrão, o lote lê
  * apenas translated/.
  */
 export interface BulkImportOptions extends ImportDestination {
-  include_edits?: boolean;
+  include_exports?: boolean;
 }
 
 /**
@@ -237,7 +237,7 @@ export interface ImageImportSelection {
   variant?: string;
   /** Baseline do alvo: "data" no bulk, "filelist" no nó. */
   source?: string;
-  /** Pasta de onde os DDS são lidos (bulk: edits/images ou translated/images). */
+  /** Pasta de onde os DDS são lidos (bulk: exports/images ou translated/images). */
   root?: string;
   /** Resposta ao conflito de alvo alterado fora do app: "rebase". */
   filelist_conflict_resolution?: string;

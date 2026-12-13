@@ -15,6 +15,7 @@ import (
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
+	formatters "ffresources/internal/shared/artifact"
 )
 
 // TagSuggestion é um valor completo de tag nomeada, pronto para inserir como
@@ -49,18 +50,40 @@ type TagCatalog struct {
 	Tags    []TagCatalogEntry `json:"tags"`
 }
 
-// tagFrequencyPath resolve mods/exports/tag_frequency_<v>.json (mesmo diretório
-// dos artefatos de export).
+// tagFrequencyPath resolve exports/tag_frequency_<v>_<plat>.json (mesmo
+// diretório dos artefatos de export; plataforma no nome, como nos demais).
 func tagFrequencyPath(version common.GameVersion) string {
+	name := "tag_frequency_" + version.String()
+	if seg, err := formatters.PlatformSuffix(common.CurrentPlatform().String()); err == nil {
+		name += seg
+	}
+	return filepath.Join(common.ModsExportsDir(), name+".json")
+}
+
+// tagFrequencyLegacyPaths são os lugares do layout anterior (sem plataforma
+// no nome / subpasta de plataforma), para o ranking antigo continuar lido.
+func tagFrequencyLegacyPaths(version common.GameVersion) []string {
 	name := common.WithVersionSuffixFor("tag_frequency.json", version)
-	return filepath.Join(common.ModsExportsDir(), name)
+	paths := []string{filepath.Join(common.ModsExportsDir(), name)}
+	if seg, err := formatters.PlatformSegment(common.CurrentPlatform().String()); err == nil {
+		paths = append(paths, filepath.Join(common.ModsExportsDir(), seg, name))
+	}
+	return paths
 }
 
 // loadTagFrequency lê o ranking de uso. Ausente ou ilegível → mapa vazio
 // (ordem fixa por índice; o ranking é opcional).
 func loadTagFrequency(version common.GameVersion) map[string]int {
 	counts := map[string]int{}
-	raw, err := os.ReadFile(tagFrequencyPath(version))
+	path := tagFrequencyPath(version)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		for _, legacy := range tagFrequencyLegacyPaths(version) {
+			if raw, err = os.ReadFile(legacy); err == nil {
+				break
+			}
+		}
+	}
 	if err != nil {
 		return counts
 	}

@@ -47,11 +47,12 @@ type TextImportOptions struct {
 	// = sem filtro (comportamento da UI). O menu nativo usa para importar um
 	// kind específico sem aplicar as demais unidades do mesmo arquivo.
 	Kinds []string `json:"kinds,omitempty"`
-	// IncludeEdits inclui mods/edits (exportações/edições avulsas) nas fontes
+	// IncludeExports inclui a pasta de exports do app (mods/exports,
+	// exportações avulsas; a edits/ legada entra como fallback) nas fontes
 	// do IMPORT EM LOTE. Desligado por padrão: o lote lê apenas translated/.
 	// Só o bulk usa este campo; arquivo avulso e import por nó têm caminho
 	// explícito.
-	IncludeEdits bool `json:"include_edits,omitempty"`
+	IncludeExports bool `json:"include_exports,omitempty"`
 	// FilelistConflictResolution responde ao conflito de alvo alterado fora
 	// do app: "rebase" adota o estado atual; vazio/"abort" recusa o insert.
 	FilelistConflictResolution string `json:"filelist_conflict_resolution,omitempty"`

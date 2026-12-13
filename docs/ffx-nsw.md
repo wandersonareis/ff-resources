@@ -275,7 +275,8 @@ plataforma não entram na lista e não são populados.
   **`mods/nsw/<TITLE_ID>/romfs/<caminho interno do .vbf>`** — o segmento de
   binário do `modslayout` é composto (`nsw/<TITLE_ID>/romfs`, resolvido por
   `common.ResolveNSWTitleSegment` da pasta do dump, com fallback constante
-  `0100FE500D0CA000`); `exports/nsw` não ganha o prefixo. LayoutVersion 4
+  `0100FE500D0CA000`); `exports/` é pasta única, sem prefixo nem subpasta
+  (a plataforma vai no nome: `…_nsw.json` — LayoutVersion 5). LayoutVersion 4
   migra os binários salvos no formato antigo (`mods/nsw/<interno>`).
 - **Resolvido (testado no jogo/emulador):** o motor lê arquivos soltos por
   cima do `.vbf` a partir de `<TITLE_ID>/romfs/<caminho interno>` — é o

@@ -46,7 +46,7 @@ func TestImageExportRootVariant(t *testing.T) {
 		if err != nil {
 			t.Fatalf("core.ImageExportRootVariant(%s,%s): %v", tc.part, tc.variant, err)
 		}
-		want := filepath.Join(mods, "edits", "images", tc.want)
+		want := filepath.Join(mods, "exports", "images", tc.want)
 		if got != want {
 			t.Fatalf("root = %q, quer %q", got, want)
 		}
@@ -83,7 +83,7 @@ func TestImageExportPathUsesRefVariant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(mods, "edits", "images", "part1_u", "gui", "resident", "foo.dds")
+	want := filepath.Join(mods, "exports", "images", "part1_u", "gui", "resident", "foo.dds")
 	if got != want {
 		t.Fatalf("path = %q, quer %q", got, want)
 	}

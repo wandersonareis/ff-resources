@@ -83,7 +83,7 @@ type ImageValidateItem struct {
 	// Path é o caminho do arquivo. Quando Root é vazio, é relativo a
 	// mods/translated/images/<part>.
 	Path string `json:"path"`
-	// Root é a pasta base da varredura (bulk pode ler edits/images e
+	// Root é a pasta base da varredura (bulk pode ler exports/images e
 	// translated/images). Vazio = TranslatedImagesRoot(part).
 	Root string `json:"root,omitempty"`
 	// Ref é a imagem ABERTA (import pelo nó): quando preenchida, o alvo é a

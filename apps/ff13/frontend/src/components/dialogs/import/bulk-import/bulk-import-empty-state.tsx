@@ -9,11 +9,11 @@ import type { BulkMode } from './bulk-import-labels';
 export function BulkImportEmptyState({
   mode,
   version,
-  includeEdits,
+  includeExports,
 }: {
   mode: BulkMode;
   version: GameVersionId;
-  includeEdits: boolean;
+  includeExports: boolean;
 }) {
   return (
     <div className="rounded-md border border-muted bg-muted/40 p-3 text-sm" role="status">
@@ -53,10 +53,10 @@ export function BulkImportEmptyState({
           A instalação do jogo (filelist/white bin) e <code>data/</code> não são fontes do lote:
           eles entram como baseline e destino do <b>Inserir</b>.
         </p>
-        {!includeEdits && mode !== 'binary' ? (
+        {!includeExports && mode !== 'binary' ? (
           <p>
-            Se os artefatos estiverem em <code>mods/edits</code> ou <code>mods/edits/images</code>,
-            marque <b>Incluir exportados</b>.
+            Se os artefatos estiverem em <code>mods/exports</code> ou{' '}
+            <code>mods/exports/images</code>, marque <b>Incluir exportados</b>.
           </p>
         ) : null}
       </div>

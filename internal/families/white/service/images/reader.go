@@ -151,10 +151,11 @@ func (ImageService) ImageDiagnostics(part, ref string) (imgbcore.ImageInfo, erro
 	return Diagnostics(config.NormalizePart(part), r)
 }
 
-// ImageExportPath devolve o caminho padrão de exportação em mods/edits/images:
-// <part>/<container-rel>/<registro>.<fmt> para imagens de container (o mesmo
-// caminho que o import de translated/images espera) e o layout antigo com o
-// nome original para arquivos diretos.
+// ImageExportPath devolve o caminho padrão de exportação em
+// mods/exports/images: <part>/<container-rel>/<registro>.<fmt> para imagens
+// de container (o mesmo caminho que o import de translated/images espera)
+// e o layout antigo com o nome original para arquivos diretos. O rel é
+// preservado sem marca de plataforma — o DDS é portátil entre plataformas.
 func (ImageService) ImageExportPath(part, ref, format string) (string, error) {
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
@@ -165,7 +166,7 @@ func (ImageService) ImageExportPath(part, ref, format string) (string, error) {
 	if format != "dds" && format != "png" {
 		return "", fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
 	}
-	root, err := config.DataRoot("mods")
+	root, err := config.ExportsRoot()
 	if err != nil {
 		return "", err
 	}
@@ -175,9 +176,9 @@ func (ImageService) ImageExportPath(part, ref, format string) (string, error) {
 	}
 	variant := core.ImageVariantOfRef(part, r)
 	if variant != "" {
-		return filepath.Join(root, "edits", "images", part+parts.Get(part).VariantSuffix(variant), rel+"."+format), nil
+		return filepath.Join(root, "images", part+parts.Get(part).VariantSuffix(variant), rel+"."+format), nil
 	}
-	return filepath.Join(root, "edits", "images", part, rel+"."+format), nil
+	return filepath.Join(root, "images", part, rel+"."+format), nil
 }
 
 // DeletePlanFor monta a lista de arquivos que o delete apagaria.

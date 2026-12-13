@@ -2,12 +2,16 @@
 // arquivo (mapa `seen` local à serialização), então o NOME do artefato
 // precisa refletir o escopo do pedido — um subconjunto nunca pode colidir
 // com o bulk completo (sobrescreveria o arquivo completo do tradutor).
+//
+// O formato do nome (plataforma por último, antes da extensão) é do núcleo
+// compartilhado (shared/artifact.ArtifactNameSpec) via fachada
+// artifactpaths.CanonicalExportPath; aqui só se traduz escopo/kind para
+// base física. A pasta é a única exports/ (sem subpasta de plataforma).
 package services
 
 import (
 	ffxpaths "ffresources/internal/families/ffx/artifactpaths"
 	"fmt"
-	"path/filepath"
 
 	"ffresources/internal/families/ffx/profile/common"
 )
@@ -32,45 +36,27 @@ func hasBulkArtifact(kind string) bool {
 }
 
 // eventsExportPath resolve o caminho do artefato JSON de events:
-//   - ids vazio (tudo)     → [<prefix>]events_all_localizations[_<v>].json
-//   - 1 entrada            → event_<id>_all_localizations[_<v>].json
-//   - subconjunto          → events_sel_<n>_<id1>_all_localizations[_<v>].json
+//   - ids vazio (tudo)     → [<prefix>]events_all_localizations[_<v>]_<plat>.json
+//   - 1 entrada            → event_<id>_all_localizations[_<v>]_<plat>.json
+//   - subconjunto          → events_sel_<n>_<id1>_all_localizations[_<v>]_<plat>.json
 //
 // prefix só vale no ramo bulk: subconjunto nunca carrega prefixo.
 func eventsExportPath(version common.GameVersion, ids []string, prefix string) (string, error) {
-	exportsPath := common.ModsExportsDir()
-	if err := common.EnsurePathExists(exportsPath); err != nil {
-		return "", fmt.Errorf("error creating exports directory: %w", err)
-	}
-	langSuffix, err := common.ArtifactLanguageSuffix()
-	if err != nil {
-		return "", err
-	}
-	var name string
 	switch len(ids) {
 	case 0:
-		name = prefix + "events_all_localizations" + langSuffix + ".json"
+		return ffxpaths.CanonicalExportPath("", prefix, "events", nil, version)
 	case 1:
-		name = "event_" + ids[0] + "_all_localizations" + langSuffix + ".json"
+		return ffxpaths.CanonicalExportPath("", "", "event", ids, version)
 	default:
-		name = fmt.Sprintf("events_sel_%d_%s_all_localizations%s.json", len(ids), ids[0], langSuffix)
+		return ffxpaths.CanonicalExportPath("", "", "events", ids, version)
 	}
-	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
 }
 
 // objectsBulkPath resolve o caminho do artefato JSON ÚNICO de objects
-// (export completo): [<prefix>]objects_all_localizations[_<v>].json em exports/.
+// (export completo): [<prefix>]objects_all_localizations[_<v>]_<plat>.json
+// em exports/.
 func objectsBulkPath(version common.GameVersion, prefix string) (string, error) {
-	exportsPath := common.ModsExportsDir()
-	if err := common.EnsurePathExists(exportsPath); err != nil {
-		return "", fmt.Errorf("error creating exports directory: %w", err)
-	}
-	langSuffix, err := common.ArtifactLanguageSuffix()
-	if err != nil {
-		return "", err
-	}
-	name := prefix + "objects_all_localizations" + langSuffix + ".json"
-	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
+	return ffxpaths.CanonicalExportPath("", prefix, "objects", nil, version)
 }
 
 // tableBulkNames mapeia kind de tabela → base do artefato bulk em exports/.
@@ -93,47 +79,28 @@ var tableBulkNames = map[string]string{
 
 // tableBulkPath resolve o caminho do artefato JSON ÚNICO do export
 // completo (ids vazio) dos kinds de tabela: exports/<base>_all_localizations
-// [_<versão>].json — irmão do bulk de objects (objectsBulkPath), mesmo
+// [_<versão>]_<plat>.json — irmão do bulk de objects (objectsBulkPath), mesmo
 // padrão de dedup global entre entradas no WriteObjectsFile.
 func tableBulkPath(kind string, version common.GameVersion, prefix string) (string, error) {
 	base, ok := tableBulkNames[kind]
 	if !ok {
 		return "", fmt.Errorf("sem nome bulk registrado para o kind: %s", kind)
 	}
-	exportsPath := common.ModsExportsDir()
-	if err := common.EnsurePathExists(exportsPath); err != nil {
-		return "", fmt.Errorf("error creating exports directory: %w", err)
-	}
-	langSuffix, err := common.ArtifactLanguageSuffix()
-	if err != nil {
-		return "", err
-	}
-	name := prefix + base + "_all_localizations" + langSuffix + ".json"
-	return filepath.Join(exportsPath, common.WithVersionSuffixFor(name, version)), nil
+	return ffxpaths.CanonicalExportPath("", prefix, base, nil, version)
 }
 
 // macroExportPath resolve o caminho do artefato JSON do dicionário:
 //   - ids vazio (tudo)  → exports/macrodic/macro_dictionary_all_localizations
-//     (artefato canônico, mesmo do import padrão);
-//   - 1 chunk           → macro_chunk_NN_all_localizations
-//   - subconjunto       → macro_sel_<n>_<chunk1>_all_localizations
+//     [_<v>]_<plat> (artefato canônico, mesmo do import padrão);
+//   - 1 chunk           → macro_chunk_NN_all_localizations[_<v>]_<plat>
+//   - subconjunto       → macro_sel_<n>_<chunk1>_all_localizations[_<v>]_<plat>
 func macroExportPath(version common.GameVersion, ids []string, prefix string) (string, error) {
-	canonical, err := ffxpaths.MacroJSONPath(version)
-	if err != nil {
-		return "", err
-	}
-	langSuffix, err := common.ArtifactLanguageSuffix()
-	if err != nil {
-		return "", err
-	}
-	var name string
 	switch len(ids) {
 	case 0:
-		name = prefix + filepath.Base(canonical)
+		return ffxpaths.CanonicalExportPath("macrodic", prefix, "macro_dictionary", nil, version)
 	case 1:
-		name = "macro_" + ids[0] + "_all_localizations" + langSuffix + ".json"
+		return ffxpaths.CanonicalExportPath("macrodic", "", "macro", ids, version)
 	default:
-		name = fmt.Sprintf("macro_sel_%d_%s_all_localizations%s.json", len(ids), ids[0], langSuffix)
+		return ffxpaths.CanonicalExportPath("macrodic", "", "macro", ids, version)
 	}
-	return filepath.Join(filepath.Dir(canonical), common.WithVersionSuffixFor(name, version)), nil
 }

@@ -72,6 +72,71 @@ func TestMigrateNSWModsLayoutMovesTreesUnderTitleRomfs(t *testing.T) {
 	}
 }
 
+// Migração 5: artefatos de <exports>/<plat>/… vão para a pasta única
+// <exports>/, com _<plat> no nome (macrodic/ continua subpasta); colisão
+// não sobrescreve e a pasta da plataforma vazia é removida.
+func TestMigrateExportsLayoutFlattensPlatformDirs(t *testing.T) {
+	execDir := t.TempDir()
+	modsRoot := filepath.Join(execDir, "data", "mods")
+	exportsRoot := filepath.Join(modsRoot, "exports")
+
+	seed := func(rel, body string) string {
+		p := filepath.Join(exportsRoot, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	seed("ps3/events_all_localizations_US_BR_ffx.json", "ps3")
+	seed("ps3/macrodic/macro_dictionary_all_localizations_US_BR_ffx.json", "macro")
+	seed("steam/objects_all_localizations_US_BR_ffx.json", "steam")
+	// Colisão com o destino do artefato ps3: o antigo fica, destino intacto.
+	seed("events_all_localizations_US_BR_ffx_ps3.json", "já-existe")
+
+	locations := map[string]string{"ModsLocation": modsRoot, "ExportsLocation": exportsRoot}
+	migrateExportsLayout(locations, execDir)
+
+	if got, err := os.ReadFile(filepath.Join(exportsRoot, "events_all_localizations_US_BR_ffx_ps3.json")); err != nil || string(got) != "já-existe" {
+		t.Fatalf("colisão sobrescreveu: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(exportsRoot, "ps3", "events_all_localizations_US_BR_ffx.json")); err != nil {
+		t.Fatalf("arquivo em colisão deveria ficar na pasta antiga: %v", err)
+	}
+	macroDst := filepath.Join(exportsRoot, "macrodic", "macro_dictionary_all_localizations_US_BR_ffx_ps3.json")
+	if _, err := os.Stat(macroDst); err != nil {
+		t.Fatalf("macro migrado não está em %q: %v", macroDst, err)
+	}
+	objDst := filepath.Join(exportsRoot, "objects_all_localizations_US_BR_ffx_steam.json")
+	if _, err := os.Stat(objDst); err != nil {
+		t.Fatalf("objects migrado não está em %q: %v", objDst, err)
+	}
+	if _, err := os.Stat(filepath.Join(exportsRoot, "steam")); !os.IsNotExist(err) {
+		t.Fatalf("pasta steam vazia deveria ter sido removida (stat err = %v)", err)
+	}
+	// Segunda execução é no-op mesmo com a colisão pendente.
+	migrateExportsLayout(locations, execDir)
+	if _, err := os.Stat(filepath.Join(exportsRoot, "ps3", "events_all_localizations_US_BR_ffx.json")); err != nil {
+		t.Fatalf("segunda execução mexeu no arquivo em colisão: %v", err)
+	}
+}
+
+// Sem subpastas de plataforma em exports/ a migração 5 é no-op.
+func TestMigrateExportsLayoutNoopWithoutPlatformDirs(t *testing.T) {
+	execDir := t.TempDir()
+	modsRoot := filepath.Join(execDir, "data", "mods")
+	exportsRoot := filepath.Join(modsRoot, "exports")
+	if err := os.MkdirAll(filepath.Join(exportsRoot, "macrodic"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	migrateExportsLayout(map[string]string{"ModsLocation": modsRoot}, execDir)
+	if _, err := os.Stat(filepath.Join(exportsRoot, "macrodic")); err != nil {
+		t.Fatalf("macrodic deveria continuar: %v", err)
+	}
+}
+
 // Sem árvore de jogo em <mods>/nsw a migração 4 é no-op (não cria nada).
 func TestMigrateNSWModsLayoutNoopWithoutTrees(t *testing.T) {
 	execDir := t.TempDir()

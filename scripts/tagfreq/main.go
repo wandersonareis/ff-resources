@@ -1,6 +1,6 @@
 // Scanner one-off: conta as ocorrências das tags nomeadas (PC, MCR, BUTTON,
 // ICON) no texto extraído de events, objects e macros (idioma us) e grava
-// mods/exports/tag_frequency_<versão>.json — o ranking de uso consumido pelo
+// mods/exports/tag_frequency_<versão>_<plataforma>.json — o ranking consumido pelo
 // catálogo do editor (binding GetTagCatalog).
 //
 // O ranking só REORDENA as sugestões; valores fora do arquivo mantêm a ordem
@@ -28,6 +28,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/profile/interactions"
+	formatters "ffresources/internal/shared/artifact"
 )
 
 // Identidade da tag sem o texto humano — mesma chave usada pelo catálogo:
@@ -133,7 +134,11 @@ func main() {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		panic(err)
 	}
-	outPath := filepath.Join(outDir, common.WithVersionSuffixFor("tag_frequency.json", version))
+	tagName := "tag_frequency_" + version.String()
+	if seg, serr := formatters.PlatformSuffix(common.CurrentPlatform().String()); serr == nil {
+		tagName += seg
+	}
+	outPath := filepath.Join(outDir, tagName+".json")
 	raw, err := json.MarshalIndent(counts, "", "  ")
 	if err != nil {
 		panic(err)

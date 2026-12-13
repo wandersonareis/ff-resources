@@ -63,7 +63,7 @@ Link fixo para a última suíte:
   (`u`/`c` no part1 e part2, `a`/`v` no part3), exportação/importação de
   DDS e PNG e detecção de duplicatas.
 - Importação em lote: detecta fontes em `mods/`, `mods/translated/` e
-  `mods/edits/`, mostra o que será aplicado e permite incluir exportados.
+  `mods/exports/`, mostra o que será aplicado e permite incluir exportados.
 - Busca no texto, catálogo de tags, exportação por formato e baseline
   opcional da instalação do jogo para o **Inserir**.
 

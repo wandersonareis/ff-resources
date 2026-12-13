@@ -1,8 +1,11 @@
 package appconfig
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 )
 
 // LayoutVersion: 0 (arquivo sem o campo) = layout legado, onde os originais
@@ -12,6 +15,13 @@ import (
 // A migração 0 -> 1 uniformiza as três plataformas: data/<plataforma>/partN e
 // mods/<plataforma>/partN, com a dimensão disco em
 // data/<plataforma>/diskN/partN onde a versão tem mais de um disco.
+//
+// A migração 1 -> 2 tira os artefatos de exportação da subpasta de
+// plataforma: mods/<plataforma>/edits/ vira a pasta ÚNICA mods/exports/,
+// com a plataforma no NOME do arquivo de texto (…_<plataforma>.<ext>);
+// a árvore de imagens edits/images/ é preservada em exports/images/ sem
+// sufixo (o DDS é portátil e o rel interno é canônico). Binários seguem
+// em mods/<plataforma>/partN.
 //
 // Diferente do FFX, aqui não há location no arquivo de config: os caminhos
 // são DERIVADOS (do diretório do executável, ou dos overrides de ambiente).
@@ -52,6 +62,81 @@ func MigrateLayout(execDir string) bool {
 		moved = true
 	}
 	return moved
+}
+
+// exportPlatforms são as subpastas de plataforma do layout de dados.
+var exportPlatforms = []string{"steam", "ps3", "x360"}
+
+// MigrateExportsLayout move os artefatos de mods/<plat>/edits/** para a
+// pasta única mods/exports/** (migração 1 -> 2): arquivos de texto ganham
+// _<plat> antes da extensão; a árvore images/ é preservada como
+// exports/images/** sem sufixo. Destino existente NÃO é sobrescrito (o
+// arquivo fica no lugar antigo, que o import bulk ainda lê como fallback).
+// Dirs vazios são removidos de baixo para cima; junctions nunca são
+// removidos (removeIfEmpty). Silenciosa como a migração 0 -> 1.
+func MigrateExportsLayout(execDir string) bool {
+	modsRaw := strings.TrimSpace(os.Getenv("FF_RESOURCES_MODS"))
+	if modsRaw == "" {
+		modsRaw = filepath.Join(execDir, "data", "mods")
+	}
+	exportsRoot := filepath.Join(modsRaw, "exports")
+	moved := false
+	for _, platform := range exportPlatforms {
+		edits := filepath.Join(modsRaw, platform, "edits")
+		if _, err := os.Stat(edits); err != nil {
+			continue
+		}
+		var dirs []string
+		_ = filepath.WalkDir(edits, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.Type()&fs.ModeSymlink != 0 {
+				return nil
+			}
+			if d.IsDir() {
+				dirs = append(dirs, path)
+				return nil
+			}
+			rel, rerr := filepath.Rel(edits, path)
+			if rerr != nil {
+				return nil
+			}
+			dst := exportsMigrationDest(exportsRoot, rel, platform)
+			if _, serr := os.Stat(dst); serr == nil {
+				return nil
+			}
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+				return nil
+			}
+			if err := os.Rename(path, dst); err == nil {
+				moved = true
+			}
+			return nil
+		})
+		sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
+		for _, dir := range dirs {
+			removeIfEmpty(dir)
+		}
+	}
+	return moved
+}
+
+// exportsMigrationDest resolve o destino de um arquivo da migração 1 -> 2:
+// sob images/ o rel é preservado; fora dela, o nome ganha _<plat>.
+func exportsMigrationDest(exportsRoot, rel, platform string) string {
+	parts := strings.Split(filepath.ToSlash(rel), "/")
+	if len(parts) > 1 && parts[0] == "images" {
+		return filepath.Join(exportsRoot, filepath.FromSlash(rel))
+	}
+	name := parts[len(parts)-1]
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	if !strings.HasSuffix(stem, "_"+platform) {
+		name = stem + "_" + platform + ext
+	}
+	parts[len(parts)-1] = name
+	return filepath.Join(exportsRoot, filepath.FromSlash(strings.Join(parts, "/")))
 }
 
 // MigrateRootKeys renomeia as chaves de raiz sem plataforma ("part1") para o

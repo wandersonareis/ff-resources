@@ -6,8 +6,10 @@
 //
 // A gravação/leitura é a mesma para TODOS os formatos (json, strings,
 // csv, xlsx e variantes no-dedup): o byte-level é do Formatter recebido,
-// tipicamente vindo do registry (Get). Naming continua decisão do
-// chamador — os helpers de caminho vivem na família (ffx/artifactpaths) e
+// tipicamente vindo do registry (Get). O NAMING canônico do artefato de
+// export também mora aqui (ArtifactNameSpec, naming.go) junto dos
+// formatos: a fachada de cada app só traduz kind/escopo/raiz para a spec e
+// chama ResolveExportPath/ExportText — nenhum app monta nome na mão.
 // SwapExt troca a extensão para o formato pedido.
 package formatters
 
@@ -67,6 +69,54 @@ func NewReader(f Formatter, path string, optsAny ...any) Reader {
 		opts = optionsOf(optsAny[0])
 	}
 	return &artifactReader{f: f, path: path, opts: opts}
+}
+
+// ExportTextRequest é o pedido de escrita de UM artefato de texto: a raiz
+// de exportação do app (já sem subpasta de plataforma), a subpasta interna
+// opcional (ex.: "macrodic"), o nome canônico (ArtifactNameSpec), o formato
+// do registry e a Collection já extraída pelo app.
+type ExportTextRequest struct {
+	Root       string
+	Subdir     string
+	Name       ArtifactNameSpec
+	Format     string
+	Collection dto.Collection
+	Options    Options
+}
+
+// ResolveExportPath devolve o caminho canônico (.json) do artefato:
+// <Root>[/<Subdir>]/<nome>. É a MESMA resolução de ExportText — quem só
+// precisa saber o destino (prompt de sobrescrita, leitura) usa esta função
+// e nunca reconstrói o nome.
+func ResolveExportPath(root, subdir string, name ArtifactNameSpec) (string, error) {
+	fileName, err := name.FileName(".json")
+	if err != nil {
+		return "", err
+	}
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return "", fmt.Errorf("raiz de exportação vazia")
+	}
+	parts := []string{root}
+	if sub := strings.TrimSpace(subdir); sub != "" {
+		parts = append(parts, sub)
+	}
+	parts = append(parts, fileName)
+	return filepath.Join(parts...), nil
+}
+
+// ExportText grava o artefato do pedido e devolve o caminho escrito. A
+// serialização é a do formatter do registry (Get) com as Options dadas.
+func ExportText(req ExportTextRequest) (string, error) {
+	f, ok := Get(req.Format)
+	if !ok {
+		return "", fmt.Errorf("formatter %s não registrado", req.Format)
+	}
+	path, err := ResolveExportPath(req.Root, req.Subdir, req.Name)
+	if err != nil {
+		return "", err
+	}
+	return NewWriter(f, req.Collection, SwapExt(f, path), req.Options).Write()
 }
 
 // NewReaderDefault mantém o contrato antigo (sem opções).

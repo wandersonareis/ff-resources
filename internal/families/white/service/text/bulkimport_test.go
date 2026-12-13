@@ -170,7 +170,7 @@ func TestBulkBinaryKnownFormats(t *testing.T) {
 	}
 }
 
-// TestBulkTextFromEdits: com IncludeEdits, o bulk também valida o texto
+// TestBulkTextFromEdits: com IncludeExports, o bulk também valida o texto
 // exportado/avulso em mods/edits. Sem o opt-in, edits fica de fora.
 func TestBulkTextFromEdits(t *testing.T) {
 	root := setupBulkRoot(t)
@@ -196,7 +196,7 @@ func TestBulkTextFromEdits(t *testing.T) {
 	}
 
 	got, err := (&TextService{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
-		common.TextImportOptions{WriteMods: true, IncludeEdits: true})
+		common.TextImportOptions{WriteMods: true, IncludeExports: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
@@ -773,7 +773,7 @@ func TestBulkPreviewImageFromEditsOptIn(t *testing.T) {
 		t.Fatalf("edits/images entrou sem opt-in: %+v", off)
 	}
 	on, err := svc.PreviewBulkImportWithOptions("part1", BulkModeTextImage, "",
-		common.TextImportOptions{WriteMods: true, IncludeEdits: true})
+		common.TextImportOptions{WriteMods: true, IncludeExports: true})
 	if err != nil {
 		t.Fatalf("PreviewBulkImport com edits: %v", err)
 	}

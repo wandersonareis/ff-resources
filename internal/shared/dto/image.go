@@ -266,7 +266,7 @@ type ImageImportSelection struct {
 	// (translated/images) e "filelist" no import pelo nó. Vazio = data quando
 	// o container existir, senão a visão de baseline do filelist.
 	Source string `json:"source,omitempty"`
-	// Root é a pasta de onde os DDS são lidos (bulk pode usar edits/images ou
+	// Root é a pasta de onde os DDS são lidos (bulk pode usar exports/images ou
 	// translated/images). Vazio = TranslatedImagesRoot(part).
 	Root string `json:"root,omitempty"`
 }

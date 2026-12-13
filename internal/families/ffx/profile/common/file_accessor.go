@@ -27,8 +27,8 @@ func DefaultTranslatedDir(modsRoot string) string {
 }
 
 // DefaultExportsDir deriva a raiz dos artefatos de exportação de uma raiz de
-// mods: <mods>/exports. O caminho é GLOBAL — a subpasta de plataforma é
-// acrescentada por ModsExportsDir.
+// mods: <mods>/exports — pasta ÚNICA, sem subpasta de plataforma (a
+// plataforma vai no nome do arquivo, via shared/artifact.ArtifactNameSpec).
 func DefaultExportsDir(modsRoot string) string {
 	return modslayout.DefaultExportsDir(modsRoot)
 }
@@ -48,15 +48,16 @@ var (
 	//
 	// O texto e os binários de cada plataforma vivem em
 	// <mods>/<plataforma>/{ffx_ps2,ffx_data,ffx-2_data} — no NSW sob
-	// <mods>/nsw/<TITLE_ID>/romfs/…; os artefatos de exportação ficam em
-	// <mods>/exports/<plataforma>: Steam e PS3 têm os MESMOS caminhos
-	// internos com bytes diferentes, então a cópia entre
-	// plataformas/distribuição é um diretório só.
+	// <mods>/nsw/<TITLE_ID>/romfs/…; os artefatos de exportação ficam na
+	// pasta única <mods>/exports, com a plataforma no NOME do arquivo:
+	// Steam e PS3 têm os MESMOS caminhos internos com bytes diferentes,
+	// então a cópia entre plataformas/distribuição é um diretório só e as
+	// duas cópias não colidem pelo sufixo.
 	modsRootConfigured string
 	modsRootForRoot    string
 	// modsExportsRootConfigured é a raiz dos artefatos de exportação
-	// (config ExportsLocation): GLOBAL, igual nas três plataformas — a
-	// separação por plataforma é interna (<raiz>/<plataforma>).
+	// (config ExportsLocation): GLOBAL e única — a separação por
+	// plataforma é do nome do arquivo, não do caminho.
 	modsExportsRootConfigured string
 )
 
@@ -72,8 +73,8 @@ func SetModsRoot(path string) {
 }
 
 // SetModsExportsRoot configura a raiz dos artefatos de exportação (config
-// ExportsLocation). O caminho é GLOBAL (igual nas três plataformas); a
-// subpasta de plataforma continua sendo acrescentada por ModsExportsDir.
+// ExportsLocation). O caminho é GLOBAL e único (igual nas três
+// plataformas); a plataforma entra no nome do arquivo, não no caminho.
 // Vazio volta ao default <mods>/exports.
 func SetModsExportsRoot(root string) {
 	root = strings.TrimSpace(root)
@@ -102,9 +103,8 @@ func ModsRoot() string {
 // No NSW o segmento de BINÁRIO é composto — "nsw/<TITLE_ID>/romfs": o
 // overlay solto só é aplicado pelo jogo/emulador a partir de
 // "<TITLE_ID>/romfs/<caminho interno>" (sem injetar no .vbf), então o
-// prefixo é obrigatório no destino. O segmento de EXPORTAÇÃO continua
-// sendo só "nsw" (exports/nsw), e steam/ps3/ps4 usam o segmento simples
-// nas duas pontas.
+// prefixo é obrigatório no destino. A EXPORTAÇÃO não tem segmento nenhum:
+// pasta única, plataforma no nome do arquivo (…_nsw.json).
 func modsLayout() modslayout.Layout {
 	platform := CurrentPlatform()
 	binarySegment := platform.String()
@@ -127,9 +127,9 @@ func ModsImagesRoot() string {
 	return modsLayout().ImagesDir()
 }
 
-// ModsExportsDir devolve a pasta dos artefatos de exportação de texto da
-// plataforma ativa: <ExportsLocation>/<plataforma>. O caminho configurado é
-// GLOBAL — é a pasta que separa por plataforma.
+// ModsExportsDir devolve a pasta ÚNICA dos artefatos de exportação de
+// texto: a própria ExportsLocation. A plataforma ativa entra no NOME de
+// cada arquivo (shared/artifact.ArtifactNameSpec), nunca na pasta.
 func ModsExportsDir() string {
 	return modsLayout().ExportsDir()
 }

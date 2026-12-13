@@ -314,8 +314,9 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
   mods/                      overlay GLOBAL
     translated/{text,images} artefatos de tradução (portáteis, compartilhados)
     images/                  .dds/.png extraídos (o mesmo nas plataformas)
-    exports/                 artefatos de exportação de texto (global)
-      <plataforma>/          JSON/.strings/CSV/XLSX/PO + macrodic
+    exports/                 artefatos de exportação de texto (pasta única;
+                              JSON/.strings/CSV/XLSX/PO + macrodic, plataforma
+                              no nome do arquivo: …_<plataforma>.<ext>)
     <plataforma>/            steam | ps3 | ps4
       ffx_ps2/…              binários de texto reconstruídos
       ffx_data/… ffx-2_data/…  .dds.phyre compilados (DX11 × GCM × GNM)
@@ -325,10 +326,12 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
   imagens diferem entre Steam/PS3/PS4 e nunca compartilham a mesma raiz. A
   `GameFilesLocation` ativa é a chave da plataforma (Steam **sempre**
   `data/steam`; PS3/PS4 apontam o dump/extração, ou o workspace local).
-  Configs antigas migram uma vez (`LayoutVersion` 2/3/4): a árvore compartilhada
+  Configs antigas migram uma vez (`LayoutVersion` 2/3/4/5): a árvore compartilhada
   `<app>/data/{ffx_ps2,ffx_data,ffx-2_data}` vai para `data/steam`, o mods
-  direto `<mods>/{ffx_ps2,...}` vai para `<mods>/steam` e os binários do NSW
-  em `<mods>/nsw/{...}` vão para `<mods>/nsw/<TITLE_ID>/romfs/{...}`.
+  direto `<mods>/{ffx_ps2,...}` vai para `<mods>/steam`, os binários do NSW
+  em `<mods>/nsw/{...}` vão para `<mods>/nsw/<TITLE_ID>/romfs/{...}` e os
+  artefatos de `exports/<plataforma>/` achatam para a pasta única
+  `exports/`, renomeados com `_<plataforma>` (LayoutVersion 5).
 - **Escrita**: sempre no subtree da plataforma ativa
   (`common.ModsPathFor`/`ModsPathForSource`/`ModsExportsDir`/`ModsImagesRoot`).
   `ModsPathForSource` usa o nome/caixa reais da fonte: solto do PS3
@@ -339,7 +342,8 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
   arquivo solto por cima do container a partir de `<TITLE_ID>/romfs/`. O
   título é resolvido da origem configurada (segmento de 16 hex no caminho
   do dump, colado ou não no `romfs/`); sem título, vale a constante
-  `common.NSWTitleID` (`0100FE500D0CA000`). `exports/nsw` não ganha prefixo.
+  `common.NSWTitleID` (`0100FE500D0CA000`). `exports/` não tem segmento
+  nenhum (pasta única; `…_nsw.json` no nome).
 - **Leitura** (`getModdedFile`/`ResolveModsCIPath`): **somente** o subtree da
   plataforma ativa (`<mods>/<plataforma>/<rel>`; no NSW, o subtree
   `<TITLE_ID>/romfs` acima). Não existe fallback ao layout antigo sem
@@ -352,8 +356,9 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
   chave) e os `.dds/.png` de `images/`. O que é **por plataforma**: os
   binários reconstruídos (`ffx_ps2`), os `.dds.phyre` (`ffx_data`/
   `ffx-2_data`) e os artefatos de `exports/` (gerados sobre o pristine da
-  plataforma — o CONTEÚDO deles é portátil pela chave, o arquivo fica no
-  subtree de quem exportou).
+  plataforma — o CONTEÚDO deles é portátil pela chave; o arquivo sai na
+  pasta única `exports/` com a plataforma no nome, convenção de
+  `shared/artifact.ArtifactNameSpec`, a mesma do FF13).
 - **Layout compartilhado**: a resolução desses caminhos vive em
   `internal/shared/modslayout` (pacote neutro, sem família); o FFX monta o
   `Layout` com `ModsRoot()`/`CurrentPlatform()`/`ExportsLocation`. É o mesmo
@@ -677,9 +682,11 @@ entregam o `dto.Collection` pronto e um `formatters.Options` por chamada:
 - `CheckWrite`: a família injeta a própria trava de escrita (o FFX passa
   `common.CheckWritablePath`; o White não precisa).
 - **Nome por par de idioma**: todo export de texto inclui
-  `_<SOURCE>_<TARGET>` em maiúsculas antes do sufixo de versão/part
-  (`resident_all_localizations_US_BR_part1.json`,
-  `events_all_localizations_US_BR_ffx2.json`). O sufixo é identificação visual;
+  `_<SOURCE>_<TARGET>` em maiúsculas antes do sufixo de versão/part e da
+  **plataforma por último** (`resident_all_localizations_US_BR_part1_ps3.json`,
+  `events_all_localizations_US_BR_ffx2_ps3.json` — convenção única em
+  `shared/artifact.ArtifactNameSpec`; a pasta `exports/` é única e sem
+  subpasta de plataforma). O sufixo é identificação visual;
   a classificação no import usa o metadata do formato (`DocumentInfo`), nunca
   o nome do arquivo. No FFX, escrita sempre usa o nome novo e leitura canônica
   tenta o nome novo antes do antigo (fallback para artefatos existentes).
@@ -721,7 +728,9 @@ concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
   usa a part escolhida no menu, não a aba visível.
 - **Exportar texto**: `part > kind > JSON/Strings/CSV/XLSX/PO` (ou “Todos os
   tipos”, um arquivo por kind). Sai de `data/`, com todos os idiomas, e grava o
-  caminho canônico em `mods/edits` (v2; identidade por chave). Se o destino já
+  caminho canônico em `mods/exports` (v2; identidade por chave; plataforma
+  no nome: `…_<part>_<plataforma>.<ext>`, convenção compartilhada
+  `shared/artifact`). Se o destino já
   existe, o menu pergunta antes de sobrescrever.
 - **Importar texto**: `part > kind > formato` abre o artefato e aplica somente as
   unidades daquele kind (`TextImportOptions.Kinds`; nil/vazio mantém o
@@ -731,7 +740,8 @@ concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
   `rebase`.
 - **Imagens**: sem `.dds.phyre` avulso, o menu aponta arquivos do jogo.
   `Exportar .dds/.png do container` expande os registros de imagem do
-  container/arquivo e grava em `mods/edits/images/<part>[_<sigla>]`; a sigla
+  container/arquivo e grava em `mods/exports/images/<part>[_<sigla>]` (rel
+  preservado, sem marca de plataforma — o DDS é portátil); a sigla
   (`u`/`c` no part1/2, `a`/`v` no part3) vem do filelist aberto e o `<part>`
   sozinho continua neutro. `Importar DDS em imagem` pede o container e o
   `.dds`; o registro é o nome do DDS sem extensão, o par tabela + `.imgb` é
@@ -791,7 +801,7 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   desabilitado.
 - **Import de texto**: lote de `mods/translated/text/<part>` — a varredura é
   RASA (só a raiz da part; subpastas são ignoradas) — além de
-  um arquivo avulso (`mods/edits`, JSON/Strings/CSV/XLSX/PO). O import é por
+  um arquivo avulso (`mods/exports`, JSON/Strings/CSV/XLSX/PO). O import é por
   **chave do ZTR** (`Name`), então é parcial: linhas ausentes preservam a
   tradução atual e linhas com `Source` divergente ainda são aplicadas (com um
   aviso agregado por unidade) — diferente do FFX, que casa por índice. O
@@ -804,8 +814,9 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
 - **Lote sem fontes**: o import em lote não cai para `data/` nem para o
   filelist — as fontes são só `mods/<part>[_<sigla>]`,
   `mods/translated/text/<part>[_<sigla>]` e
-  `mods/translated/images/<part>[_<sigla>]` (mais `mods/edits[/images]` com
-  **Incluir exportados**). Sem nenhum artefato, o modal mostra um estado vazio
+  `mods/translated/images/<part>[_<sigla>]` (mais `mods/exports[/images]` com
+  **Incluir exportados**; a legada `mods/<plat>/edits[/images]` entra como
+  fallback). Sem nenhum artefato, o modal mostra um estado vazio
   por modo (Padrão/Binário/Texto-Imagem), explica que a instalação do jogo
   (filelist/white bin) e `data/` entram apenas como baseline e destino do
   **Inserir**, e mantém o Importar desabilitado. "Selecione uma fonte" só
@@ -873,8 +884,8 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   **binários** de `mods/partN` (o que o import com "Comprimir" gravou),
   **textos** de `mods/translated/text/<part>[_<sigla>]` (só a raiz; subpastas
   ignoradas) e **imagens** de `mods/translated/images/<part>[_<sigla>]`.
-  `mods/edits` (textos exportados/avulsos) e
-  `mods/edits/images/<part>[_<sigla>]` só entram com o checkbox **Incluir
+  `mods/exports` (textos exportados/avulsos) e
+  `mods/exports/images/<part>[_<sigla>]` só entram com o checkbox **Incluir
   exportados** (desmarcado por padrão). Cada variante é uma fonte própria: `u`
   lê `partN_u`, `c` lê `partN_c`, e o neutro lê `partN`; a gravação do binário
   segue o alvo da variante (`mods/<part>[_<sigla>]`). Os formatos de texto são **detectados** e mostrados

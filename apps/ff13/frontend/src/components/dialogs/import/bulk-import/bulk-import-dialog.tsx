@@ -68,8 +68,8 @@ export function BulkImportDialog({
             <BulkImportMode
               mode={bulk.mode}
               onModeChange={bulk.setMode}
-              includeEdits={bulk.includeEdits}
-              onIncludeEditsChange={bulk.setIncludeEdits}
+              includeExports={bulk.includeExports}
+              onIncludeExportsChange={bulk.setIncludeExports}
               skipIdentical={bulk.skipIdentical}
               onSkipIdenticalChange={bulk.setSkipIdentical}
               busy={bulk.busy}
@@ -79,7 +79,7 @@ export function BulkImportDialog({
               <BulkImportEmptyState
                 mode={bulk.mode}
                 version={version}
-                includeEdits={bulk.includeEdits}
+                includeExports={bulk.includeExports}
               />
             ) : null}
 

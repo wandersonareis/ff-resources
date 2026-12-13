@@ -498,11 +498,11 @@ export function listImportSources(
   version: GameVersionId,
   mode: string,
   format: string,
-  includeEdits: boolean,
+  includeExports: boolean,
 ): Promise<dto.ImportSource[] | null> {
   const call = api().listImportSources;
   if (!call) return Promise.resolve(null);
-  return call(version, mode, format, includeEdits);
+  return call(version, mode, format, includeExports);
 }
 
 export function previewBulkImport(

@@ -48,6 +48,11 @@ type Config struct {
 	// `mods/partN`, sem subpasta de plataforma. A migração 0 -> 1 move as
 	// duas árvores para `data/steam/` e `mods/steam/`. Depois disso o
 	// caminho antigo NÃO é mais lido.
+	//
+	// 1 -> 2: os artefatos de exportação saem de mods/<plataforma>/edits/
+	// para a pasta única mods/exports/, com a plataforma no nome do
+	// arquivo de texto (…_<plataforma>.<ext>); imagens vão para
+	// exports/images/ preservando o rel. Binários seguem por plataforma.
 	LayoutVersion int `json:"layoutVersion,omitempty"`
 }
 
@@ -55,7 +60,8 @@ type Config struct {
 //
 // 1 = plataformas uniformes em data/<plataforma> e mods/<plataforma>, com a
 // dimensão disco em data/<plataforma>/diskN/partN onde há multi-disco.
-const CurrentLayoutVersion = 1
+// 2 = exports/ único (sem edits/ por plataforma), plataforma no nome.
+const CurrentLayoutVersion = 2
 
 // Placeholder devolve a config inicial (sem caminhos reais): serve para o
 // arquivo ser criado na primeira execução.
@@ -148,11 +154,17 @@ func Load() (*Config, string, error) {
 		cfg.TargetLanguage = "br"
 	}
 	// Migração de layout: 0 -> 1 move data/partN e mods/partN para as
-	// subpastas de plataforma. Roda uma vez só (o campo é gravado logo
+	// subpastas de plataforma; 1 -> 2 achata mods/<plat>/edits/ na pasta
+	// única mods/exports/. Roda uma vez só (o campo é gravado logo
 	// abaixo) e nunca falha o Load.
 	if cfg.LayoutVersion < CurrentLayoutVersion {
-		MigrateLayout(execDir())
-		MigrateRootKeys(cfg)
+		if cfg.LayoutVersion < 1 {
+			MigrateLayout(execDir())
+			MigrateRootKeys(cfg)
+		}
+		if cfg.LayoutVersion < 2 {
+			MigrateExportsLayout(execDir())
+		}
 		cfg.LayoutVersion = CurrentLayoutVersion
 		if err := Save(path, cfg); err != nil {
 			return cfg, path, nil

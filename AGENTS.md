@@ -314,12 +314,18 @@ duplicar diagnóstico.
   obrigatório: sem injetar no `.vbf`, o Switch só aplica o arquivo solto a
   partir de `<TITLE_ID>/romfs/<caminho interno>`; o título sai da pasta do
   dump configurada e, sem título no caminho, vale a constante
-  `common.NSWTitleID` = `0100FE500D0CA000`; `exports/nsw` não ganha o
-  prefixo). `<mods>/translated` e `<mods>/images` compartilhados; artefatos de
-  exportação em `<mods>/exports/<plataforma>` (config `ExportsLocation`,
-  global). **Não há fallback ao layout antigo** (`<game>/mods/<rel>` ou
+  `common.NSWTitleID` = `0100FE500D0CA000`). `<mods>/translated` e
+  `<mods>/images` compartilhados; artefatos de exportação na pasta **única**
+  `<mods>/exports` (config `ExportsLocation`, global) — **sem subpasta de
+  plataforma**: a plataforma vai no NOME do arquivo de texto
+  (`…_<plataforma>.<ext>`, convenção de `shared/artifact.ArtifactNameSpec`,
+  a mesma do FF13 saindo de `mods/exports/`). Imagens (DDS) nunca levam
+  plataforma no nome/caminho — são portáteis entre plataformas.
+  **Não há fallback ao layout antigo de binários** (`<game>/mods/<rel>` ou
   `<mods>/<rel>` sem plataforma): o `LayoutVersion` 3 migra o mods direto para
-  `<mods>/steam` uma vez e o 4 migra os binários do NSW para sob o título.
+  `<mods>/steam` uma vez, o 4 migra os binários do NSW para sob o título e
+  o 5 achata `exports/<plataforma>/` renomeando com `_<plataforma>` (a
+  leitura de artefatos mantém fallback para os nomes/pastas antigos).
 - O import de texto edita só o slot `us` e grava **apenas o binário `us`** de
   cada entrada (events/eventtable/objects/macro/lockit). O repack copia
   arquivos soltos (LocKit do PS3) para ao lado do(s) PSARC(s) com a caixa

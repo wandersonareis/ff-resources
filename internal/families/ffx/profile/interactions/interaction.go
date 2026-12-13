@@ -40,8 +40,8 @@ func resolveTranslatePath(config IAppConfig, modsRoot string) string {
 }
 
 // resolveExportsPath resolve a raiz dos artefatos de exportação
-// (config ExportsLocation). O caminho é GLOBAL — a subpasta da plataforma é
-// acrescentada por common.ModsExportsDir.
+// (config ExportsLocation). O caminho é GLOBAL e único — a plataforma vai
+// no nome do arquivo, não numa subpasta.
 func resolveExportsPath(config IAppConfig, modsRoot string) string {
 	if config != nil {
 		if path := config.GetLocation("ExportsLocation"); path != "" {

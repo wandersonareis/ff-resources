@@ -213,21 +213,21 @@ func TestExportBaseName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "event_azit0000_all_localizations_US_BR_ffx.json" {
+	if got != "event_azit0000_all_localizations_US_BR_ffx_steam.json" {
 		t.Errorf("events: %q", got)
 	}
 	got, err = ExportBaseName(services.KindObjects, common.GameVersionFFX2, "command", FormatStrings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "command_all_localizations_US_BR_ffx2.strings" {
+	if got != "command_all_localizations_US_BR_ffx2_steam.strings" {
 		t.Errorf("objects: %q", got)
 	}
 	got, err = ExportBaseName(services.KindMacro, common.GameVersionFFX, "chunk_00", FormatJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != "macro_dictionary_all_localizations_US_BR_ffx.json" {
+	if got != "macro_dictionary_all_localizations_US_BR_ffx_steam.json" {
 		t.Errorf("macro: %q", got)
 	}
 }
@@ -356,7 +356,7 @@ func TestExportTextEvents(t *testing.T) {
 	if o.Status != StatusWritten {
 		t.Fatalf("status = %v (%s)", o.Status, o.Reason)
 	}
-	if filepath.Base(o.Output) != "event_azit0000_all_localizations_US_BR_ffx.json" {
+	if filepath.Base(o.Output) != "event_azit0000_all_localizations_US_BR_ffx_steam.json" {
 		t.Errorf("nome canônico = %q", filepath.Base(o.Output))
 	}
 	if _, err := os.Stat(o.Output); err != nil {
@@ -708,7 +708,7 @@ func TestExportTextoLivreDentroDaArvore(t *testing.T) {
 	if o.Status != StatusWritten {
 		t.Fatalf("status = %v (%s), esperado gravado", o.Status, o.Reason)
 	}
-	want := filepath.Join(filepath.Dir(inner), "event_azit0000_all_localizations_US_BR_ffx.json")
+	want := filepath.Join(filepath.Dir(inner), "event_azit0000_all_localizations_US_BR_ffx_steam.json")
 	if o.Output != want {
 		t.Errorf("saída = %q, esperado %q", o.Output, want)
 	}

@@ -25,7 +25,8 @@ type AppConfigSnapshot struct {
 	ModsLocation      string `json:"mods_location"`
 	TranslateLocation string `json:"translate_location"`
 	// ExportsLocation é a raiz GLOBAL dos artefatos de exportação de texto:
-	// <exports>/<plataforma> (JSON/.strings/CSV/XLSX/PO e macrodic).
+	// a pasta única <exports> (JSON/.strings/CSV/XLSX/PO e macrodic; a
+	// plataforma vai no nome do arquivo).
 	ExportsLocation string `json:"exports_location"`
 	GameExeLocation string `json:"game_exe_location"`
 	EnableMods      bool   `json:"enable_mods"`

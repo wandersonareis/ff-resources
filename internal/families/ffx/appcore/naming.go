@@ -22,6 +22,7 @@ import (
 
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
+	formatters "ffresources/internal/shared/artifact"
 )
 
 // Prefixos por operação — a identidade de origem num directory listing.
@@ -45,21 +46,29 @@ func ExportBaseName(kind string, version common.GameVersion, key string, format 
 	if err != nil {
 		return "", err
 	}
-	var base string
+	// A convenção do nome é a do núcleo compartilhado
+	// (shared/artifact.ArtifactNameSpec) — aqui só se traduz kind/chave
+	// para base/escopo; versão e plataforma ativa entram pelos campos
+	// próprios, plataforma por último como em exports/.
+	spec := formatters.ArtifactNameSpec{
+		LangSuffix: langSuffix,
+		Qualifiers: []string{strings.TrimPrefix(version.Suffix(), "_")},
+		Platform:   common.CurrentPlatform().String(),
+	}
 	switch kind {
 	case services.KindEvents:
-		base = "event_" + key + "_all_localizations" + langSuffix
+		spec.Base, spec.IDs = "event", []string{key}
 	case services.KindMacro:
 		// O container é um artefato só por localização (todos os chunks).
-		base = "macro_dictionary_all_localizations" + langSuffix
+		spec.Base = "macro_dictionary"
 	case services.KindHelp:
-		base = "help_" + key + "_all_localizations" + langSuffix
+		spec.Base, spec.IDs = "help", []string{key}
 	default:
 		// objects/lockit/battletext/cloud/tutorial/menumain: a chave da
 		// Collection é o basename do arquivo (ou o id do layout).
-		base = key + "_all_localizations" + langSuffix
+		spec.Base = key
 	}
-	return common.WithVersionSuffixFor(base+format.Ext(), version), nil
+	return spec.FileName(format.Ext())
 }
 
 // ExportOutputPath resolve o destino do export ao lado da entrada, com a

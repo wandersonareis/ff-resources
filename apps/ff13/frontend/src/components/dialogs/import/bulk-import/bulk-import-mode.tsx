@@ -3,16 +3,16 @@ import { type BulkMode, MODE_LABELS } from './bulk-import-labels';
 export function BulkImportMode({
   mode,
   onModeChange,
-  includeEdits,
-  onIncludeEditsChange,
+  includeExports,
+  onIncludeExportsChange,
   skipIdentical,
   onSkipIdenticalChange,
   busy,
 }: {
   mode: BulkMode;
   onModeChange: (mode: BulkMode) => void;
-  includeEdits: boolean;
-  onIncludeEditsChange: (value: boolean) => void;
+  includeExports: boolean;
+  onIncludeExportsChange: (value: boolean) => void;
   skipIdentical: boolean;
   onSkipIdenticalChange: (value: boolean) => void;
   busy: boolean;
@@ -47,15 +47,15 @@ export function BulkImportMode({
           <input
             type="checkbox"
             className="mt-0.5 accent-primary"
-            checked={includeEdits}
+            checked={includeExports}
             disabled={busy}
-            onChange={(event) => onIncludeEditsChange(event.target.checked)}
+            onChange={(event) => onIncludeExportsChange(event.target.checked)}
           />
           <span>
-            <span className="font-medium">Incluir exportados (mods/edits)</span>
+            <span className="font-medium">Incluir exportados (mods/exports)</span>
             <span className="block text-xs text-muted-foreground">
-              Textos de <code>mods/edits</code> e DDS de <code>mods/edits/images</code>. Desmarcado,
-              o lote usa só <code>translated/</code>.
+              Textos de <code>mods/exports</code> e DDS de <code>mods/exports/images</code>.
+              Desmarcado, o lote usa só <code>translated/</code>.
             </span>
           </span>
         </label>

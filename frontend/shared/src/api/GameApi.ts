@@ -190,7 +190,7 @@ export interface GameApi {
     version: string,
     mode: string,
     format: string,
-    includeEdits: boolean,
+    includeExports: boolean,
   ): Promise<any[] | null>;
   previewBulkImport?(version: string, mode: string, format: string, options?: any): Promise<any>;
   importBulk?(version: string, mode: string, format: string, options?: any): Promise<any>;

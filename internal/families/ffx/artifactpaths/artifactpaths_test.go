@@ -36,7 +36,9 @@ func TestDefaultEventsJSONPathPrefersNewAndFallsBack(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newPath := filepath.Join(exports, common.WithVersionSuffixFor("events_all_localizations"+current+".json", common.GameVersionFFX))
+	// Canônico novo: plataforma (steam, o default do processo) por último,
+	// antes da extensão — preferência sobre qualquer legado.
+	newPath := filepath.Join(exports, "events_all_localizations"+current+"_ffx_steam.json")
 	if err := os.WriteFile(newPath, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}

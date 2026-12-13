@@ -102,8 +102,8 @@ export const ff13Api: GameApi = {
     text.PreviewImport(path, version, options) as Promise<any>,
   previewImportTranslated: (version, kinds, _format) =>
     text.PreviewImportTranslated(version, kinds) as Promise<any>,
-  listImportSources: (version, mode, format, includeEdits) =>
-    text.ListImportSources(version, mode, format, includeEdits),
+  listImportSources: (version, mode, format, includeExports) =>
+    text.ListImportSources(version, mode, format, includeExports),
   previewSavePrune: async () => [],
   countChangedTexts: async () => 0,
   searchTextEntries: (version, query) => text.SearchTextEntries(version, query) as Promise<any>,
@@ -173,11 +173,11 @@ export const ff13Api: GameApi = {
       return path;
     }
     // O export já inclui <part>[_<sigla>]; o destino escolhido é a raiz DA
-    // PART. Removemos "…/edits/images/<part>[_<sigla>]/" e recompomos sob
+    // PART. Removemos "…/exports/images/<part>[_<sigla>]/" e recompomos sob
     // destRoot; a sigla vira uma subpasta para não colidir com o neutro.
-    const match = path.match(/[\\/]edits[\\/]images[\\/]([^\\/]+)[\\/](.*)$/);
+    const match = path.match(/[\\/]exports[\\/]images[\\/]([^\\/]+)[\\/](.*)$/);
     const partDir = match?.[1] ?? '';
-    const inside = match?.[2] ?? path.replace(/^.*[\\/]edits[\\/]images[\\/][^\\/]+[\\/]/, '');
+    const inside = match?.[2] ?? path.replace(/^.*[\\/]exports[\\/]images[\\/][^\\/]+[\\/]/, '');
     const variant = /_([a-z])$/.exec(partDir)?.[1] ?? '';
     const sep = destRoot.includes('\\') ? '\\' : '/';
     const rel = variant ? `${variant}${sep}${inside}` : inside;

@@ -31,7 +31,7 @@ export interface AppConfig {
   /** Raiz dos artefatos/binários de tradução (translated/ e <plataforma>/). */
   modsLocation: string;
   translateLocation: string;
-  /** Raiz GLOBAL dos artefatos de exportação (<exports>/<plataforma>). */
+  /** Raiz GLOBAL dos artefatos de exportação (pasta única <exports>). */
   exportsLocation: string;
   gameExeLocation: string;
   enableMods: boolean;

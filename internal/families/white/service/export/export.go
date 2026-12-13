@@ -19,6 +19,7 @@ import (
 	"ffresources/internal/shared/progress"
 
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
@@ -576,57 +577,66 @@ func ArtifactOptions(langs []string) formatters.Options {
 }
 
 // writeArtifact grava a Collection no caminho canônico do escopo, com a
-// extensão do formato pedido.
+// extensão do formato pedido, via núcleo compartilhado (ExportText).
 func writeArtifact(part, kind string, ids []string, c dto.Collection, format string, langs []string) (string, error) {
-	f, ok := formatters.Get(format)
-	if !ok {
-		return "", fmt.Errorf("formatter %s não registrado", format)
-	}
-	path, err := ExportArtifactPath(part, kind, ids)
+	spec, err := exportArtifactSpec(part, kind, ids)
 	if err != nil {
 		return "", err
 	}
-	return formatters.NewWriter(f, c, formatters.SwapExt(f, path), ArtifactOptions(langs)).Write()
+	root, err := config.ExportsRoot()
+	if err != nil {
+		return "", err
+	}
+	return formatters.ExportText(formatters.ExportTextRequest{
+		Root: root, Name: spec, Format: format,
+		Collection: c, Options: ArtifactOptions(langs),
+	})
 }
 
-// ExportArtifactPath resolve o caminho do artefato: a pasta edits/ fica na
-// RAIZ dos mods (fora da árvore que o jogo lê) e a PART entra no nome —
-// um subconjunto nunca pode sobrescrever o artefato completo do tradutor.
-//
-// O KIND entra no nome: cada família de texto tem o seu artefato, então
-// "resident" e "event" nunca colidem no mesmo arquivo.
-//
-//	tudo do kind (ids vazio) → resident_all_localizations_<US_BR>_<part>.<ext>
-//	1 entrada                → resident_<id>_all_localizations_<US_BR>_<part>.<ext>
-//	N entradas               → resident_sel_<n>_<id1>_all_localizations_<US_BR>_<part>.<ext>
-//
-// kind vazio ou "ztr" (o conjunto antigo, todos os kinds) usa o prefixo
-// "text" — que é o nome que os artefatos antigos já têm.
-func ExportArtifactPath(part, kind string, ids []string) (string, error) {
-	modsRoot, err := config.DataRoot("mods")
-	if err != nil {
-		return "", err
-	}
-	edits := filepath.Join(modsRoot, "edits")
-	if err := os.MkdirAll(edits, 0o755); err != nil {
-		return "", fmt.Errorf("criando pasta de edits: %w", err)
-	}
-	part = config.NormalizePart(part)
-	prefix := sanitizeExportKind(kind)
+// exportArtifactSpec traduz part/kind/ids do FF13 para a spec compartilhada:
+// base = kind (família física do texto), qualificador = part, plataforma =
+// subpasta de dados da plataforma ativa (steam/ps3/x360). O formato do nome
+// é do núcleo (shared/artifact.ArtifactNameSpec) — idêntico nos apps.
+func exportArtifactSpec(part, kind string, ids []string) (formatters.ArtifactNameSpec, error) {
 	langSuffix, err := formatters.LanguagePairSuffix(config.DefaultLanguage(), config.TargetLanguage())
 	if err != nil {
+		return formatters.ArtifactNameSpec{}, err
+	}
+	return formatters.ArtifactNameSpec{
+		Base:       sanitizeExportKind(kind),
+		IDs:        ids,
+		LangSuffix: langSuffix,
+		Qualifiers: []string{config.NormalizePart(part)},
+		Platform:   common.DataSubdir(config.Platform()),
+	}, nil
+}
+
+// ExportArtifactPath resolve o caminho do artefato na pasta ÚNICA exports/
+// da raiz dos mods (fora da árvore que o jogo lê, SEM subpasta de
+// plataforma — a plataforma vai no nome). A PART entra como qualificador e
+// o KIND é a base: cada família de texto tem o seu artefato, então
+// "resident" e "event" nunca colidem no mesmo arquivo, e um subconjunto
+// nunca pode sobrescrever o artefato completo do tradutor.
+//
+//	tudo do kind (ids vazio) → resident_all_localizations_<US_BR>_<part>_<plat>.<ext>
+//	1 entrada                → resident_<id>_all_localizations_<US_BR>_<part>_<plat>.<ext>
+//	N entradas               → resident_sel_<n>_<id1>_all_localizations_<US_BR>_<part>_<plat>.<ext>
+//
+// kind vazio ou "ztr" (o conjunto antigo, todos os kinds) usa a base
+// "text" — que é o nome que os artefatos antigos já têm.
+func ExportArtifactPath(part, kind string, ids []string) (string, error) {
+	root, err := config.ExportsRoot()
+	if err != nil {
 		return "", err
 	}
-	var name string
-	switch len(ids) {
-	case 0:
-		name = fmt.Sprintf("%s_all_localizations%s_%s.json", prefix, langSuffix, part)
-	case 1:
-		name = fmt.Sprintf("%s_%s_all_localizations%s_%s.json", prefix, sanitizeExportID(ids[0]), langSuffix, part)
-	default:
-		name = fmt.Sprintf("%s_sel_%d_%s_all_localizations%s_%s.json", prefix, len(ids), sanitizeExportID(ids[0]), langSuffix, part)
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		return "", fmt.Errorf("criando pasta de exports: %w", err)
 	}
-	return filepath.Join(edits, name), nil
+	spec, err := exportArtifactSpec(part, kind, ids)
+	if err != nil {
+		return "", err
+	}
+	return formatters.ResolveExportPath(root, "", spec)
 }
 
 // sanitizeExportKind normaliza o kind para o nome do arquivo: o kind novo

@@ -33,7 +33,7 @@ export function useBulkImport({
   });
   // Fontes do lote. edits é opt-in: a pasta de exportação não deve entrar por
   // engano no import de tradução.
-  const [includeEdits, setIncludeEdits] = useState(false);
+  const [includeExports, setIncludeExports] = useState(false);
   // null = binding antigo sem detector (fluxo legado, sem seletor).
   const [detectedSources, setDetectedSources] = useState<dto.ImportSource[] | null>(null);
   const [sources, setSources] = useState<string[] | null>(null);
@@ -63,7 +63,7 @@ export function useBulkImport({
   useEffect(() => {
     if (!open) {
       setSelectedFormat('');
-      setIncludeEdits(false);
+      setIncludeExports(false);
       setDetectedSources(null);
       setSources(null);
       sourcesInitialized.current = false;
@@ -81,7 +81,7 @@ export function useBulkImport({
       return;
     }
     let cancelled = false;
-    void listImportSources(version, mode, selectedFormat, includeEdits)
+    void listImportSources(version, mode, selectedFormat, includeExports)
       .then((list) => {
         if (cancelled) return;
         setDetectedSources(list);
@@ -103,7 +103,7 @@ export function useBulkImport({
     return () => {
       cancelled = true;
     };
-  }, [open, version, mode, selectedFormat, includeEdits]);
+  }, [open, version, mode, selectedFormat, includeExports]);
 
   useEffect(() => {
     if (!open || report !== null) return;
@@ -122,7 +122,7 @@ export function useBulkImport({
       ...options,
       ...(sources !== null ? { sources } : {}),
       skip_identical: skipIdentical,
-      include_edits: includeEdits,
+      include_exports: includeExports,
     })
       .then((p) => {
         if (cancelled) return;
@@ -142,7 +142,17 @@ export function useBulkImport({
     return () => {
       cancelled = true;
     };
-  }, [open, mode, version, selectedFormat, options, report, includeEdits, skipIdentical, sources]);
+  }, [
+    open,
+    mode,
+    version,
+    selectedFormat,
+    options,
+    report,
+    includeExports,
+    skipIdentical,
+    sources,
+  ]);
 
   // Se o formato escolhido sumir da detecção (ex.: checkbox edits mudou),
   // limpa a seleção para o usuário escolher de novo.
@@ -219,7 +229,7 @@ export function useBulkImport({
         ...options,
         ...(sources !== null ? { sources } : {}),
         skip_identical: skipIdentical,
-        include_edits: includeEdits,
+        include_exports: includeExports,
         ...(resolution ? { filelist_conflict_resolution: resolution } : {}),
       });
       const issues = result.issues ?? [];
@@ -251,8 +261,8 @@ export function useBulkImport({
     setMode,
     options,
     setOptions,
-    includeEdits,
-    setIncludeEdits,
+    includeExports,
+    setIncludeExports,
     detectedSources,
     sources,
     toggleSource,

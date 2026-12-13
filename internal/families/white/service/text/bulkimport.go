@@ -155,20 +155,33 @@ type bulkTextArtifact struct {
 	Root string // raiz da varredura
 }
 
-// detectBulkTextFormats conta os formatos de texto presentes nas fontes do
-// lote, SEM parsear os artefatos. A varredura é RASA: só os arquivos
-// diretamente na raiz (translated/text/<part> e, com includeEdits, edits/).
-func detectBulkTextFormats(part string, includeEdits bool) ([]dto.BulkTextFormat, error) {
-	return detectBulkTextFormatsVariant(part, core.SourceNeutral, includeEdits)
+// exportScanRoots são as raízes dos artefatos avulsos do app varridas pelo
+// opt-in do lote: a exports/ nova primeiro e a edits/ legada
+// (mods/<plataforma>/edits) como fallback enquanto houver arquivo antigo
+// sem a migração de layout.
+func exportScanRoots() []string {
+	roots := []string{}
+	if exports, err := config.ExportsRoot(); err == nil {
+		roots = append(roots, exports)
+	}
+	if mods, err := config.DataRoot("mods"); err == nil {
+		roots = append(roots, filepath.Join(mods, "edits"))
+	}
+	return roots
 }
 
-func detectBulkTextFormatsVariant(part, variant string, includeEdits bool) ([]dto.BulkTextFormat, error) {
+// detectBulkTextFormats conta os formatos de texto presentes nas fontes do
+// lote, SEM parsear os artefatos. A varredura é RASA: só os arquivos
+// diretamente na raiz (translated/text/<part> e, com includeExports, exports/).
+func detectBulkTextFormats(part string, includeExports bool) ([]dto.BulkTextFormat, error) {
+	return detectBulkTextFormatsVariant(part, core.SourceNeutral, includeExports)
+}
+
+func detectBulkTextFormatsVariant(part, variant string, includeExports bool) ([]dto.BulkTextFormat, error) {
 	part = config.NormalizePart(part)
 	roots := []string{core.TranslatedTextRootVariant(part, variant)}
-	if includeEdits {
-		if mods, err := config.DataRoot("mods"); err == nil {
-			roots = append(roots, filepath.Join(mods, "edits"))
-		}
+	if includeExports {
+		roots = append(roots, exportScanRoots()...)
 	}
 	type acc struct {
 		files  int
@@ -207,21 +220,19 @@ func detectBulkTextFormatsVariant(part, variant string, includeEdits bool) ([]dt
 // bulkTextFiles devolve os artefatos do formato ESCOLHIDO. format vazio =
 // nenhum formato selecionado: o lote não lê texto (a UI pede a escolha).
 // A varredura é RASA em cada raiz: translated/text/<part> e, só com
-// includeEdits, mods/edits.
-func bulkTextFiles(part, format string, includeEdits bool) (files []bulkTextArtifact, other int, err error) {
-	return bulkTextFilesVariant(part, core.SourceNeutral, format, includeEdits)
+// includeExports, a pasta exports/ (com a edits/ legada como fallback).
+func bulkTextFiles(part, format string, includeExports bool) (files []bulkTextArtifact, other int, err error) {
+	return bulkTextFilesVariant(part, core.SourceNeutral, format, includeExports)
 }
 
-func bulkTextFilesVariant(part, variant, format string, includeEdits bool) (files []bulkTextArtifact, other int, err error) {
+func bulkTextFilesVariant(part, variant, format string, includeExports bool) (files []bulkTextArtifact, other int, err error) {
 	if format == "" {
 		return nil, 0, nil
 	}
 	part = config.NormalizePart(part)
 	roots := []string{core.TranslatedTextRootVariant(part, variant)}
-	if includeEdits {
-		if mods, err := config.DataRoot("mods"); err == nil {
-			roots = append(roots, filepath.Join(mods, "edits"))
-		}
+	if includeExports {
+		roots = append(roots, exportScanRoots()...)
 	}
 	mods, _ := config.DataRoot("mods")
 	for _, root := range roots {
@@ -256,7 +267,7 @@ func bulkTextFilesVariant(part, variant, format string, includeEdits bool) (file
 // O Metadata.Key é a autoridade; uma entrada que declara outra part fica de
 // fora mesmo estando na pasta ativa.
 func (s *TextService) bulkTextItems(part, format string, opts common.TextImportOptions) (items []dto.TextValidateItem, other, ignoredLanguage int, warnings, errs []string, err error) {
-	files, other, err := bulkTextFilesVariant(part, opts.SourceVariant, format, opts.IncludeEdits)
+	files, other, err := bulkTextFilesVariant(part, opts.SourceVariant, format, opts.IncludeExports)
 	if err != nil {
 		return nil, 0, 0, nil, nil, err
 	}
@@ -318,19 +329,23 @@ func (s *TextService) bulkTextItems(part, format string, opts common.TextImportO
 }
 
 // bulkImageItems varre a pasta de tradução da variante
-// (mods/translated/images/<part>[_<sigla>]). mods/edits/images/<part>[_<sigla>]
-// (exports do app) só entra com includeEdits; nesse caso translated tem
-// precedência no dedupe.
-func (s *TextService) bulkImageItems(part, variant string, includeEdits bool) ([]dto.ImageValidateItem, error) {
+// (mods/translated/images/<part>[_<sigla>]). A pasta de exports de imagem
+// do app (mods/exports/images/<part>[_<sigla>], com a legada
+// mods/<plat>/edits/images como fallback) só entra com includeExports;
+// nesse caso translated tem precedência no dedupe.
+func (s *TextService) bulkImageItems(part, variant string, includeExports bool) ([]dto.ImageValidateItem, error) {
 	part = config.NormalizePart(part)
 	v, err := core.NormalizeImageVariant(part, variant)
 	if err != nil {
 		return nil, err
 	}
 	roots := []string{core.TranslatedImagesRootVariant(part, v)}
-	if includeEdits {
-		if edits, eerr := core.ImageExportRootVariant(part, v); eerr == nil {
-			roots = append(roots, edits)
+	if includeExports {
+		if exports, eerr := core.ImageExportRootVariant(part, v); eerr == nil {
+			roots = append(roots, exports)
+		}
+		if legacy, lerr := core.LegacyImageExportRootVariant(part, v); lerr == nil {
+			roots = append(roots, legacy)
 		}
 	}
 	seen := map[string]bool{}
@@ -374,7 +389,7 @@ func (s *TextService) previewBulkImportOne(part, mode, textFormat string, opts c
 	}
 	mode = normalizeBulkMode(mode)
 	format := normalizeBulkTextFormat(textFormat)
-	formats, ferr := detectBulkTextFormatsVariant(part, opts.SourceVariant, opts.IncludeEdits)
+	formats, ferr := detectBulkTextFormatsVariant(part, opts.SourceVariant, opts.IncludeExports)
 	if ferr != nil {
 		return common.BulkImportPreview{}, ferr
 	}
@@ -469,8 +484,8 @@ func (s *TextService) previewBulkImportOne(part, mode, textFormat string, opts c
 	}
 	out.Texts = len(allTextUnits)
 
-	// ---- IMAGEM: translated/images; edits/images só com IncludeEdits ----
-	imageItems, err := s.bulkImageItems(part, opts.SourceVariant, opts.IncludeEdits)
+	// ---- IMAGEM: translated/images; exports/images só com IncludeExports ----
+	imageItems, err := s.bulkImageItems(part, opts.SourceVariant, opts.IncludeExports)
 	if err != nil {
 		return out, err
 	}
@@ -733,7 +748,7 @@ func (s *TextService) importBulkOne(part, mode, textFormat string, opts common.T
 	}
 	// O formato é uma ESCOLHA explícita: sem seleção não há fallback. Se há
 	// texto disponível, o lote não adivinha qual formato o usuário quer.
-	formats, ferr := detectBulkTextFormatsVariant(part, opts.SourceVariant, opts.IncludeEdits)
+	formats, ferr := detectBulkTextFormatsVariant(part, opts.SourceVariant, opts.IncludeExports)
 	if ferr != nil {
 		return res, ferr
 	}
@@ -804,7 +819,7 @@ func (s *TextService) importBulkOne(part, mode, textFormat string, opts common.T
 				compatible[v.UnitID] = true
 			}
 		}
-		planArtifacts, _, ferr := bulkTextFilesVariant(part, opts.SourceVariant, format, opts.IncludeEdits)
+		planArtifacts, _, ferr := bulkTextFilesVariant(part, opts.SourceVariant, format, opts.IncludeExports)
 		if ferr != nil {
 			return res, ferr
 		}
@@ -857,7 +872,7 @@ func (s *TextService) importBulkOne(part, mode, textFormat string, opts common.T
 	}
 
 	// ---- IMAGEM ----
-	imageItems, err := s.bulkImageItems(part, opts.SourceVariant, opts.IncludeEdits)
+	imageItems, err := s.bulkImageItems(part, opts.SourceVariant, opts.IncludeExports)
 	if err != nil {
 		return res, err
 	}

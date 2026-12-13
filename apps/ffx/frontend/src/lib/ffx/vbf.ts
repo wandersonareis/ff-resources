@@ -302,8 +302,8 @@ export function selectVbfImageExtractDir(): Promise<string> {
 }
 
 /**
- * Exporta os kinds de TEXTO da seleção em JSON, .strings, CSV ou XLSX — mesmo lugar
- * (mods/edits) e convenção do export de data/.
+ * Exporta os kinds de TEXTO da seleção em JSON, .strings, CSV ou XLSX — ao lado do
+ * arquivo, no nome canônico compartilhado (com a plataforma no nome).
  */
 export function exportVbfSelection(
   root: string,

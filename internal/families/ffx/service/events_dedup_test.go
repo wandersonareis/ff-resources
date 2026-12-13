@@ -190,7 +190,7 @@ func TestEventsExportPathScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bulk: %v", err)
 	}
-	if filepath.Base(bulk) != "events_all_localizations_US_BR_ffx2.json" {
+	if filepath.Base(bulk) != "events_all_localizations_US_BR_ffx2_steam.json" {
 		t.Fatalf("bulk: %s", bulk)
 	}
 
@@ -198,7 +198,7 @@ func TestEventsExportPathScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("single: %v", err)
 	}
-	if filepath.Base(single) != "event_azit0000_all_localizations_US_BR_ffx2.json" {
+	if filepath.Base(single) != "event_azit0000_all_localizations_US_BR_ffx2_steam.json" {
 		t.Fatalf("single: %s", single)
 	}
 
@@ -206,7 +206,7 @@ func TestEventsExportPathScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sel: %v", err)
 	}
-	if filepath.Base(sel) != "events_sel_3_dnfr0100_all_localizations_US_BR_ffx2.json" {
+	if filepath.Base(sel) != "events_sel_3_dnfr0100_all_localizations_US_BR_ffx2_steam.json" {
 		t.Fatalf("sel: %s", sel)
 	}
 	if sel == bulk {
@@ -226,7 +226,7 @@ func TestMacroExportPathScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("full: %v", err)
 	}
-	if filepath.Base(full) != "macro_dictionary_all_localizations_US_BR_ffx2.json" {
+	if filepath.Base(full) != "macro_dictionary_all_localizations_US_BR_ffx2_steam.json" {
 		t.Fatalf("full: %s", full)
 	}
 
@@ -234,7 +234,7 @@ func TestMacroExportPathScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("chunk: %v", err)
 	}
-	if filepath.Base(chunk) != "macro_chunk_03_all_localizations_US_BR_ffx2.json" {
+	if filepath.Base(chunk) != "macro_chunk_03_all_localizations_US_BR_ffx2_steam.json" {
 		t.Fatalf("chunk: %s", chunk)
 	}
 
@@ -242,7 +242,7 @@ func TestMacroExportPathScopes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sel: %v", err)
 	}
-	if filepath.Base(sel) != "macro_sel_2_chunk_03_all_localizations_US_BR_ffx2.json" {
+	if filepath.Base(sel) != "macro_sel_2_chunk_03_all_localizations_US_BR_ffx2_steam.json" {
 		t.Fatalf("sel: %s", sel)
 	}
 	if sel == full || chunk == full {

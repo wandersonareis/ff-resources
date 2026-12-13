@@ -15,7 +15,7 @@
 // demais.
 //
 // O layout de mods é POR PLATAFORMA (<mods>/<plataforma>/{ffx_ps2,ffx_data,
-// ffx-2_data}, com os artefatos (exports/<plataforma>, translated, images)
+// ffx-2_data}, com os artefatos (exports, translated, images)
 // fora do subtree do jogo): `-mods` aceita o ModsRoot (o subtree do PS3 é achado
 // sozinho) ou o subtree da plataforma já apontado; `-platform` força qual
 // subtree usar.

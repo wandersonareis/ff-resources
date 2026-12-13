@@ -213,11 +213,11 @@ export async function ListImportSources(
   version: unknown,
   mode: string,
   format: string,
-  includeEdits: boolean,
+  includeExports: boolean,
 ): Promise<any[] | null> {
   const svc = ff13 as any;
   if (typeof svc.ListImportSources !== 'function') return null;
-  return svc.ListImportSources(partOf(version), mode, format, includeEdits);
+  return svc.ListImportSources(partOf(version), mode, format, includeExports);
 }
 
 /** Sumário do bulk (binários em mods/<part> + texto + imagens). */

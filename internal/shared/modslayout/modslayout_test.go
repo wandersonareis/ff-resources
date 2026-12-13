@@ -24,16 +24,16 @@ func TestLayoutDefaultPaths(t *testing.T) {
 	if got, want := l.ExportsRoot(), filepath.Join(root, ExportsDir); got != want {
 		t.Fatalf("ExportsRoot = %q, esperado %q", got, want)
 	}
-	if got, want := l.ExportsDir(), filepath.Join(root, ExportsDir, "ps3"); got != want {
-		t.Fatalf("ExportsDir = %q, esperado %q", got, want)
+	if got, want := l.ExportsDir(), filepath.Join(root, ExportsDir); got != want {
+		t.Fatalf("ExportsDir = %q, esperado %q (sem subpasta de plataforma)", got, want)
 	}
 	if got, want := l.PathFor(`ffx_ps2/ffx/master/a.bin`), filepath.Join(root, "ps3", "ffx_ps2", "ffx", "master", "a.bin"); got != want {
 		t.Fatalf("PathFor = %q, esperado %q", got, want)
 	}
 }
 
-// A raiz de exportação configurada é GLOBAL: o mesmo root serve as três
-// plataformas e a separação acontece na subpasta (é ela que muda).
+// A raiz de exportação configurada é GLOBAL e ÚNICA: o mesmo root (sem
+// subpasta) serve todas as plataformas — quem separa é o nome do arquivo.
 func TestLayoutReportsGlobalExportsRoot(t *testing.T) {
 	root := filepath.Join(t.TempDir(), FolderName)
 	exports := filepath.Join(t.TempDir(), "exports-custom")
@@ -46,17 +46,17 @@ func TestLayoutReportsGlobalExportsRoot(t *testing.T) {
 	if got := ps4.ExportsRoot(); got != exports {
 		t.Fatalf("ExportsRoot ps4 = %q, esperado %q", got, exports)
 	}
-	if got, want := ps3.ExportsDir(), filepath.Join(exports, "ps3"); got != want {
-		t.Fatalf("ExportsDir ps3 = %q, esperado %q", got, want)
+	if got := ps3.ExportsDir(); got != exports {
+		t.Fatalf("ExportsDir ps3 = %q, esperado %q (a raiz, sem plataforma)", got, exports)
 	}
-	if got, want := ps4.ExportsDir(), filepath.Join(exports, "ps4"); got != want {
-		t.Fatalf("ExportsDir ps4 = %q, esperado %q", got, want)
+	if got := ps4.ExportsDir(); got != exports {
+		t.Fatalf("ExportsDir ps4 = %q, esperado %q (a raiz, sem plataforma)", got, exports)
 	}
 }
 
 // O segmento de binário pode ser composto (NSW: "nsw/<TITLE_ID>/romfs")
-// sem arrastar o prefixo para os artefatos de exportação, que continuam
-// sob <ExportsRoot>/<platform>.
+// sem arrastar nada para os artefatos de exportação, que ficam direto na
+// <ExportsRoot> (a plataforma vai no nome do arquivo).
 func TestLayoutBinarySegmentSeparateFromPlatform(t *testing.T) {
 	root := filepath.Join(t.TempDir(), FolderName)
 	l := NewWithBinarySegment(root, "nsw", filepath.Join("nsw", "0100FE500D0CA000", "romfs"), "")
@@ -73,7 +73,7 @@ func TestLayoutBinarySegmentSeparateFromPlatform(t *testing.T) {
 	if got, want := l.PathFor(`ffx_ps2/ffx/master/a.bin`), filepath.Join(root, "nsw", "0100FE500D0CA000", "romfs", "ffx_ps2", "ffx", "master", "a.bin"); got != want {
 		t.Fatalf("PathFor = %q, esperado %q", got, want)
 	}
-	if got, want := l.ExportsDir(), filepath.Join(root, ExportsDir, "nsw"); got != want {
+	if got, want := l.ExportsDir(), filepath.Join(root, ExportsDir); got != want {
 		t.Fatalf("ExportsDir = %q, esperado %q (sem o prefixo do binário)", got, want)
 	}
 

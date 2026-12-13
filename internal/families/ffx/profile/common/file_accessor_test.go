@@ -180,8 +180,8 @@ func TestModsRootPerPlatform(t *testing.T) {
 	if got, want := ModsPathFor(textRel), filepath.Join(modsRoot, "ps3", textRel); got != want {
 		t.Fatalf("ModsPathFor = %q (esperado %q)", got, want)
 	}
-	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "ps3"); got != want {
-		t.Fatalf("ModsExportsDir = %q (esperado %q)", got, want)
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
+		t.Fatalf("ModsExportsDir = %q (esperado %q, sem subpasta de plataforma)", got, want)
 	}
 	if got, want := ModsImagesRoot(), filepath.Join(modsRoot, ModsImagesDir); got != want {
 		t.Fatalf("ModsImagesRoot = %q (esperado %q)", got, want)
@@ -209,8 +209,9 @@ func TestModsRootPerPlatform(t *testing.T) {
 }
 
 // No NSW os binários vão para <mods>/nsw/<TITLE_ID>/romfs/<rel> (prefixo
-// obrigatório do overlay solto); exports continua em exports/nsw e as
-// demais plataformas não ganham prefixo.
+// obrigatório do overlay solto); exports continua na pasta única exports
+// (a plataforma vai no nome do arquivo) e as demais plataformas não
+// ganham prefixo nenhum.
 func TestModsPathForNSWTitleRomfs(t *testing.T) {
 	modsRoot := tempdir.TempDir(t)
 	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
@@ -233,8 +234,8 @@ func TestModsPathForNSWTitleRomfs(t *testing.T) {
 	if got, want := ModsDirFor(), filepath.Join(modsRoot, "nsw", NSWTitleID, "romfs"); got != want {
 		t.Fatalf("ModsDirFor NSW = %q (esperado %q)", got, want)
 	}
-	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "nsw"); got != want {
-		t.Fatalf("ModsExportsDir NSW = %q (esperado %q, sem título/romfs)", got, want)
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
+		t.Fatalf("ModsExportsDir NSW = %q (esperado %q, sem título/romfs nem subpasta nsw)", got, want)
 	}
 	if err := CheckWritablePath(want); err != nil {
 		t.Fatalf("binário do NSW deveria ser gravável: %v", err)
@@ -254,8 +255,9 @@ func TestModsPathForNSWTitleRomfs(t *testing.T) {
 	}
 }
 
-// A raiz de exportação do config é GLOBAL (o mesmo caminho nas três
-// plataformas); a subpasta da plataforma é acrescentada por ModsExportsDir.
+// A raiz de exportação do config é GLOBAL e ÚNICA (o mesmo caminho nas
+// plataformas); ModsExportsDir a devolve sem subpasta — a plataforma vai
+// no nome do arquivo.
 func TestModsExportsRootOverride(t *testing.T) {
 	modsRoot := tempdir.TempDir(t)
 	exportsRoot := tempdir.TempDir(t)
@@ -271,17 +273,17 @@ func TestModsExportsRootOverride(t *testing.T) {
 	SetCurrentPlatform(PlatformPS3)
 
 	SetModsExportsRoot(exportsRoot)
-	if got, want := ModsExportsDir(), filepath.Join(exportsRoot, "ps3"); got != want {
-		t.Fatalf("ModsExportsDir = %q (esperado %q)", got, want)
+	if got := ModsExportsDir(); got != exportsRoot {
+		t.Fatalf("ModsExportsDir = %q (esperado %q, sem subpasta)", got, exportsRoot)
 	}
 
 	SetCurrentPlatform(PlatformPS4)
-	if got, want := ModsExportsDir(), filepath.Join(exportsRoot, "ps4"); got != want {
-		t.Fatalf("ModsExportsDir ps4 = %q (esperado %q)", got, want)
+	if got := ModsExportsDir(); got != exportsRoot {
+		t.Fatalf("ModsExportsDir ps4 = %q (esperado %q, a mesma raiz)", got, exportsRoot)
 	}
 
 	SetModsExportsRoot("")
-	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName, "ps4"); got != want {
+	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
 		t.Fatalf("ModsExportsDir default = %q (esperado %q)", got, want)
 	}
 }

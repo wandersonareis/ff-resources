@@ -9,17 +9,17 @@
 //	<Root>/
 //	  translated/          artefatos de tradução (compartilhados)
 //	  images/              imagens extraídas (compartilhadas)
-//	  exports/             raiz dos artefatos de exportação (global)
-//	    <Platform>/        separação por plataforma
+//	  exports/             raiz ÚNICA dos artefatos de exportação (global)
 //	  <BinarySegment>/     binários/overlay da plataforma ativa
 //	    <caminho do jogo>
 //
-// BinarySegment é o segmento dos BINÁRIOS do jogo e Platform é o dos
-// artefatos de exportação: normalmente são iguais ("steam", "ps3", …),
-// mas plataformas cujo overlay precisa de um prefixo próprio dentro do
-// subtree (ex.: o "<TITLE_ID>/romfs" do Nintendo Switch) usam um
-// BinarySegment composto ("nsw/<TITLE_ID>/romfs") sem arrastar o prefixo
-// para exports/.
+// A pasta exports/ NÃO tem subpasta de plataforma: a separação por
+// plataforma vai no NOME do arquivo de texto (…_<plataforma>.<ext>, ver
+// shared/artifact.ArtifactNameSpec). BinarySegment é o segmento dos
+// BINÁRIOS do jogo (normalmente igual a Platform, mas plataformas cujo
+// overlay precisa de um prefixo próprio dentro do subtree — ex.: o
+// "<TITLE_ID>/romfs" do Nintendo Switch — usam um BinarySegment composto
+// ("nsw/<TITLE_ID>/romfs")).
 //
 // Root e ExportsRoot vêm do config do app (ModsLocation/ExportsLocation);
 // ExportsRoot vazio deriva <Root>/exports.
@@ -38,7 +38,8 @@ const (
 	// ImagesDir guarda os artefatos de imagem extraídos (.dds/.png).
 	ImagesDir = "images"
 	// ExportsDir guarda os artefatos de exportação de texto
-	// (JSON/.strings/CSV/XLSX/PO e macrodic), separados por plataforma.
+	// (JSON/.strings/CSV/XLSX/PO e macrodic) — pasta única; a plataforma
+	// vai no nome do arquivo, não numa subpasta.
 	ExportsDir = "exports"
 	// DataDir é a pasta de dados do jogo ao lado do executável.
 	DataDir = "data"
@@ -91,8 +92,8 @@ func sanitize(path string) string {
 // Root devolve a raiz do overlay ("" quando ainda não configurada).
 func (l Layout) Root() string { return l.root }
 
-// Platform devolve o segmento de separação por plataforma (o dos
-// artefatos de exportação).
+// Platform devolve o segmento da plataforma ativa (o default do segmento
+// de binários; exports/ não o usa mais — a plataforma vai no nome).
 func (l Layout) Platform() string { return l.platform }
 
 // BinarySegment devolve o segmento dos binários do jogo sob a raiz
@@ -147,15 +148,11 @@ func (l Layout) ImagesDir() string {
 	return filepath.Join(l.root, ImagesDir)
 }
 
-// ExportsDir devolve <ExportsRoot>/<Platform> — a pasta de artefatos da
-// plataforma ativa. O caminho configurado é global; é aqui que a separação
-// por plataforma acontece.
+// ExportsDir devolve a pasta ÚNICA dos artefatos de exportação: a própria
+// ExportsRoot, sem subpasta de plataforma. A separação por plataforma é
+// do NOME do arquivo (shared/artifact.ArtifactNameSpec), não do caminho.
 func (l Layout) ExportsDir() string {
-	root := l.ExportsRoot()
-	if root == "" {
-		return ""
-	}
-	return filepath.Join(root, l.platform)
+	return l.ExportsRoot()
 }
 
 // DefaultTranslatedDir deriva a pasta de tradução de uma raiz de mods:

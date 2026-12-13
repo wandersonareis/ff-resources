@@ -11,6 +11,7 @@ import (
 	"ffresources/internal/shared/dto"
 	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 // writeArtifact grava a collection no formato pedido (registry) sobre o
@@ -120,7 +121,13 @@ func WriteMacroDictionaryForLocalizationJSON(localization string) {
 		common.LogError("error creating macro exports directory: %v\n", err)
 		return
 	}
-	if _, err := writeArtifact("json", collection, filepath.Join(dir, common.WithVersionSuffix(fileName)), nil); err != nil {
+	// Legado por-localização: versão + plataforma (convenção compartilhada)
+	// antes da extensão, na pasta única exports/macrodic.
+	fullName := common.WithVersionSuffix(fileName)
+	if seg, serr := formatters.PlatformSuffix(common.CurrentPlatform().String()); serr == nil {
+		fullName = strings.TrimSuffix(fullName, filepath.Ext(fullName)) + seg + filepath.Ext(fullName)
+	}
+	if _, err := writeArtifact("json", collection, filepath.Join(dir, fullName), nil); err != nil {
 		common.LogError("Error writing macro dictionary JSON: %v\n", err)
 		return
 	}

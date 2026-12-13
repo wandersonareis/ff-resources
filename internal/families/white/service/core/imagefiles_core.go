@@ -80,15 +80,26 @@ func ImageVariantOfRef(part string, r ImageRef) string {
 
 // ImageExportRootVariant devolve a raiz do export de imagens (DDS/PNG):
 //
-//	neutro -> <mods>/edits/images/<part>
-//	sigla  -> <mods>/edits/images/<part>_<sigla>
+//	neutro -> <mods>/exports/images/<part>
+//	sigla  -> <mods>/exports/images/<part>_<sigla>
+//
+// Sem subpasta nem sufixo de plataforma: o DDS é o artefato portátil
+// (mesmos pixels nas plataformas) e o rel interno é preservado — a
+// plataforma só entra no nome dos artefatos de TEXTO.
 func ImageExportRootVariant(part, variant string) (string, error) {
+	return imageExportRootVariant(part, variant, false)
+}
+
+// LegacyImageExportRootVariant é a raiz do layout anterior
+// (<mods>/<plat>/edits/images/…), mantida como fonte de fallback do import
+// bulk enquanto houver artefato antigo sem migração.
+func LegacyImageExportRootVariant(part, variant string) (string, error) {
+	return imageExportRootVariant(part, variant, true)
+}
+
+func imageExportRootVariant(part, variant string, legacy bool) (string, error) {
 	part = config.NormalizePart(part)
 	v, err := NormalizeImageVariant(part, variant)
-	if err != nil {
-		return "", err
-	}
-	base, err := config.DataRoot("mods")
 	if err != nil {
 		return "", err
 	}
@@ -96,7 +107,18 @@ func ImageExportRootVariant(part, variant string) (string, error) {
 	if v != "" {
 		name += parts.Get(part).VariantSuffix(v)
 	}
-	return filepath.Join(base, "edits", "images", name), nil
+	if legacy {
+		base, err := config.DataRoot("mods")
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(base, "edits", "images", name), nil
+	}
+	base, err := config.ExportsRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "images", name), nil
 }
 
 // ResolveDiskRelVariant resolve um caminho interno dentro da raiz da variante.

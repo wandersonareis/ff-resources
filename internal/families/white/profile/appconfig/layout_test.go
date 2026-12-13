@@ -77,6 +77,57 @@ func TestMigrateLayoutIdempotent(t *testing.T) {
 }
 
 // Sem árvore antiga não há migração.
+// Migração 1 -> 2: mods/<plat>/edits/** vai para a pasta única
+// mods/exports/** — texto ganha _<plat> no nome, images/ preserva o rel
+// sem sufixo, colisão não sobrescreve e a segunda execução é no-op.
+func TestMigrateExportsLayout(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("FF_RESOURCES_MODS", "")
+	mods := filepath.Join(root, "data", "mods")
+	edits := filepath.Join(mods, "steam", "edits")
+	write := func(path, content string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(edits, "resident_all_localizations_US_BR_part1.json"), "texto")
+	write(filepath.Join(edits, "images", "part1_u", "gui", "tex.dds"), "img")
+	write(filepath.Join(mods, "ps3", "edits", "event_all_localizations_US_BR_part1.json"), "ps3txt")
+	// Colisão: destino já existe — o antigo fica e o destino não muda.
+	write(filepath.Join(mods, "exports", "resident_all_localizations_US_BR_part1_steam.json"), "já-existe")
+	write(filepath.Join(edits, "conflict.json"), "antigo")
+
+	if !MigrateExportsLayout(root) {
+		t.Fatal("não moveu nada")
+	}
+	exports := filepath.Join(mods, "exports")
+	got, err := os.ReadFile(filepath.Join(exports, "event_all_localizations_US_BR_part1_ps3.json"))
+	if err != nil || string(got) != "ps3txt" {
+		t.Fatalf("ps3 migrado = %q, %v", got, err)
+	}
+	got, err = os.ReadFile(filepath.Join(exports, "images", "part1_u", "gui", "tex.dds"))
+	if err != nil || string(got) != "img" {
+		t.Fatalf("imagem migrada = %q, %v", got, err)
+	}
+	got, err = os.ReadFile(filepath.Join(exports, "resident_all_localizations_US_BR_part1_steam.json"))
+	if err != nil || string(got) != "já-existe" {
+		t.Fatalf("colisão sobrescreveu: %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(edits, "resident_all_localizations_US_BR_part1.json")); err != nil {
+		t.Fatalf("arquivo em colisão deveria ficar no lugar antigo: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(edits, "conflict.json")); err == nil {
+		// conflict.json não colidia: devia ter migrado p/ conflict_steam.json.
+		t.Fatal("conflict.json não migrou")
+	}
+	if MigrateExportsLayout(root) {
+		t.Fatal("segunda execução moveu (não idempotente)")
+	}
+}
+
 func TestMigrateLayoutNoopWithoutLegacyTree(t *testing.T) {
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "data"), 0o755); err != nil {

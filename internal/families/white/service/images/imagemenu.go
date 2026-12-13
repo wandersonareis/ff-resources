@@ -71,7 +71,7 @@ func (s *ImageService) ListImageRefsFromPath(part, path string) ([]string, error
 }
 
 // ExportImages exporta as refs em UM formato ("dds" ou "png"). destRoot vazio
-// usa o destino canônico mods/edits/images/<part>.
+// usa o destino canônico mods/exports/images/<part>.
 func (s *ImageService) ExportImages(part string, refs []string, format, destRoot string) (dto.BatchResult, error) {
 	part = config.NormalizePart(part)
 	format = strings.ToLower(strings.TrimSpace(format))
