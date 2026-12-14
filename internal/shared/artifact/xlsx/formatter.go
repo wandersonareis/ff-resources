@@ -92,7 +92,7 @@ func (XLSXFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) 
 		if err != nil {
 			return nil, formatters.DocumentInfo{}, err
 		}
-		return c, formatters.DocumentInfo{}, nil
+		return c, formatters.DocumentInfo{FormatVersion: int(tabular.V1)}, nil
 	}
 }
 

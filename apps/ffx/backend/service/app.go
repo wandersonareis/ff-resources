@@ -107,6 +107,7 @@ func Services(a *App) []application.Service {
 		application.NewService(&WindowService{}),
 		application.NewService(&LogService{}),
 		application.NewService(&UpdateService{}),
+		application.NewService(NewConvertService()),
 	}
 }
 

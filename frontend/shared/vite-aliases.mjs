@@ -62,6 +62,10 @@ export function sharedAliases(appDir) {
     '@/components/log-drawer': path.resolve(shared, 'components/log-drawer.tsx'),
     '@/components/progress-notifier': path.resolve(shared, 'components/progress-notifier.tsx'),
     '@/components/window/log-window': path.resolve(shared, 'components/window/log-window.tsx'),
+    '@/components/window/convert-window': path.resolve(
+      shared,
+      'components/window/convert-window.tsx',
+    ),
     '@/components/header/log-window-toggle': path.resolve(
       shared,
       'components/header/log-window-toggle.tsx',

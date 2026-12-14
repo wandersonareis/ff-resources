@@ -1,9 +1,24 @@
 import { Window } from '@wailsio/runtime';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { LogPanelControls } from '@/components/log-panel-controls';
 import { ConfigWindowContent } from '@/components/window/config-window';
 import { LogWindowContent } from '@/components/window/log-window';
 import { WindowChrome } from '@/components/window/window-chrome';
+
+/** O corpo do conversor só carrega quando esta janela abre. */
+const LazyConvertWindowContent = lazy(() =>
+  import('@/components/window/convert-window').then((module) => ({
+    default: module.ConvertWindowContent,
+  })),
+);
+
+function ConvertWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyConvertWindowContent />
+    </Suspense>
+  );
+}
 
 /**
  * Host das janelas filhas: o backend cria a janela com URL "/w/#<nome>" e o
@@ -20,6 +35,7 @@ const WINDOWS: Record<
   }
 > = {
   config: { title: 'Configurações', Content: ConfigWindowContent, fitContent: true },
+  convert: { title: 'Converter de artefatos', Content: ConvertWindowContent },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,

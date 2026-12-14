@@ -4,6 +4,7 @@
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
 import * as config from '@/adapters/ffxresources/configservice';
+import * as convert from '@/adapters/ffxresources/convertservice';
 import * as image from '@/adapters/ffxresources/imageservice';
 import * as log from '@/adapters/ffxresources/logservice';
 import * as text from '@/adapters/ffxresources/textservice';
@@ -111,6 +112,19 @@ export const ff13Api: GameApi = {
   revealEntryFile: async () => {},
   getMetadata: async (query) => ({ key: query }),
   selectImportFile: (version) => text.SelectImportFile(version),
+  selectArtifactFile: () => convert.SelectArtifactFile(),
+  platformChoices: () => convert.PlatformChoices(),
+  previewConvert: (path, targetFormat, disableDedup, platform) =>
+    convert.PreviewConvert(path, targetFormat, disableDedup, platform),
+  convertFile: (path, targetFormat, disableDedup, platform, overwrite) =>
+    convert.ConvertFile(path, targetFormat, disableDedup, platform, overwrite),
+  selectArtifactFiles: () => convert.SelectArtifactFiles(),
+  selectConvertFolder: () => convert.SelectConvertFolder(),
+  scanConvertFolder: (root) => convert.ScanConvertFolder(root),
+  previewConvertBatch: (paths, targetFormat, disableDedup, platform) =>
+    convert.PreviewConvertBatch(paths, targetFormat, disableDedup, platform),
+  convertBatch: (paths, targetFormat, disableDedup, platform, overwrite) =>
+    convert.ConvertBatch(paths, targetFormat, disableDedup, platform, overwrite),
   selectImportNodeFile: (version) => text.SelectImportNodeFile(version),
   previewImportNode: (version, unitId, path, options) =>
     text.PreviewImportNode(version, unitId, path, options),

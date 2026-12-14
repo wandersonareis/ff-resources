@@ -10,6 +10,11 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	menu := a.NewMenu()
 
 	fileMenu := menu.AddSubmenu("Arquivo")
+	// Converter artefato: janela filha compartilhada (/w/#convert); o menu
+	// só abre — perfil, probe e escrita moram no serviço artifactconvert.
+	fileMenu.Add("Converter artefato…").
+		OnClick(func(*application.Context) { c.onConvert() })
+	fileMenu.AddSeparator()
 	fileMenu.Add("Sair").
 		SetAccelerator("Ctrl+Q").
 		OnClick(func(*application.Context) { c.onQuit(a) })

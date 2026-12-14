@@ -88,7 +88,14 @@ func documentInfo(data []byte) (formatters.DocumentInfo, error) {
 		if err != nil {
 			return formatters.DocumentInfo{}, err
 		}
-		if !ok || h.version < pairVersion {
+		if !ok {
+			continue
+		}
+		if h.version < pairVersion {
+			// Header v1: sem par declarado, mas a versão é detectável.
+			if info.FormatVersion == 0 {
+				info.FormatVersion = h.version
+			}
 			continue
 		}
 		if declared && (info.SourceLang != h.source || info.TargetLang != h.target) {

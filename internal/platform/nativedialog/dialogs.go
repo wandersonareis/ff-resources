@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -134,6 +135,50 @@ func PickOpenMulti(title string, filters []application.FileFilter) ([]string, bo
 		return nil, false
 	}
 	return paths, true
+}
+
+// PickDirectory abre o seletor nativo de PASTA. O Wails v3 não tem
+// OpenDirectoryDialog: é o OpenFileDialog com diretórios ligados e
+// arquivos desligados explicitamente. ok=false = cancelado ou sem app.
+func PickDirectory(title, initialDir string) (string, bool) {
+	a := App()
+	if a == nil {
+		return "", false
+	}
+	path, err := a.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:                title,
+		Directory:            existingDirOrParent(initialDir),
+		CanChooseFiles:       false,
+		CanChooseDirectories: true,
+	}).PromptForSingleSelection()
+	if err != nil || strings.TrimSpace(path) == "" {
+		return "", false
+	}
+	return path, true
+}
+
+// existingDirOrParent devolve a pasta inicial do seletor: ela mesma se
+// for uma pasta existente, a pasta do arquivo quando é um arquivo, ou o
+// ancestral existente mais próximo. Sem isso o diálogo nem abre (o
+// SetFolder do Windows falha para caminho inexistente).
+func existingDirOrParent(dir string) string {
+	current := filepath.Clean(strings.TrimSpace(dir))
+	if current == "" || current == "." {
+		return ""
+	}
+	for {
+		if info, err := os.Stat(current); err == nil {
+			if info.IsDir() {
+				return current
+			}
+			return filepath.Dir(current)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return ""
+		}
+		current = parent
+	}
 }
 
 // ClassifyError traduz erros de filesystem para mensagens legíveis

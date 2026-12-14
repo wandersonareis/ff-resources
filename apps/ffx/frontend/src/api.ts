@@ -9,6 +9,7 @@ import * as image from '@/bindings/ffresources/apps/ffx/backend/service/imageser
 import * as log from '@/bindings/ffresources/apps/ffx/backend/service/logservice';
 import * as text from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
 import * as win from '@/bindings/ffresources/apps/ffx/backend/service/windowservice';
+import * as convert from '@/bindings/ffresources/internal/platform/artifactconvert/service';
 
 type V = Parameters<typeof text.ListTextEntries>[1];
 
@@ -56,6 +57,19 @@ export const ffxApi: GameApi = {
   revealEntryFile: (kind, id, version) => text.RevealEntryFile(kind, id, v(version)) as never,
   getMetadata: (query) => text.GetMetadata(query) as never,
   selectImportFile: () => text.SelectImportFile() as never,
+  selectArtifactFile: () => convert.SelectArtifactFile() as never,
+  platformChoices: () => convert.PlatformChoices() as never,
+  previewConvert: (path, targetFormat, disableDedup, platform) =>
+    convert.PreviewConvert(path, targetFormat, disableDedup, platform) as never,
+  convertFile: (path, targetFormat, disableDedup, platform, overwrite) =>
+    convert.ConvertFile(path, targetFormat, disableDedup, platform, overwrite) as never,
+  selectArtifactFiles: () => convert.SelectArtifactFiles() as never,
+  selectConvertFolder: () => convert.SelectConvertFolder() as never,
+  scanConvertFolder: (root) => convert.ScanConvertFolder(root) as never,
+  previewConvertBatch: (paths, targetFormat, disableDedup, platform) =>
+    convert.PreviewConvertBatch(paths, targetFormat, disableDedup, platform) as never,
+  convertBatch: (paths, targetFormat, disableDedup, platform, overwrite) =>
+    convert.ConvertBatch(paths, targetFormat, disableDedup, platform, overwrite) as never,
   ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 

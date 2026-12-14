@@ -80,7 +80,9 @@ func (JSONFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) 
 		if err != nil {
 			return nil, formatters.DocumentInfo{}, err
 		}
-		return c, formatters.DocumentInfo{}, nil
+		// v1 não declara par, mas a versão detectada é 1 — o detector
+		// não devolve "sem versão" para um arquivo que ele leu.
+		return c, formatters.DocumentInfo{FormatVersion: 1}, nil
 	}
 }
 

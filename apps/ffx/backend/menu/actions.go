@@ -23,6 +23,7 @@ import (
 	"ffresources/internal/families/ffx/profile/interactions"
 	ffxservice "ffresources/internal/families/ffx/service"
 	"ffresources/internal/platform/appupdater"
+	"ffresources/internal/platform/appwindows"
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/logging"
 
@@ -32,6 +33,14 @@ import (
 // ctxOp é o contexto das operações de menu (sem cancelamento externo hoje;
 // o appcore respeita o ctx para um CLI futuro poder abortar).
 func ctxOp() context.Context { return context.Background() }
+
+// onConvert é Arquivo ▸ Converter artefato…: só abre a janela filha
+// compartilhada (/w/#convert) — nenhuma coleta de argumento aqui.
+func (c *Controller) onConvert() {
+	if err := appwindows.Open("convert"); err != nil {
+		c.errBox("Converter artefato", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
 
 // onExportText é Texto ▸ <kind> ▸ Exportar JSON|Strings|CSV|XLSX|PO.
 func (c *Controller) onExportText(kind string, format appcore.ArtifactFormat) {

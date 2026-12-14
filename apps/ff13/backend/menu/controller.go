@@ -7,6 +7,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	whiteservice "ffresources/internal/families/white/service"
+	"ffresources/internal/platform/appwindows"
 )
 
 // Controller liga o menu ao núcleo White. Os handlers rodam em goroutine (o
@@ -19,6 +20,14 @@ type Controller struct {
 // NewController cria o controller do menu.
 func NewController(svc *whiteservice.Service) *Controller {
 	return &Controller{svc: svc}
+}
+
+// onConvert é Arquivo ▸ Converter artefato…: só abre a janela filha
+// compartilhada (/w/#convert) — nenhuma coleta de argumento aqui.
+func (c *Controller) onConvert() {
+	if err := appwindows.Open("convert"); err != nil {
+		fail("Converter artefato", err)
+	}
 }
 
 // onQuit pede ao frontend que salve os rascunhos e feche; sem a janela

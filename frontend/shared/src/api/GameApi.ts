@@ -112,6 +112,70 @@ export interface ImportSummary {
   errors?: string[];
 }
 
+/**
+ * Sumário (preview) da conversão de um artefato avulso — espelho de
+ * formatters.ConvertPlan (internal/shared/artifact/convert.go). Não há
+ * "rows modificadas/puladas": a conversão é troca de formato sobre o
+ * mesmo DTO; `warnings` são perdas de fidelidade, não itens ignorados.
+ */
+export interface ConvertPlan {
+  input: string;
+  output: string;
+  from_format: string;
+  /** 0 = não declarada (legado/v1). */
+  from_version: number;
+  to_format: string;
+  to_version: number;
+  source_lang: string;
+  target_lang: string;
+  platform?: string;
+  entries: number;
+  rows: number;
+  languages: string[];
+  warnings: string[];
+  overwritten: boolean;
+}
+
+export interface ConvertResult {
+  plan: ConvertPlan;
+}
+
+/** Item do lote: espelho de formatters.ConvertBatchItem (mesmo vocabulário no probe e no resultado). */
+export interface ConvertBatchItem {
+  input: string;
+  output: string;
+  from_format: string;
+  from_version: number;
+  to_format: string;
+  /** Plataforma efetiva usada no nome canônico. */
+  platform?: string;
+  status: string;
+  entries: number;
+  rows: number;
+  languages: string[];
+  warnings: string[];
+  overwritten: boolean;
+  error?: string;
+  detail?: string;
+}
+
+export interface ConvertBatchPlan {
+  target_format: string;
+  items: ConvertBatchItem[];
+}
+
+export interface ConvertBatchResult {
+  target_format: string;
+  items: ConvertBatchItem[];
+}
+
+/** Estado inicial do select de plataforma do conversor. */
+export interface PlatformChoices {
+  /** Plataforma que o perfil do app usaria (aba/config ativa). */
+  current: string;
+  options: string[];
+}
+
 export interface ExportItem {
   kind: string;
   ids: string[];
@@ -168,6 +232,47 @@ export interface GameApi {
   revealEntryFile(kind: string, id: string, version: string): Promise<void>;
   getMetadata(query: string): Promise<any>;
   selectImportFile(version?: string): Promise<string>;
+  /**
+   * Conversor de artefatos avulsos (janela /w/#convert; serviço Go
+   * compartilhado artifactconvert nos dois apps). O picker devolve ""
+   * ao cancelar ou fora do desktop — a janela aceita caminho digitado.
+   */
+  selectArtifactFile?(): Promise<string>;
+  /** Plataformas do select (atual = do perfil) — a escolha vira override. */
+  platformChoices?(): Promise<PlatformChoices>;
+  previewConvert?(
+    path: string,
+    targetFormat: string,
+    disableDedup: boolean,
+    platform: string,
+  ): Promise<ConvertPlan>;
+  convertFile?(
+    path: string,
+    targetFormat: string,
+    disableDedup: boolean,
+    platform: string,
+    overwrite: boolean,
+  ): Promise<ConvertResult>;
+  /**
+   * Lote: seleção múltipla, pasta e conversão agrupada por destino.
+   * Formatos de entrada mistos são recusados no serviço.
+   */
+  selectArtifactFiles?(): Promise<string[]>;
+  selectConvertFolder?(): Promise<string>;
+  scanConvertFolder?(root: string): Promise<string[]>;
+  previewConvertBatch?(
+    paths: string[],
+    targetFormat: string,
+    disableDedup: boolean,
+    platform: string,
+  ): Promise<ConvertBatchPlan>;
+  convertBatch?(
+    paths: string[],
+    targetFormat: string,
+    disableDedup: boolean,
+    platform: string,
+    overwrite: boolean,
+  ): Promise<ConvertBatchResult>;
   /** FF13/FFX: cria as pastas de tradução no clique de import. */
   ensureTranslatedDirs?(version?: string): Promise<void>;
   /** FF13: import por nó do filelist. */
@@ -280,9 +385,9 @@ export interface GameApi {
   writeLog(level: string, message: string, fields?: Record<string, unknown>): Promise<void>;
 
   /* ---- plataforma (janelas, tema e buffer de log da UI) ---- */
-  /** Abre (ou foca) uma janela filha pelo nome lógico ("config" | "logs"). */
+  /** Abre (ou foca) uma janela filha pelo nome lógico ("config" | "logs" | "convert"). */
   openWindow(name: string): Promise<void>;
-  /** Fecha a janela filha pelo nome lógico ("config" | "logs"). */
+  /** Fecha a janela filha pelo nome lógico ("config" | "logs" | "convert"). */
   closeWindow(name: string): Promise<void>;
   /** Persiste o tema escolhido (no-op nos apps sem tema no backend). */
   setTheme(theme: string): Promise<void>;

@@ -79,6 +79,7 @@ func main() {
 			application.NewService(&ff13service.LogService{}),
 			application.NewService(&ff13service.WindowService{}),
 			application.NewService(&ff13service.UpdateService{}),
+			application.NewService(ff13service.NewConvertService()),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),

@@ -1,6 +1,7 @@
 package formatters
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -68,6 +69,57 @@ func ListTextArtifacts(root string) ([]TextArtifact, error) {
 	}
 	sort.Slice(out, func(i, j int) bool {
 		return strings.ToLower(out[i].Rel) < strings.ToLower(out[j].Rel)
+	})
+	return out, nil
+}
+
+// ListTextArtifactsRecursive lista os artefatos de texto sob root até
+// maxDepth níveis de subpasta (1 = só a raiz, como ListTextArtifacts).
+// Diretórios ocultos (nome começando com ".") são ignorados. Serve ao
+// modo Pasta do conversor: selecionar translated/text cobrindo as
+// subpastas de part sem descer a árvore inteira do mods.
+func ListTextArtifactsRecursive(root string, maxDepth int) ([]TextArtifact, error) {
+	root = strings.TrimSpace(root)
+	if root == "" {
+		return nil, nil
+	}
+	if maxDepth < 1 {
+		maxDepth = 1
+	}
+	var out []TextArtifact
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if path == root && os.IsNotExist(walkErr) {
+				return filepath.SkipAll
+			}
+			return nil // um item ilegível não derruba a varredura
+		}
+		rel, rerr := filepath.Rel(root, path)
+		if rerr != nil || rel == "." {
+			return nil
+		}
+		depth := strings.Count(rel, string(filepath.Separator)) + 1
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), ".") || depth > maxDepth {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if depth > maxDepth || !IsTextFormat(filepath.Ext(path)) {
+			return nil
+		}
+		info, ierr := d.Info()
+		if ierr != nil {
+			return nil
+		}
+		out = append(out, TextArtifact{Rel: rel, Path: path, Info: info})
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool {
+		return strings.ToLower(out[i].Path) < strings.ToLower(out[j].Path)
 	})
 	return out, nil
 }

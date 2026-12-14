@@ -133,7 +133,10 @@ var specs = map[string]spec{
 	// para o redimensionamento do usuário não ser barrado pelo clamp nativo; o
 	// overflow-auto cobre a largura mínima (hints quebram mais linhas).
 	"config": {title: "Configurações", width: 720, height: 560, minWidth: 560, minHght: 360, modal: true},
-	"about":  {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
+	// convert: janela do conversor de artefatos (conteúdo do pacote
+	// compartilhado de frontend, montado pelo host de cada app).
+	"convert": {title: "Converter de artefatos", width: 680, height: 600, minWidth: 520, minHght: 420, modal: true},
+	"about":   {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas
 	// (reuso) a geometria persiste e restoreSidebar só valida se ela ainda

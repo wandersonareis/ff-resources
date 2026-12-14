@@ -42,6 +42,12 @@ type Options struct {
 	// "ps3") — informativo no metadata do JSON v3, nunca critério de
 	// casamento. O shared não conhece as plataformas; a família fornece.
 	Platform string
+	// PlatformOverride força a plataforma em CONVERSÕES (nome canônico e
+	// metadata), vencendo a declarada no documento e a do perfil. Vazio =
+	// mantém a detecção (documento > Platform). É a escolha explícita do
+	// usuário no select da janela do conversor — existe porque formatos
+	// como PO não declaram plataforma e a "ativa" pode não ser a da origem.
+	PlatformOverride string
 }
 
 // DefaultOptions mantém o comportamento dos helpers antigos: fonte "us",

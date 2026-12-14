@@ -133,6 +133,9 @@
       "@/components/window/log-window": [
         "./node_modules/@ff-resources/ui/src/components/window/log-window.tsx"
       ],
+      "@/components/window/convert-window": [
+        "./node_modules/@ff-resources/ui/src/components/window/convert-window.tsx"
+      ],
       "@/components/header/export-format-menu": [
         "./node_modules/@ff-resources/ui/src/components/header/export-format-menu.tsx"
       ],
