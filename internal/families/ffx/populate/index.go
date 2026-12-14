@@ -11,44 +11,30 @@
 // Regras de casamento: chave normalizada (minúsculas, "/"), prefixo de raiz
 // do container removido (common_data/ etc.), primeira ocorrência ganha
 // (mesma regra do psarc.Set), container tem prioridade sobre solto.
+// O mapa em si é o sharedpop.MapIndex; aqui fica a alimentação dele a
+// partir de VBF/PSARC/soltos desta família.
 package populate
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/psarc"
+	sharedpop "ffresources/internal/shared/populate"
 )
 
-// Ref é um arquivo localizado num container (ou solto): caminho nativo com a
-// caixa real da fonte, tamanho descomprimido e leitura sob demanda.
-type Ref struct {
-	native string
-	size   uint64
-	read   func() ([]byte, error)
-}
-
-// NativeRel é o caminho relativo com a caixa REAL da fonte.
-func (r *Ref) NativeRel() string { return r.native }
-
-// Size é o tamanho descomprimido segundo o índice da fonte.
-func (r *Ref) Size() uint64 { return r.size }
-
-// Read materializa os bytes do arquivo (vbf.Read/psarc.Read/leitura de disco).
-func (r *Ref) Read() ([]byte, error) { return r.read() }
+// Ref é um arquivo localizado num container (ou solto) — ver sharedpop.Ref.
+type Ref = sharedpop.Ref
 
 // Index é o retrato aberto de todos os containers da plataforma. Deve ser
 // fechado (Close) ao fim do uso: mantém os arquivos handles abertos.
 type Index struct {
 	platform common.Platform
-	byRel    map[string]*Ref
-	closers  []io.Closer
+	ix       *sharedpop.MapIndex
 }
 
 // BuildIndex abre TODAS as fontes da plataforma encontradas em roots (vazio =
@@ -58,7 +44,7 @@ type Index struct {
 // tem o caminho. Sem nenhuma fonte (container ou solto com arquivo), devolve
 // ErrNoSource.
 func BuildIndex(platform common.Platform, roots, looseRoots []string) (*Index, error) {
-	ix := &Index{platform: platform, byRel: make(map[string]*Ref)}
+	ix := &Index{platform: platform, ix: sharedpop.NewMapIndex(normalizeRelKey)}
 	sources := FindSources(platform, roots...)
 	for _, src := range sources {
 		if err := ix.addSource(src); err != nil {
@@ -72,7 +58,7 @@ func BuildIndex(platform common.Platform, roots, looseRoots []string) (*Index, e
 		}
 		ix.addLooseRoot(root)
 	}
-	if len(ix.byRel) == 0 {
+	if ix.Len() == 0 {
 		return nil, ErrNoSource
 	}
 	return ix, nil
@@ -87,24 +73,20 @@ func (ix *Index) addSource(src Source) error {
 			if err != nil {
 				return fmt.Errorf("abrindo %s: %w", filepath.Base(path), err)
 			}
-			ix.closers = append(ix.closers, a)
+			ix.ix.AddCloser(a)
 			for _, name := range a.Paths() {
 				e, ok := a.Entry(name)
 				if !ok {
 					continue
 				}
 				rel := stripContainerPrefix(e.Path)
-				key := normalizeRelKey(rel)
-				if _, dup := ix.byRel[key]; dup {
-					continue // primeira ocorrência ganha
-				}
 				entryName := e.Path
 				arc := a
-				ix.byRel[key] = &Ref{
-					native: rel,
-					size:   e.Size,
-					read:   func() ([]byte, error) { return arc.Read(entryName) },
-				}
+				ix.ix.Add(&Ref{
+					NativeRel: rel,
+					Size:      e.Size,
+					Read:      func() ([]byte, error) { return arc.Read(entryName) },
+				})
 			}
 		}
 		return nil
@@ -113,7 +95,7 @@ func (ix *Index) addSource(src Source) error {
 		if err != nil {
 			return fmt.Errorf("abrindo PSARC %s: %w", filepath.Base(src.Paths[0]), err)
 		}
-		ix.closers = append(ix.closers, set)
+		ix.ix.AddCloser(set)
 		for _, name := range set.Names() {
 			rel := strings.TrimPrefix(filepath.ToSlash(name), "/")
 			if rel == "" {
@@ -122,18 +104,14 @@ func (ix *Index) addSource(src Source) error {
 			if _, isDir, ok := set.Stat(name); !ok || isDir {
 				continue
 			}
-			key := normalizeRelKey(rel)
-			if _, dup := ix.byRel[key]; dup {
-				continue
-			}
-			size, _, _ := set.Stat(name)
 			entryName := name
 			s := set
-			ix.byRel[key] = &Ref{
-				native: rel,
-				size:   size,
-				read:   func() ([]byte, error) { return s.Read(entryName) },
-			}
+			size, _, _ := set.Stat(name)
+			ix.ix.Add(&Ref{
+				NativeRel: rel,
+				Size:      size,
+				Read:      func() ([]byte, error) { return s.Read(entryName) },
+			})
 		}
 		return nil
 	default:
@@ -159,20 +137,16 @@ func (ix *Index) addLooseRoot(root string) {
 				return nil
 			}
 			relSlash := filepath.ToSlash(rel)
-			key := normalizeRelKey(relSlash)
-			if _, dup := ix.byRel[key]; dup {
-				return nil
-			}
 			info, ierr := d.Info()
 			if ierr != nil {
 				return nil
 			}
 			abs := path
-			ix.byRel[key] = &Ref{
-				native: relSlash,
-				size:   uint64(info.Size()),
-				read:   func() ([]byte, error) { return os.ReadFile(abs) },
-			}
+			ix.ix.Add(&Ref{
+				NativeRel: relSlash,
+				Size:      uint64(info.Size()),
+				Read:      func() ([]byte, error) { return os.ReadFile(abs) },
+			})
 			return nil
 		})
 	}
@@ -194,28 +168,13 @@ func looseTopDirsList(root string) []string {
 
 // Lookup acha um arquivo pelo caminho relativo (caixa ignorada, prefixo de
 // container já removido do lado do índice).
-func (ix *Index) Lookup(rel string) (*Ref, bool) {
-	ref, ok := ix.byRel[normalizeRelKey(rel)]
-	return ref, ok
-}
+func (ix *Index) Lookup(rel string) (*Ref, bool) { return ix.ix.Lookup(rel) }
 
 // Len é o total de arquivos indexados.
-func (ix *Index) Len() int { return len(ix.byRel) }
+func (ix *Index) Len() int { return ix.ix.Len() }
 
 // Keys devolve os caminhos nativos indexados, ordenados (diagnóstico/gerador).
-func (ix *Index) Keys() []string {
-	out := make([]string, 0, len(ix.byRel))
-	for _, ref := range ix.byRel {
-		out = append(out, ref.native)
-	}
-	sort.Strings(out)
-	return out
-}
+func (ix *Index) Keys() []string { return ix.ix.Keys() }
 
 // Close fecha os containers abertos.
-func (ix *Index) Close() {
-	for _, c := range ix.closers {
-		_ = c.Close()
-	}
-	ix.closers = nil
-}
+func (ix *Index) Close() { ix.ix.Close() }

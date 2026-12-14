@@ -189,6 +189,71 @@ export interface Language {
   name: string;
 }
 
+/**
+ * Resumo normalizado do "popular dados" (janela /w/#populate), no preview
+ * (análise antecipada) e no desfecho. Os adaptadores convertem o DTO de
+ * cada app (FFX appcore.PopulateResult, FF13 filelist.PopulateResult)
+ * para esta forma única.
+ */
+export interface PopulateSummary {
+  /** Parte (FF13); ausente no FFX, onde a lista cobre os dois jogos. */
+  part?: string;
+  platform: string;
+  dest: string;
+  /** Tamanho da lista embutida da plataforma. */
+  total: number;
+  /** Quantos da lista existem na fonte (preview/populate). */
+  found?: number;
+  /** Quantos NÃO existem na fonte. */
+  missing: number;
+  /** Gravados novos agora (populate). */
+  written?: number;
+  /** Recopiados sobre existente não-pristine (populate). */
+  repaired?: number;
+  /** Já existiam pristine no destino (tamanho+hash) — pulados. */
+  skipped: number;
+  /** Existiam não-pristine (tamanho/hash): a reparar no preview; reparados no populate somam em repaired. */
+  existingCorrupt: number;
+  /** A gravar segundo o preview (ausentes + não-pristine). */
+  toWrite?: number;
+  /** Fonte com hash divergente da lista: recusados, nunca escritos. */
+  divergent: number;
+  /** Bytes gravados (populate) ou estimados (preview). */
+  bytes: number;
+  missingSample?: string[];
+  corruptSample?: string[];
+  divergentSample?: string[];
+  failed?: string[];
+}
+
+/** Opção de part do seletor do popular dados (FF13). */
+export interface PopulatePartOption {
+  id: string;
+  label: string;
+}
+
+/** Opção de plataforma do seletor do popular dados. */
+export interface PopulatePlatformOption {
+  id: string;
+  label: string;
+}
+
+/**
+ * Sugestão inicial da tela de popular dados: plataforma/part ATIVAS do app.
+ * É só o ponto de partida — a tela deixa trocar os dois sem mudar a ativa.
+ */
+export interface PopulateInitialSelection {
+  platform?: string;
+  part?: string;
+}
+
+/** Escolhas da tela de popular dados (plataformas, parts e seleção inicial). */
+export interface PopulateChoices {
+  platforms: PopulatePlatformOption[];
+  parts: PopulatePartOption[];
+  initial: PopulateInitialSelection;
+}
+
 export interface GameApi {
   /* ---- texto ---- */
   getTagCatalog(version: string, lang?: string): Promise<TagCatalog | null>;
@@ -273,6 +338,16 @@ export interface GameApi {
     platform: string,
     overwrite: boolean,
   ): Promise<ConvertBatchResult>;
+  /**
+   * Popular dados (janela /w/#populate): preview é a análise antecipada
+   * (hash conferido na fonte e no destino, sem gravar); populate grava por
+   * complemento. `platform`/`part` são a ESCOLHA da tela (vazio/ausente = a
+   * ativa); `part` só existe no FF13.
+   */
+  previewPopulateData?(part?: string, platform?: string): Promise<PopulateSummary>;
+  populateData?(part?: string, platform?: string): Promise<PopulateSummary>;
+  /** Plataformas/parts do seletor + seleção inicial (ativas do app). */
+  populateChoices?(): Promise<PopulateChoices>;
   /** FF13/FFX: cria as pastas de tradução no clique de import. */
   ensureTranslatedDirs?(version?: string): Promise<void>;
   /** FF13: import por nó do filelist. */

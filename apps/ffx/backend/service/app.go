@@ -104,6 +104,7 @@ func Services(a *App) []application.Service {
 		application.NewService(a.text),
 		application.NewService(a.image),
 		application.NewService(a.content),
+		application.NewService(&PopulateService{}),
 		application.NewService(&WindowService{}),
 		application.NewService(&LogService{}),
 		application.NewService(&UpdateService{}),

@@ -105,37 +105,6 @@ func (c *Controller) askMacrodic() string {
 	return path
 }
 
-// confirmPopulate é a confirmação do "Popular dados": mostra o preview da
-// lista embutida (plataforma ativa, todos os idiomas/versões) e o alerta de
-// fonte não-pristine ANTES de gravar qualquer coisa. Cancelar é o default.
-func (c *Controller) confirmPopulate(preview appcore.PopulateResult) bool {
-	a := app()
-	if a == nil {
-		return false
-	}
-	msg := fmt.Sprintf(
-		"Popular a árvore pristine da plataforma ativa (%s — FFX e FFX-2, todos os idiomas da lista) em:\n%s\n\n"+
-			"Da lista: %d arquivos encontrados no container, %d já existem, %d serão gravados (≈%s).\n"+
-			"Não encontrados no container: %d.\n\n"+
-			"ATENÇÃO: a fonte precisa ser o container ORIGINAL. PSARC recriado com a tradução aplicada, ou .vbf appendado por ferramenta externa, entregam arquivos já traduzidos — divergências de hash serão recusadas e não escritas.\n\nContinuar?",
-		preview.Platform, preview.Dest,
-		preview.Total-preview.Missing, preview.Skipped, preview.ToWrite, formatBytes(preview.Bytes),
-		preview.Missing)
-	chosen := false
-	cancelled := false
-	dlg := a.Dialog.Question().
-		SetTitle("Popular dados — " + preview.Platform).
-		SetMessage(msg)
-	popular := dlg.AddButton("Popular dados")
-	cancelar := dlg.AddButton("Cancelar")
-	dlg.SetDefaultButton(cancelar)
-	dlg.SetCancelButton(cancelar)
-	popular.OnClick(func() { chosen = true })
-	cancelar.OnClick(func() { cancelled = true })
-	dlg.Show()
-	return chosen && !cancelled
-}
-
 // formatBytes formata bytes para os dialogs do menu (KB/MB com 1 casa).
 func formatBytes(n int64) string {
 	switch {

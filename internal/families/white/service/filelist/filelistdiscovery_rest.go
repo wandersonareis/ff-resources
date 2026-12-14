@@ -44,10 +44,39 @@ func DiscoverPart(p parts.Part) PartDiscovery {
 // descoberta de backup usa este ponto para montar a cadeia a partir dos .bak,
 // sem contaminar os caches do filelist vivo.
 func DiscoverPartWith(p parts.Part, loader filelistLoader) PartDiscovery {
-	disk := ListDiskRoots(p)
+	return discoverPart(p, loader, "")
+}
+
+// DiscoverPartAt é DiscoverPart sobre uma instalação EXPLÍCITA (raiz do jogo
+// informada, sem depender da plataforma ativa nem da config): índices só do
+// disco daquela instalação, sem a cópia em data/. É o ponto do gerador da
+// lista congelada do populate, que indexa instalações de outras
+// plataformas sem trocar a plataforma ativa do app.
+func DiscoverPartAt(p parts.Part, gameRoot string) PartDiscovery {
+	return discoverPart(p, liveFilelistLoader{part: p.ID()}, gameRoot)
+}
+
+// DiscoverPartForPlatform é DiscoverPart sobre a instalação configurada de
+// uma plataforma EXPLÍCITA (sem trocar a plataforma ativa do processo): o
+// marcador de disco e a resolução de discos usam aquela plataforma.
+func DiscoverPartForPlatform(p parts.Part, platform common.Platform) PartDiscovery {
+	return discoverPartFor(p, liveFilelistLoader{part: p.ID()}, "", platform)
+}
+
+func discoverPart(p parts.Part, loader filelistLoader, gameRoot string) PartDiscovery {
+	return discoverPartFor(p, loader, gameRoot, common.CurrentPlatform())
+}
+
+func discoverPartFor(p parts.Part, loader filelistLoader, gameRoot string, platform common.Platform) PartDiscovery {
+	root := strings.TrimSpace(gameRoot)
+	explicit := root != ""
+	if root == "" {
+		root = config.GameRootFor(p.ID(), platform.String())
+	}
+	disk := listDiskRootsFor(p, root, !explicit, platform)
 	var indexes []*core.FilelistIndex
-	if config.GameRoot(p.ID()) != "" {
-		_, bins := ScanPartFiles(p)
+	if root != "" {
+		_, bins := scanPartFilesFor(p, root, platform)
 		indexes = DiscoverFilelistsWith(p, disk, bins, loader)
 	}
 
@@ -129,7 +158,11 @@ func BetterRoot(candidate, current common.FilelistRoot, p parts.Part) bool {
 // `filelistu`), a PRÓPRIA raiz entra. Sem esse fallback a varredura não
 // olharia lugar nenhum e a part apareceria sem índice nenhum.
 func discosDaRaiz(part, root string) []string {
-	if d := config.ResolveDiscos(part, root); len(d) > 0 {
+	return discosDaRaizFor(part, root, common.CurrentPlatform())
+}
+
+func discosDaRaizFor(part, root string, platform common.Platform) []string {
+	if d := config.ResolveDiscosFor(part, root, platform); len(d) > 0 {
 		return d
 	}
 	if strings.TrimSpace(root) == "" {
@@ -139,20 +172,40 @@ func discosDaRaiz(part, root string) []string {
 }
 
 func ListDiskRoots(p parts.Part) []common.FilelistRoot {
+	return ListDiskRootsAt(p, config.GameRoot(p.ID()), true)
+}
+
+// ListDiskRootsAt é ListDiskRoots sobre uma raiz de instalação explícita.
+// includeDataCopy liga a cópia extraída em data/<plataforma>/partN (só tem
+// sentido na plataforma ativa; o gerador de listas passa false para a
+// descoberta refletir apenas a instalação informada).
+func ListDiskRootsAt(p parts.Part, gameRoot string, includeDataCopy bool) []common.FilelistRoot {
+	return listDiskRootsFor(p, gameRoot, includeDataCopy, common.CurrentPlatform())
+}
+
+// ListDiskRootsForPlatform é ListDiskRootsAt resolvendo os discos pelo
+// marcador de uma plataforma EXPLÍCITA.
+func ListDiskRootsForPlatform(p parts.Part, gameRoot string, platform common.Platform, includeDataCopy bool) []common.FilelistRoot {
+	return listDiskRootsFor(p, gameRoot, includeDataCopy, platform)
+}
+
+func listDiskRootsFor(p parts.Part, gameRoot string, includeDataCopy bool, platform common.Platform) []common.FilelistRoot {
 	dirs := make([]string, 0, 6)
 	// A raiz pode ser um disco nico ou a pasta que CONTM os discos: nos dois
 	// casos todos os diretrios de jogo entram, para a varredura no perder
 	// zonas que s existem em um dos discos.
-	if root := config.GameRoot(p.ID()); root != "" {
-		for _, disc := range discosDaRaiz(p.ID(), root) {
+	if root := strings.TrimSpace(gameRoot); root != "" {
+		for _, disc := range discosDaRaizFor(p.ID(), root, platform) {
 			base := p.DataDir(disc)
 			for _, sub := range p.FilelistDirs() {
 				dirs = append(dirs, filepath.Join(base, filepath.FromSlash(sub)))
 			}
 		}
 	}
-	if data, err := config.PartRoot("data", p.ID()); err == nil {
-		dirs = append(dirs, data)
+	if includeDataCopy {
+		if data, err := config.PartRoot("data", p.ID()); err == nil {
+			dirs = append(dirs, data)
+		}
 	}
 
 	seen := map[string]bool{}
@@ -322,13 +375,29 @@ func IsWhiteBinName(name string) bool {
 // casos TODOS os diretórios de jogo entram. Sem isso, um bin que só existe no
 // disco 3 nunca apareceria — e o par dele ficaria "sem par".
 func ScanPartFiles(p parts.Part) (filelists map[string]string, bins map[string]string) {
+	return ScanPartFilesAt(p, config.GameRoot(p.ID()))
+}
+
+// ScanPartFilesAt é ScanPartFiles sobre uma raiz de instalação explícita
+// (ver DiscoverPartAt).
+func ScanPartFilesAt(p parts.Part, gameRoot string) (filelists map[string]string, bins map[string]string) {
+	return scanPartFilesFor(p, gameRoot, common.CurrentPlatform())
+}
+
+// ScanPartFilesForPlatform é ScanPartFilesAt resolvendo os discos pelo
+// marcador de uma plataforma EXPLÍCITA.
+func ScanPartFilesForPlatform(p parts.Part, gameRoot string, platform common.Platform) (filelists map[string]string, bins map[string]string) {
+	return scanPartFilesFor(p, gameRoot, platform)
+}
+
+func scanPartFilesFor(p parts.Part, gameRoot string, platform common.Platform) (filelists map[string]string, bins map[string]string) {
 	filelists = map[string]string{}
 	bins = map[string]string{}
-	root := config.GameRoot(p.ID())
+	root := strings.TrimSpace(gameRoot)
 	if root == "" {
 		return filelists, bins
 	}
-	for _, disc := range discosDaRaiz(p.ID(), root) {
+	for _, disc := range discosDaRaizFor(p.ID(), root, platform) {
 		scanPartFilesIn(p, p.DataDir(disc), filelists, bins)
 	}
 	return filelists, bins

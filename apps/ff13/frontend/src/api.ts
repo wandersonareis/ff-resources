@@ -7,6 +7,7 @@ import * as config from '@/adapters/ffxresources/configservice';
 import * as convert from '@/adapters/ffxresources/convertservice';
 import * as image from '@/adapters/ffxresources/imageservice';
 import * as log from '@/adapters/ffxresources/logservice';
+import * as populate from '@/adapters/ffxresources/populate';
 import * as text from '@/adapters/ffxresources/textservice';
 import * as win from '@/adapters/ffxresources/windowservice';
 
@@ -125,6 +126,10 @@ export const ff13Api: GameApi = {
     convert.PreviewConvertBatch(paths, targetFormat, disableDedup, platform),
   convertBatch: (paths, targetFormat, disableDedup, platform, overwrite) =>
     convert.ConvertBatch(paths, targetFormat, disableDedup, platform, overwrite),
+  previewPopulateData: (part, platform) =>
+    populate.PreviewPopulateData(part ?? 'part1', platform ?? ''),
+  populateData: (part, platform) => populate.PopulateData(part ?? 'part1', platform ?? ''),
+  populateChoices: () => populate.GetPopulateChoices(),
   selectImportNodeFile: (version) => text.SelectImportNodeFile(version),
   previewImportNode: (version, unitId, path, options) =>
     text.PreviewImportNode(version, unitId, path, options),

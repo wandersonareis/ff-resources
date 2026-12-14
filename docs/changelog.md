@@ -1,5 +1,31 @@
 # Não lançado
 
+## Compartilhado — Popular dados por lista embutida nos dois apps
+
+- **Motor compartilhado** em `internal/shared/populate`: codec da lista
+  congelada (formato FFPL idêntico — as listas do FFX não mudaram), índice
+  em mapa, preview/populate por complemento e escrita atômica. O FFX
+  (`internal/families/ffx/populate`) vira adaptador fino sobre ele.
+- **Hash conferido nas duas pontas**: além da fonte (já recusava hash
+  divergente), o destino existente agora só é pulado se tamanho **e**
+  xxh64 baterem — mesmo tamanho corrompido ou árvore de outra plataforma
+  é reparado; e toda escrita é conferida por releitura (hash pós-escrita).
+  Nenhum formato de container (VBF/PSARC/whitebin) tem hash de conteúdo
+  interno capaz de detectar tradução inserida — a âncora pristine é a
+  lista embutida, externa ao container.
+- **FF13 ganha listas congeladas por (plataforma, part)** em
+  `internal/families/white/service/filelist/populate/lists/` (9 de 9
+  geradas de dumps pristine), via
+  `scripts/populate-list-ff13` / `task gen:populate-list-ff13`. A
+  descoberta multi-disco do x360/part1 é fundida por disco no índice do
+  populate. O `PopulateDataFromReference` antigo (lista viva de
+  `data/steam`, sem chamadores) foi removido.
+- **Tela compartilhada** `/w/#populate` (chunk lazy, como o Conversor):
+  análise antecipada com o resumo completo (a gravar/reparar/já pristine/
+  faltantes, amostras), confirmação e desfecho. Os menus dos dois apps só
+  abrem a janela; o fluxo de message boxes do FFX saiu. O item do
+  Conversor foi renomeado para **Conversor de artefatos**.
+
 ## Launcher/FF13 — Imagens em WebP e build Linux no WSL
 
 - **Capas do launcher e logos `part*-logo` convertidos de AVIF para WebP**

@@ -61,8 +61,11 @@ type PopulateResult struct {
 	ToWrite int `json:"toWrite,omitempty"`
 	// Repaired é quantos existentes com tamanho divergente foram recopiados.
 	Repaired int `json:"repaired,omitempty"`
-	// Skipped é quantos já existiam com o tamanho esperado (complemento).
+	// Skipped é quantos já existiam pristine (tamanho+hash — complemento).
 	Skipped int `json:"skipped"`
+	// ExistingCorrupt é quantos existiam não-pristine (tamanho ou hash
+	// divergentes): no preview seriam reparados; no populate, foram.
+	ExistingCorrupt int `json:"existingCorrupt,omitempty"`
 	// Missing é quantos da lista não existem em nenhum container disponível.
 	Missing int `json:"missing"`
 	// Divergent é quantos a fonte entregou com hash diferente do esperado
@@ -72,8 +75,9 @@ type PopulateResult struct {
 	Bytes int64 `json:"bytes"`
 	// Failed lista os caminhos que não saíram ("caminho: motivo").
 	Failed []string `json:"failed,omitempty"`
-	// MissingSample/DivergentSample são amostras cappeadas para o dialog.
+	// MissingSample/CorruptSample/DivergentSample são amostras cappeadas.
 	MissingSample   []string `json:"missingSample,omitempty"`
+	CorruptSample   []string `json:"corruptSample,omitempty"`
 	DivergentSample []string `json:"divergentSample,omitempty"`
 	// SourceKind é sempre "list": a fonte da verdade é a lista embutida,
 	// os bytes vêm dos containers disponíveis.
@@ -138,11 +142,13 @@ func PopulateData(req PopulateRequest) (PopulateResult, error) {
 		Files:           res.Written,
 		Repaired:        res.Repaired,
 		Skipped:         res.Existing,
+		ExistingCorrupt: res.ExistingCorrupt,
 		Missing:         res.Missing,
 		Divergent:       res.Divergent,
 		Bytes:           res.BytesWritten,
 		Failed:          res.Failed,
 		MissingSample:   res.MissingList,
+		CorruptSample:   res.CorruptList,
 		DivergentSample: res.DivergentList,
 		SourceKind:      "list",
 	}, nil
@@ -171,9 +177,11 @@ func PreviewPopulateData(req PopulateRequest) (PopulateResult, error) {
 		Total:           res.Total,
 		ToWrite:         res.ToWrite,
 		Skipped:         res.Existing,
+		ExistingCorrupt: res.ExistingCorrupt,
 		Missing:         res.Missing,
 		Bytes:           res.BytesToWrite,
 		MissingSample:   res.MissingList,
+		CorruptSample:   res.CorruptList,
 		SourceKind:      "list",
 	}, nil
 }

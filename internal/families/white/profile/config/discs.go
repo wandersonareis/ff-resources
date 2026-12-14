@@ -22,7 +22,14 @@ import (
 // DiscMarker é o arquivo cuja existência identifica uma instalação de jogo
 // válida. O sufixo depende da plataforma.
 func DiscMarker(part string) string {
-	switch common.CurrentPlatform() {
+	return DiscMarkerFor(part, common.CurrentPlatform())
+}
+
+// DiscMarkerFor é DiscMarker para uma plataforma EXPLÍCITA (sem depender da
+// ativa): quem resolve discos de outra plataforma (populate) não precisa
+// — nem deve — trocar a plataforma global do processo.
+func DiscMarkerFor(part string, p common.Platform) string {
+	switch p {
 	case common.PlatformPS3:
 		return "filelistu.ps3.bin"
 	case common.PlatformX360:
@@ -41,11 +48,16 @@ func DiscMarker(part string) string {
 // A ordenação é numérica e determinística: os discos são complementares, mas
 // a ordem estável faz o desempate ser previsível.
 func ResolveDiscos(part, gameRoot string) []string {
+	return ResolveDiscosFor(part, gameRoot, common.CurrentPlatform())
+}
+
+// ResolveDiscosFor é ResolveDiscos para uma plataforma EXPLÍCITA.
+func ResolveDiscosFor(part, gameRoot string, p common.Platform) []string {
 	root := strings.TrimSpace(gameRoot)
 	if root == "" {
 		return nil
 	}
-	if isGameInstall(root, part) {
+	if isGameInstallFor(root, part, p) {
 		return []string{root}
 	}
 
@@ -59,7 +71,7 @@ func ResolveDiscos(part, gameRoot string) []string {
 			continue
 		}
 		child := filepath.Join(root, e.Name())
-		if isGameInstall(child, part) {
+		if isGameInstallFor(child, part, p) {
 			found = append(found, child)
 		}
 	}
@@ -74,9 +86,13 @@ func ResolveDiscos(part, gameRoot string) []string {
 
 // isGameInstall diz se a raiz tem o marcador da part.
 func isGameInstall(root, part string) bool {
+	return isGameInstallFor(root, part, common.CurrentPlatform())
+}
+
+func isGameInstallFor(root, part string, p common.Platform) bool {
 	dataDir := dataDirName(part)
 	for _, sub := range []string{"sys", filepath.Join("sys2", "sys")} {
-		candidate := filepath.Join(root, dataDir, sub, DiscMarker(part))
+		candidate := filepath.Join(root, dataDir, sub, DiscMarkerFor(part, p))
 		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
 			return true
 		}

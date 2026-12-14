@@ -82,8 +82,9 @@ func TestPopulateListStripCommonDataNSW(t *testing.T) {
 	}
 }
 
-// Complemento: existente com tamanho esperado é pulado intocado (mesmo com
-// bytes diferentes — não relêmos a fonte); tamanho divergente é reparado.
+// Complemento: existente pristine (tamanho+hash) é pulado intocado;
+// mesmo tamanho com bytes outros (corrompido) e tamanho divergente são
+// ambos reparados — só tamanho não basta.
 func TestPopulateListComplementoPulaERepara(t *testing.T) {
 	dir := t.TempDir()
 	dataA := []byte("AAAA")
@@ -93,7 +94,7 @@ func TestPopulateListComplementoPulaERepara(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "FFX_Data.vbf"), buildVBF(t, map[string][]byte{relA: dataA, relB: dataB}))
 
 	dest := filepath.Join(t.TempDir(), "steam")
-	writeFile(t, filepath.Join(dest, filepath.FromSlash(relA)), []byte("XXXX"))       // mesmo tamanho, bytes outros
+	writeFile(t, filepath.Join(dest, filepath.FromSlash(relA)), []byte("XXXX"))       // mesmo tamanho, bytes outros (corrompido)
 	writeFile(t, filepath.Join(dest, filepath.FromSlash(relB)), []byte("curto")) // tamanho divergente
 
 	res, err := PopulateList(common.PlatformSteam, dest, ListOptions{
@@ -103,12 +104,12 @@ func TestPopulateListComplementoPulaERepara(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PopulateList: %v", err)
 	}
-	if res.Existing != 1 || res.Repaired != 1 || res.Written != 0 {
-		t.Fatalf("resultado = %+v, queria Existing=1 Repaired=1", res)
+	if res.Existing != 0 || res.Repaired != 2 || res.Written != 0 || res.ExistingCorrupt != 2 {
+		t.Fatalf("resultado = %+v, queria Repaired=2 ExistingCorrupt=2", res)
 	}
 	gotA, _ := os.ReadFile(filepath.Join(dest, filepath.FromSlash(relA)))
-	if string(gotA) != "XXXX" {
-		t.Fatalf("arquivo pulado foi tocado: %q", gotA)
+	if string(gotA) != string(dataA) {
+		t.Fatalf("arquivo corrompido não foi reparado: %q", gotA)
 	}
 	gotB, _ := os.ReadFile(filepath.Join(dest, filepath.FromSlash(relB)))
 	if string(gotB) != string(dataB) {

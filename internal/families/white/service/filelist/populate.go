@@ -1,190 +1,95 @@
+// POPULAR data/<plataforma>/partN — por lista congelada, no modelo do FFX.
+//
+// A lista de esperados de cada (plataforma, part) é um artefato EMBUTIDO
+// (populate/lists/<plataforma>-<part>.bin.gz, codec compartilhado
+// internal/shared/populate), gerado uma vez por scripts/populate-list-ff13
+// a partir dos caminhos da árvore data/steam/partN de referência procurados
+// na instalação da plataforma — já com o caminho NATIVO dela (token
+// .win32/.ps3/.x360 real) e size+xxh64 pristine DAQUELA plataforma. Em
+// runtime o populate depende só da lista embutida e dos índices da
+// instalação ativa: app novo e vazio popula qualquer plataforma sem a
+// árvore steam em disco, e container com tradução inserida é recusado
+// arquivo a arquivo pela divergência de hash (o filelist/whitebin não tem
+// hash de conteúdo interno algum para se apoiar).
+//
+// O motor (preview/populate por complemento com hash na fonte e no
+// destino) é o compartilhado; aqui ficam o embutimento das 9 listas, a
+// construção do índice da part (descoberta de filelists → mapa por caminho
+// sem token de plataforma) e as fachadas Preview/PopulateData.
 package filelist
 
 import (
+	"embed"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
-	"sort"
 	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	logging "ffresources/internal/shared/logging"
+	sharedpop "ffresources/internal/shared/populate"
 )
 
-// ReferencePlatform é a plataforma cuja árvore em data/ serve de LISTA DE
-// ESPERADOS: o que existe em data/steam/partN é o conjunto que o app sabe
-// servir, e popular outra plataforma = extrair exatamente esses caminhos.
-const ReferencePlatform = "steam"
+//go:embed populate/lists/steam-part1.bin.gz populate/lists/steam-part2.bin.gz populate/lists/steam-part3.bin.gz populate/lists/ps3-part1.bin.gz populate/lists/ps3-part2.bin.gz populate/lists/ps3-part3.bin.gz populate/lists/x360-part1.bin.gz populate/lists/x360-part2.bin.gz populate/lists/x360-part3.bin.gz
+var populateListFS embed.FS
 
-// PopulateResult é o resumo de um "popular data".
+// PopulateResult é o resumo de um "popular data" (preview ou populate).
 type PopulateResult struct {
-	Part string `json:"part"`
-	// Referenced é quantos caminhos a lista de referência tinha.
-	Referenced int `json:"referenced"`
-	// Found é quantos desses a plataforma ativa realmente tem (em algum
-	// índice dela).
+	Part     string `json:"part"`
+	Platform string `json:"platform"`
+	Dest     string `json:"dest"`
+	// Total é o tamanho da lista congelada da (plataforma, part).
+	Total int `json:"total"`
+	// Found é quantos da lista existem na instalação ativa.
 	Found int `json:"found"`
-	// Missing é quantos NÃO existem na plataforma ativa (a diferença entre
-	// as versões — não é erro, é informação).
+	// Missing é quantos da lista NÃO existem na instalação ativa.
 	Missing int `json:"missing"`
-	// Written é quantos foram gravados agora (os que já existiam foram
-	// pulados).
-	Written int `json:"written"`
+	// Written/Repaired são os gravados agora (populate).
+	Written  int `json:"written"`
+	Repaired int `json:"repaired"`
+	// Skipped é quantos já existiam pristine no destino (tamanho+hash).
 	Skipped int `json:"skipped"`
-	// MissingPaths é a amostra dos que não existem (para a UI avisar).
-	MissingPaths []string `json:"missingPaths,omitempty"`
+	// ExistingCorrupt é quantos existiam não-pristine (tamanho/hash): no
+	// preview seriam reparados; no populate, foram.
+	ExistingCorrupt int `json:"existingCorrupt,omitempty"`
+	// ToWrite é quantos o preview estima gravar (ausentes+não-pristine).
+	ToWrite int `json:"toWrite,omitempty"`
+	// Bytes é a soma gravada (populate) ou estimada (preview).
+	Bytes int64 `json:"bytes"`
+	// Divergent é quantos a fonte entregou com hash ≠ lista (instalação
+	// não-pristine) e por isso NÃO foram escritos.
+	Divergent int `json:"divergent,omitempty"`
+	// Amostras cappeadas para a UI.
+	MissingPaths    []string `json:"missingPaths,omitempty"`
+	CorruptPaths    []string `json:"corruptPaths,omitempty"`
+	DivergentPaths  []string `json:"divergentPaths,omitempty"`
+	Failed          []string `json:"failed,omitempty"`
+	SourceKind      string   `json:"sourceKind,omitempty"`
 }
 
-// PopulateDataFromReference completa data/<plataforma>/partN extraindo os
-// arquivos que a lista de referência (data/steam/partN) tem.
-//
-// Por que uma lista em vez de "extrair tudo": as plataformas NÃO têm os
-// mesmos arquivos. Medido no XIII-2: PS3 2521 vs X360 2753 textos — o X360
-// tem ~230 que o PS3 não tem. Extrair "tudo" de cada dump encheria data/ com
-// caminho que o app não sabe servir; extrair só os da lista mantém as três
-// plataformas comparáveis e completas no mesmo conjunto.
-//
-// skip-for-existing: o que já está em data/<plataforma>/partN não é regravado
-// — a função apenas COMPLETA a lista. force=true sobrescreve.
-//
-// ATENÇÃO — FALTA CONFIRMAÇÃO DO USUÁRIO: a lista assume que os arquivos de
-// data/steam/partN são OS MESMOS nas três plataformas. Para o TEXTO (.ztr) a
-// medição mostrou que sim (PS3 ⊂ X360 no XIII-2, igualdade no XIII); para
-// IMAGEM e os demais binários isso AINDA NÃO FOI CONFIRMADO. Enquanto não
-// for, popular outra plataforma a partir desta lista pode extrair arquivo
-// que a plataforma tem com outro conteúdo — o índice é o mesmo caminho (tirado
-// o infixo), os bytes podem diferir.
-func (FilelistService) PopulateDataFromReference(part string, force bool) (PopulateResult, error) {
-	return (FilelistService{}).PopulateDataFromReferencePlatform(part, ReferencePlatform, force)
+// populateListName monta o nome do artefato da (plataforma, part): a
+// plataforma pelo subdir de dados (win32 → "steam").
+func populateListName(platform common.Platform, part string) string {
+	return common.DataSubdir(platform) + "-" + config.NormalizePart(part) + ".bin.gz"
 }
 
-// PopulateDataFromReferencePlatform é a PopulateDataFromReference com a
-// plataforma de referência explícita.
-func (FilelistService) PopulateDataFromReferencePlatform(part, refPlatform string, force bool) (PopulateResult, error) {
-	part = config.NormalizePart(part)
-	res := PopulateResult{Part: part, MissingPaths: []string{}}
-	op := logging.StartLongOperation("filelist.populate",
-		core.TextOperationFields(part, "filelist", "binary", "data", nil))
-	defer func() {
-		op.Finish(nil, logging.Counts{Total: res.Referenced, Processed: res.Found, Written: res.Written})
-	}()
-
-	// 1) A lista de esperados, lida da árvore de referência.
-	want := referencePaths(refPlatform, part)
-	res.Referenced = len(want)
-	if len(want) == 0 {
-		return res, fmt.Errorf("filelist: lista de referência vazia em data/%s/%s", refPlatform, part)
-	}
-
-	// 2) Os índices da plataforma ATIVA, para achar de onde extrair.
-	p := parts.Get(part)
-	disc := DiscoverPart(p)
-	if len(disc.Indexes) == 0 {
-		return res, fmt.Errorf("filelist: nenhum índice encontrado para %s na plataforma ativa", part)
-	}
-	dataDir, err := config.PartRoot("data", part)
+// LoadPopulateList lê, descomprime e valida a lista embutida da
+// (plataforma, part). Falha fechada (sharedpop.ErrListInvalid); combinação
+// ainda não gerada (placeholder vazio) devolve erro explicativo próprio.
+func LoadPopulateList(platform common.Platform, part string) ([]sharedpop.Entry, error) {
+	name := "populate/lists/" + populateListName(platform, part)
+	blob, err := populateListFS.ReadFile(name)
 	if err != nil {
-		return res, err
+		return nil, fmt.Errorf("%w: lendo %s: %v", sharedpop.ErrListInvalid, name, err)
 	}
-
-	// 3) Para cada caminho esperado: um índice que o tenha, e a extração (que pula
-	// o que já existe, salvo force).
-	//
-	// O "já existe"  conferido no caminho NATIVO (com o infixo da plataforma),
-	// que  o que a extrao escreve. Conferir no da referncia (com .win32) nunca
-	// bateria para arquivo com token, e o skip regravaria toda vez.
-	sort.Strings(want)
-	for _, rel := range want {
-		idx, zone, native := indexHolding(p, disc.Indexes, rel)
-		if idx == nil {
-			res.Missing++
-			if len(res.MissingPaths) < 20 {
-				res.MissingPaths = append(res.MissingPaths, rel)
-			}
-			continue
-		}
-		target := filepath.Join(dataDir, filepath.FromSlash(native))
-		if !force {
-			if _, err := os.Stat(target); err == nil {
-				res.Skipped++
-				continue
-			}
-		}
-		if err := extractOneEntry(part, dataDir, zone, idx, native, force); err != nil {
-			res.Missing++
-			if len(res.MissingPaths) < 20 {
-				res.MissingPaths = append(res.MissingPaths, rel+" => "+err.Error())
-			}
-			continue
-		}
-		res.Found++
-		res.Written++
+	if len(blob) == 0 {
+		return nil, fmt.Errorf("lista do populate ainda não gerada para %s/%s (rode scripts/populate-list-ff13 com um dump pristine e commite o .bin)", common.DataSubdir(platform), config.NormalizePart(part))
 	}
-	return res, nil
-}
-
-// referencePaths devolve os caminhos internos (relativos a data/<part>) que a
-// plataforma de referência tem. A pasta filelist/ é a cópia dos ÍNDICES, não
-// conteúdo: fica fora da lista.
-func referencePaths(refPlatform, part string) []string {
-	root := config.PlatformPartRoot(refPlatform, "data", part)
-	if root == "" {
-		return nil
-	}
-	var out []string
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d == nil || d.IsDir() {
-			return nil
-		}
-		rel, rerr := filepath.Rel(root, path)
-		if rerr != nil {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		if rel == "filelist" || strings.HasPrefix(rel, "filelist/") {
-			return nil
-		}
-		out = append(out, rel)
-		return nil
-	})
-	return out
-}
-
-// indexHolding acha o índice (e a zona) que contém o caminho interno, e
-// devolve o caminho NATIVO da entrada (com o infixo da plataforma).
-//
-// A comparação é SEM o token de plataforma: a lista de referência (Steam) tem
-// "title0.win32.imgb" e a instalação PS3 tem "title0.ps3.imgb" — é o MESMO
-// arquivo com o infixo da plataforma. Sem tirar o token, nada casaria.
-//
-// O caminho devolvido é o do ÍNDICE (nativo): é ele que a extração usa para
-// nomear o arquivo em data/<plataforma>/partN.
-func indexHolding(p parts.Part, indexes []*core.FilelistIndex, rel string) (idx *core.FilelistIndex, zone, native string) {
-	norm := stripPlatformToken(config.NormalizeInternalPath(rel))
-	for _, cand := range indexes {
-		if cand == nil || cand.Coll == nil || cand.Container == "" {
-			continue
-		}
-		// Índice embutido sem a cadeia do pai não tem como ser gravado.
-		if cand.Level > 0 && (cand.ParentIndex == nil || cand.IndexBin == "") {
-			continue
-		}
-		zone := core.ZoneOfIndex(cand)
-		for ci := range cand.Coll.Chunks {
-			for ei := range cand.Coll.Chunks[ci].Entries {
-				ep := core.FilelistDataPath(zone, fl.EntryPath(cand.Coll.Chunks[ci].Entries[ei].FileInfo))
-				if stripPlatformToken(config.NormalizeInternalPath(ep)) == norm {
-					return cand, zone, ep
-				}
-			}
-		}
-	}
-	return nil, "", ""
+	return sharedpop.DecodeList(blob)
 }
 
 // stripPlatformToken tira o segmento ".win32"/".ps3"/".x360" do caminho.
@@ -195,29 +100,252 @@ func stripPlatformToken(rel string) string {
 	return rel
 }
 
-// extractOneEntry extrai UMA entrada (caminho NATIVO, com o infixo da
-// plataforma) para data/<plataforma>/partN.
-//
-// Vai direto ao white bin: as camadas de seleção (IndexEntries/Select) remontam
-// o caminho com o idioma da árvore, e aqui o que interessa é só o arquivo.
-func extractOneEntry(part, dataDir, zone string, idx *core.FilelistIndex, rel string, force bool) error {
-	dst := filepath.Join(dataDir, filepath.FromSlash(rel))
-	if !force {
-		if _, err := os.Stat(dst); err == nil {
-			return nil
+// populateKey é a chave de casamento do índice: caminho normalizado, sem o
+// token de plataforma e em minúsculas — "title0.win32.imgb" (referência
+// steam) e "title0.ps3.imgb" (instalação PS3) são o MESMO arquivo.
+func populateKey(rel string) string {
+	return stripPlatformToken(strings.ToLower(config.NormalizeInternalPath(rel)))
+}
+
+// PlatformCandidates devolve os caminhos candidatos de um arquivo da
+// referência steam dentro da instalação da plataforma: o path com o token
+// trocado primeiro, o original como fallback. Usado SÓ na geração da lista
+// (scripts/populate-list-ff13); em runtime a lista já traz o path nativo.
+func PlatformCandidates(platform common.Platform, steamRel string) []string {
+	tok := "." + platform.String() + "."
+	if platform == common.PlatformPS3 || platform == common.PlatformX360 {
+		if swapped := strings.Replace(steamRel, ".win32.", tok, 1); swapped != steamRel {
+			return []string{swapped, steamRel}
 		}
 	}
-	// O índice guarda o caminho SEM o prefixo de zona.
-	entry := config.NormalizeInternalPath(rel)
-	if zone != "" {
-		entry = strings.TrimPrefix(entry, "zone/"+zone+"/")
+	return []string{steamRel}
+}
+
+// BuildPopulateIndex monta o mapa caminho→Ref da part a partir dos índices
+// (filelists) descobertos: gameRoot vazio usa a instalação da plataforma
+// ATIVA (com a cópia de índices em data/); informado, indexa só aquela
+// instalação (gerador de listas). Primeira ocorrência ganha; índice
+// embutido sem a cadeia do pai não entra (não há como lê-lo/escrevê-lo).
+//
+// Instalação multi-disco (part1 x360): a descoberta combinada perde discos
+// (o mapa de pares por chave colide entre eles), então cada disco é
+// indexado sozinho e os mapas são fundidos na ordem dos discos — e, na
+// plataforma ativa, a descoberta normal entra por último como complemento
+// (cópia de índices em data/).
+func BuildPopulateIndex(part, gameRoot string) (*sharedpop.MapIndex, error) {
+	return BuildPopulateIndexFor(part, config.Platform(), gameRoot)
+}
+
+// BuildPopulateIndexFor é BuildPopulateIndex para uma plataforma EXPLÍCITA:
+// gameRoot vazio usa a instalação configurada daquela (part, plataforma) e
+// a resolução de discos usa o marcador dela — sem trocar a plataforma ativa
+// do processo (a tela pode popular qualquer plataforma sem fechar/abrir).
+func BuildPopulateIndexFor(part string, platform common.Platform, gameRoot string) (*sharedpop.MapIndex, error) {
+	p := parts.Get(config.NormalizePart(part))
+	ix := sharedpop.NewMapIndex(populateKey)
+	active := platform == config.Platform()
+
+	root := strings.TrimSpace(gameRoot)
+	if root == "" {
+		root = config.GameRootFor(p.ID(), platform.String())
 	}
-	raw, err := whitebin.ExtractBytes(idx.Container, entry, idx.Coll)
+	if discos := config.ResolveDiscosFor(p.ID(), root, platform); len(discos) > 1 {
+		for _, discRoot := range discos {
+			discIx, err := BuildPopulateIndexFor(p.ID(), platform, discRoot)
+			if err != nil {
+				continue // disco ilegível não invalida os demais
+			}
+			for _, ref := range discIx.Refs() {
+				ix.Add(ref)
+			}
+			// Os Refs fundidos capturam container/coleção por valor via
+			// closure e o whitebin abre o bin a cada leitura — fechar o
+			// índice-fonte (sem closers aqui) não afeta as leituras.
+			discIx.Close()
+		}
+		if strings.TrimSpace(gameRoot) == "" && active {
+			if actIx, err := buildPopulateIndexDiscovery(p, DiscoverPart(p)); err == nil {
+				for _, ref := range actIx.Refs() {
+					ix.Add(ref)
+				}
+				actIx.Close()
+			}
+		}
+		if ix.Len() == 0 {
+			return nil, fmt.Errorf("filelist: nenhum índice encontrado para %s (raiz %q)", p.ID(), strings.TrimSpace(gameRoot))
+		}
+		return ix, nil
+	}
+
+	var disc PartDiscovery
+	switch {
+	case strings.TrimSpace(gameRoot) != "":
+		if active {
+			disc = DiscoverPartAt(p, gameRoot)
+		} else {
+			disc = discoverPartFor(p, liveFilelistLoader{part: p.ID()}, gameRoot, platform)
+		}
+	case active:
+		disc = DiscoverPart(p)
+	default:
+		disc = DiscoverPartForPlatform(p, platform)
+	}
+	return buildPopulateIndexDiscovery(p, disc)
+}
+
+// buildPopulateIndexDiscovery é o corpo de BuildPopulateIndex para uma
+// descoberta já feita.
+func buildPopulateIndexDiscovery(p parts.Part, disc PartDiscovery) (*sharedpop.MapIndex, error) {
+	ix := sharedpop.NewMapIndex(populateKey)
+	for _, cand := range disc.Indexes {
+		if cand == nil || cand.Coll == nil || cand.Container == "" {
+			continue
+		}
+		if cand.Level > 0 && (cand.ParentIndex == nil || cand.IndexBin == "") {
+			continue
+		}
+		idx := cand
+		zone := core.ZoneOfIndex(idx)
+		for ci := range idx.Coll.Chunks {
+			for ei := range idx.Coll.Chunks[ci].Entries {
+				ep := core.FilelistDataPath(zone, fl.EntryPath(idx.Coll.Chunks[ci].Entries[ei].FileInfo))
+				if ep == "" {
+					continue
+				}
+				// O índice guarda o caminho SEM o prefixo de zona; a
+				// extração usa o caminho nativo com o token da plataforma.
+				entry := config.NormalizeInternalPath(ep)
+				if zone != "" {
+					entry = strings.TrimPrefix(entry, "zone/"+zone+"/")
+				}
+				container, coll, ent := idx.Container, idx.Coll, entry
+				ix.Add(&sharedpop.Ref{
+					NativeRel: ep,
+					Read: func() ([]byte, error) {
+						return whitebin.ExtractBytes(container, ent, coll)
+					},
+				})
+			}
+		}
+	}
+	if ix.Len() == 0 {
+		return nil, fmt.Errorf("filelist: nenhum índice encontrado para %s", p.ID())
+	}
+	return ix, nil
+}
+
+// ReferencePaths enumera os caminhos internos de data/<plataforma>/partN
+// que a plataforma tem — a matéria-prima da lista de referência do gerador.
+// A pasta filelist/ (cópia dos ÍNDICES) fica fora: não é conteúdo.
+func ReferencePaths(refPlatform, part string) []string {
+	root := config.PlatformPartRoot(refPlatform, "data", config.NormalizePart(part))
+	paths, err := sharedpop.ReferencePaths(root, func(rel string) bool {
+		return rel != "filelist" && !strings.HasPrefix(rel, "filelist/")
+	})
+	if err != nil || root == "" {
+		return nil
+	}
+	return paths
+}
+
+// populateDest resolve o destino na plataforma EXPLÍCITA (sem criar).
+func populateDest(platform common.Platform, part string) string {
+	return config.PlatformPartRoot(platform.String(), "data", config.NormalizePart(part))
+}
+
+func toPopulateResult(part string, platform common.Platform, dest string, res sharedpop.Result, preview bool) PopulateResult {
+	out := PopulateResult{
+		Part:            config.NormalizePart(part),
+		Platform:        common.DataSubdir(platform),
+		Dest:            dest,
+		Total:           res.Total,
+		Found:           res.Found,
+		Missing:         res.Missing,
+		Written:         res.Written,
+		Repaired:        res.Repaired,
+		Skipped:         res.Existing,
+		ExistingCorrupt: res.ExistingCorrupt,
+		Divergent:       res.Divergent,
+		MissingPaths:    res.MissingList,
+		CorruptPaths:    res.CorruptList,
+		DivergentPaths:  res.DivergentList,
+		Failed:          res.Failed,
+		SourceKind:      "list",
+	}
+	if preview {
+		out.ToWrite = res.ToWrite
+		out.Bytes = res.BytesToWrite
+	} else {
+		out.Bytes = res.BytesWritten
+	}
+	return out
+}
+
+// resolvePopulatePlatform interpreta a plataforma pedida pela tela:
+// vazia = a ativa; qualquer valor é normalizado (steam ≡ win32).
+func resolvePopulatePlatform(platform string) common.Platform {
+	if strings.TrimSpace(platform) == "" {
+		return config.Platform()
+	}
+	return common.ParsePlatform(platform)
+}
+
+// PreviewPopulateData conta o que o populate da part faria na plataforma
+// pedida (vazia = a ativa), SEM gravar: total da lista, encontrados na
+// instalação, já pristine no destino, não-pristine a reparar e faltantes.
+func (FilelistService) PreviewPopulateData(part, platformName string) (PopulateResult, error) {
+	platform := resolvePopulatePlatform(platformName)
+	part = config.NormalizePart(part)
+	entries, err := LoadPopulateList(platform, part)
 	if err != nil {
-		return err
+		return PopulateResult{}, err
 	}
-	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-		return err
+	ix, err := BuildPopulateIndexFor(part, platform, "")
+	if err != nil {
+		return PopulateResult{}, err
 	}
-	return os.WriteFile(dst, raw, 0o644)
+	defer ix.Close()
+	dest := populateDest(platform, part)
+	res, err := sharedpop.Preview(entries, ix, dest)
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	return toPopulateResult(part, platform, dest, res, true), nil
+}
+
+// PopulateData materializa por complemento a árvore pristine de
+// data/<plataforma>/partN a partir da lista embutida e da instalação da
+// plataforma pedida (vazia = a ativa): pristine é pulado, não-pristine é
+// reparado, fonte com hash divergente (instalação com tradução inserida)
+// é recusada arquivo a arquivo. Ao fim, os caches de filelist são
+// invalidados para a UI reler a árvore populada.
+func (FilelistService) PopulateData(part, platformName string) (out PopulateResult, retErr error) {
+	platform := resolvePopulatePlatform(platformName)
+	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("filelist.populate",
+		core.TextOperationFields(part, "filelist", "binary", "data", nil))
+	defer func() {
+		op.Finish(retErr, logging.Counts{Total: out.Total, Processed: out.Found, Written: out.Written + out.Repaired})
+	}()
+
+	entries, err := LoadPopulateList(platform, part)
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	ix, err := BuildPopulateIndexFor(part, platform, "")
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	defer ix.Close()
+	dest := populateDest(platform, part)
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return PopulateResult{}, err
+	}
+	res, err := sharedpop.Populate(entries, ix, dest, sharedpop.Options{})
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	out = toPopulateResult(part, platform, dest, res, false)
+	InvalidateFilelistCaches()
+	return out, nil
 }

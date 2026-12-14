@@ -186,6 +186,13 @@ func PartRoot(kind, part string, disc ...string) (string, error) {
 // 1) env FF_RESOURCES_GAME_ROOT (override pontual, ex.: testes manuais);
 // 2) arquivo de config local (ff13.config.json) — o mesmo que os testes usam.
 func GameRoot(part string) string {
+	return GameRootFor(part, "")
+}
+
+// GameRootFor é GameRoot para uma plataforma EXPLÍCITA ("" = a ativa): a
+// instalação configurada daquela (part, plataforma), sem trocá-la como
+// ativa. O override por ambiente vale igual para qualquer plataforma.
+func GameRootFor(part, platform string) string {
 	if env := strings.TrimSpace(os.Getenv("FF_RESOURCES_GAME_ROOT")); env != "" {
 		return env
 	}
@@ -193,7 +200,11 @@ func GameRoot(part string) string {
 	if err != nil || cfg == nil {
 		return ""
 	}
-	return cfg.RootFor(NormalizePart(part), Platform().String())
+	p := Platform().String()
+	if strings.TrimSpace(platform) != "" {
+		p = common.ParsePlatform(platform).String()
+	}
+	return cfg.RootFor(NormalizePart(part), p)
 }
 
 // ConfigSnapshot é o que a interface precisa saber sobre a configuração local:

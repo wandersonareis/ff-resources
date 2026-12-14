@@ -12,6 +12,7 @@ import (
 
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
+	sharedpop "ffresources/internal/shared/populate"
 )
 
 // --- descoberta -------------------------------------------------------
@@ -241,14 +242,14 @@ func TestPopulateContainerCorrompido(t *testing.T) {
 	}
 }
 
-// --- safeJoin ---------------------------------------------------------
+// --- SafeJoin (motor compartilhado) ------------------------------------
 
 func TestSafeJoinBarraEscape(t *testing.T) {
 	dest := t.TempDir()
 	// Barra inicial é normalizada (os nomes do PSARC vêm com "/"); o que
 	// não pode é sair do destino.
 	for _, rel := range []string{"../../etc/passwd", "ffx_ps2/../../fora", "C:/windows/win.ini", ""} {
-		target, err := safeJoin(dest, rel)
+		target, err := sharedpop.SafeJoin(dest, rel)
 		if err == nil {
 			t.Fatalf("safeJoin(%q) devolveu %s sem erro", rel, target)
 		}
@@ -256,7 +257,7 @@ func TestSafeJoinBarraEscape(t *testing.T) {
 			t.Fatalf("safeJoin(%q) devolveu caminho %s com erro", rel, target)
 		}
 	}
-	ok, err := safeJoin(dest, "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
+	ok, err := sharedpop.SafeJoin(dest, "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
 	if err != nil {
 		t.Fatalf("caminho válido rejeitado: %v", err)
 	}

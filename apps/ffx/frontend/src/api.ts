@@ -7,11 +7,31 @@ import * as config from '@/bindings/ffresources/apps/ffx/backend/service/configs
 import * as content from '@/bindings/ffresources/apps/ffx/backend/service/gamecontentservice';
 import * as image from '@/bindings/ffresources/apps/ffx/backend/service/imageservice';
 import * as log from '@/bindings/ffresources/apps/ffx/backend/service/logservice';
+import * as populateSvc from '@/bindings/ffresources/apps/ffx/backend/service/populateservice';
 import * as text from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
 import * as win from '@/bindings/ffresources/apps/ffx/backend/service/windowservice';
 import * as convert from '@/bindings/ffresources/internal/platform/artifactconvert/service';
 
 type V = Parameters<typeof text.ListTextEntries>[1];
+
+/** DTO cru do binding (appcore.PopulateResult) antes da normalização. */
+interface RawPopulateResult {
+  platform: string;
+  dest: string;
+  total: number;
+  files: number;
+  toWrite?: number;
+  repaired?: number;
+  skipped: number;
+  existingCorrupt?: number;
+  missing: number;
+  divergent: number;
+  bytes: number;
+  failed?: string[];
+  missingSample?: string[];
+  corruptSample?: string[];
+  divergentSample?: string[];
+}
 
 const v = (version: string) => version as V;
 
@@ -70,6 +90,59 @@ export const ffxApi: GameApi = {
     convert.PreviewConvertBatch(paths, targetFormat, disableDedup, platform) as never,
   convertBatch: (paths, targetFormat, disableDedup, platform, overwrite) =>
     convert.ConvertBatch(paths, targetFormat, disableDedup, platform, overwrite) as never,
+  previewPopulateData: async (_part, platform) => {
+    const r = (await populateSvc.PreviewPopulateData(
+      platform ?? '',
+    )) as unknown as RawPopulateResult;
+    return {
+      platform: r.platform,
+      dest: r.dest,
+      total: r.total ?? 0,
+      found: (r.total ?? 0) - (r.missing ?? 0),
+      missing: r.missing ?? 0,
+      skipped: r.skipped ?? 0,
+      existingCorrupt: r.existingCorrupt ?? 0,
+      toWrite: r.toWrite,
+      divergent: r.divergent ?? 0,
+      bytes: r.bytes ?? 0,
+      missingSample: r.missingSample,
+      corruptSample: r.corruptSample,
+      divergentSample: r.divergentSample,
+      failed: r.failed,
+    };
+  },
+  populateData: async (_part, platform) => {
+    const r = (await populateSvc.PopulateData(platform ?? '')) as unknown as RawPopulateResult;
+    return {
+      platform: r.platform,
+      dest: r.dest,
+      total: r.total ?? 0,
+      found: (r.total ?? 0) - (r.missing ?? 0),
+      missing: r.missing ?? 0,
+      written: r.files,
+      repaired: r.repaired,
+      skipped: r.skipped ?? 0,
+      existingCorrupt: r.existingCorrupt ?? 0,
+      divergent: r.divergent ?? 0,
+      bytes: r.bytes ?? 0,
+      missingSample: r.missingSample,
+      corruptSample: r.corruptSample,
+      divergentSample: r.divergentSample,
+      failed: r.failed,
+    };
+  },
+  populateChoices: async () => ({
+    platforms: [
+      { id: 'steam', label: 'Steam' },
+      { id: 'ps3', label: 'PS3' },
+      { id: 'ps4', label: 'PS4' },
+      { id: 'nsw', label: 'Nintendo Switch' },
+    ],
+    parts: [],
+    initial: {
+      platform: ((await populateSvc.PopulateInitialSelection()) as { platform?: string }).platform,
+    },
+  }),
   ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 

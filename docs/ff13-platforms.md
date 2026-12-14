@@ -563,44 +563,78 @@ os ndices de nvel 0. Depois da correo, bin sem par agora quer dizer
 
 ---
 
-## Popular data a partir da lista de referência
+## Popular data por lista congelada (modelo FFX)
 
-`filelist.PopulateDataFromReference(part, force)` completa
-`data/<plataforma>/partN` extraindo os arquivos que a lista de referência
-(data/steam/partN, do Steam) tem. J existe o primitivo de extrao
-(`ExtractFilelistToData`, que pula o que j est em data/); o que esta funco
-acrescenta  a ORQUESTRAO: a lista de esperados, o casamento por plataforma e
-o resumo do que falta.
+`filelist.PreviewPopulateData(part)` / `filelist.PopulateData(part)`
+completam `data/<plataforma>/partN` por complemento a partir da **lista
+congelada embutida** da (plataforma, part) — o mesmo modelo do populate do
+FFX, sobre o motor compartilhado `internal/shared/populate`:
 
-### Como casar o caminho entre plataformas
+- **Lista por plataforma, não referência viva.** Cada combinação
+  (steam/ps3/x360 × part1/part2/part3) tem seu artefato em
+  `service/filelist/populate/lists/<plataforma>-<part>.bin.gz` (`go:embed`,
+  fail-closed): caminhos **nativos** da plataforma (token real
+  `.win32`/`.ps3`/`.x360`) com tamanho + xxh64 pristine **daquela**
+  plataforma. A lista nasce dos caminhos de `data/steam/partN` (sem a pasta
+  `filelist/`, que é cópia de índices) procurados na instalação da
+  plataforma, gerada por `scripts/populate-list-ff13` /
+  `task gen:populate-list-ff13 PLATFORM=… PART=… ROOT=…`. Isto **resolve**
+  o alerta antigo desta seção: não existe mais a premissa de que os bytes
+  são iguais entre plataformas — cada plataforma popula com os bytes dela,
+  e instalação com tradução inserida entrega hash divergente e é recusada
+  arquivo a arquivo (o filelist/whitebin não tem hash de conteúdo interno;
+  a âncora é a lista embutida).
+- **Casamento sem token.** O índice da part é montado uma vez num mapa cuja
+  chave tira o token de plataforma (`title0.win32.imgb` ≡
+  `title0.ps3.imgb`); a gravação usa o nome nativo da entrada. Instalação
+  multi-disco (part1 x360, 3 discos complementares) é indexada **por
+  disco** e fundida — a descoberta combinada perde discos pela colisão do
+  mapa de pares.
+- **Hash nas duas pontas.** Destino existente só é pulado com tamanho +
+  hash corretos; tamanho/hash divergentes são reparados (corrompido ou
+  árvore de outra plataforma); escrita atômica com conferência por
+  releitura. Arquivos fora da lista nunca são removidos.
 
-A lista tem `gui/resident/title0.win32.imgb` e a instalao PS3 tem
-`gui/resident/title0.ps3.imgb` —  o MESMO arquivo com o infixo da plataforma.
-`stripPlatformToken` tira o token dos dois lados para casar; o arquivo
-gravado em data/ usa o nome NATIVO da plataforma.
+### Resultado medido da geração (dumps USA de referência)
 
-### Resultado medido (part2, XIII-2)
+| combinação | entradas na lista | só no steam (limitação da versão) |
+|---|---|---|
+| steam part1 | 4275 | 0 |
+| steam part2 | 3274 | 0 |
+| steam part3 | 4241 | 0 |
+| ps3 part1 | 2182 | 2093 |
+| ps3 part2 | 2625 | 649 |
+| ps3 part3 | 1557 | 2684 |
+| x360 part1 | 2182 | 2093 |
+| x360 part2 | 2857 | 417 |
+| x360 part3 | 1554 | 2687 |
 
-Aps rodar `ff13import` para PS3 e X360 e depois o populate:
+Os arquivos só no steam **não são faltantes** da plataforma: são idiomas
+e conteúdo que aquela edição nunca teve — dump US de console normalmente
+não traz os idiomas CJK (jp/kr/ch/ck), e cada disco/edição tem suas
+zonas. Por isso eles nem entram na lista da plataforma. Em runtime, o
+contador "não encontrados" da tela mede outra coisa: itens da lista
+**daquela** plataforma que a fonte configurada não tem (dump de outra
+região/revisão). As contagens de ps3/part2 e x360/part2 conferem com a
+medição anterior da lista viva (2625/2857 já em `data/`).
 
-| | referenciados | j existiam | completados | faltando |
-|---|---|---|---|---|
-| ps3 | 3274 | 2625 | 0 (todos j estavam) | 649 |
-| x360 | 3274 | 2857 | 0 (todos j estavam) | 417 |
+### Ressalvas de geração
 
-Os "faltando" so a DIFERENA real entre as verses: arquivos que existem no
-Steam e no existem naquele dump (idiomas, variaes de disco). No  erro —
-informao que a UI deve mostrar.
-
-### FALTA CONFIRMAO DO USUÁRIO
-
-**A lista assume que os arquivos de data/steam/partN so OS MESMOS nas trs
-plataformas.** Para o TEXTO (.ztr) a medio da anlise de compatibilidade
-mostrou que sim (PS3 ⊂ X360 no XIII-2; igualdade no XIII). Para IMAGEM e os
-demais binrios (.imgb, .xgr, .trb, .bin) ISSO AINDA NO FOI CONFIRMADO —
-se os bytes diferirem entre plataformas, popular a partir desta lista grava
-o contedo da plataforma errada sob o mesmo caminho.
-
-At confirar, popular data de console a partir da lista do Steam  uma
-OPERAO COM RISCO. Quem for usar deve validar uma amostra (exportar uma
-imagem de cada plataforma e comparar) antes de popular tudo.
+- **Steam part1**: a instalação Steam local está com a tradução PT-BR
+  inserida (566 arquivos divergem da árvore `data/steam/part1`, que é a
+  pristine). A lista `steam-part1` foi gerada com `-source reference`
+  (bytes da própria árvore de referência); o populate a partir da
+  instalação traduzida recusará os divergentes em vez de sobrescrever a
+  árvore pristine. Depois de reinstalar/verificar o jogo, regenere com a
+  fonte padrão (`install`).
+- **Steam part2/part3**: cross-check `data/steam` × instalação = 0
+  divergentes (instalações pristine).
+- **x360 part3**: gerada do dump USA de Xbox 360 (`weiss_data` na raiz,
+  1554 entradas, 0 erros de leitura). Validação cruzada com a lista do
+  ps3/part3 (1557): a única diferença é o texto do evento `ev_comn_400`
+  (us/fr/sp), presente no dump PS3 e ausente no de x360 — diferença
+  genuína entre as edições, não erro de geração.
+- Rode o gerador **só contra instalações pristine**: instalação com
+  tradução inserida congela hash traduzido na lista. O relatório
+  (found/missing/erros + cross-check no steam) é a conferência antes de
+  commitar o `.bin` novo.

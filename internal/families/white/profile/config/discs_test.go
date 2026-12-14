@@ -106,3 +106,33 @@ func TestResolveDiscosPs3Marker(t *testing.T) {
 		t.Errorf("marcador win32 aceito em ps3: %v", got)
 	}
 }
+
+// ResolveDiscosFor resolve discos de OUTRA plataforma sem trocar a ativa:
+// é o que permite ao popular dados indexar a instalação ps3/x360 escolhida
+// na tela com a plataforma ativa em steam.
+func TestResolveDiscosForExplicitPlatform(t *testing.T) {
+	common.SetCurrentPlatform(common.PlatformWin32)
+	defer common.SetCurrentPlatform(common.PlatformWin32)
+
+	root := t.TempDir()
+	for _, disc := range []string{"Disc 1", "Disc 2"} {
+		sys := filepath.Join(root, disc, "white_data", "sys")
+		if err := os.MkdirAll(sys, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(sys, "filelistu.x360.bin"), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Na plataforma ativa (win32) o marcador x360 não reconhece disco nenhum.
+	if got := ResolveDiscos("part1", root); got != nil {
+		t.Fatalf("win32 devia ignorar marcador x360: %v", got)
+	}
+	got := ResolveDiscosFor("part1", root, common.PlatformX360)
+	if len(got) != 2 {
+		t.Fatalf("x360 explícito = %v, quer 2 discos", got)
+	}
+	if common.CurrentPlatform() != common.PlatformWin32 {
+		t.Fatal("ResolveDiscosFor não devia trocar a plataforma ativa")
+	}
+}

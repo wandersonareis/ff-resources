@@ -20,6 +20,21 @@ function ConvertWindowContent() {
   );
 }
 
+/** O corpo do popular dados só carrega quando esta janela abre. */
+const LazyPopulateWindowContent = lazy(() =>
+  import('@/components/window/populate-window').then((module) => ({
+    default: module.PopulateWindowContent,
+  })),
+);
+
+function PopulateWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyPopulateWindowContent />
+    </Suspense>
+  );
+}
+
 /**
  * Host das janelas filhas: o backend cria a janela com URL "/w/#<nome>" e o
  * hash escolhe o conteúdo montado aqui dentro. Substitui a rota /w do Next.
@@ -33,7 +48,8 @@ const WINDOWS: Record<
   }
 > = {
   config: { title: 'Configurações', Content: ConfigWindowContent },
-  convert: { title: 'Converter de artefatos', Content: ConvertWindowContent },
+  convert: { title: 'Conversor de artefatos', Content: ConvertWindowContent },
+  populate: { title: 'Popular dados', Content: PopulateWindowContent },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,

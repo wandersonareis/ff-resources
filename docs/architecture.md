@@ -368,10 +368,15 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
 
 ### Popular dados: lista congelada por plataforma
 
-Materializar `data/<plataforma>` a partir dos containers é ação manual do
-menu nativo (*Arquivo ▸ Popular dados da plataforma ativa…*), por
-complemento: preview → confirmação → gravação, sempre a plataforma ativa e
-todas as versões (FFX + FFX-2). Não há caminho pelo frontend.
+Materializar `data/<plataforma>` a partir dos containers é ação manual pela
+tela compartilhada `/w/#populate` (o menu nativo *Arquivo ▸ Popular dados…*
+só a abre), por complemento: análise antecipada (preview) → confirmação →
+gravação, sempre a plataforma ativa — no FFX todas as versões (FFX + FFX-2),
+no FF13 a part escolhida na tela. O motor (codec da lista, preview/populate,
+hash nas duas pontas) é **compartilhado** (`internal/shared/populate`); cada
+família fornece só as listas embutidas e o índice dos seus containers por
+trás de uma fachada fina (`appcore` no FFX, `filelist` no White), exposta
+aos bindings para a tela.
 
 - **Lista embutida, não disco**: cada plataforma tem lista própria
   (`internal/families/ffx/populate/lists/<plataforma>.bin.gz`, formato
@@ -411,11 +416,24 @@ todas as versões (FFX + FFX-2). Não há caminho pelo frontend.
   `task gen:populate-list PLATFORM=… ROOT=…`, confira o relatório
   (found/missing por idioma) e commite o `.bin` novo — nenhum build do app
   regenera listas.
-- **Integridade da fonte**: escrita atômica (tmp+rename); existente com
-  tamanho divergente é reparado; hash da fonte ≠ lista recusa a escrita
-  (fonte não-pristine: PSARC recriado com a tradução aplicada ou `.vbf`
-  appendado por ferramenta externa). O app nunca modifica o container de
-  origem.
+- **Integridade nas duas pontas**: escrita atômica (tmp+rename) conferida
+  por releitura (hash pós-escrita); existente só é pulado se tamanho **e**
+  hash baterem — tamanho ou hash divergentes são reparados (corrompido por
+  extração/disco ou árvore de outra plataforma replicada, casos em que só
+  o tamanho não basta); hash da fonte ≠ lista recusa a escrita (fonte
+  não-pristine: PSARC recriado com a tradução aplicada, `.vbf` appendado
+  por ferramenta externa ou filelist/whitebin regravados — nenhum formato
+  tem hash de conteúdo interno capaz de detectar a substituição, pois as
+  ferramentas de inserção recomputam hashes internos, MD5 de cabeçalho e
+  Adler32 do zlib; a âncora pristine é a lista embutida). Arquivos fora da
+  lista nunca são removidos. O app nunca modifica o container de origem.
+- **FF13**: listas por (plataforma, part) em
+  `internal/families/white/service/filelist/populate/lists/` (codec
+  compartilhado, paths de referência de `data/steam/partN` sem a pasta
+  `filelist/`), geradas por `scripts/populate-list-ff13` /
+  `task gen:populate-list-ff13`. O índice casa os caminhos sem o token de
+  plataforma (`.win32`/`.ps3`/`.x360`) e funde instalações multi-disco por
+  disco (part1 x360). Ver `docs/ff13-platforms.md` §"Popular data".
 
 ### Container por plataforma: PSARC único × partes
 

@@ -207,12 +207,14 @@ procurados nos containers da plataforma — com caminho nativo (twin
 `nvn`, sem o prefixo `common_data/`), size e xxh64 pristine por plataforma.
 Em runtime nada depende de `data/steam` nem de arquivo em disco: app novo
 e vazio popula qualquer plataforma (incluindo o próprio Steam) só a partir
-dos containers configurados. A lista é do menu nativo Wails (preview →
-confirmação → populate por complemento, plataforma ativa, FFX+FFX-2);
-arquivo existente com tamanho esperado é pulado, tamanho divergente é
-reparado, e hash da fonte ≠ lista recusa a escrita (fonte não-pristine:
-PSARC recriado com tradução ou `.vbf` appendado externamente — o app nunca
-modifica o container de origem).
+dos containers configurados. O fluxo é a tela compartilhada `/w/#populate`
+(o menu nativo só a abre): preview (análise antecipada) → confirmação →
+populate por complemento, plataforma ativa, FFX+FFX-2; arquivo existente
+só é pulado se tamanho **e** hash baterem (mesmo tamanho corrompido é
+reparado), escrita é conferida por releitura, e hash da fonte ≠ lista
+recusa a escrita (fonte não-pristine: PSARC recriado com tradução ou
+`.vbf` appendado externamente — o app nunca modifica o container de
+origem). Motor em `internal/shared/populate` (o mesmo do FF13).
 
 A regra de formatos da lista (só servíveis pelo app + exceção `flash/*.swf`,
 incluindo o limite de edição das fontes dos `.swf`, que vale em todas as

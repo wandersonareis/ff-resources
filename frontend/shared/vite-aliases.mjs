@@ -66,6 +66,10 @@ export function sharedAliases(appDir) {
       shared,
       'components/window/convert-window.tsx',
     ),
+    '@/components/window/populate-window': path.resolve(
+      shared,
+      'components/window/populate-window.tsx',
+    ),
     '@/components/header/log-window-toggle': path.resolve(
       shared,
       'components/header/log-window-toggle.tsx',

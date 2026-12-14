@@ -22,11 +22,19 @@ func NewController(svc *whiteservice.Service) *Controller {
 	return &Controller{svc: svc}
 }
 
-// onConvert é Arquivo ▸ Converter artefato…: só abre a janela filha
+// onConvert é Arquivo ▸ Conversor de artefatos…: só abre a janela filha
 // compartilhada (/w/#convert) — nenhuma coleta de argumento aqui.
 func (c *Controller) onConvert() {
 	if err := appwindows.Open("convert"); err != nil {
-		fail("Converter artefato", err)
+		fail("Conversor de artefatos", err)
+	}
+}
+
+// onPopulateData é Arquivo ▸ Popular dados…: só abre a janela filha
+// compartilhada (/w/#populate) — a part é escolhida dentro da tela.
+func (c *Controller) onPopulateData() {
+	if err := appwindows.Open("populate"); err != nil {
+		fail("Popular dados", err)
 	}
 }
 

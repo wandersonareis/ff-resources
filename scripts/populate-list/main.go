@@ -162,16 +162,16 @@ func run(platform common.Platform, steamData, root, out string) error {
 			readErrors++
 			missingByLang[langOf(rel)]++
 			if len(readErrorSample) < 10 {
-				readErrorSample = append(readErrorSample, fmt.Sprintf("%s (%s): %v", rel, ref.NativeRel(), rerr))
+				readErrorSample = append(readErrorSample, fmt.Sprintf("%s (%s): %v", rel, ref.NativeRel, rerr))
 			}
 			continue
 		}
 		hash := xxhash.Sum64(data)
-		if seenNative[ref.NativeRel()] {
+		if seenNative[ref.NativeRel] {
 			continue
 		}
-		seenNative[ref.NativeRel()] = true
-		entries = append(entries, populate.ListEntry{Rel: ref.NativeRel(), Size: uint64(len(data)), Hash: hash})
+		seenNative[ref.NativeRel] = true
+		entries = append(entries, populate.ListEntry{Rel: ref.NativeRel, Size: uint64(len(data)), Hash: hash})
 
 		// Auditoria steam: a árvore de referência em disco tem que bater com
 		// o container; divergência é reportada (a lista usa o container).

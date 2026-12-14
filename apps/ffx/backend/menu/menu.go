@@ -26,9 +26,9 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	// complemento a partir da lista embutida e dos containers disponíveis.
 	fileMenu.Add("Popular dados da plataforma ativa…").
 		OnClick(func(*application.Context) { c.onPopulateData() })
-	// Converter artefato: janela filha compartilhada (/w/#convert); o menu
+	// Conversor de artefatos: janela filha compartilhada (/w/#convert); o menu
 	// só abre — perfil, probe e escrita moram no serviço artifactconvert.
-	fileMenu.Add("Converter artefato…").
+	fileMenu.Add("Conversor de artefatos…").
 		OnClick(func(*application.Context) { c.onConvert() })
 	fileMenu.AddSeparator()
 	fileMenu.Add("Sair").

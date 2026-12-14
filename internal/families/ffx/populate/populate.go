@@ -28,11 +28,12 @@ import (
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/psarc"
+	sharedpop "ffresources/internal/shared/populate"
 )
 
 // ErrNoSource aparece quando nenhum container da plataforma foi encontrado
-// nas raízes candidatas.
-var ErrNoSource = errors.New("nenhum container (.vbf/PSARC) encontrado para a plataforma")
+// nas raízes candidatas (o mesmo erro do motor compartilhado).
+var ErrNoSource = sharedpop.ErrNoSource
 
 // ContainerRootEnv aponta uma pasta com containers (atalho para ambientes sem
 // o executável do jogo configurado — CI e suíte de teste).
@@ -309,7 +310,7 @@ var errSkip = errors.New("skip")
 
 // writeOne grava um caminho do container em dest/<rel>.
 func writeOne(rel string, read func() ([]byte, error), dest string, opts Options, res *Result) error {
-	target, err := safeJoin(dest, rel)
+	target, err := sharedpop.SafeJoin(dest, rel)
 	if err != nil {
 		return err
 	}
@@ -337,27 +338,3 @@ func writeOne(rel string, read func() ([]byte, error), dest string, opts Options
 	return nil
 }
 
-// safeJoin monta dest/<rel> sem permitir que um caminho do container escape
-// do destino (absoluto, drive ou "..").
-func safeJoin(dest, rel string) (string, error) {
-	rel = strings.ReplaceAll(rel, "\\", "/")
-	rel = strings.TrimPrefix(rel, "/")
-	if rel == "" || filepath.IsAbs(filepath.FromSlash(rel)) {
-		return "", fmt.Errorf("caminho inválido no container: %q", rel)
-	}
-	root, err := filepath.Abs(dest)
-	if err != nil {
-		return "", err
-	}
-	target := filepath.Join(append([]string{root}, filepath.FromSlash(rel))...)
-	back, err := filepath.Rel(root, target)
-	if err != nil || back == ".." || strings.HasPrefix(back, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("caminho sai do destino: %q", rel)
-	}
-	for _, part := range strings.Split(rel, "/") {
-		if part == "" || part == "." || part == ".." {
-			return "", fmt.Errorf("caminho inválido no container: %q", rel)
-		}
-	}
-	return target, nil
-}
