@@ -30,7 +30,7 @@ func ListContainerNodes(part string, r ImageRef, raw []byte) ([]common.ImageNode
 		for _, rec := range wf.Header.Records {
 			entry := fmt.Sprintf("rec:%s.%s", rec.Name, rec.Extension)
 			node := common.ImageNode{
-				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path), Variant: r.Variant}),
+				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path), Variant: r.Variant, Disk: r.Disk}),
 				Name: rec.Name + "." + rec.Extension,
 				Path: entry,
 				Size: rec.Size,
@@ -68,7 +68,7 @@ func ListContainerNodes(part string, r ImageRef, raw []byte) ([]common.ImageNode
 			}
 			entry := fmt.Sprintf("trb:%d", i)
 			node := common.ImageNode{
-				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path), Variant: r.Variant}),
+				ID:   EncodeImageRef(ImageRef{Source: r.Source, Root: r.Root, Path: r.Path, Entry: entry, Payload: pairRel, Platform: ImagePlatformOf(r.Path), Variant: r.Variant, Disk: r.Disk}),
 				Name: name,
 				Path: entry,
 				Size: e.Length,

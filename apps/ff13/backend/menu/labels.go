@@ -88,7 +88,7 @@ func textImportFilters(format string) []application.FileFilter {
 
 func imageContainerFilters() []application.FileFilter {
 	return []application.FileFilter{
-		{DisplayName: "Containers de imagem (*.xgr;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp)", Pattern: "*.xgr;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp"},
+		{DisplayName: "Containers de imagem (*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp)", Pattern: "*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp"},
 		{DisplayName: "Imagens diretas (*.dds;*.png)", Pattern: "*.dds;*.png"},
 		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
 	}
@@ -96,7 +96,7 @@ func imageContainerFilters() []application.FileFilter {
 
 func imageImportContainerFilters() []application.FileFilter {
 	return []application.FileFilter{
-		{DisplayName: "Containers de imagem (*.xgr;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp)", Pattern: "*.xgr;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp"},
+		{DisplayName: "Containers de imagem (*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp)", Pattern: "*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp"},
 		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
 	}
 }

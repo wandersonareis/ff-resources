@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"ffresources/internal/shared/dto"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 func TestLabels(t *testing.T) {
@@ -18,6 +20,23 @@ func TestLabels(t *testing.T) {
 	}
 	if got := formatLabel("po"); got != "PO (gettext)" {
 		t.Fatalf("formatLabel = %q", got)
+	}
+}
+
+func TestImageContainerFiltersAcceptXfv(t *testing.T) {
+	for name, filters := range map[string][]application.FileFilter{
+		"export": imageContainerFilters(),
+		"import": imageImportContainerFilters(),
+	} {
+		found := false
+		for _, f := range filters {
+			if strings.Contains(f.Pattern, "*.xfv") && strings.Contains(f.DisplayName, "*.xfv") {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("filtro de %s sem *.xfv: %+v", name, filters)
+		}
 	}
 }
 

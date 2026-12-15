@@ -4,10 +4,17 @@ package images
 // container/arquivo, listar/exportar as imagens dele e aplicar um DDS num
 // registro identificado pelo nome do arquivo.
 //
-// O contrato é o mesmo do fluxo translated/images: o diretório do container é
-// relativo a data/partN e o registro é o nome do .dds sem a extensão (nome.ext
-// no WPD, N.tipo no TRB). O par tabela + payload .imgb é validado antes de
-// qualquer gravação.
+// Exportar é "apontar e extrair": o arquivo apontado é lido de onde está,
+// sem exigir hierarquia de pastas — o rel interno (usado no nome do export)
+// é derivado do caminho canônico quando ele está em data/<part> ou
+// mods/<part>, e do último segmento <partN>[_sigla] (ou só do nome do
+// arquivo) quando está fora delas; nesse caso a ref carrega o caminho
+// absoluto em Disk e o payload é o .imgb irmão do arquivo apontado.
+//
+// No import (par container + DDS) o contrato é o mesmo do fluxo
+// translated/images: o diretório do container é relativo a data/partN e o
+// registro é o nome do .dds sem a extensão (nome.ext no WPD, N.tipo no TRB).
+// O par tabela + payload .imgb é validado antes de qualquer gravação.
 
 import (
 	"fmt"
@@ -22,11 +29,14 @@ import (
 )
 
 // ImageRefFromPath resolve um caminho apontado (container ou imagem direta)
-// para a ref da imagem/container. O caminho precisa estar em data/<part> ou
-// mods/<part>.
+// para a ref da imagem/container. Em data/<part> ou mods/<part> a ref é a
+// canônica de sempre; fora delas (apontar e extrair) o rel interno é
+// derivado do último segmento <partN>[_sigla>] do caminho — ou do nome do
+// arquivo — e a ref carrega o absoluto em Disk para a leitura sair do
+// arquivo apontado.
 func (s *ImageService) ImageRefFromPath(part, path string) (string, error) {
 	part = config.NormalizePart(part)
-	rel, variant, err := imageRelVariantFromPath(part, path)
+	rel, variant, disk, err := imageRelVariantFromPath(part, path)
 	if err != nil {
 		return "", err
 	}
@@ -36,9 +46,10 @@ func (s *ImageService) ImageRefFromPath(part, path string) (string, error) {
 			Path:     rel,
 			Platform: core.ImagePlatformOf(rel),
 			Variant:  variant,
+			Disk:     disk,
 		}), nil
 	}
-	return "", fmt.Errorf("arquivo não é imagem nem container de imagem: %s", rel)
+	return "", fmt.Errorf("arquivo não é imagem nem container de imagem: %s", path)
 }
 
 // ListImageRefsFromPath devolve as imagens do container apontado (todos os
@@ -151,7 +162,7 @@ func (ImageService) imagePairRef(part, containerPath, ddsPath string) (string, e
 		return "", err
 	}
 	if !core.IsContainerExt(rel) {
-		return "", fmt.Errorf("aponte a tabela do container de imagem (.xgr/.trb/.wpd/.bin), não o payload .imgb nem uma imagem direta")
+		return "", fmt.Errorf("aponte a tabela do container de imagem (.xgr/.xfv/.trb/.wpd/.bin), não o payload .imgb nem uma imagem direta")
 	}
 
 	record := strings.TrimSuffix(filepath.Base(ddsPath), filepath.Ext(ddsPath))
@@ -163,54 +174,88 @@ func (ImageService) imagePairRef(part, containerPath, ddsPath string) (string, e
 }
 
 // imageRelFromPath devolve o caminho interno relativo a data/<part> ou
-// mods/<part>[_<sigla>]. Caminho fora dessas raízes é recusado.
+// mods/<part>[_sigla]; fora das raízes canônicas, deriva o rel do último
+// segmento <partN>[_sigla>] do caminho apontado (ou só do nome do arquivo).
 func imageRelFromPath(part, path string) (string, error) {
-	rel, _, err := imageRelVariantFromPath(part, path)
+	rel, _, _, err := imageRelVariantFromPath(part, path)
 	return rel, err
 }
 
 // imageRelVariantFromPath é imageRelFromPath devolvendo também a variante
-// detectada pelo segmento de pasta ("" = neutro).
-func imageRelVariantFromPath(part, path string) (string, string, error) {
+// detectada pelo segmento de pasta ("" = neutro) e, quando o caminho está
+// fora das raízes canônicas, o caminho absoluto apontado em disco (disk).
+func imageRelVariantFromPath(part, path string) (rel, variant, disk string, err error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return "", "", fmt.Errorf("caminho vazio")
+		return "", "", "", fmt.Errorf("caminho vazio")
 	}
 	part = config.NormalizePart(part)
-	abs, err := filepath.Abs(path)
-	if err == nil {
+	abs, aerr := filepath.Abs(path)
+	if aerr == nil {
 		path = abs
 	}
 	p := parts.Get(part)
 	for _, kind := range []string{"data", "mods"} {
-		root, err := config.DataRoot(kind)
-		if err != nil {
+		root, rerr := config.DataRoot(kind)
+		if rerr != nil {
 			continue
 		}
 		variants := []string{core.SourceNeutral}
 		if kind == "mods" {
 			variants = append(variants, p.Siglas()...)
 		}
-		for _, variant := range variants {
+		for _, v := range variants {
 			base := filepath.Join(root, part)
-			if variant != core.SourceNeutral {
-				base += p.VariantSuffix(variant)
+			if v != core.SourceNeutral {
+				base += p.VariantSuffix(v)
 			}
-			rel, rerr := filepath.Rel(base, path)
-			if rerr != nil {
+			r, ferr := filepath.Rel(base, path)
+			if ferr != nil {
 				continue
 			}
-			rel = filepath.ToSlash(rel)
-			if rel != "." && rel != ".." && !strings.HasPrefix(rel, "../") {
-				if variant == core.SourceNeutral {
-					variant = ""
+			r = filepath.ToSlash(r)
+			if r != "." && r != ".." && !strings.HasPrefix(r, "../") {
+				if v == core.SourceNeutral {
+					v = ""
 				}
-				return rel, variant, nil
+				return r, v, "", nil
 			}
 		}
 	}
-	return "", "", fmt.Errorf("aponte um arquivo dentro de %s (ou %s[_sigla])",
-		common.AppDataDir(part), common.AppModsDir(part))
+	// Apontar e extrair: fora das raízes canônicas, o rel sai do caminho
+	// apontado e a leitura vai para o próprio arquivo (disk).
+	rel, variant = relFromPointedPath(part, path)
+	return rel, variant, path, nil
+}
+
+// relFromPointedPath deriva o rel interno de um caminho apontado fora das
+// raízes canônicas: tudo depois do último segmento <partN>[_sigla>] (a
+// sigla só é honrada quando o segmento é a part pedida); sem segmento de
+// part, sobra só o nome do arquivo.
+func relFromPointedPath(part, abs string) (string, string) {
+	segs := strings.Split(filepath.ToSlash(abs), "/")
+	for i := len(segs) - 2; i >= 0; i-- {
+		seg := strings.ToLower(segs[i])
+		stem, sigla := seg, ""
+		if j := strings.LastIndex(seg, "_"); j > 0 {
+			stem, sigla = seg[:j], seg[j+1:]
+		}
+		switch stem {
+		case "part1", "part2", "part3":
+		default:
+			continue
+		}
+		variant := ""
+		if stem == part {
+			for _, s := range parts.Get(stem).Siglas() {
+				if s == sigla {
+					variant = s
+				}
+			}
+		}
+		return strings.Join(segs[i+1:], "/"), variant
+	}
+	return segs[len(segs)-1], ""
 }
 
 // imageRecordNames lista os registros de imagem do container para a mensagem

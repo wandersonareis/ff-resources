@@ -22,9 +22,29 @@ func TestImageRelFromPath(t *testing.T) {
 		t.Fatalf("rel = %q", rel)
 	}
 
+	// Fora das raízes canônicas o menu é "apontar e extrair": sem hierarquia
+	// exigida, o rel cai para o nome do arquivo…
 	outside := filepath.Join(root, "outra", "title0.win32.xgr")
-	if _, err := imageRelFromPath("part1", outside); err == nil {
-		t.Fatal("esperava erro para caminho fora de data/steam/partN")
+	rel, err = imageRelFromPath("part1", outside)
+	if err != nil {
+		t.Fatalf("imageRelFromPath(fora): %v", err)
+	}
+	if rel != "title0.win32.xgr" {
+		t.Fatalf("rel fora = %q, quer só o nome do arquivo", rel)
+	}
+
+	// …e com o segmento <partN> no caminho (qualquer árvore de trabalho),
+	// o rel é o que vem depois dele, com a sigla honrada para a própria part.
+	pointed := filepath.Join(root, "mods", "mods", "part3_a", "vfx", "event", "ev_x", "veffs.us.win32.xfv")
+	rel, variant, disk, err := imageRelVariantFromPath("part3", pointed)
+	if err != nil {
+		t.Fatalf("imageRelVariantFromPath(apontado): %v", err)
+	}
+	if rel != "vfx/event/ev_x/veffs.us.win32.xfv" || variant != "a" {
+		t.Fatalf("rel/variant = %q/%q, quer vfx/event/ev_x/veffs.us.win32.xfv/a", rel, variant)
+	}
+	if disk != pointed {
+		t.Fatalf("disk = %q, quer o caminho apontado", disk)
 	}
 }
 

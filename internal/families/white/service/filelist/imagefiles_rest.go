@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/profile/config"
@@ -78,6 +79,14 @@ func ResolveDiskRel(part, scope, rel string) (core.ImageFile, bool) {
 // o que foi inserido — enquanto /data continua mostrando o extraído.
 func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
 	part = config.NormalizePart(part)
+	// Ref de "apontar e extrair" (menu nativo): os bytes são os do arquivo
+	// apontado, onde quer que ele esteja — sem passar pelas raízes canônicas.
+	if disk := strings.TrimSpace(r.Disk); disk != "" {
+		if st, err := os.Stat(disk); err == nil && !st.IsDir() {
+			return core.ImageFile{Part: part, Rel: r.Path, Disk: disk}, nil
+		}
+		return core.ImageFile{}, fmt.Errorf("imagem: arquivo apontado não encontrado: %s", disk)
+	}
 	if r.Source == "filelist" && r.Root != "" {
 		p := parts.Get(part)
 		idx, zone, err := ResolveFilelistIndex(p, r.Root)
@@ -127,6 +136,14 @@ func ResolveImagePayload(part string, r core.ImageRef, tableRel string) (core.Im
 		pairRel = core.ImagePairPath(tableRel)
 	}
 	pairRel = core.NormalizeImageRel(pairRel)
+	// Payload do arquivo apontado: o .imgb irmão da tabela no disco. Sem
+	// irmão, cai no resolvedor canônico abaixo (mods/data).
+	if disk := strings.TrimSpace(r.Disk); disk != "" {
+		sibling := filepath.FromSlash(core.ImagePairPath(filepath.ToSlash(disk)))
+		if st, err := os.Stat(sibling); err == nil && !st.IsDir() {
+			return core.ImageFile{Part: part, Rel: pairRel, Disk: sibling}, nil
+		}
+	}
 	if r.Source == "filelist" && r.Root != "" {
 		if config.EnableModsEnabled() {
 			if f, ok := core.ResolveDiskRelVariant(part, "mods", pairRel, r.Variant); ok {

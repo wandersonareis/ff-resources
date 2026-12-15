@@ -28,6 +28,14 @@ type ImageRef struct {
 	// (caminho legado <part>). A variante acompanha a ref para que export e
 	// import gravem no diretório certo sem o frontend reinterpretar a ref.
 	Variant string `json:"v,omitempty"`
+	// Disk é o caminho ABSOLUTO do arquivo apontado no disco, quando a ref
+	// nasceu de um "apontar e extrair" fora das raízes canônicas
+	// data/<plataforma>/<part> e mods/<plataforma>/<part> (menu nativo).
+	// Vazio = resolve pelas raízes canônicas, como sempre. Com Disk, a
+	// tabela é lida do próprio arquivo apontado e o payload é o .imgb irmão
+	// dele (fallback canônico se o irmão não existir). Path continua sendo
+	// o rel interno usado para nomear o export.
+	Disk string `json:"d,omitempty"`
 }
 
 func EncodeImageRef(r ImageRef) string {
