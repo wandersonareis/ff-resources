@@ -68,28 +68,6 @@ func MacroRelPath() string {
 	return filepath.Join("menu", "macrodic.dcp")
 }
 
-// SortedLocalizationKeys returns the sorted localization keys of the given
-// containers for deterministic export output.
-func SortedLocalizationKeys(containers map[string]*MacroDictionaryBinaryFile) []string {
-	keys := make([]string, 0, len(containers))
-	for loc := range containers {
-		keys = append(keys, loc)
-	}
-	sort.Strings(keys)
-	return keys
-}
-
-// PublishMacroDictionaryContainers publishes every given container into the
-// datastore, default localization first, so MCR lookups resolve for all
-// available languages.
-func PublishMacroDictionaryContainers(containers map[string]*MacroDictionaryBinaryFile) {
-	for _, loc := range DefaultFirstLocalizations() {
-		if c, ok := containers[loc]; ok && c != nil {
-			_ = c.PublishStrings()
-		}
-	}
-}
-
 // SaveMacroDictionaryBinaries grava o container do idioma PADRÃO (`us`) no
 // caminho mods/ da plataforma. O dicionário é reconstruído inteiro para
 // preservar os chunks, mas só o container `us` é editado pelo import/apply

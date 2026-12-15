@@ -112,15 +112,6 @@ func (tc *TextCodec) resolveDecodePair(b1, b2 byte) (tag Tag, r rune, isRune, ok
 	return Tag{}, 0, false, false
 }
 
-// tagByName devolve a Tag de uma classe pelo NOME (validação/autocomplete).
-func (tc *TextCodec) tagByName(class TagClass, name string) (Tag, bool) {
-	if m, has := tc.nameFwd[class]; has {
-		t, ok := m[name]
-		return t, ok
-	}
-	return Tag{}, false
-}
-
 // tagByPair devolve a Tag de um par em qualquer classe (validação/log).
 func (tc *TextCodec) tagByPair(b1, b2 byte) (Tag, bool) {
 	k := pairKey(b1, b2)

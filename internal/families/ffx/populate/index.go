@@ -119,11 +119,6 @@ func (ix *Index) addSource(src Source) error {
 	}
 }
 
-// looseTopDirs são os únicos subdiretórios de uma raiz solta varridos pelo
-// índice (o LocKit do PS3 mora neles; o resto do USRDIR — MetaMenu, selfs,
-// psarc-us/jp — não é árvore de jogo servida ao populate).
-var looseTopDirs = map[string]bool{"ffx_data": true, "ffx-2_data": true}
-
 // addLooseRoot indexa os arquivos soltos sob os subdiretórios ffx_data/
 // ffx-2_data de root, sem sobrescrever o que os containers já têm.
 func (ix *Index) addLooseRoot(root string) {

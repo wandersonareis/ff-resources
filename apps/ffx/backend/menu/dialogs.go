@@ -104,20 +104,6 @@ func (c *Controller) askMacrodic() string {
 	return path
 }
 
-// formatBytes formata bytes para os dialogs do menu (KB/MB com 1 casa).
-func formatBytes(n int64) string {
-	switch {
-	case n >= 1<<30:
-		return fmt.Sprintf("%.1f GiB", float64(n)/(1<<30))
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MiB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KiB", float64(n)/(1<<10))
-	default:
-		return fmt.Sprintf("%d B", n)
-	}
-}
-
 // confirmOverwrite é a pergunta de certeza antes de sobrescrever
 // (dedupe/dupe). ok=false = cancelado (nada é feito).
 func (c *Controller) confirmOverwrite(target string) bool {

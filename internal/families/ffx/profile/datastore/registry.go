@@ -205,22 +205,6 @@ func (ds *GlobalDataStore) TryAddMacro(gameVersion common.GameVersion, idx int, 
 	return ds.macrosFor(gameVersion).TryAdd(idx, macro)
 }
 
-func (ds *GlobalDataStore) SetMacros(gameVersion common.GameVersion, macros MacroObjects) {
-	ds.mu.Lock()
-	defer ds.mu.Unlock()
-
-	target := ds.macrosFor(gameVersion)
-	target.Clear()
-	if macros == nil {
-		return
-	}
-	macros.ForEach(func(idx int, macro IGlobalLocalizedMacroStringObject) {
-		if macro != nil {
-			target.Add(idx, macro)
-		}
-	})
-}
-
 func (ds *GlobalDataStore) IsEmpty(gameVersion common.GameVersion) bool {
 	ds.mu.RLock()
 	defer ds.mu.RUnlock()
@@ -446,16 +430,4 @@ func SetMacros(gameVersion common.GameVersion, macros MacroObjects) {
 			target.Add(idx, macro)
 		}
 	})
-}
-
-func SetEvents(gameVersion common.GameVersion, events map[string]IEventObject) {
-	Instance.mu.Lock()
-	defer Instance.mu.Unlock()
-
-	target := Instance.eventsFor(gameVersion)
-	for id, event := range events {
-		if event != nil {
-			target[id] = event
-		}
-	}
 }

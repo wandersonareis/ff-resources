@@ -23,12 +23,6 @@ type SchemaSourceLoader func(version common.GameVersion, patternPath string, src
 // SchemaApplier aplica um DTO de volta no binario e persiste em mods/.
 type SchemaApplier func(version common.GameVersion, entry dto.FileEntry) error
 
-// HasChunkmapSchema informa se o arquivo tem schema chunkmap registrado.
-func HasChunkmapSchema(version common.GameVersion, patternPath string) bool {
-	_, ok := SchemaRegistry[objectsfile.FileLayoutKey(version, patternPath)]
-	return ok
-}
-
 // BuildCollectionFromChunks monta a dto.Collection a partir das rows ja
 // montadas pelo chamador. Chave = basename sem extensao.
 func BuildCollectionFromChunks(version common.GameVersion, patternPath string, rows []dto.TextRow) (dto.Collection, error) {

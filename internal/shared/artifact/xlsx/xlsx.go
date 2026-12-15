@@ -21,11 +21,6 @@ import (
 // extensionXLSX é a extensão produzida pelo formatter XLSX.
 const extensionXLSX = ".xlsx"
 
-// ExtensionXLSX retorna a extensão produzida pelo formatter XLSX.
-func ExtensionXLSX() string {
-	return extensionXLSX
-}
-
 // Mensagem da validação das colunas de metadata (A–F): aparece quando alguém
 // digita em metadata com a planilha desprotegida.
 const (

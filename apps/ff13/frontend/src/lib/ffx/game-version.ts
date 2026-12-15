@@ -5,10 +5,3 @@ export const GAME_VERSIONS = [
 ] as const;
 
 export type GameVersionId = (typeof GAME_VERSIONS)[number]['id'];
-
-export function isGameVersionId(value: unknown): value is GameVersionId {
-  return (
-    typeof value === 'string' &&
-    (GAME_VERSIONS as readonly { id: string }[]).some((v) => v.id === value)
-  );
-}

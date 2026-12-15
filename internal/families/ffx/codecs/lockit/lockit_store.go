@@ -52,16 +52,6 @@ func (s *FileStore) GetByLayout(l Layout) (*LockitFile, bool) {
 	return s.Get(l.Key())
 }
 
-// Range itera os arquivos registrados.
-func (s *FileStore) Range(fn func(key string, file *LockitFile)) {
-	if s == nil || fn == nil {
-		return
-	}
-	for k, v := range s.files {
-		fn(k, v)
-	}
-}
-
 // Clear limpa o store.
 func (s *FileStore) Clear() {
 	if s == nil {
@@ -148,15 +138,6 @@ func LoadAllFromStore(version common.GameVersion) ([]*LockitFile, error) {
 		out = append(out, f)
 	}
 	return out, nil
-}
-
-// KeyForID resolve a chave canônica a partir de um id (stem).
-func KeyForID(version common.GameVersion, id string) (string, bool) {
-	l, ok := LayoutForID(version, id)
-	if !ok {
-		return "", false
-	}
-	return l.Key(), true
 }
 
 // IsLockitKey informa se uma metadata.key pertence ao formato lockit.

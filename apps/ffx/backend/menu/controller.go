@@ -6,10 +6,6 @@
 // pertence ao appcore (que o CLI futuro também usa).
 package menu
 
-import (
-	"ffresources/internal/families/ffx/appcore"
-)
-
 // kinds do submenu Texto/Importar, na mesma ordem e com os MESMOS rótulos
 // da árvore de data do frontend (display-names.ts — KIND_LABELS).
 var textKinds = []struct {
@@ -43,12 +39,4 @@ type Controller struct {
 // NewController cria o controller do menu.
 func NewController() *Controller {
 	return &Controller{}
-}
-
-// appcoreFormat converte o formato do submenu para o tipo do appcore.
-func appcoreFormat(json bool) appcore.ArtifactFormat {
-	if json {
-		return appcore.FormatJSON
-	}
-	return appcore.FormatStrings
 }

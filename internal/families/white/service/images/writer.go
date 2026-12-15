@@ -302,7 +302,7 @@ func (s *ImageService) ImportImages(part string, selection dto.ImageImportSelect
 
 	// A entrega (mods e/ou filelist) é feita uma vez por ARQUIVO binário:
 	// várias imagens do mesmo .imgb não se sobrescrevem.
-	updated, failed, warnings := acc.deliver(s, part, opts)
+	updated, failed, warnings := acc.deliver(part, opts)
 	res.Updated = updated
 	res.Failed = append(res.Failed, failed...)
 	res.Warnings = append(res.Warnings, warnings...)

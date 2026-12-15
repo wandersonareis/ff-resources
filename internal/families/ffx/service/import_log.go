@@ -172,17 +172,3 @@ func locCount(n int) string {
 	}
 	return fmt.Sprintf("%d localizações", n)
 }
-
-// humanBytes formata o total gravado (linha de log técnica, sem locale).
-func humanBytes(n int) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
-	case n == 1:
-		return "1 byte"
-	default:
-		return fmt.Sprintf("%d bytes", n)
-	}
-}

@@ -172,14 +172,6 @@ func GetCharToByteMap(version common.GameVersion, charset string) map[rune]uint 
 	return nil
 }
 
-// ClearCharMaps limpa os charsets da versão indicada.
-func ClearCharMaps(version common.GameVersion) {
-	charMapsMu.Lock()
-	defer charMapsMu.Unlock()
-	delete(ByteToCharMaps, version)
-	delete(CharToByteMaps, version)
-}
-
 // ClearAllCharMaps limpa todas as versões (útil em testes).
 func ClearAllCharMaps() {
 	charMapsMu.Lock()

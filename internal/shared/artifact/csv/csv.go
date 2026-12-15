@@ -20,11 +20,6 @@ import (
 // extensionCSV é a extensão produzida pelo formatter CSV.
 const extensionCSV = ".csv"
 
-// ExtensionCSV retorna a extensão produzida pelo formatter CSV.
-func ExtensionCSV() string {
-	return extensionCSV
-}
-
 // encode escreve o header e as linhas de dados no CSV (LF, RFC 4180).
 func encode(headers []string, rows [][]string) ([]byte, error) {
 	var buf bytes.Buffer

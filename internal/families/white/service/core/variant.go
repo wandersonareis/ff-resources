@@ -35,10 +35,6 @@ func NormalizeSourceVariant(part, variant string) (string, error) {
 	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
 }
 
-func TargetVariantsForPath(part, path string) []string {
-	return TargetVariantsForSource(part, SourceVariantForPath(part, path))
-}
-
 // TargetRunVariants é o alvo de execução para um arquivo único. Fonte neutra
 // mantém o comportamento legado de um plano que insere nos dois filelists
 // (InsertBlobs sem variante); fonte com sigla roda só naquele alvo.

@@ -1,9 +1,6 @@
 package common
 
-import (
-	"os"
-	"time"
-)
+import "time"
 
 // FileStamp é o carimbo físico de um binário: o que define o conteúdo no
 // disco (caminho resolvido, tamanho, mtime). O auto-reload dos formatos usa
@@ -35,20 +32,4 @@ func StampFileFrom(rel string, src FileSource) (FileStamp, bool) {
 // resolução da leitura normal dos formatos.
 func StampFile(rel string) (FileStamp, bool) {
 	return StampFileFrom(rel, SourcePreferred)
-}
-
-// StampOSPath carimba um caminho absoluto/OS direto (sem árvore). ok=false
-// quando o caminho não existe.
-func StampOSPath(path string) (FileStamp, bool) {
-	info, err := os.Stat(path)
-	if err != nil {
-		return FileStamp{}, false
-	}
-	return FileStamp{Path: path, Size: info.Size(), ModTime: info.ModTime()}, true
-}
-
-// StampsChanged informa se o carimbo atual diverge do registrado. Registros
-// vazios divergem: ausência nova (ou removida) de arquivo é mudança.
-func StampsChanged(stored, current FileStamp) bool {
-	return stored != current
 }

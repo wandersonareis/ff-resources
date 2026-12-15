@@ -270,20 +270,6 @@ func lineID(m dto.Metadata, mapKey string) string {
 	return mapKey
 }
 
-// langSet normaliza o filtro de idiomas (nil = todos).
-func langSet(langs []string) map[string]bool {
-	if len(langs) == 0 {
-		return nil
-	}
-	set := make(map[string]bool, len(langs))
-	for _, l := range langs {
-		if l = stdstrings.TrimSpace(l); l != "" {
-			set[l] = true
-		}
-	}
-	return set
-}
-
 // rowLangs devolve os idiomas de REFERÊNCIA da row com texto, ordenados e
 // filtrados. O idioma fonte NÃO entra: o chamador o insere na posição
 // alfabética dele e escreve a linha do alvo por último. A tradução do alvo

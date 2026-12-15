@@ -79,19 +79,6 @@ func flatOf(seq []uint) uint {
 	return 0
 }
 
-// equalUints compara duas sequências de bytes (o encoding trabalha com []uint).
-func equalUints(a, b []uint) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // TestEncodingTemFormasAmbiguas documenta a existência (e o tamanho) da
 // ambiguidade: as duas formas existem em todos os charsets.
 func TestEncodingTemFormasAmbiguas(t *testing.T) {

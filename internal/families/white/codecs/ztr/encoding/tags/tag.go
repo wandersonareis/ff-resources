@@ -63,11 +63,6 @@ func (t Tag) AppendText(dst []byte) []byte {
 	return append(dst, '}')
 }
 
-// FormatPair monta a forma textual comum a partir dos bytes e do nome.
-func FormatPair(class Class, b1, b2 byte, name string) string {
-	return Tag{Class: class, B1: b1, B2: b2, Name: name}.Text()
-}
-
 // ByteTag é um mapa byte único -> tag (controles 0x00..0x05).
 type ByteTag struct {
 	Key   byte

@@ -103,12 +103,6 @@ type fileHash struct {
 	hash string
 }
 
-type textFileRow struct {
-	lang, rel       string
-	pcSize, ps3Size int64
-	status          string
-}
-
 func analyzeText(md *markdown) map[string]bool {
 	md.h2("Texto — arquivos")
 	md.p("Comparação byte a byte de `ffx_ps2/ffx/master/new_<lang>/`.")

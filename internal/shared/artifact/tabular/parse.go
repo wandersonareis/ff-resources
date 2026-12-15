@@ -131,12 +131,6 @@ func ParseV2Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 	return parseV2Info(rows, opts, false)
 }
 
-// ParseV3 reconstrói a Collection da gramática v3 (v2 + coluna row_key).
-func ParseV3(rows []Row, opts formatters.Options) (dto.Collection, error) {
-	c, _, err := ParseV3Info(rows, opts)
-	return c, err
-}
-
 func ParseV3Info(rows []Row, opts formatters.Options) (dto.Collection, formatters.DocumentInfo, error) {
 	return parseV2Info(rows, opts, true)
 }

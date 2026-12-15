@@ -47,4 +47,4 @@ func IsRunning(instanceID string) bool {
 	return errors.Is(err, windows.ERROR_ACCESS_DENIED)
 }
 
-func cleanupImpl(instanceID string) {}
+func cleanupImpl(_ string) {}

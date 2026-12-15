@@ -34,12 +34,3 @@ func Get(name string) (Formatter, bool) {
 	f, ok := Registry[name]
 	return f, ok
 }
-
-// Extensions retorna todas as extensões registradas (com ponto).
-func Extensions() []string {
-	exts := make([]string, 0, len(Registry))
-	for _, f := range Registry {
-		exts = append(exts, f.Extension())
-	}
-	return exts
-}

@@ -381,13 +381,6 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 	return added
 }
 
-// resolveValidatedTextUnit resolve a unidade pela fonte VALIDADA (filelist/
-// white bin) e só cai em data/ quando ela não está indexada (jogo não
-// configurado ou arquivo só extraído).
-func resolveValidatedTextUnit(part, id string) (*core.TextUnit, error) {
-	return resolveValidatedTextUnitVariant(part, id, "")
-}
-
 func resolveValidatedTextUnitVariant(part, id, variant string) (*core.TextUnit, error) {
 	if variant != "" {
 		if u, err := filelist.ResolveFilelistTextUnitFrom(part, id, filelist.PartSources(parts.Get(part)), variant); err == nil {

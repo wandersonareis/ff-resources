@@ -17,13 +17,6 @@ export function hasOwnVbfContainer(version: GameVersionId): boolean {
   return version === 'ffx' || version === 'ffx2';
 }
 
-export function isGameVersionId(value: unknown): value is GameVersionId {
-  return (
-    typeof value === 'string' &&
-    (GAME_VERSIONS as readonly { id: string }[]).some((v) => v.id === value)
-  );
-}
-
 /**
  * Árvore (bucket de arquivos) de uma versão: eternalcalm divide a árvore do
  * FFX e lastmiss a do FFX-2. É a chave dos avisos de carga do backend

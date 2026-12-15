@@ -195,22 +195,6 @@ type ImportResult struct {
 	Outcomes []FileOutcome
 }
 
-// Count devolve quantos outcomes tem o status pedido.
-func (r ExportResult) Count(s Status) int { return countStatus(r.Outcomes, s) }
-
-// Count devolve quantos outcomes tem o status pedido.
-func (r ImportResult) Count(s Status) int { return countStatus(r.Outcomes, s) }
-
-func countStatus(outcomes []FileOutcome, s Status) int {
-	n := 0
-	for _, o := range outcomes {
-		if o.Status == s {
-			n++
-		}
-	}
-	return n
-}
-
 // ErrMacrodicUnavailable sinaliza que o dicionário de macros NÃO foi
 // encontrado no lugar padrão (árvore do jogo). O chamador deve apontar um
 // macrodic.dcp (menu: dialog sob demanda; CLI: flag/detecção) e repetir a

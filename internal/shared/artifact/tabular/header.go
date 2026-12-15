@@ -68,18 +68,6 @@ const (
 	ColCountV3 = 11
 )
 
-// Header devolve o header da versão.
-func Header(v Version) []string {
-	switch v {
-	case V3:
-		return HeaderV3
-	case V2:
-		return HeaderV2
-	default:
-		return HeaderV1
-	}
-}
-
 // Detect escolhe a gramática pelo header (nomes E ordem), nunca pelo valor das
 // células: source/target são texto no v1 e boolean no v2, então o valor é
 // ambíguo (um texto legítimo "true"/"false" no v1 seria lido como v2). Colunas

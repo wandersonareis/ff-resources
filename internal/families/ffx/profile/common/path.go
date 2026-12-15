@@ -53,18 +53,6 @@ func EnsurePathExists(path string) error {
 	return nil
 }
 
-// IsValidFilePath checks if the given file path is valid.
-// It returns false if the base name of the path is empty or starts with a dot.
-// Otherwise, it returns true.
-func IsValidFilePath(path string) bool {
-	base := filepath.Base(path)
-
-	if base == "" || strings.HasPrefix(base, ".") {
-		return false
-	}
-	return true
-}
-
 func hasExactComponent(path, component string) bool {
 	clean := filepath.Clean(path)
 	parts := strings.Split(clean, string(os.PathSeparator))

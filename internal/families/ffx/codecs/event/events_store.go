@@ -35,13 +35,6 @@ func GetEvent(gameVersion common.GameVersion, eventID string) *EventFile {
 	return nil
 }
 
-// SetEvents registra múltiplos eventos no datastore de uma vez
-func SetEvents(gameVersion common.GameVersion, events map[string]*EventFile) {
-	for eventID, eventFile := range events {
-		SetEvent(gameVersion, eventID, eventFile)
-	}
-}
-
 // ClearEvents limpa todos os eventos do datastore para a versão indicada
 func ClearEvents(gameVersion common.GameVersion) {
 	datastore.Instance.ClearEvents(gameVersion)
@@ -57,12 +50,6 @@ func ClearAllEvents() {
 // GetAllEventIDs recupera todos os IDs dos eventos registrados no datastore para a versão indicada
 func GetAllEventIDs(gameVersion common.GameVersion) []string {
 	return datastore.Instance.GetAllEventIDs(gameVersion)
-}
-
-// HasEvents verifica se há eventos carregados no datastore (útil para testes)
-func HasEvents(gameVersion common.GameVersion) bool {
-	eventIDs := GetAllEventIDs(gameVersion)
-	return len(eventIDs) > 0
 }
 
 // resolveEventVersion usa a versão do EventFile quando disponível, senão o fallback.

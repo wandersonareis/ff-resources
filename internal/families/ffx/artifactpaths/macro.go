@@ -19,10 +19,6 @@ const macroSubdir = "macrodic"
 // em exports/macrodic, mantido apenas como fallback de leitura.
 const legacyMacroJSONFileName = "macro_dictionary_all_localizations.json"
 
-func MacroJSONPath(version common.GameVersion) (string, error) {
-	return canonicalPath(macroSubdir, "", "macro_dictionary", nil, version)
-}
-
 func DefaultMacroJSONPath(version common.GameVersion) (string, error) {
 	dir := filepath.Join(common.ModsExportsDir(), macroSubdir)
 	if !common.IsPathExists(dir) {

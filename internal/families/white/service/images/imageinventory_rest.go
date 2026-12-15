@@ -86,9 +86,3 @@ func ImageDataEntries(part string, all map[string]bool) []core.DataEntry {
 	}
 	return out
 }
-
-// ImageFileExistsOnDisk é usado nos testes/plano de delete.
-func ImageFileExistsOnDisk(path string) bool {
-	st, err := os.Stat(path)
-	return err == nil && !st.IsDir()
-}

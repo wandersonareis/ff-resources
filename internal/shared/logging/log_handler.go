@@ -158,43 +158,6 @@ const (
 	maxFieldValue      = 1000
 )
 
-// sanitizedFieldKeys filtra e normaliza as chaves dos campos: apenas
-// [A-Za-z0-9_.-], no máximo maxFieldName runes e maxFrontendFields campos.
-func sanitizedFieldKeys(fields map[string]any) []string {
-	if len(fields) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(fields))
-	for k := range fields {
-		if len(out) == maxFrontendFields {
-			break
-		}
-		clean := make([]rune, 0, maxFieldName)
-		for _, r := range k {
-			if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' ||
-				r == '_' || r == '.' || r == '-' {
-				clean = append(clean, r)
-			}
-			if len(clean) == maxFieldName {
-				break
-			}
-		}
-		if len(clean) == 0 {
-			continue
-		}
-		out = append(out, string(clean))
-	}
-	sort.Strings(out)
-	return out
-}
-
-func truncateAny(v any) any {
-	if s, ok := v.(string); ok {
-		return truncate(s, maxFieldValue)
-	}
-	return v
-}
-
 func truncate(s string, max int) string {
 	runes := []rune(s)
 	if len(runes) <= max {

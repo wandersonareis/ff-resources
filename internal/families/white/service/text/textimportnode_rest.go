@@ -387,23 +387,3 @@ func (s *TextService) applyImportNodeText(part, unitID, path string, summary dto
 	}
 	return plan.summary, nil
 }
-
-func textMissingKeys(content *core.UnitContent, rows []dto.TextRow) []string {
-	seen := map[string]bool{}
-	for _, r := range rows {
-		if n := core.TextNodeRowName(r); n != "" {
-			seen[n] = true
-		}
-	}
-	out := make([]string, 0)
-	for _, k := range content.IDs {
-		if seen[k] {
-			continue
-		}
-		out = append(out, k)
-		if len(out) >= 20 {
-			break
-		}
-	}
-	return out
-}

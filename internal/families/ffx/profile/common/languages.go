@@ -3,12 +3,6 @@ package common
 import "sort"
 
 var (
-	languageCodes = map[string]string{
-		"ch": "ch",
-		"kr": "kr",
-		"jp": "jp",
-	}
-
 	SupportedLanguages = map[string]string{
 		"ch": "Chinese",
 		"de": "German",

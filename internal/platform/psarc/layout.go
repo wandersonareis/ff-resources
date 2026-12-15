@@ -105,12 +105,3 @@ func alignUp(off, align uint64) uint64 {
 	}
 	return off + align - rem
 }
-
-// paddingAfter devolve o padding que precede a entrada seguinte. Regra do
-// PS4: só entradas com mais de um bloco começam alinhadas.
-func (l Layout) paddingAfter(cursor uint64, next *entryLayout) uint64 {
-	if l.Contiguous() || next == nil || next.blocks <= 1 {
-		return 0
-	}
-	return alignUp(cursor, uint64(l.AlignMultiBlock)) - cursor
-}

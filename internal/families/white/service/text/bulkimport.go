@@ -217,14 +217,6 @@ func detectBulkTextFormatsVariant(part, variant string, includeExports bool) ([]
 	return out, nil
 }
 
-// bulkTextFiles devolve os artefatos do formato ESCOLHIDO. format vazio =
-// nenhum formato selecionado: o lote não lê texto (a UI pede a escolha).
-// A varredura é RASA em cada raiz: translated/text/<part> e, só com
-// includeExports, a pasta exports/ (com a edits/ legada como fallback).
-func bulkTextFiles(part, format string, includeExports bool) (files []bulkTextArtifact, other int, err error) {
-	return bulkTextFilesVariant(part, core.SourceNeutral, format, includeExports)
-}
-
 func bulkTextFilesVariant(part, variant, format string, includeExports bool) (files []bulkTextArtifact, other int, err error) {
 	if format == "" {
 		return nil, 0, nil

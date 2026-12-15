@@ -33,7 +33,7 @@ export function clampRect(r: UVRect, min = 1 / 512): UVRect {
 }
 
 /** Interseção de retângulos com borda inclusa (encostados contam como colisão). */
-export function overlaps(a: UVRect, b: UVRect): boolean {
+function overlaps(a: UVRect, b: UVRect): boolean {
   return a.u0 < b.u1 && b.u0 < a.u1 && a.v0 < b.v1 && b.v0 < a.v1;
 }
 
@@ -90,9 +90,4 @@ export function quadsDirty(a: QuadValues[], b: QuadValues[]): boolean {
       q.y1 !== o.y1
     );
   });
-}
-
-/** Converte pixels da textura em UV. */
-export function pxToUV(x: number, y: number, w: number, h: number) {
-  return { u: Math.max(0, Math.min(1, x / w)), v: Math.max(0, Math.min(1, y / h)) };
 }

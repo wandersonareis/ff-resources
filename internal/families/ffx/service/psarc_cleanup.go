@@ -38,9 +38,8 @@ type psarcCleanupItem struct {
 
 // psarcCleanupPlan é a varredura da limpeza.
 type psarcCleanupPlan struct {
-	items    []psarcCleanupItem
-	errors   []string
-	conflict int
+	items  []psarcCleanupItem
+	errors []string
 }
 
 // classifyCleanupFiles resolve cada arquivo do mods e compara com a fonte.

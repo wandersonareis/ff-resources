@@ -49,17 +49,6 @@ func (kv *KeyValues) ValueOf(name string) string {
 	return child.Value
 }
 
-// Walk percorre a árvore em profundidade.
-func (kv *KeyValues) Walk(fn func(*KeyValues)) {
-	if kv == nil {
-		return
-	}
-	fn(kv)
-	for _, child := range kv.Children {
-		child.Walk(fn)
-	}
-}
-
 type vdfParser struct {
 	text string
 	pos  int

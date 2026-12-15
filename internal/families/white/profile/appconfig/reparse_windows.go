@@ -13,9 +13,6 @@ import (
 func fileAttributeReparsePoint(info os.FileInfo) bool {
 	// os.Lstat já devolveu o FileInfo sem seguir o link; os atributos estão
 	// no syscall.Stat_t do Windows.
-	type windowsAttr interface {
-		FileAttributes() uint32
-	}
 	a, ok := info.Sys().(*syscall.Win32FileAttributeData)
 	if !ok {
 		return false

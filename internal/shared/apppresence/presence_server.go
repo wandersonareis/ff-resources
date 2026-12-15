@@ -8,4 +8,4 @@ func Acquire(instanceID string) (*Guard, error) { return &Guard{}, nil }
 
 func IsRunning(instanceID string) bool { return false }
 
-func cleanupImpl(instanceID string) {}
+func cleanupImpl(_ string) {}

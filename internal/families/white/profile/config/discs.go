@@ -19,12 +19,6 @@ import (
 // Discos só são explicitados quando existirem: jogo de disco único mantém
 // data/<plataforma>/partN sem nível intermediário.
 
-// DiscMarker é o arquivo cuja existência identifica uma instalação de jogo
-// válida. O sufixo depende da plataforma.
-func DiscMarker(part string) string {
-	return DiscMarkerFor(part, common.CurrentPlatform())
-}
-
 // DiscMarkerFor é DiscMarker para uma plataforma EXPLÍCITA (sem depender da
 // ativa): quem resolve discos de outra plataforma (populate) não precisa
 // — nem deve — trocar a plataforma global do processo.
@@ -82,11 +76,6 @@ func ResolveDiscosFor(part, gameRoot string, p common.Platform) []string {
 		return discSortKey(found[i]) < discSortKey(found[j])
 	})
 	return found
-}
-
-// isGameInstall diz se a raiz tem o marcador da part.
-func isGameInstall(root, part string) bool {
-	return isGameInstallFor(root, part, common.CurrentPlatform())
 }
 
 func isGameInstallFor(root, part string, p common.Platform) bool {

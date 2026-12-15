@@ -79,20 +79,3 @@ func (FF13Service) ListParts() []PartInfo {
 	}
 	return out
 }
-
-func (FF13Service) Profile(id string) (PartInfo, bool) {
-	for _, p := range New().Profiles() {
-		if p.ID() == id {
-			lp := p.Languages()
-			return PartInfo{
-				ID:        p.ID(),
-				Display:   p.DisplayName(),
-				GameCode:  p.GameCode(),
-				Languages: lp.Codes,
-				Reference: lp.ReferenceLanguage,
-				Target:    lp.TargetLanguage,
-			}, true
-		}
-	}
-	return PartInfo{}, false
-}

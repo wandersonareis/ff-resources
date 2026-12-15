@@ -77,25 +77,12 @@ const (
 // "ff13-..."). Precisa ser definido ANTES do Init/primeiro log.
 var logFilePrefixOverride string
 
-// SetAppName troca o prefixo dos arquivos de log desta execução. Vale para
-// builds que compartilham este pacote (ffx/ff13); chamar antes do Init.
-func SetAppName(name string) {
-	Configure(Options{App: name})
-}
-
 // LogDir é o diretório onde os logs são persistidos: absoluto (ao lado do
 // executável) no fluxo de app, o diretório de teste depois de ResetForTest.
 // Vazio quando não há persistência (só console).
 func LogDir() string {
 	Init()
 	return logDirPath
-}
-
-// Get devolve o logger geral (console colorido + arquivo). É o mesmo
-// zerolog.Logger usado pelo app para panics.
-func Get() zerolog.Logger {
-	Init()
-	return log
 }
 
 // Init inicializa o sistema de logs uma única vez.

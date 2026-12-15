@@ -16,7 +16,7 @@ import type { FilelistNode, FilelistRoot } from './filelist-common';
  */
 
 /** Raiz virtual de uma zona no protocolo do backend ("zone:z000"). */
-export const ZONE_ROOT_PREFIX = 'zone:';
+const ZONE_ROOT_PREFIX = 'zone:';
 
 /** Raiz virtual de uma zona (o id da zona depois do prefixo). */
 export function zoneRoot(zone: string): string {

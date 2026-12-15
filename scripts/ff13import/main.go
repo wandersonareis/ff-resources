@@ -243,7 +243,7 @@ func run(part, platform, gameRoot, dataDir, modsDir, translation, sevenZip strin
 	}
 
 	// 3) Extrai os ORIGINAIS de texto (todos os idiomas) para data/.
-	dataFiles := extractOriginals(p, globals, zones, dataDir, force)
+	dataFiles := extractOriginals(globals, zones, dataDir, force)
 
 	// 4) Tradução: resolve a árvore e importa o conteúdo para mods/.
 	m := manifest{
@@ -465,7 +465,7 @@ func exportIndexes(dataDir string, globals []*index, zones map[string]*zone) err
 
 // extractOriginals extrai para data/ todo `.ztr` (todos os idiomas) dos
 // globais e das zonas. Devolve quantos arquivos data/ tem no fim.
-func extractOriginals(p parts.Part, globals []*index, zones map[string]*zone, dataDir string, force bool) int {
+func extractOriginals(globals []*index, zones map[string]*zone, dataDir string, force bool) int {
 	for _, g := range globals {
 		for key, path := range g.entries {
 			if !isTextPath(path) {

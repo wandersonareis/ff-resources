@@ -27,10 +27,6 @@ export function ImageExists(version: unknown, ref: string): Promise<boolean> {
   return svc.ImageExists(partOf(version), ref);
 }
 
-export function ImageDiagnostics(version: unknown, ref: string): Promise<any> {
-  return svc.ImageDiagnostics(partOf(version), ref);
-}
-
 export function ListImageContainer(version: unknown, ref: string): Promise<any[]> {
   return svc.ListImageContainer(partOf(version), ref);
 }
@@ -143,10 +139,6 @@ export function ImportImageGroup(
   );
 }
 
-export function PreviewImportImages(version: unknown): Promise<any> {
-  return svc.PreviewImportImages(partOf(version));
-}
-
 export function PreviewImportImagesVariant(version: unknown, variant: string): Promise<any> {
   return ff13.PreviewImportImagesVariant(partOf(version), variant);
 }
@@ -215,10 +207,6 @@ export function ExtractImageFiles(
   force = false,
 ): Promise<any> {
   return svc.ExtractImageFiles(partOf(version), refs ?? [], destRoot ?? '', force);
-}
-
-export function RefreshImageDuplicates(): Promise<void> {
-  return Promise.resolve();
 }
 
 /** Quantidade de quads editáveis — zero esconde o botão do editor. */

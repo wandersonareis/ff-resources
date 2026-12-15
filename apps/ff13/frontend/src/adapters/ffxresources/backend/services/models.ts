@@ -30,19 +30,3 @@ export interface TextSearchResult {
   filelistRoot?: string;
   filelistPath?: string;
 }
-
-/** Linha que sobrou sem par depois da poda de órfãs. */
-export interface PrunedRowView {
-  /** Chave canônica da entrada (ex.: ffx2/menu/macrodic.dcp). */
-  file: string;
-  /** Bloco (chunk) quando o formato tem; ausente = é o índice. */
-  block?: number | null;
-  /** Índice da linha dentro do arquivo/bloco. */
-  index: number;
-  /** Conteúdo da linha (o texto em branco que ficou). */
-  text?: string;
-  /** Nome/label da linha (usado no modal de prune). */
-  name?: string;
-  /** Idiomas presentes na linha. */
-  langs?: string[];
-}

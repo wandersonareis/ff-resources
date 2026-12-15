@@ -45,14 +45,6 @@ type mockGlobalLocalizedKeyedStringObject struct {
 	name          string
 }
 
-func newMockGlobalLocalizedKeyedStringObject(name string) *mockGlobalLocalizedKeyedStringObject {
-	return &mockGlobalLocalizedKeyedStringObject{
-		name:          name,
-		localizations: make(map[string]*mockGlobalKeyedString),
-		defaultLang:   "us",
-	}
-}
-
 func (m *mockGlobalLocalizedKeyedStringObject) ReadAndSetLocalizedContent(languageCode string, data []byte, offset models.Offset, key models.Key, version common.GameVersion) {
 	ks := newMockGlobalKeyedString()
 	ks.SetOffset(offset)

@@ -137,7 +137,7 @@ func (s *ImageService) validateImagesPath(part, source string, items []dto.Image
 				v.Errors = append(v.Errors, serr.Error())
 				continue
 			}
-			target, terr := imageTargetFromSection(part, nodeRef, sec)
+			target, terr := imageTargetFromSection(nodeRef, sec)
 			if terr != nil {
 				v.Errors = append(v.Errors, terr.Error())
 				continue
@@ -314,7 +314,7 @@ func (s *ImageService) validateImagesData(part string, items []dto.ImageValidate
 				v.Errors = append(v.Errors, err.Error())
 				continue
 			}
-			target, err := imageTargetFromSection(part, nodeRef, sec)
+			target, err := imageTargetFromSection(nodeRef, sec)
 			if err != nil {
 				v.Errors = append(v.Errors, err.Error())
 				continue

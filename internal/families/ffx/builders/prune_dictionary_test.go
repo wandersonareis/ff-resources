@@ -12,11 +12,6 @@ import (
 	"ffresources/testdata/fixtures"
 )
 
-// chave de identificação da row no relatório de teste (Index + Name).
-func testRowKey(r dto.TextRow) string {
-	return string(rune(r.Index)) + "/" + r.Name
-}
-
 // TestPruneDicionarioEliminaSimplifiedFantasma reproduz o caso do dicionário
 // traduzido (macrodic com ponteiros "simplified" apontando para dentro do
 // standard): o original (data/ shape: só rows "name") não tem essas linhas, a

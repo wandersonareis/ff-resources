@@ -53,7 +53,7 @@ export type KindLoadStatus = 'loading' | 'ready' | 'error';
  * backend): todos — o estado decodificado fica na sessão do container e a
  * gravação é sempre em mods/ (o .vbf é só fonte, nunca é escrito).
  */
-export const EDITABLE_VBF_KINDS: ReadonlySet<string> = new Set([
+const EDITABLE_VBF_KINDS: ReadonlySet<string> = new Set([
   'events',
   'battletext',
   'cloud',

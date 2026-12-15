@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"ffresources/internal/families/ffx/profile/common"
 	encoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 var (
@@ -18,11 +18,10 @@ var (
 )
 
 var (
-	reCmd    = regexp.MustCompile(`^CMD:([0-9A-Fa-f]{1,2}):([0-9A-Fa-f]{1,2})`)
-	reChoice = regexp.MustCompile(`\{CHOICE:([0-9A-Fa-f]{2})\}`)
-	reMCR    = regexp.MustCompile(`^MCR:s([0-9A-Fa-f]{1,2}):l([0-9A-Fa-f]{1,2})(?::|$)`)
-	reHEX    = regexp.MustCompile(`^HEX:([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2})*)$`)
-	rePUA    = regexp.MustCompile(`^PUA:([0-9A-Fa-f]+)`)
+	reCmd = regexp.MustCompile(`^CMD:([0-9A-Fa-f]{1,2}):([0-9A-Fa-f]{1,2})`)
+	reMCR = regexp.MustCompile(`^MCR:s([0-9A-Fa-f]{1,2}):l([0-9A-Fa-f]{1,2})(?::|$)`)
+	reHEX = regexp.MustCompile(`^HEX:([0-9A-Fa-f]{2}(?::[0-9A-Fa-f]{2})*)$`)
+	rePUA = regexp.MustCompile(`^PUA:([0-9A-Fa-f]+)`)
 )
 
 func CharToBytes(chr rune, charset string, version common.GameVersion) ([]uint, error) {
@@ -86,16 +85,6 @@ func GetChoicesInString(s string) int {
 		choices++
 	}
 	return choices
-}
-
-func GetFirstChoiceInString(s string) (uint16, bool) {
-	match := reChoice.FindStringSubmatch(s)
-	if len(match) > 1 {
-		if val, err := strconv.ParseUint(match[1], 16, 16); err == nil {
-			return uint16(val), true
-		}
-	}
-	return 0, false
 }
 
 func FillByteList(s string, buf *bytes.Buffer, charset string, version common.GameVersion) {

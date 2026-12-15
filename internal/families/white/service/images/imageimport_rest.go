@@ -36,22 +36,6 @@ type imageImportTarget struct {
 	swizzled     bool
 }
 
-// resolveContainerRel valida o diretório do lote contra o filelist.
-func resolveContainerRel(part, dir string) (string, error) {
-	dir = normalizeTranslatedRel(dir)
-	if dir == "" || dir == "." {
-		return "", fmt.Errorf("arquivo solto: o .dds precisa estar dentro da pasta do container")
-	}
-	idx := filelist.ImageContainerIndexFor(part)
-	rel, ok := idx[strings.ToLower(dir)]
-	if !ok {
-		return "", fmt.Errorf(
-			"container %q não encontrado no filelist da part %s (o diretório precisa ser o caminho do container relativo a data/%s, ex.: vfx/menu/resident/resident/veffs.us.win32.xfv)",
-			dir, part, part)
-	}
-	return rel, nil
-}
-
 // imageNodeMatches diz se o nó do container é o registro pedido. O nome do
 // arquivo é o nome exibido na árvore (nome.ext no WPD, N.tipo no TRB); para
 // TRB também aceitamos só o índice N.
@@ -73,12 +57,6 @@ func imageNodeMatches(node common.ImageNode, name string) bool {
 		}
 	}
 	return false
-}
-
-// resolveImageImportTarget resolve o container (pelo diretório) e o registro
-// (pelo nome do arquivo) e lê o header GTEX + a tabela de mips + o payload.
-func resolveImageImportTarget(part, containerDir, recordName string) (*imageImportTarget, error) {
-	return resolveImageImportTargetSource(part, containerDir, recordName, dto.ValidationSourceFilelist)
 }
 
 // resolveImageImportTargetSource aceita o baseline "data" (bulk: somente
@@ -159,7 +137,7 @@ func resolveImageImportTargetBaseline(part, containerDir, recordName string, var
 	if err != nil {
 		return nil, err
 	}
-	target, err := imageTargetFromSection(part, nodeRef, sec)
+	target, err := imageTargetFromSection(nodeRef, sec)
 	if err != nil {
 		return nil, err
 	}
@@ -208,7 +186,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 	if err != nil {
 		return nil, err
 	}
-	target, err := imageTargetFromSection(part, nodeRef, sec)
+	target, err := imageTargetFromSection(nodeRef, sec)
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +211,7 @@ func imageImportTargetFromRef(part string, ref core.ImageRef) (*imageImportTarge
 	if err != nil {
 		return nil, err
 	}
-	target, err := imageTargetFromSection(part, ref, sec)
+	target, err := imageTargetFromSection(ref, sec)
 	if err != nil {
 		return nil, err
 	}
@@ -253,7 +231,7 @@ func imageImportTargetFromRef(part string, ref core.ImageRef) (*imageImportTarge
 
 // imageTargetFromSection lê GTEX/tabela de mips do registro. Não lê o payload:
 // a validação só precisa de formato/dimensões/mipmaps.
-func imageTargetFromSection(part string, ref core.ImageRef, sec []byte) (*imageImportTarget, error) {
+func imageTargetFromSection(ref core.ImageRef, sec []byte) (*imageImportTarget, error) {
 	if ref.Entry == "" {
 		return nil, fmt.Errorf("a referência não aponta para uma imagem dentro de container")
 	}
@@ -504,7 +482,7 @@ func containsString(list []string, s string) bool {
 // destinos são independentes; um item que não existe no filelist vira aviso
 // quando o mods também foi gravado (a importação não ficou sem destino) e
 // erro quando "Inserir" era o único destino.
-func (b *imageImportBatch) deliver(s *ImageService, part string, opts dto.ImageImportOptions) (updated, failed, warnings []string) {
+func (b *imageImportBatch) deliver(part string, opts dto.ImageImportOptions) (updated, failed, warnings []string) {
 	updated = []string{}
 	failed = []string{}
 	warnings = []string{}
@@ -710,7 +688,7 @@ func (s *ImageService) importImageRefs(part string, refs []string, ddsPath strin
 		}
 	}
 
-	updated, failed, warnings := acc.deliver(s, part, opts)
+	updated, failed, warnings := acc.deliver(part, opts)
 	res.Updated = append(res.Updated, updated...)
 	res.Failed = append(res.Failed, failed...)
 	res.Warnings = append(res.Warnings, warnings...)
@@ -818,11 +796,6 @@ func (ImageService) readImageBytes(part string, r core.ImageRef) ([]byte, error)
 		return nil, err
 	}
 	return f.Read()
-}
-
-// writeModsFile grava bytes em mods/partN no caminho interno informado.
-func writeModsFile(part, rel string, raw []byte) error {
-	return WriteModsFileVariant(part, "", rel, raw)
 }
 
 func WriteModsFileVariant(part, variant, rel string, raw []byte) error {

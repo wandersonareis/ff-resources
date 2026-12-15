@@ -54,13 +54,6 @@ func NewWriter(f Formatter, c dto.Collection, path string, optsOrLangs any) Writ
 	return &artifactWriter{f: f, c: c, path: path, opts: optionsOf(optsOrLangs)}
 }
 
-// NewWriterLangs mantém o contrato antigo (só filtro de idiomas).
-func NewWriterLangs(f Formatter, c dto.Collection, path string, langs []string) Writer {
-	opts := DefaultOptions()
-	opts.Languages = langs
-	return NewWriter(f, c, path, opts)
-}
-
 // NewReader constrói o leitor do artefato. O 3º argumento é opcional e aceita
 // Options (perfil completo; default neutro).
 func NewReader(f Formatter, path string, optsAny ...any) Reader {
@@ -117,11 +110,6 @@ func ExportText(req ExportTextRequest) (string, error) {
 		return "", err
 	}
 	return NewWriter(f, req.Collection, SwapExt(f, path), req.Options).Write()
-}
-
-// NewReaderDefault mantém o contrato antigo (sem opções).
-func NewReaderDefault(f Formatter, path string) Reader {
-	return NewReader(f, path, DefaultOptions())
 }
 
 // optionsOf normaliza o argumento legado/perfil.

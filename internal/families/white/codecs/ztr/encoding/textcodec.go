@@ -38,10 +38,6 @@ type TextCodec struct {
 	glyphRev       map[rune]uint16
 }
 
-// GlyphLead devolve o byte lead dos pares de glifos desta codepage (0x85 no
-// Shift-JIS, 0x80 no Big5/EUC-KR).
-func (tc *TextCodec) GlyphLead() byte { return tc.glyphLead }
-
 // Ordem de consulta dos pares, única para decode e encode. Nenhum par pode
 // existir em duas classes; o checker falha se isso quebrar.
 var (

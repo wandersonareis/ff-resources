@@ -85,7 +85,7 @@ export function reportBatch(
 /** Escopos do delete: onde os containers são apagados. */
 export type DeleteScope = 'both' | 'data' | 'mods';
 
-export const DELETE_SCOPES: Array<{
+const DELETE_SCOPES: Array<{
   value: DeleteScope;
   title: string;
   hint: string;

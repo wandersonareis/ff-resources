@@ -8,7 +8,7 @@ import type { EntryKind } from '@/lib/ffx/display-names';
  */
 
 /** Teto de match de NOME por consulta (a árvore inteira pode ser enorme). */
-export const SEARCH_NAME_MATCH_LIMIT = 20;
+const SEARCH_NAME_MATCH_LIMIT = 20;
 
 /**
  * Forma de MATCHING sem acentos ("difícil" -> "dificil", "coração" ->

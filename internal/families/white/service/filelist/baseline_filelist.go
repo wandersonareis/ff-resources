@@ -66,11 +66,6 @@ func ResolveFilelistTextUnitStrict(part, id string) (*core.TextUnit, error) {
 	return ResolveFilelistTextUnitFrom(part, id, PartSources(parts.Get(part)))
 }
 
-// resolveFilelistTextUnitBaseline usa a visão de baseline por caminho.
-func resolveFilelistTextUnitBaseline(part, id string) (*core.TextUnit, error) {
-	return ResolveFilelistTextUnitBaselineVariant(part, id, "")
-}
-
 func ResolveFilelistTextUnitBaselineVariant(part, id, variant string) (*core.TextUnit, error) {
 	return ResolveFilelistTextUnitFrom(part, id, BaselineSourcesVariant(part, variant), variant)
 }

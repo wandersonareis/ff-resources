@@ -44,13 +44,6 @@ func (FF13Service) SelectImportNodeFile(part string) string {
 	return dialog.PickFile("Importar no filelist…", dir, nodeImportFilters()...)
 }
 
-// individualTextFilters são os formatos de texto separados, com a extensão no
-// rótulo. O primeiro filtro de cada seletor é sempre "todos os formatos
-// compatíveis"; não existe o coringa *.*.
-func individualTextFilters() []application.FileFilter {
-	return dialogfilters.IndividualTextFilters()
-}
-
 func textImportFilters() []application.FileFilter {
 	return dialogfilters.TextImportFilters()
 }

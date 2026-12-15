@@ -2,7 +2,6 @@ package text
 
 import (
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -140,17 +139,6 @@ func TestTxtresSuffixesInCatalog(t *testing.T) {
 		}
 		sort.Strings(codes)
 		t.Logf("%s: sufixos encontrados: %v", part, codes)
-	}
-}
-
-// writeFile grava um arquivo (cria a pasta).
-func writeFile(t *testing.T, path string, data []byte) {
-	t.Helper()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatalf("mkdir %s: %v", path, err)
-	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
-		t.Fatalf("write %s: %v", path, err)
 	}
 }
 

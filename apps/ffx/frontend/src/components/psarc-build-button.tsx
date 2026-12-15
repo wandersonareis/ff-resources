@@ -10,7 +10,7 @@ import { isPsarcPlatform } from '@/lib/ffx/psarc-build';
 import { cn } from '@/lib/utils';
 
 /** Tempo padrão (ms) de hover antes de o popover explicativo abrir. */
-export const PSARC_HINT_DELAY_MS = 450;
+const PSARC_HINT_DELAY_MS = 450;
 /** Fechamento ao sair: curto, mas dá margem para mirar de volta. */
 const PSARC_HINT_CLOSE_DELAY_MS = 120;
 

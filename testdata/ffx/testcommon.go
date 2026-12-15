@@ -15,20 +15,6 @@ import (
 	"ffresources/testdata/fixtures"
 )
 
-// GetTestDataRootDirectory devolve a raiz da ÁRVORE do FFX nos fixtures.
-// A resolução (env FFX_TESTDATA_ROOT → data/steam → extração do container →
-// data/) fica em testdata/fixtures, que não importa serviços e pode ser usado
-// por pacotes de teste internos. String vazia = nenhuma fonte disponível: o
-// teste dependente deve abortar (ver fixtures.Require).
-func GetTestDataRootDirectory() string {
-	return fixtures.Tree("FFX")
-}
-
-// GetFFX2RootDirectory é o mesmo para a árvore do FFX-2.
-func GetFFX2RootDirectory() string {
-	return fixtures.Tree("FFX-2")
-}
-
 // TreeFor devolve a árvore do jogo indicado ("FFX"/"FFX-2", maiúsculo ou
 // minúsculo), já sem o wrapper "binary" do layout legado.
 func TreeFor(game string) string {

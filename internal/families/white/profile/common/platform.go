@@ -31,18 +31,6 @@ func ParsePlatform(s string) Platform {
 	}
 }
 
-// PlatformLocationKey devolve a chave de raiz no config por plataforma.
-func PlatformLocationKey(p Platform) string {
-	switch p {
-	case PlatformPS3:
-		return "PS3GameFilesLocation"
-	case PlatformX360:
-		return "X360GameFilesLocation"
-	default:
-		return "SteamGameFilesLocation"
-	}
-}
-
 // ConfigurablePlatforms são as plataformas oferecidas na UI.
 func ConfigurablePlatforms() []Platform {
 	return []Platform{PlatformWin32, PlatformPS3, PlatformX360}

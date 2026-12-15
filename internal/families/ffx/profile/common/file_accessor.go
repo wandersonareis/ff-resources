@@ -134,13 +134,6 @@ func ModsExportsDir() string {
 	return modsLayout().ExportsDir()
 }
 
-// IsTextRelPath informa se o caminho relativo pertence à árvore de texto
-// (ffx_ps2/…), a única compartilhável entre plataformas.
-func IsTextRelPath(path string) bool {
-	p := strings.TrimPrefix(strings.ReplaceAll(path, "\\", "/"), "/")
-	return strings.HasPrefix(strings.ToLower(p), "ffx_ps2/")
-}
-
 // ModsPathFor devolve o destino de gravação do overlay mods/ para um caminho
 // relativo do jogo: SEMPRE <mods>/<plataforma>/<rel> — no NSW,
 // <mods>/nsw/<TITLE_ID>/romfs/<rel> (a plataforma ativa é a única que
@@ -456,18 +449,6 @@ func (f *FileAccessor) ReadBytes() ([]byte, error) {
 // preferir mods via NewFileAccessor.
 func NewRealFileAccessor(path string) (FileAccessor, error) {
 	return NewFileAccessorFrom(path, SourceData)
-}
-
-// getRealPath resolve o caminho absoluto na árvore original, sem mods.
-func getRealPath(path string) (string, error) {
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path), nil
-	}
-	return getRealFile(path), nil
-}
-
-func resolvePath(path string) (string, error) {
-	return resolvePathFrom(path, SourcePreferred)
 }
 
 // resolvePathFrom resolve o caminho conforme a fonte pedida. Caminhos

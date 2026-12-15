@@ -259,13 +259,6 @@ func RecordError(event string, err error, fields Fields) {
 	emitEvent(zerolog.ErrorLevel, event, "Falha registrada", safe)
 }
 
-func SessionID() string {
-	Init()
-	sessionMu.Lock()
-	defer sessionMu.Unlock()
-	return sessionID
-}
-
 func ErrorCode(err error) string {
 	if err == nil {
 		return ""

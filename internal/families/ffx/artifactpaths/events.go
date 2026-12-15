@@ -21,14 +21,6 @@ func eventsScope(keys []string) (base string, ids []string) {
 	return "events", nil
 }
 
-// EventsJSONPath resolve o caminho canônico .json de events em exports/.
-// Uma entrada → event_<id>_all_localizations_US_BR_<versão>_<plat>.json;
-// várias → events_all_localizations_US_BR_<versão>_<plat>.json.
-func EventsJSONPath(c dto.Collection, version common.GameVersion) (string, error) {
-	base, ids := eventsScope(c.SortedKeys())
-	return canonicalPath("", "", base, ids, version)
-}
-
 func EventsJSONReadPath(c dto.Collection, version common.GameVersion) (string, error) {
 	base, ids := eventsScope(c.SortedKeys())
 	return readCandidate("", "", base, ids, version)

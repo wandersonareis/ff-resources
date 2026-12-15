@@ -11,14 +11,6 @@ function partOf(version: unknown): string {
   return v === 'part2' || v === 'part3' ? v : 'part1';
 }
 
-export async function ListTextEntries(
-  _kind: string,
-  version: unknown,
-  ..._args: any[]
-): Promise<any> {
-  return ff13.ListTextUnits(partOf(version));
-}
-
 /**
  * Inventário da coleção de data/partN (unidades de texto + arquivos fora do
  * escopo). É a carga da aba: o backend cacheia por part.
@@ -67,12 +59,6 @@ export async function ApplyTextCollection(
  */
 export async function ListLanguages(..._args: any[]): Promise<any> {
   const codes = (await ff13.ListLanguages()) ?? [];
-  return codes.map((code: string) => ({ code, name: languageLabel(code) }));
-}
-
-/** Catálogo do seletor de SOURCE (sem ck/uk/ru), com nomes do frontend. */
-export async function ListSourceLanguages(..._args: any[]): Promise<any> {
-  const codes = (await ff13.ListSourceLanguages()) ?? [];
   return codes.map((code: string) => ({ code, name: languageLabel(code) }));
 }
 
@@ -187,10 +173,6 @@ export async function ImportNode(
   return ff13.ImportNode(partOf(version), unitId, path, options ?? defaultTextImportOptions);
 }
 
-export async function ImportEntry(..._args: any[]): Promise<string[]> {
-  return [];
-}
-
 export async function PreviewImportTranslated(
   version: unknown,
   kinds: string[],
@@ -270,20 +252,4 @@ export async function ImportTranslated(
   ..._args: any[]
 ): Promise<any> {
   return ff13.ImportTranslated(partOf(version), kinds ?? [], options ?? defaultTextImportOptions);
-}
-
-export async function PreviewSavePrune(..._args: any[]): Promise<any[]> {
-  return [];
-}
-
-export async function CountChangedTexts(..._args: any[]): Promise<number> {
-  return 0;
-}
-
-export async function GetMetadata(query: string, ..._args: any[]): Promise<any> {
-  return { key: query };
-}
-
-export async function GetTextCollection(..._args: any[]): Promise<any> {
-  return {};
 }

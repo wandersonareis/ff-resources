@@ -735,11 +735,3 @@ func (t *Texture) String() string {
 	return fmt.Sprintf("%s %dx%d mips=%d (dataOffset=%d)",
 		t.Format, t.Width, t.Height, t.MipmapCount, t.DataOffset)
 }
-
-// StemOf devolve o id da textura (caminho sem sufixo) a partir de um
-// caminho relativo tipo ffx_data/gamedata/.../4660640_256_8.dds.phyre.
-func StemOf(rel string) string {
-	s := filepath.ToSlash(rel)
-	s = strings.TrimPrefix(s, "./")
-	return strings.TrimSuffix(s, Suffix)
-}

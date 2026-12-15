@@ -11,7 +11,6 @@ import (
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/codecs/ztr"
 	"ffresources/internal/families/white/contentvalidation"
-	"ffresources/internal/families/white/imagery"
 	"ffresources/internal/shared/dto"
 )
 
@@ -72,30 +71,6 @@ func ValidateImagePayload(part, rel string, tableRaw, targetPayload, candidatePa
 		}
 	}
 	return contentvalidation.ComparePayload(expected, int64(len(candidatePayload))), nil
-}
-
-// validateDDSImage compares a DDS file with the target GTEX record.
-func validateDDSImage(target contentvalidation.Image, ddsRaw []byte) (contentvalidation.ImageReport, error) {
-	info, err := imagery.ParseDDSHeader(ddsRaw)
-	if err != nil {
-		return contentvalidation.ImageReport{}, fmt.Errorf("DDS inválido: %w", err)
-	}
-	actual := contentvalidation.Image{
-		Name:     target.Name,
-		Format:   info.Format.String(),
-		Width:    info.Width,
-		Height:   info.Height,
-		MipCount: info.MipMapCount,
-		Cubemap:  info.Caps2&0x200 != 0,
-	}
-	if actual.Cubemap && target.MipCount > 0 && info.MipMapCount == target.MipCount*6 {
-		actual.MipCount = target.MipCount
-	}
-	report := contentvalidation.CompareImages([]contentvalidation.Image{target}, []contentvalidation.Image{actual})
-	if len(report.Records) == 0 {
-		return contentvalidation.ImageReport{}, fmt.Errorf("DDS sem comparação")
-	}
-	return report.Records[0], nil
 }
 
 // ValidateTextArtifact compares the target ZTR keys with the artifact rows.

@@ -22,11 +22,6 @@ import (
 // extensionJSON é a extensão produzida pelos formatters JSON.
 const extensionJSON = ".json"
 
-// ExtensionJSON retorna a extensão produzida pelos formatters JSON.
-func ExtensionJSON() string {
-	return extensionJSON
-}
-
 const (
 	// formatVersion é a versão que o app ESCREVE (formato portátil).
 	formatVersion = 3
@@ -127,11 +122,6 @@ func detectVersion(data []byte) (versionInfo, error) {
 		return versionInfo{}, fmt.Errorf("json: source_lang e target_lang são o mesmo idioma (%q)", info.SourceLang)
 	}
 	return info, nil
-}
-
-// MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
-func MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	return marshalV3(c, opts)
 }
 
 // MarshalNoDedup serializa SEM o dedup de conteúdo: no v3 todo texto já é

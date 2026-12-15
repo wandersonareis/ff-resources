@@ -133,27 +133,6 @@ func LayoutsForVersion(version common.GameVersion) []Layout {
 	return out
 }
 
-// LayoutFor resolve um layout por versão + key/pattern (aceita com ou sem o
-// prefixo de versão).
-func LayoutFor(version common.GameVersion, pattern string) (Layout, bool) {
-	clean := strings.Trim(filepath.ToSlash(strings.TrimSpace(pattern)), "/")
-	if clean == "" {
-		return Layout{}, false
-	}
-	key := clean
-	if !strings.HasPrefix(key, "ffx/") && !strings.HasPrefix(key, "ffx2/") {
-		key = common.VersionPathName(version) + "/" + key
-	}
-	l, ok := layouts[key]
-	if !ok || l.Version != version {
-		return Layout{}, false
-	}
-	if len(l.Languages) == 0 {
-		l.Languages = common.SupportedLanguageCodes()
-	}
-	return l, true
-}
-
 // LayoutForID resolve um layout pelo id (stem) numa versão.
 func LayoutForID(version common.GameVersion, id string) (Layout, bool) {
 	clean := strings.TrimSpace(id)

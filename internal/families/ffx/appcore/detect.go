@@ -93,26 +93,6 @@ func (f Format) String() string {
 	}
 }
 
-// Kind do formato de texto (services.Kind*), "" quando não é texto.
-func (f Format) TextKind() string {
-	switch f {
-	case FormatChunkmapV1, FormatChunkmapV2:
-		return services.KindObjects
-	case FormatMacroDic:
-		return services.KindMacro
-	case FormatEvent:
-		return services.KindEvents
-	case FormatEventTable:
-		return services.KindBattleText // refinado pelo caminho em detectEventKind
-	case FormatLockit:
-		return services.KindLockit
-	case FormatHelp:
-		return services.KindHelp
-	default:
-		return ""
-	}
-}
-
 // artifactRegistryKey devolve a chave canônica do registry de formatters
 // (formatters.Get) para o artefato detectado — "" quando não é artefato
 // de texto (.json/.strings/.csv/.xlsx/.po).
@@ -287,7 +267,7 @@ func DetectBytes(path string, head []byte) (Detection, error) {
 
 	case filepath.Ext(base) == ".bin":
 		// chunkmap primeiro: header declarativo, sem ambiguidade.
-		if d, ok := detectChunkmap(path, head); ok {
+		if d, ok := detectChunkmap(head); ok {
 			return d, nil
 		}
 		// events/eventtable: padrão de ponteiros.
@@ -311,7 +291,7 @@ func DetectBytes(path string, head []byte) (Detection, error) {
 // V2 tem headerSize==32 em 0x1C; V1 tem 20 bytes com contadores u16.
 // A versão VERSA do header: V1 ⇒ FFX, V2 ⇒ FFX-2 (LastMission divide a
 // árvore do FFX-2).
-func detectChunkmap(path string, head []byte) (Detection, bool) {
+func detectChunkmap(head []byte) (Detection, bool) {
 	if len(head) >= 32 {
 		headerSize := int(binary.LittleEndian.Uint32(head[28:32]))
 		if headerSize == 32 {

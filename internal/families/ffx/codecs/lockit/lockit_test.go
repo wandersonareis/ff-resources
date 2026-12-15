@@ -17,10 +17,6 @@ import (
 	"ffresources/testdata/fixtures"
 )
 
-func projectRoot() string {
-	return fixtures.RepoRoot()
-}
-
 // srcDataRoot devolve a pasta que CONTÉM as árvores do jogo (ffx_ps2,
 // ffx_data, ffx-2_data) para os testes copiarem dela. A árvore pristine vive
 // em data/<plataforma> (data/steam no Steam); a raiz plana data/ só vale em

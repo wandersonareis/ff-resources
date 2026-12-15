@@ -22,7 +22,7 @@ import {
 
 export type Platform = 'win32' | 'ps3' | 'x360';
 
-export interface PlatformState {
+interface PlatformState {
   platform: Platform;
 }
 
@@ -77,7 +77,7 @@ export async function initPlatform(): Promise<Platform> {
 }
 
 /** Normaliza qualquer vindo do backend/UI para o domínio. */
-export function normalizePlatform(raw: string): Platform {
+function normalizePlatform(raw: string): Platform {
   switch (raw) {
     case 'ps3':
       return 'ps3';
@@ -109,18 +109,6 @@ export function platformChipTitle(platform: Platform): string {
       return 'Plataforma ativa: Xbox 360';
     default:
       return 'Plataforma ativa: Steam (PC)';
-  }
-}
-
-/** Rótulo do caminho de dados da plataforma (data/<sub>, mods/<sub>). */
-export function platformDataSubdir(platform: Platform): string {
-  switch (platform) {
-    case 'ps3':
-      return 'ps3';
-    case 'x360':
-      return 'x360';
-    default:
-      return 'steam';
   }
 }
 

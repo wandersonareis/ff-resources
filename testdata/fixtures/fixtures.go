@@ -55,20 +55,6 @@ func Root() string {
 // Available informa se há fixture utilizável neste ambiente.
 func Available() bool { return Root() != "" }
 
-// Require devolve Root() e ABORTA o teste (t.Skip) quando não há fixture —
-// a suíte não pode falhar por arquivo ausente.
-func Require(t interface {
-	Skipf(format string, args ...any)
-	Helper()
-}) string {
-	t.Helper()
-	if r := Root(); r != "" {
-		return r
-	}
-	t.Skipf("fixtures do jogo indisponíveis: aponte %s ou extraia o container (veja AGENTS.md, \"Fixtures de teste\")", RootEnv)
-	return ""
-}
-
 // RequireTree é o Require de UMA árvore de jogo ("FFX"/"FFX-2"): é o que os
 // testes que leem binários de uma versão específica precisam — a raiz pode
 // ter o wrapper legado (testdata/ffx/FFX/binary) ou ser plana (data/steam).
@@ -161,12 +147,6 @@ func AppDataDirs() []string {
 		filepath.Join(root, "apps", "ffx", "bin", "data"),
 	}
 }
-
-// SteamDir devolve a árvore pristine do Steam (a mais comum de existir).
-func SteamDir() string { return platformDataDir(common.PlatformSteam) }
-
-// PlatformDataDir devolve <dados>/<plataforma> quando ela existe.
-func PlatformDataDir(platform common.Platform) string { return platformDataDir(platform) }
 
 func platformDataDir(platform common.Platform) string {
 	base := AppDataDir()

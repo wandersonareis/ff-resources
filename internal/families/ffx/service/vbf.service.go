@@ -880,7 +880,7 @@ func vbfImagePayload(a *vbf.Archive, t vbfTarget, innerPath string) (dds, png []
 		return dds, resolved.PNG, nil
 	}
 
-	raw, _, rerr := vbfLooseImageBytes(a, t, innerPath)
+	raw, _, rerr := vbfLooseImageBytes(a, innerPath)
 	if rerr != nil {
 		return nil, nil, rerr
 	}
@@ -901,7 +901,7 @@ func vbfImagePayload(a *vbf.Archive, t vbfTarget, innerPath string) (dds, png []
 
 // vbfLooseImageBytes lê os bytes efetivos de uma textura solta: mods/
 // (quando o toggle está ligado e há substituição) ou o container.
-func vbfLooseImageBytes(a *vbf.Archive, t vbfTarget, innerPath string) (raw []byte, source string, err error) {
+func vbfLooseImageBytes(a *vbf.Archive, innerPath string) (raw []byte, source string, err error) {
 	rel := cleanVbfPath(innerPath)
 	if !common.DisableMods {
 		if acc, aerr := common.NewFileAccessorFrom(rel, common.SourceMods); aerr == nil && acc.Exists {
@@ -926,7 +926,7 @@ func (s *MetadataService) getVbfLooseImage(a *vbf.Archive, t vbfTarget, innerPat
 	if err := ensureVersionReady(t.Version); err != nil {
 		return dto.ImageEntry{}, err
 	}
-	raw, source, err := vbfLooseImageBytes(a, t, innerPath)
+	raw, source, err := vbfLooseImageBytes(a, innerPath)
 	if err != nil {
 		return dto.ImageEntry{}, err
 	}

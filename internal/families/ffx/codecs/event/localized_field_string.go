@@ -82,24 +82,6 @@ func (obj *LocalizedFieldStringObject) String() string {
 	return ""
 }
 
-// ReadStringFile reads string file(s) from the given filename path
-// If the path is a directory, it recursively reads all files within it
-// Returns a slice of FieldString objects parsed from the file data
-//
-// Parameters:
-//   - filename: Path to file or directory to read
-//   - localization: Localization code (e.g., "jp", "us", "kr") for charset conversion
-//
-// Returns:
-//   - []*FieldString: Slice of parsed FieldString objects, or nil if directory or error
-//
-// Behavior:
-//   - For directories: Recursively processes all non-hidden files in sorted order
-//   - For files: Resolves path, reads bytes, and parses as string data using appropriate charset
-func ReadStringFile(filename string, languageCode string, version common.GameVersion) []*FieldString {
-	return ReadStringFileFrom(filename, languageCode, version, common.SourcePreferred)
-}
-
 // ReadStringFileFrom é ReadStringFile lendo da árvore indicada. SourceData
 // é a leitura do original (data/) — nunca cai em mods/.
 func ReadStringFileFrom(filename string, languageCode string, version common.GameVersion, src common.FileSource) []*FieldString {
@@ -212,10 +194,6 @@ func EventRelPath(eventId string) (string, error) {
 	}
 	midPath := filepath.Join(eventId[:2], eventId, eventId)
 	return filepath.Join("event", "obj_ps3", midPath+".bin"), nil
-}
-
-func ReadLocalizedEventStrings(eventId string, version common.GameVersion) ([]*LocalizedFieldStringObject, error) {
-	return ReadLocalizedEventStringsFrom(eventId, version, common.SourcePreferred)
 }
 
 // ReadLocalizedEventStringsFrom lê as strings do evento direto da árvore

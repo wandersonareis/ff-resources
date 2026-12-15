@@ -198,13 +198,6 @@ func normalizeInsertRel(rel string) string {
 	return strings.ToLower(rel)
 }
 
-// findInsertTargets devolve os índices que declaram o caminho. O mesmo
-// caminho pode aparecer em mais de um índice (global e de zona) e repetido
-// dentro do mesmo índice — o reapontamento cobre todas as ocorrências.
-func findInsertTargets(p parts.Part, rel string) []insertTargetRef {
-	return findInsertTargetsForVariant(p, rel, "")
-}
-
 // findInsertTargetsForVariant filtra pelo filelist de áudio. variant vazio
 // mantém o comportamento antigo (todos os índices) para chamadas legadas.
 func findInsertTargetsForVariant(p parts.Part, rel, variant string) []insertTargetRef {

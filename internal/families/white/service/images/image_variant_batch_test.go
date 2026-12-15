@@ -32,7 +32,7 @@ func TestImageImportBatchWritesVariantDirectories(t *testing.T) {
 	if err := acc.addDirect("c", "gui/a.dds.phyre", []byte("c"), "c"); err != nil {
 		t.Fatal(err)
 	}
-	updated, failed, warnings := acc.deliver(&ImageService{}, "part1", dto.ImageImportOptions{WriteMods: true})
+	updated, failed, warnings := acc.deliver("part1", dto.ImageImportOptions{WriteMods: true})
 	if len(failed) != 0 || len(warnings) != 0 {
 		t.Fatalf("deliver falhou: %v / %v", failed, warnings)
 	}

@@ -12,11 +12,6 @@ type Map[K comparable, V any] struct {
 	items map[K]V
 }
 
-// NewMap creates a new Map with an initial capacity.
-func NewMap[K comparable, V any](capacity int) *Map[K, V] {
-	return &Map[K, V]{items: make(map[K]V, capacity)}
-}
-
 // NewEmptyMap creates a new Map with default capacity.
 func NewEmptyMap[K comparable, V any]() *Map[K, V] {
 	return &Map[K, V]{items: make(map[K]V)}

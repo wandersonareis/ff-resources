@@ -6,8 +6,6 @@ package wpd
 import (
 	"encoding/binary"
 	"fmt"
-	"os"
-	"path/filepath"
 )
 
 // Magic identificador do formato: "WPD\0" (4 bytes, big-endian UInt32 == 0x57504400).
@@ -168,63 +166,6 @@ func Read(data []byte) (*File, error) {
 	return &File{Header: h, Data: fileData, RawData: data}, nil
 }
 
-// Write monta um .wpd completo a partir da estrutura lógica.
-// Os offsets são calculados sequencialmente com alinhamento de 4 bytes.
-func Write(f *File) ([]byte, error) {
-	if f.Header == nil || len(f.Header.Records) == 0 {
-		return nil, fmt.Errorf("wpd: arquivo sem registros")
-	}
-
-	// Header size = 16 + numRecords * 32
-	headerSize := uint32(16 + len(f.Header.Records)*RecordSize)
-
-	// Reconstrói os dados e calcula offsets
-	var records []Record
-	var data []byte
-	dataOffset := uint32(0)
-
-	for _, r := range f.Header.Records {
-		// Alinha o offset absoluto (header + dataOffset) a 4 bytes
-		absOffset := headerSize + dataOffset
-		if absOffset%4 != 0 {
-			pad := 4 - (absOffset % 4)
-			data = append(data, make([]byte, pad)...)
-			dataOffset += pad
-		}
-
-		rec := Record{
-			Name:      r.Name,
-			Offset:    headerSize + dataOffset, // offset absoluto no arquivo
-			Size:      r.Size,
-			Extension: r.Extension,
-		}
-		records = append(records, rec)
-
-		// Avança offset - copy data from RawData using the record's absolute offset
-		// The data in f.Data is concatenated, so we use dataOffset to track position in data
-		dataOffset += r.Size
-	}
-
-	// Atualiza header
-	_ = Header{
-		Magic:        Magic,
-		TotalRecords: uint32(len(records)),
-		Records:      records,
-	}
-
-	// Serializa header + dados
-	// Note: we need to rebuild the data section from RawData since f.Data is concatenated
-	// For simplicity, we'll just use the data we built (which has correct padding)
-	// But we need to copy the actual record data from RawData
-	// Actually, the data slice already has the padding but not the actual record data!
-	// This is a more complex function. Let me rewrite it properly.
-
-	// For now, let's just serialize the header and then append the data we built
-	// But the data we built only has padding, not the actual record content!
-	// We need to copy the record data from RawData
-	return nil, fmt.Errorf("Write not fully implemented - use WriteFromParts")
-}
-
 // WriteFromParts monta um .wpd a partir de partes (nome, extensão, dados).
 // Calcula offsets e alinhamento automaticamente.
 func WriteFromParts(parts []Part) ([]byte, error) {
@@ -277,46 +218,6 @@ type Part struct {
 	Data      []byte // conteúdo do arquivo
 }
 
-// ListRecords devolve lista legível dos registros para exibição.
-func (f *File) ListRecords() []string {
-	var out []string
-	for i, r := range f.Header.Records {
-		ext := r.Extension
-		if ext == "" {
-			ext = "null"
-		}
-		out = append(out, fmt.Sprintf("%3d: %-16s .%-4s off=0x%08X size=%10d",
-			i, r.Name, ext, r.Offset, r.Size))
-	}
-	return out
-}
-
-// Validate verifica integridade básica do arquivo.
-func (f *File) Validate() []string {
-	var issues []string
-	if f.Header.Magic != Magic {
-		issues = append(issues, fmt.Sprintf("magic inválido: %#x", f.Header.Magic))
-	}
-	if uint32(len(f.Header.Records)) != f.Header.TotalRecords {
-		issues = append(issues, fmt.Sprintf("contagem de registros diverge: header=%d real=%d",
-			f.Header.TotalRecords, len(f.Header.Records)))
-	}
-	// Verifica offsets/sizes (usando RawData que é o arquivo original)
-	dataLen := uint32(len(f.RawData))
-	for i, r := range f.Header.Records {
-		if r.Offset+r.Size > dataLen {
-			issues = append(issues, fmt.Sprintf("registro %d (%s.%s): offset+size=%d > dataLen=%d",
-				i, r.Name, r.Extension, r.Offset+r.Size, dataLen))
-		}
-		// Verifica alinhamento
-		if r.Offset%4 != 0 {
-			issues = append(issues, fmt.Sprintf("registro %d (%s.%s): offset %d não alinhado a 4 bytes",
-				i, r.Name, r.Extension, r.Offset))
-		}
-	}
-	return issues
-}
-
 // ExtractRecord extrai os dados de um registro específico pelo nome+ext.
 func (f *File) ExtractRecord(name, ext string) ([]byte, bool) {
 	for _, r := range f.Header.Records {
@@ -330,85 +231,4 @@ func (f *File) ExtractRecord(name, ext string) ([]byte, bool) {
 		}
 	}
 	return nil, false
-}
-
-// ReplaceRecord substitui os dados de um registro existente.
-func (f *File) ReplaceRecord(name, ext string, newData []byte) error {
-	for _, r := range f.Header.Records {
-		if r.Name == name && r.Extension == ext {
-			// Se o tamanho mudou, precisamos reconstruir tudo
-			if uint32(len(newData)) != r.Size {
-				return fmt.Errorf("wpd: tamanho mudou (%d -> %d), use reconstrução completa",
-					r.Size, len(newData))
-			}
-			start := int(r.Offset)
-			end := start + int(r.Size)
-			copy(f.RawData[start:end], newData)
-			return nil
-		}
-	}
-	return fmt.Errorf("wpd: registro %s.%s não encontrado", name, ext)
-}
-
-// ExtensionWithDot retorna a extensão com ponto para nome de arquivo.
-func (r *Record) ExtensionWithDot() string {
-	if r.Extension == "" || r.Extension == "null" {
-		return ""
-	}
-	return "." + r.Extension
-}
-
-// FullName retorna nome completo com extensão.
-func (r *Record) FullName() string {
-	return r.Name + r.ExtensionWithDot()
-}
-
-// ExtractToDirectory extrai todos os registros do WPD para um diretório.
-func (f *File) ExtractToDirectory(dir string, showLog bool) error {
-	for _, r := range f.Header.Records {
-		data, ok := f.ExtractRecord(r.Name, r.Extension)
-		if !ok {
-			return fmt.Errorf("wpd: falha ao extrair registro %s.%s", r.Name, r.Extension)
-		}
-		outPath := filepath.Join(dir, r.FullName())
-		if err := os.MkdirAll(filepath.Dir(outPath), 0755); err != nil {
-			return err
-		}
-		if err := os.WriteFile(outPath, data, 0644); err != nil {
-			return err
-		}
-		if showLog {
-			fmt.Printf("  extraído: %s (%d bytes)\n", r.FullName(), len(data))
-		}
-	}
-	return nil
-}
-
-// ExtractWPD lê um arquivo WPD e extrai todos os registros para um diretório.
-// Retorna o caminho do arquivo .vtex encontrado (se houver) ou erro.
-func ExtractWPD(wpdPath, outputDir string, showLog bool) (string, error) {
-	data, err := os.ReadFile(wpdPath)
-	if err != nil {
-		return "", fmt.Errorf("lendo WPD %s: %w", wpdPath, err)
-	}
-
-	f, err := Read(data)
-	if err != nil {
-		return "", fmt.Errorf("parse WPD %s: %w", wpdPath, err)
-	}
-
-	if err := f.ExtractToDirectory(outputDir, showLog); err != nil {
-		return "", fmt.Errorf("extraindo WPD: %w", err)
-	}
-
-	// Procurar arquivo .vtex
-	vtexFiles, err := filepath.Glob(filepath.Join(outputDir, "*.vtex"))
-	if err != nil {
-		return "", err
-	}
-	if len(vtexFiles) == 0 {
-		return "", fmt.Errorf("nenhum arquivo .vtex encontrado no WPD")
-	}
-
-	return vtexFiles[0], nil
 }

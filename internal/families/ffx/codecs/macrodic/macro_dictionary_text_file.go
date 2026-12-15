@@ -93,12 +93,6 @@ func (f *MacroDictionaryTextFile) mapBytes() error {
 	return nil
 }
 
-// MaxIndex returns how many 4-byte segment entries this file holds,
-// derived from its own Bytes via the first-offset / 4 formula.
-func (f *MacroDictionaryTextFile) MaxIndex() int {
-	return MaxIndex(f.Bytes)
-}
-
 // ToMacroStrings converts the file segments to MacroString objects,
 // preserving positions (nil segments stay nil, like the legacy parse result).
 // The returned structs share the file text byte slices (read-only use).

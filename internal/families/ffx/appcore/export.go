@@ -149,7 +149,7 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 		return outcome
 	}
 
-	key := artifactKeyOf(d.Kind, c)
+	key := artifactKeyOf(c)
 	baseName, err := ExportBaseName(d.Kind, version, key, req.Format)
 	if err != nil {
 		outcome.Reason = err.Error()
@@ -318,7 +318,7 @@ func marshalArtifact(format ArtifactFormat, langs []string, c dto.Collection) ([
 
 // artifactKeyOf devolve a chave da (primeira) entrada — o componente do
 // nome canônico do artefato.
-func artifactKeyOf(kind string, c dto.Collection) string {
+func artifactKeyOf(c dto.Collection) string {
 	keys := c.SortedKeys()
 	if len(keys) == 0 {
 		return "artefato"

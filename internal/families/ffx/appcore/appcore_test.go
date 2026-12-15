@@ -64,15 +64,6 @@ func ffx2Fixture(t *testing.T, rel string) string {
 	return filepath.Join(useFFX2Root(t), "ffx_ps2", "ffx2", "master", "new_uspc", filepath.FromSlash(rel))
 }
 
-func abs(t *testing.T, p string) string {
-	t.Helper()
-	a, err := filepath.Abs(p)
-	if err != nil {
-		t.Fatalf("abs: %v", err)
-	}
-	return a
-}
-
 // ---- detecção -----------------------------------------------------------------
 
 func TestDetectChunkmapV1(t *testing.T) {

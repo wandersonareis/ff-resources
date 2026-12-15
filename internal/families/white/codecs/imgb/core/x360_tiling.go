@@ -45,19 +45,6 @@ func x360TilingUnitFor(gtex *GTEX, width, height int) (u x360TilingUnit, ok bool
 	return x360TilingUnit{}, false
 }
 
-// log2Floor devolve o log2 inteiro de um tamanho de unidade (potência de 2).
-func log2Floor(v int) uint {
-	if v <= 1 {
-		return 0
-	}
-	n := uint(0)
-	for v > 1 {
-		v >>= 1
-		n++
-	}
-	return n
-}
-
 // xgAddress2DTiledX/Y devolvem as coordenadas lineares (x, y) da unidade que
 // está no OFFSET linear informado, dentro de uma linha de Width unidades.
 //

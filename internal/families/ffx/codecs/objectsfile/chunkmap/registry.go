@@ -39,17 +39,6 @@ func registerSchema(key string, load SchemaLoader, loadFrom SchemaSourceLoader, 
 	SchemaMeasurers[key] = measure
 }
 
-// LookupSchema resolve os acessos avulsos por chave de registro: o key é o
-// identificador canônico ("ffx/battle/kernel/command.bin"). ok=false =
-// binário de objects desconhecido (sem schema registrado).
-func LookupSchema(key string) (SchemaBytesLoader, SchemaRebuilder, bool) {
-	l, ok := SchemaBytesLoaders[key]
-	if !ok {
-		return nil, nil, false
-	}
-	return l, SchemaRebuilders[key], true
-}
-
 func init() {
 	registerFFXSchemas()
 	registerFFX2Schemas()

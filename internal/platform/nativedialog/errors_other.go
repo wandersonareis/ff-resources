@@ -6,6 +6,6 @@ package nativedialog
 
 // classifySystemError não tem códigos nativos fora do Windows — devolve
 // vazio para o chamador seguir com as sentinelas io/fs.
-func classifySystemError(err error) string {
+func classifySystemError(_ error) string {
 	return ""
 }

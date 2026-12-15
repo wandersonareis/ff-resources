@@ -1,8 +1,8 @@
 package macrodic
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/components"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 )
 
@@ -14,12 +14,6 @@ func NewLocalizedMacroStringObject() *LocalizedMacroStringObject {
 	return &LocalizedMacroStringObject{
 		contents: components.NewEmptyMap[string, datastore.IGlobalMacroString](),
 	}
-}
-
-func NewWithContent(localization string, content *MacroString) *LocalizedMacroStringObject {
-	obj := NewLocalizedMacroStringObject()
-	obj.SetLocalizedContent(localization, content)
-	return obj
 }
 
 func (l *LocalizedMacroStringObject) SetLocalizedContent(localization string, content datastore.IGlobalMacroString) {

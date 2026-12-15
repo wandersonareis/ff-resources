@@ -28,12 +28,3 @@ func (*Family) Profiles() []family.Profile {
 	sort.Slice(ps, func(i, j int) bool { return ps[i].ID() < ps[j].ID() })
 	return ps
 }
-
-// ProfilesByID devolve os profiles indexados por ID (part1/part2/part3).
-func (*Family) ProfilesByID() map[string]family.Profile {
-	out := map[string]family.Profile{}
-	for _, p := range New().Profiles() {
-		out[p.ID()] = p
-	}
-	return out
-}

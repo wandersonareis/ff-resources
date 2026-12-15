@@ -379,10 +379,3 @@ func buildWhiteBin(t *testing.T, vpath string, payload []byte) (string, *fl.Coll
 	servicetest.WriteFile(t, path, bin)
 	return path, parsed
 }
-
-// injectSources coloca um índice de fontes no cache da part (o teste não
-// tem o jogo instalado: o cache real viria vazio).
-func injectSources(t *testing.T, part string, src *core.SourceIndex) {
-	t.Helper()
-	t.Cleanup(filelist.InjectSourcesForTest(part, src))
-}

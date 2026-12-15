@@ -102,9 +102,3 @@ func IsPS4PartName(name string) bool {
 func PS3PsarcPath(dir string, version GameVersion) (string, bool) {
 	return FindEntryCI(dir, PS4DataBaseName(version)+".psarc")
 }
-
-// PS4ExpectedPart é o nome da primeira parte esperada pela versão ativa
-// (usado nos avisos da validação).
-func PS4ExpectedPart(version GameVersion) string {
-	return PS4DataBaseName(version) + "_P1.psarc"
-}
