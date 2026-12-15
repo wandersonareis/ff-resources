@@ -115,13 +115,52 @@ func (ImageService) ExtractImageFiles(part string, refs []string, destRoot strin
 	return res, nil
 }
 
-// ExtractImageSelection grava DDS+PNG das refs em destRoot.
+// expandImageSelectionRefs troca refs de CONTAINER (Entry vazio + extensão
+// de container: .xgr/.xfv/.trb/.wpd…) pelas refs das folhas de imagem dele.
+// Folha e arquivo direto passam intactos; container que não lista vira uma
+// falha. A ordem é preservada e duplicatas são removidas (um container e
+// suas folhas na mesma chamada não extraem em dobro).
+func expandImageSelectionRefs(part string, refs []string) (leaves []string, failed []string) {
+	seen := make(map[string]bool, len(refs))
+	add := func(ref string) {
+		if !seen[ref] {
+			seen[ref] = true
+			leaves = append(leaves, ref)
+		}
+	}
+	for _, ref := range refs {
+		r, err := core.DecodeImageRef(ref)
+		if err != nil || r.Entry != "" || !core.IsContainerExt(r.Path) {
+			add(ref)
+			continue
+		}
+		nodes, lerr := (ImageService{}).ListImageContainer(part, ref)
+		if lerr != nil {
+			failed = append(failed, ref+": "+lerr.Error())
+			continue
+		}
+		for _, node := range nodes {
+			if node.Kind == "image" && node.ImageRef != "" {
+				add(node.ImageRef)
+			}
+		}
+	}
+	return leaves, failed
+}
+
+// ExtractImageSelection grava DDS+PNG das refs em destRoot. Ref de container
+// é expandida para as folhas dele antes de extrair (decodificar a ref do
+// container direto falharia sempre: sem registro selecionado).
 func (ImageService) ExtractImageSelection(part string, refs []string, destRoot string) (res dto.BatchResult, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("image.extract", core.TextOperationFields(part, "image", "dds+png", "selection", nil))
 	defer func() { op.Finish(retErr, core.CountsFromBatchResult(res)) }()
-	res = dto.BatchResult{Done: []string{}, Failed: []string{}, Total: len(refs)}
-	for _, ref := range refs {
+	leaves, failed := expandImageSelectionRefs(part, refs)
+	res = dto.BatchResult{Done: []string{}, Failed: failed, Total: len(leaves) + len(failed)}
+	if res.Failed == nil {
+		res.Failed = []string{}
+	}
+	for _, ref := range leaves {
 		r, err := core.DecodeImageRef(ref)
 		if err != nil {
 			res.Failed = append(res.Failed, ref+": "+err.Error())
