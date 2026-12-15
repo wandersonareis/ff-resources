@@ -11,6 +11,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -82,6 +84,10 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   );
   const [importSummary, setImportSummary] = useState<dto.ImportSummary | null>(null);
   const [importing, setImporting] = useState(false);
+  // Variante de áudio carimbada pelo export do header ("" = a da fonte).
+  // O header exporta de data/ (sem índice), então a escolha é direta aqui;
+  // o export de contexto (filelist) ignora e usa a do filelist alvo.
+  const [variant, setVariant] = useState('');
 
   const servedKinds = entryKindsAlpha(version);
   const activeScope = scopes[version] ?? servedKinds;
@@ -128,7 +134,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
       const format = activeFormat;
       // O export do header é SEMPRE conversão (não existe binário para extrair
       // em data/).
-      const options = exportOptionsOf(true);
+      const options = { ...exportOptionsOf(true), ...(variant ? { variant } : {}) };
       if (kinds.length === 0) {
         toast.info('Nada para exportar — marque um tipo no escopo.');
         return;
@@ -159,7 +165,7 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
         if (!progressWasShown()) toast.error(parseError(error));
       }
     },
-    [version, activeFormat],
+    [version, activeFormat, variant],
   );
 
   const onImportClick = useCallback(async () => {
@@ -264,6 +270,25 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
               {KIND_LABELS[kind]}
             </DropdownMenuCheckboxItem>
           ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel className="text-muted-foreground">Variante de áudio</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={variant} onValueChange={setVariant}>
+            <DropdownMenuRadioItem value="">Automática (da fonte)</DropdownMenuRadioItem>
+            {(version === 'part3'
+              ? [
+                  { v: 'a', label: 'a — inglês' },
+                  { v: 'v', label: 'v — japonês' },
+                ]
+              : [
+                  { v: 'u', label: 'u — inglês' },
+                  { v: 'c', label: 'c — japonês' },
+                ]
+            ).map((o) => (
+              <DropdownMenuRadioItem key={o.v} value={o.v}>
+                {o.label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => void runExport(activeScope)}>
             <ListChecks size={14} />

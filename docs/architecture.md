@@ -541,7 +541,12 @@ identidade passa a ser a **chave estável**:
   `CollectionCompatible` no probe): artefato cuja `Metadata.Key` não
   começa com prefixo do app (FFX `ffx/…`, FF13 `part1|2|3/…`) é ignorado
   com aviso genérico. O conversor limpa a guarda de propósito (agnóstico
-  de app); export/import não passam por ela.
+  de app); export/import não passam por ela. No FF13, a **variante de
+  áudio** (u/c, a/v) mora no segmento da chave (`part1_u/…`): o export
+  carimba da fonte e no nome do arquivo, o import só aplica carimbado na
+  execução da mesma variante (neutro legado vale para os dois alvos), e
+  as ferramentas avulsas carimbam neutros com a variante alvo da part
+  (`Options.VariantFor`) — nunca emitem neutro quando resolúvel.
 
 ### Imagens: `.dds` é a fonte, `.dds.phyre` é o build
 

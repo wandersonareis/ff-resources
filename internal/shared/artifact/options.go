@@ -61,6 +61,13 @@ type Options struct {
 	// preenche a guarda é o probe das ferramentas avulsas — ver
 	// CollectionCompatible e probeArtifact.
 	ArtifactKeyPrefixes []string
+	// VariantFor resolve a variante de áudio/fonte ALVO de uma part
+	// (sigla real "u"/"c"/"a"/"v") para o carimbo das ferramentas
+	// avulsas: entrada neutra (chave sem segmento de variante) sai
+	// carimbada com a variante resolvida — nunca neutra — quando este
+	// resolver existe. Nil = sem carimbo (apps sem variantes, ex. FFX).
+	// A decisão é do app; o shared só aplica no probe (ver StampVariants).
+	VariantFor func(part string) string
 }
 
 // DefaultOptions mantém o comportamento dos helpers antigos: fonte "us",

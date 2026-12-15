@@ -15,4 +15,9 @@ type ExportOptions struct {
 	// escolha explícita do diálogo do filelist (Converter desmarcado); as
 	// chamadas antigas continuam pulando existentes.
 	Overwrite bool `json:"overwrite,omitempty"`
+	// Variant força a variante de áudio (u/c/a/v) carimbada nos artefatos
+	// gerados (chave e nome) quando a fonte não a declara (export de
+	// data/). Vazio = a do filelist/fonte; o export de contexto nem
+	// oferece a escolha (usa a do filelist alvo).
+	Variant string `json:"variant,omitempty"`
 }

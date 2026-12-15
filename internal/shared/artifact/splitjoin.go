@@ -394,6 +394,27 @@ func probeJoinArtifacts(paths []string, opts Options, params SplitJoinParams, ou
 			return joinWork{plan: plan}, nil
 		}
 	}
+	// Variantes de áudio diferentes não se misturam num _all só: na
+	// origem o texto é o mesmo (cópias exatas entre variantes), então
+	// sem este bloqueio o merge trataria u+c como duplicata/conflito
+	// genérico e perderia a proveniência em silêncio.
+	{
+		seen := map[string]bool{}
+		for _, u := range usable {
+			for _, v := range CollectionVariants(u.pa.collection) {
+				seen[v] = true
+			}
+		}
+		if len(seen) > 1 {
+			vs := make([]string, 0, len(seen))
+			for v := range seen {
+				vs = append(vs, v)
+			}
+			sort.Strings(vs)
+			plan.Detail = fmt.Sprintf("artefatos de variantes diferentes (%s) não se unem", strings.Join(vs, ", "))
+			return joinWork{plan: plan}, nil
+		}
+	}
 	warnings := []string{}
 	seenWarnings := map[string]bool{}
 	for _, u := range usable {

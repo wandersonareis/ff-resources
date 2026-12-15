@@ -320,6 +320,9 @@ func probeArtifact(path, targetFormat string, opts Options) (probedArtifact, err
 		plan.Warnings = append(plan.Warnings,
 			fmt.Sprintf("%d linha(s) sem chave estável: a saída v3 as mantém posicionais", rowsNoKey))
 	}
+	// Ferramentas avulsas nunca emitem neutro quando o app resolve
+	// variante: carimba a Collection lida (converter/separar/unir).
+	StampVariants(c, opts, path)
 	return probedArtifact{
 		plan:       plan,
 		collection: c,

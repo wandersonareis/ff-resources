@@ -208,6 +208,9 @@ export interface ExportOptions {
   decode: boolean;
   extract: boolean;
   overwrite?: boolean;
+  /** Variante de áudio (FF13) carimbada nos artefatos gerados; ausente =
+   * a da fonte. */
+  variant?: string;
 }
 
 export interface ImageImportResult {

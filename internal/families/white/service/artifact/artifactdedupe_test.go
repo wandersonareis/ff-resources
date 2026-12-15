@@ -56,7 +56,7 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 			path := filepath.Join(dir, "artifact."+ext)
 			writeDedupeArtifact(t, path, ext, c)
 
-			deduped, err := svc.DedupeArtifact(path, 0)
+			deduped, err := svc.DedupeArtifact(path, 0, "")
 			if err != nil {
 				t.Fatalf("DedupeArtifact: %v", err)
 			}
@@ -67,7 +67,7 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 				t.Fatalf("output = %q", deduped.Output)
 			}
 
-			expanded, err := svc.DupeArtifact(deduped.Output, 0)
+			expanded, err := svc.DupeArtifact(deduped.Output, 0, "")
 			if err != nil {
 				t.Fatalf("DupeArtifact: %v", err)
 			}
@@ -112,7 +112,7 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 				}
 			}
 
-			again, err := svc.DedupeArtifact(path, 0)
+			again, err := svc.DedupeArtifact(path, 0, "")
 			if err != nil {
 				t.Fatalf("segundo dedupe: %v", err)
 			}
@@ -130,7 +130,7 @@ func TestArtifactDedupeRejectsPO(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := &ArtifactService{}
-	if _, err := svc.DedupeArtifact(path, 0); err == nil {
+	if _, err := svc.DedupeArtifact(path, 0, ""); err == nil {
 		t.Fatal("esperava erro para PO")
 	}
 }
@@ -177,7 +177,7 @@ func TestArtifactDedupeVersionPolicy(t *testing.T) {
 		t.Fatalf("gravando v2: %v", err)
 	}
 
-	out, err := svc.DedupeArtifact(path, 0)
+	out, err := svc.DedupeArtifact(path, 0, "")
 	if err != nil {
 		t.Fatalf("DedupeArtifact: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestArtifactDedupeVersionPolicy(t *testing.T) {
 		t.Fatalf("saída detectada v%d, want v2 mantida", v)
 	}
 
-	out, err = svc.DedupeArtifact(path, 3)
+	out, err = svc.DedupeArtifact(path, 3, "")
 	if err != nil {
 		t.Fatalf("DedupeArtifact upgrade: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestArtifactDedupeV1ForcedUpgrade(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out, err := svc.DedupeArtifact(path, 0)
+	out, err := svc.DedupeArtifact(path, 0, "")
 	if err != nil {
 		t.Fatalf("DedupeArtifact v1: %v", err)
 	}
@@ -248,8 +248,68 @@ func TestArtifactDedupeGuard(t *testing.T) {
 	if probe.Compatible {
 		t.Fatal("artefato ffx/... deveria ser incompatível no app FF13")
 	}
-	if _, err := svc.DedupeArtifact(path, 0); err == nil || !strings.Contains(err.Error(), "incompatível") {
+	if _, err := svc.DedupeArtifact(path, 0, ""); err == nil || !strings.Contains(err.Error(), "incompatível") {
 		t.Fatalf("esperava erro de incompatível, veio: %v", err)
+	}
+}
+
+func TestArtifactDedupeVariantStampAndProbe(t *testing.T) {
+	t.Setenv(appconfig.EnvPath, filepath.Join(servicetest.TempDir(t), "config.json"))
+	dir := servicetest.TempDir(t)
+	svc := &ArtifactService{}
+	c, _ := dedupeCollection() // chave neutra "part1/unit"
+
+	// Neutro sem variante no nome: probe pede escolha.
+	neutral := filepath.Join(dir, "artifact.json")
+	writeDedupeArtifact(t, neutral, "json", c)
+	probe, err := svc.ProbeDedupe(neutral)
+	if err != nil {
+		t.Fatalf("ProbeDedupe: %v", err)
+	}
+	if !probe.NeedsVariantChoice || probe.VariantResolved {
+		t.Fatalf("probe neutro: %+v", probe)
+	}
+	if probe.Part != "part1" {
+		t.Fatalf("probe part = %q, want part1", probe.Part)
+	}
+
+	// Com a variante no nome do arquivo: resolvido pelo nome.
+	named := filepath.Join(dir, "resident_all_localizations_US_BR_part1_c_steam.json")
+	writeDedupeArtifact(t, named, "json", c)
+	probe, err = svc.ProbeDedupe(named)
+	if err != nil {
+		t.Fatalf("ProbeDedupe nomeado: %v", err)
+	}
+	if !probe.VariantResolved || probe.Variant != "c" || probe.NeedsVariantChoice {
+		t.Fatalf("probe nomeado: %+v", probe)
+	}
+
+	// Sem escolha forçada: carimba a do nome na saída.
+	out, err := svc.DedupeArtifact(named, 0, "")
+	if err != nil {
+		t.Fatalf("DedupeArtifact: %v", err)
+	}
+	if out.Variant != "c" {
+		t.Fatalf("variante da saída = %q, want c", out.Variant)
+	}
+	jf, _ := formatters.Get("json")
+	got, _, err := formatters.ReadInfo(jf, out.Output, text.TextArtifactOptions())
+	if err != nil {
+		t.Fatalf("relendo saída: %v", err)
+	}
+	for _, entry := range got {
+		if !strings.HasPrefix(entry.Metadata.Key, "part1_c/") {
+			t.Fatalf("chave sem carimbo: %q", entry.Metadata.Key)
+		}
+	}
+
+	// Variante forçada pelo menu vence a do nome.
+	out, err = svc.DedupeArtifact(named, 0, "u")
+	if err != nil {
+		t.Fatalf("DedupeArtifact forçado: %v", err)
+	}
+	if out.Variant != "u" {
+		t.Fatalf("variante forçada = %q, want u", out.Variant)
 	}
 }
 

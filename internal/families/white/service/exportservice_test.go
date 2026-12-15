@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/codecs/wpd"
+	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/export"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/families/white/service/text"
@@ -15,6 +16,43 @@ import (
 	"ffresources/internal/shared/hash"
 	"ffresources/internal/shared/progress"
 )
+
+// A chave exportada carimba a variante da fonte primária da unidade
+// (part1_c/…); sem variante na fonte, a chave fica neutra (legado).
+func TestExportEntryRowsStampsVariant(t *testing.T) {
+	root := servicetest.TempDir(t)
+	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
+	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "a", "txtres_us.ztr"),
+		testZtrBlob(t, []string{"id1"}, []string{"Original"}))
+
+	dataPart := filepath.Join(root, "data", "steam", "part1")
+	unit := &core.TextUnit{
+		ID:          "a/txtres",
+		Dir:         "a",
+		Base:        "txtres",
+		Kind:        "resident",
+		Langs:       []string{"us"},
+		PrimaryLang: "us",
+		Primary:     "a/txtres_us.ztr",
+		Files:       map[string]string{"us": "a/txtres_us.ztr"},
+		Sources: map[string]core.UnitFile{
+			"us": {
+				Rel:       "a/txtres_us.ztr",
+				Container: "ztr",
+				Source:    core.UnitSource{Root: dataPart, Rel: "a/txtres_us.ztr", Variant: "c"},
+			},
+		},
+	}
+	entry, err := export.ExportEntryRows("part1", unit)
+	if err != nil {
+		t.Fatalf("ExportEntryRows: %v", err)
+	}
+	if entry.Metadata.Key != "part1_c/a/txtres" {
+		t.Fatalf("chave exportada = %q, want part1_c/a/txtres", entry.Metadata.Key)
+	}
+}
 
 // writeWpd grava um container WPD com os registros pedidos.
 func writeWpd(t *testing.T, path string, parts []wpd.Part) {
@@ -168,7 +206,7 @@ func TestExportArtifactPath(t *testing.T) {
 		{"resident", []string{"a/one", "b/two"}, "resident_sel_2_a_one_all_localizations_US_BR_part1_steam.json"},
 	}
 	for _, c := range cases {
-		got, err := export.ExportArtifactPath("part1", c.kind, c.ids)
+		got, err := export.ExportArtifactPath("part1", c.kind, c.ids, "")
 		if err != nil {
 			t.Fatalf("export.ExportArtifactPath: %v", err)
 		}

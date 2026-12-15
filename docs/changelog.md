@@ -1,5 +1,25 @@
 # Não lançado
 
+## FF13 — Variante de áudio (u/c, a/v) no artefato
+
+- **A variante mora no prefixo da chave** (`part1_u/<unit>`, `part3_a/<unit>`):
+  todos os formatos a transportam sem campo novo, e a chave canônica
+  (`part1/<unit>`) é derivada na leitura — matching/guardas intactos.
+  Legado sem segmento é neutro e vale para os dois alvos no import.
+- **Export carimba** a variante da fonte (`UnitSource.Variant`) na chave
+  e no nome (`..._part1_u_...`); o diálogo de export do header ganha a
+  escolha direta de variante (o export de contexto usa a do filelist
+  alvo, sem escolha).
+- **Import**: artefato carimbado só aplica na execução da sua variante
+  (lote ignora divergente com aviso; avulso avisa e aplica); neutro
+  segue valendo para os dois.
+- **Ferramentas avulsas nunca emitem neutro** quando o app resolve a
+  variante: converter, separar, unir, dedupe e resolver carimbam pela
+  ordem declarada → nome do arquivo → variante alvo da part
+  (`Options.VariantFor`, resolvida na factory do FF13). Unir bloqueia
+  mistura de variantes. CSV/XLSX carregam a variante no segmento da
+  coluna `key` — sem versão nova de gramática.
+
 ## Compartilhado — Separar/Unir artefatos, menu Texto e dedupe com versão
 
 - **Tela Separar/Unir** (`/w/#separate` e `/w/#join`, mesmo componente

@@ -350,6 +350,103 @@ func TestSplitVersionPolicy(t *testing.T) {
 	}
 }
 
+func TestVariantKeyHelpers(t *testing.T) {
+	cases := []struct {
+		key       string
+		canonical string
+		part      string
+		variant   string
+	}{
+		{"part1/txtres", "part1/txtres", "part1", ""},
+		{"part1_u/txtres", "part1/txtres", "part1", "u"},
+		{"part3_v/db/ai", "part3/db/ai", "part3", "v"},
+		{"ffx/event/x", "ffx/event/x", "ffx", ""},
+		{"ffx2/event/x", "ffx2/event/x", "ffx2", ""},
+		{"macro_dictionary/x", "macro_dictionary/x", "macro_dictionary", ""},
+	}
+	for _, c := range cases {
+		canonical, part, variant := dto.VariantOfKey(c.key)
+		if canonical != c.canonical || part != c.part || variant != c.variant {
+			t.Errorf("VariantOfKey(%q) = (%q,%q,%q), want (%q,%q,%q)",
+				c.key, canonical, part, variant, c.canonical, c.part, c.variant)
+		}
+	}
+	if got := dto.WithVariantPrefix("part1_c/x", "u"); got != "part1_u/x" {
+		t.Errorf("WithVariantPrefix troca: %q", got)
+	}
+	if got := dto.WithVariantPrefix("part1/x", ""); got != "part1/x" {
+		t.Errorf("WithVariantPrefix neutro: %q", got)
+	}
+}
+
+func TestSplitStampsVariant(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	mk := func(id string) dto.FileEntry {
+		return dto.FileEntry{
+			Metadata: dto.Metadata{Key: "part1/" + id, ID: id},
+			Rows:     []dto.TextRow{{Index: 0, Text: map[string]string{"us": "texto " + id}}},
+		}
+	}
+	c := dto.Collection{"a28": mk("a28"), "b29": mk("b29")}
+	opts := formatters.DefaultOptions()
+	opts.SourceLang = "us"
+	opts.TargetLang = "br"
+	src := writeSplitArtifact(t,
+		filepath.Join(dir, "resident_all_localizations_US_BR_part1_steam.json"),
+		"json", c, opts)
+
+	// Sem variante declarada: o resolver do perfil carimba "c".
+	optsC := formatters.DefaultOptions()
+	optsC.SourceLang = "us"
+	optsC.TargetLang = "br"
+	optsC.VariantFor = func(part string) string {
+		if part == "part1" {
+			return "c"
+		}
+		return ""
+	}
+	params := splitParamsFFX(false)
+	done, err := formatters.SplitArtifacts([]string{src}, optsC, params, true)
+	if err != nil {
+		t.Fatalf("split: %v", err)
+	}
+	for _, o := range done.Items[0].Outputs {
+		jf, _ := formatters.Get("json")
+		got, _, err := formatters.ReadInfo(jf, o.Path, formatters.DefaultOptions())
+		if err != nil {
+			t.Fatalf("relendo %s: %v", o.Path, err)
+		}
+		for _, entry := range got {
+			if !strings.HasPrefix(entry.Metadata.Key, "part1_c/") {
+				t.Fatalf("saída sem carimbo de variante: %q", entry.Metadata.Key)
+			}
+		}
+	}
+}
+
+func TestJoinMixedVariantsBlocked(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	mk := func(key string) string {
+		c := dto.Collection{"unit": {
+			Metadata: dto.Metadata{Key: key, ID: "unit"},
+			Rows:     []dto.TextRow{{Index: 0, Text: map[string]string{"us": "mesmo texto"}}},
+		}}
+		name := "resident_" + strings.ReplaceAll(key[:7], "/", "_") + "_all_localizations_US_BR_part1.json"
+		return writeSplitArtifact(t, filepath.Join(dir, name), "json", c, formatters.DefaultOptions())
+	}
+	// Textos IDÊNTICOS nas duas variantes: sem o bloqueio por variante, o
+	// join fundiria como duplicata e perderia a proveniência.
+	a := mk("part1_u/unit")
+	b := mk("part1_c/unit")
+	plan, err := formatters.ProbeJoinArtifacts([]string{a, b}, formatters.DefaultOptions(), splitParamsFFX(false), "")
+	if err != nil {
+		t.Fatalf("probe join: %v", err)
+	}
+	if plan.Status != formatters.JoinStatusBlocked || !strings.Contains(plan.Detail, "variantes diferentes") {
+		t.Fatalf("esperado bloqueio por variantes: status=%s detalhe=%s", plan.Status, plan.Detail)
+	}
+}
+
 func TestSplitV1ForcedUpgradeWithWarning(t *testing.T) {
 	dir := tempdir.TempDir(t)
 	// Fixture v1 escrita na mão: FileEntry cru (text/hash + source/target).

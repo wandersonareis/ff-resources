@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"ffresources/internal/families/white/profile/common"
@@ -29,17 +30,24 @@ func TranslatedTextRoot(part string) string {
 	return filepath.Join(base, config.NormalizePart(part))
 }
 
-// textEntryPart devolve a part declarada no Metadata.Key ("part1/<unidade>")
-// ou "".
+// textEntryPart devolve a part declarada no Metadata.Key ("part1/<unidade>"
+// ou "part1_u/<unidade>" — a variante de áudio embutida no prefixo não
+// muda a part) ou "".
 func textEntryPart(entry dto.FileEntry) string {
-	mk := strings.ToLower(strings.TrimSpace(filepath.ToSlash(entry.Metadata.Key)))
-	if i := strings.IndexByte(mk, '/'); i > 0 {
-		prefix := mk[:i]
-		if strings.HasPrefix(prefix, "part") {
-			return prefix
-		}
+	_, part, _ := dto.VariantOfKey(filepath.ToSlash(entry.Metadata.Key))
+	part = strings.ToLower(part)
+	if strings.HasPrefix(part, "part") {
+		return part
 	}
 	return ""
+}
+
+// textEntryVariant devolve a variante de áudio declarada no prefixo da
+// chave da entrada ("u"/"c"/"a"/"v"); "" = neutra (vale para os dois
+// alvos no import).
+func textEntryVariant(entry dto.FileEntry) string {
+	_, _, variant := dto.VariantOfKey(entry.Metadata.Key)
+	return variant
 }
 
 // textEntryMatchesPart é a proteção contra um arquivo misturado: mesmo
@@ -102,6 +110,38 @@ type textImportPlan struct {
 	variant string
 }
 
+var variantForCache sync.Map // part|GameRoot -> sigla resolvida ("" incluso)
+
+// VariantForPart devolve a variante de áudio alvo da part para o carimbo
+// das ferramentas avulsas e do nome de artefato exportado: a sigla do
+// índice que a descoberta prioriza entre os presentes no disco
+// configurado (u antes de c; a antes de v, a mesma precedência da visão
+// neutra). "" sem jogo configurado.
+func VariantForPart(part string) string {
+	key := part + "|" + config.GameRoot(part)
+	if v, ok := variantForCache.Load(key); ok {
+		return v.(string)
+	}
+	resolved := ""
+	src := filelist.PartSources(parts.Get(part))
+	if src != nil {
+		present := map[string]bool{}
+		for _, byVariant := range src.ByVariant {
+			for v := range byVariant {
+				present[strings.ToLower(v)] = true
+			}
+		}
+		for _, cand := range []string{"u", "c", "a", "v"} {
+			if present[cand] {
+				resolved = cand
+				break
+			}
+		}
+	}
+	variantForCache.Store(key, resolved)
+	return resolved
+}
+
 // TextArtifactOptions é o MESMO perfil do export do FF13: identidade por
 // chave, par source/target da config e sem ordenação posicional.
 func TextArtifactOptions() formatters.Options {
@@ -113,9 +153,17 @@ func TextArtifactOptions() formatters.Options {
 		Ordered:            false,
 		StrictSource:       true,
 		// Guarda de app das ferramentas avulsas (separar/unir, dedupe):
-		// as três parts são do mesmo app — a chave é part1|2|3/... .
-		// O conversor limpa o campo.
-		ArtifactKeyPrefixes: []string{"part1", "part2", "part3"},
+		// as três parts são do mesmo app — a chave é part1|2|3/...
+		// (neutra, legada) ou partN_<variante>/... . O conversor limpa
+		// o campo.
+		ArtifactKeyPrefixes: []string{
+			"part1", "part1_u", "part1_c",
+			"part2", "part2_u", "part2_c",
+			"part3", "part3_a", "part3_v",
+		},
+		// Variante alvo do disco configurado para o carimbo das
+		// ferramentas avulsas (neutro sai carimbado).
+		VariantFor: VariantForPart,
 	}
 }
 
@@ -223,7 +271,7 @@ func textKindSet(kinds []string) map[string]bool {
 
 // addCollection acumula as entradas de UM artefato. Devolve true quando pelo
 // menos uma unidade/row entrou no escopo.
-func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, modTime time.Time, wants map[string]bool) bool {
+func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, modTime time.Time, wants map[string]bool, targetVariant string) bool {
 	added := false
 	for _, key := range c.SortedKeys() {
 		entry := c[key]
@@ -231,18 +279,31 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 		if unitID == "" {
 			unitID = strings.TrimSpace(key)
 		}
-		// A metadata.key canônica é "<part>/<unit-id>". Se ela aponta para
-		// OUTRA part, a unidade não pertence à aba ativa.
+		// A metadata.key canônica é "<part>/<unit-id>" (a variante de áudio
+		// pode vir embutida no prefixo: "part1_u/<unit-id>"). Se ela aponta
+		// para OUTRA part, a unidade não pertence à aba ativa.
 		if mk := strings.TrimSpace(entry.Metadata.Key); mk != "" {
-			if i := strings.IndexByte(mk, '/'); i > 0 {
-				prefix := strings.ToLower(mk[:i])
-				if strings.HasPrefix(prefix, "part") {
-					if prefix != part {
-						a.warnings = append(a.warnings,
-							fmt.Sprintf("%s: artefato da %s, ignorado na %s", file, prefix, part))
-						continue
-					}
-					if rest := strings.TrimSpace(mk[i+1:]); rest != "" {
+			canonical, prefix, entryVariant := dto.VariantOfKey(mk)
+			prefix = strings.ToLower(prefix)
+			if strings.HasPrefix(prefix, "part") {
+				if prefix != part {
+					a.warnings = append(a.warnings,
+						fmt.Sprintf("%s: artefato da %s, ignorado na %s", file, prefix, part))
+					continue
+				}
+				// Variante declarada divergente do alvo desta execução:
+				// a entrada é da outra variante de áudio (a tradução pode
+				// ter sido feita só para ela) — ignora. Sem declaração
+				// (legado), vale para os dois alvos.
+				if entryVariant != "" && targetVariant != "" &&
+					!strings.EqualFold(entryVariant, targetVariant) {
+					a.warnings = append(a.warnings,
+						fmt.Sprintf("%s: entrada %s da variante %s, ignorada para o alvo %s",
+							file, unitID, strings.ToUpper(entryVariant), strings.ToUpper(targetVariant)))
+					continue
+				}
+				if i := strings.IndexByte(canonical, '/'); i >= 0 {
+					if rest := strings.TrimSpace(canonical[i+1:]); rest != "" {
 						unitID = rest
 					}
 				}
@@ -431,6 +492,19 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				ignoredPairs[pair]++
 			}
 		}
+		// Variante de áudio declarada (prefixo da chave) divergente do
+		// alvo desta execução: no avulso só avisa (o arquivo foi escolhido
+		// explicitamente); no lote, addCollection ignora as entradas.
+		if single && variant != "" {
+			for _, entry := range c {
+				if ev := textEntryVariant(entry); ev != "" && !strings.EqualFold(ev, variant) {
+					acc.warnings = append(acc.warnings, fmt.Sprintf(
+						"artefato da variante %s, esta importação tem como alvo a variante %s; confirme antes de aplicar",
+						strings.ToUpper(ev), strings.ToUpper(variant)))
+					break
+				}
+			}
+		}
 		st, serr := os.Stat(path)
 		if serr != nil {
 			if single {
@@ -449,7 +523,11 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				}
 			}
 		}
-		acc.addCollection(part, p, c, file, path, st.ModTime(), wants)
+		targetVar := variant
+		if single {
+			targetVar = ""
+		}
+		acc.addCollection(part, p, c, file, path, st.ModTime(), wants, targetVar)
 		if single {
 			summary.Path = path
 		}

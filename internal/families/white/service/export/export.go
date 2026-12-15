@@ -180,7 +180,7 @@ func (s *ExportService) ExportArtifactTargets(part string, items []ExportPlanIte
 		if !validExportKind(p, it.Kind) {
 			return nil, fmt.Errorf("kind desconhecido: %s", it.Kind)
 		}
-		base, err := ExportArtifactPath(part, it.Kind, it.IDs)
+		base, err := ExportArtifactPath(part, it.Kind, it.IDs, text.VariantForPart(part))
 		if err != nil {
 			return nil, err
 		}
@@ -287,6 +287,9 @@ func (s *ExportService) exportText(r *progress.Step, part, kind string, ids []st
 		r.Step(unit.ID)
 	}
 
+	// Variante explícita das opções (diálogo do header) vence a da fonte:
+	// carimba todas as entradas com ela (chave e, via uniforme, o nome).
+	restampVariant(c, options.Variant)
 	if options.Decode && len(c) > 0 {
 		artifactLangs := langs
 		if filelistSource {
@@ -553,13 +556,43 @@ func ExportEntryRows(part string, unit *core.TextUnit) (dto.FileEntry, error) {
 	}
 	return dto.FileEntry{
 		Metadata: dto.Metadata{
-			Key:      part + "/" + unit.ID,
+			Key:      dto.WithVariantPrefix(part+"/"+unit.ID, unitVariant(unit)),
 			ID:       unit.ID,
 			RowCount: len(rows),
 			Files:    unit.Files,
 		},
 		Rows: rows,
 	}, nil
+}
+
+// unitVariant é a sigla real (u/c/a/v) da fonte que alimentou a unidade
+// — a do arquivo primário, com fallback para qualquer idioma. "" quando
+// a fonte é neutra (data/ solta sem índice de áudio).
+func unitVariant(unit *core.TextUnit) string {
+	if unit == nil {
+		return ""
+	}
+	if src, ok := unit.Sources[unit.PrimaryLang]; ok && src.Source.Variant != "" {
+		return src.Source.Variant
+	}
+	for _, lang := range unit.Langs {
+		if src, ok := unit.Sources[lang]; ok && src.Source.Variant != "" {
+			return src.Source.Variant
+		}
+	}
+	return ""
+}
+
+// restampVariant força a variante escolhida nas chaves de toda a
+// coleção (export com variante explícita das opções do diálogo).
+func restampVariant(c dto.Collection, variant string) {
+	if variant == "" {
+		return
+	}
+	for id, entry := range c {
+		entry.Metadata.Key = dto.WithVariantPrefix(entry.Metadata.Key, variant)
+		c[id] = entry
+	}
 }
 
 // ArtifactOptions devolve o perfil de serialização do White: identidade por
@@ -577,9 +610,11 @@ func ArtifactOptions(langs []string) formatters.Options {
 }
 
 // writeArtifact grava a Collection no caminho canônico do escopo, com a
-// extensão do formato pedido, via núcleo compartilhado (ExportText).
+// extensão do formato pedido, via núcleo compartilhado (ExportText). A
+// variante uniforme das entradas entra no nome como qualificador
+// (<part>_<u|c|a|v>); coleção mista/neutra fica no nome legado por part.
 func writeArtifact(part, kind string, ids []string, c dto.Collection, format string, langs []string) (string, error) {
-	spec, err := exportArtifactSpec(part, kind, ids)
+	spec, err := exportArtifactSpec(part, kind, ids, formatters.UniformVariant(c))
 	if err != nil {
 		return "", err
 	}
@@ -597,16 +632,20 @@ func writeArtifact(part, kind string, ids []string, c dto.Collection, format str
 // base = kind (família física do texto), qualificador = part, plataforma =
 // subpasta de dados da plataforma ativa (steam/ps3/x360). O formato do nome
 // é do núcleo (shared/artifact.ArtifactNameSpec) — idêntico nos apps.
-func exportArtifactSpec(part, kind string, ids []string) (formatters.ArtifactNameSpec, error) {
+func exportArtifactSpec(part, kind string, ids []string, variant string) (formatters.ArtifactNameSpec, error) {
 	langSuffix, err := formatters.LanguagePairSuffix(config.DefaultLanguage(), config.TargetLanguage())
 	if err != nil {
 		return formatters.ArtifactNameSpec{}, err
+	}
+	qualifier := config.NormalizePart(part)
+	if v := strings.ToLower(strings.TrimSpace(variant)); v != "" {
+		qualifier += "_" + v
 	}
 	return formatters.ArtifactNameSpec{
 		Base:       sanitizeExportKind(kind),
 		IDs:        ids,
 		LangSuffix: langSuffix,
-		Qualifiers: []string{config.NormalizePart(part)},
+		Qualifiers: []string{qualifier},
 		Platform:   common.DataSubdir(config.Platform()),
 	}, nil
 }
@@ -624,7 +663,7 @@ func exportArtifactSpec(part, kind string, ids []string) (formatters.ArtifactNam
 //
 // kind vazio ou "ztr" (o conjunto antigo, todos os kinds) usa a base
 // "text" — que é o nome que os artefatos antigos já têm.
-func ExportArtifactPath(part, kind string, ids []string) (string, error) {
+func ExportArtifactPath(part, kind string, ids []string, variant string) (string, error) {
 	root, err := config.ExportsRoot()
 	if err != nil {
 		return "", err
@@ -632,7 +671,7 @@ func ExportArtifactPath(part, kind string, ids []string) (string, error) {
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", fmt.Errorf("criando pasta de exports: %w", err)
 	}
-	spec, err := exportArtifactSpec(part, kind, ids)
+	spec, err := exportArtifactSpec(part, kind, ids, variant)
 	if err != nil {
 		return "", err
 	}

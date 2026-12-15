@@ -41,6 +41,8 @@ type ArtifactOpResult struct {
 	// (transparência do "v1 sobe para a atual").
 	FromVersion int `json:"from_version"`
 	ToVersion   int `json:"to_version"`
+	// Variant é a variante de áudio carimbada na saída ("" = neutra).
+	Variant string `json:"variant,omitempty"`
 }
 
 // ArtifactProbeResult é a leitura prévia do atalho: o menu usa para o
@@ -50,6 +52,15 @@ type ArtifactProbeResult struct {
 	Format      string `json:"format"`
 	FromVersion int    `json:"from_version"`
 	Compatible  bool   `json:"compatible"`
+	// Variant é a variante de áudio já declarada (chave ou nome do
+	// arquivo); VariantResolved=false quando nem chave nem nome declaram
+	// — aí o menu pergunta u/c (a/v) antes de gravar. Part é a part da
+	// chave (para os rótulos das escolhas).
+	Variant            string `json:"variant,omitempty"`
+	VariantResolved    bool   `json:"variant_resolved"`
+	NeedsVariantChoice bool   `json:"needs_variant_choice"`
+	Part               string `json:"part,omitempty"`
+	DefaultVariant     string `json:"default_variant,omitempty"`
 }
 
 // ArtifactPrefixedPath devolve o caminho de saída com o prefixo, na mesma
@@ -63,16 +74,19 @@ func ArtifactPrefixedPath(path, prefix string) string {
 // DedupeArtifact colapsa o texto repetido do idioma fonte em refs "$hash".
 // writeVersion segue a política das ferramentas avulsas: 0 = manter a
 // versão da entrada (v1 sobe para a atual); explícito nunca rebaixa.
-func (s *ArtifactService) DedupeArtifact(path string, writeVersion int) (ArtifactOpResult, error) {
-	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDedupe, false, writeVersion)
+// variant força a variante de áudio carimbada ("" = a declarada ou a
+// resolvida do perfil) — o menu pergunta quando a entrada é neutra.
+func (s *ArtifactService) DedupeArtifact(path string, writeVersion int, variant string) (ArtifactOpResult, error) {
+	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDedupe, false, writeVersion, variant)
 }
 
 // DupeArtifact resolve as refs "$hash" de volta ao texto completo.
-func (s *ArtifactService) DupeArtifact(path string, writeVersion int) (ArtifactOpResult, error) {
-	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDupe, true, writeVersion)
+func (s *ArtifactService) DupeArtifact(path string, writeVersion int, variant string) (ArtifactOpResult, error) {
+	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDupe, true, writeVersion, variant)
 }
 
-// ProbeDedupe é a leitura prévia do menu (formato, versão, guarda de app).
+// ProbeDedupe é a leitura prévia do menu (formato, versão, guarda de app
+// e resolução de variante).
 func (s *ArtifactService) ProbeDedupe(path string) (ArtifactProbeResult, error) {
 	c, info, opts, ext, err := readDedupe(path)
 	probe := ArtifactProbeResult{Format: ext}
@@ -81,6 +95,30 @@ func (s *ArtifactService) ProbeDedupe(path string) (ArtifactProbeResult, error) 
 	}
 	probe.FromVersion = dedupeFromVersion(info)
 	probe.Compatible = formatters.CollectionCompatible(c, opts.ArtifactKeyPrefixes)
+	// Variante declarada: chave manda; nome do arquivo é o fallback.
+	for _, id := range c.SortedKeys() {
+		_, part, v := dto.VariantOfKey(c[id].Metadata.Key)
+		probe.Part = part
+		if v != "" {
+			probe.Variant = v
+			probe.VariantResolved = true
+			break
+		}
+	}
+	if !probe.VariantResolved {
+		if probe.Part != "" {
+			if v := formatters.VariantFromFilename(path, probe.Part); v != "" {
+				probe.Variant = v
+				probe.VariantResolved = true
+			}
+		}
+	}
+	if probe.Part != "" && opts.VariantFor != nil {
+		probe.DefaultVariant = opts.VariantFor(probe.Part)
+	}
+	// Só pede escolha quando a part tem variantes E nada foi resolvido:
+	// o atalho nunca emite neutro num artefato variantado por natureza.
+	probe.NeedsVariantChoice = !probe.VariantResolved && strings.HasPrefix(probe.Part, "part")
 	return probe, nil
 }
 
@@ -128,7 +166,7 @@ func dedupeFromVersion(info formatters.DocumentInfo) int {
 	return info.FormatVersion
 }
 
-func (ArtifactService) artifactOp(path, prefix string, disableDedup bool, writeVersion int) (ArtifactOpResult, error) {
+func (ArtifactService) artifactOp(path, prefix string, disableDedup bool, writeVersion int, variant string) (ArtifactOpResult, error) {
 	outcome := ArtifactOpResult{Input: path}
 	c, info, opts, ext, err := readDedupe(path)
 	if err != nil {
@@ -142,6 +180,16 @@ func (ArtifactService) artifactOp(path, prefix string, disableDedup bool, writeV
 	opts.DisableDedup = disableDedup
 	opts.WriteVersion = formatters.OutputVersion(fromVersion, writeVersion)
 	outcome.ToVersion = opts.WriteVersion
+	// Carimbo de variante: o atalho nunca emite neutro — resolve pelo
+	// perfil (nome do arquivo -> VariantFor) ou força a escolha do menu.
+	formatters.StampVariants(c, opts, path)
+	if v := strings.ToLower(strings.TrimSpace(variant)); v != "" {
+		for id, entry := range c {
+			entry.Metadata.Key = dto.WithVariantPrefix(entry.Metadata.Key, v)
+			c[id] = entry
+		}
+	}
+	outcome.Variant = formatters.UniformVariant(c)
 
 	f, _ := formatters.Get(ext)
 	target := ArtifactPrefixedPath(path, prefix)

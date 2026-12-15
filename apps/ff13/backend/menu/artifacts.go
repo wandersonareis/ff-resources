@@ -39,6 +39,14 @@ func (c *Controller) artifactOp(dupe bool) {
 			"artefato incompatível com este app — ignorado\n\n"+path)
 		return
 	}
+	variant := ""
+	if probe.NeedsVariantChoice {
+		v, vok := chooseDedupeVariant(title, probe.Part, probe.DefaultVariant)
+		if !vok {
+			return
+		}
+		variant = v
+	}
 	writeVersion, ok := chooseDedupeVersion(title, probe.FromVersion)
 	if !ok {
 		return
@@ -54,9 +62,9 @@ func (c *Controller) artifactOp(dupe bool) {
 		err2 error
 	)
 	if dupe {
-		res, err2 = c.svc.DupeArtifact(path, writeVersion)
+		res, err2 = c.svc.DupeArtifact(path, writeVersion, variant)
 	} else {
-		res, err2 = c.svc.DedupeArtifact(path, writeVersion)
+		res, err2 = c.svc.DedupeArtifact(path, writeVersion, variant)
 	}
 	if err2 != nil {
 		fail(title, err2)
@@ -66,7 +74,33 @@ func (c *Controller) artifactOp(dupe bool) {
 	if res.FromVersion > 0 {
 		msg += fmt.Sprintf("\nVersão: v%d → v%d", res.FromVersion, res.ToVersion)
 	}
+	if res.Variant != "" {
+		msg += fmt.Sprintf("\nVariante: %s", res.Variant)
+	}
 	nativedialog.Info(title+" — concluído", msg)
+}
+
+// chooseDedupeVariant pergunta a variante de áudio de saída quando o
+// artefato é neutro (nem a chave nem o nome declaram): o atalho nunca
+// emite neutro. O botão default é a variante resolvida do disco
+// (probe.DefaultVariant), quando houver.
+func chooseDedupeVariant(title, part, def string) (string, bool) {
+	variants := []string{"u", "c"}
+	labels := map[string]string{"u": "u — inglês", "c": "c — japonês", "a": "a — inglês", "v": "v — japonês"}
+	if part == "part3" {
+		variants = []string{"a", "v"}
+	}
+	ordered := variants
+	if def == variants[1] {
+		ordered = []string{variants[1], variants[0]}
+	}
+	idx, ok := nativedialog.Choose(title,
+		"Variante de áudio da saída:",
+		labels[ordered[0]], labels[ordered[1]], "Cancelar")
+	if !ok || idx < 0 || idx > 1 {
+		return "", false
+	}
+	return ordered[idx], true
 }
 
 // chooseDedupeVersion é a pergunta de versão do atalho: v3 sai direto;
