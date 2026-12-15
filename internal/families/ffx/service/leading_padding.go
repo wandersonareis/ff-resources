@@ -1,6 +1,7 @@
 package services
 
 import (
+	"maps"
 	"regexp"
 
 	"ffresources/internal/families/ffx/profile/common"
@@ -60,9 +61,7 @@ func reconcileImportPadding(storeRow, importedRow dto.TextRow) dto.TextRow {
 	}
 	rt := keepStorePadding(usText(storeRow), t)
 	text := make(map[string]string, len(importedRow.Text)+1)
-	for k, v := range importedRow.Text {
-		text[k] = v
-	}
+	maps.Copy(text, importedRow.Text)
 	text[common.DefaultLocalization] = rt
 	importedRow.Text = text
 	return importedRow

@@ -2,6 +2,7 @@ package ffxencoding
 
 import (
 	"ffresources/internal/families/ffx/profile/common"
+	"maps"
 )
 
 var (
@@ -121,9 +122,7 @@ func GetIconName(iconIdx byte) string {
 // copyByteStringMap devolve uma cópia isolada de uma tabela de nomes.
 func copyByteStringMap(src map[byte]string) map[byte]string {
 	out := make(map[byte]string, len(src))
-	for k, v := range src {
-		out[k] = v
-	}
+	maps.Copy(out, src)
 	return out
 }
 

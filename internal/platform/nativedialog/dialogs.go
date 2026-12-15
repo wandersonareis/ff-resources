@@ -59,7 +59,6 @@ func Choose(title, message string, buttons ...string) (int, bool) {
 
 	var cancelBtn *application.Button
 	for i, label := range buttons {
-		i := i
 		btn := dlg.AddButton(label)
 		btn.OnClick(func() {
 			chosen = i
@@ -188,12 +187,10 @@ func ClassifyError(err error) string {
 	if err == nil {
 		return ""
 	}
-	var pathErr *os.PathError
-	if errors.As(err, &pathErr) {
+	if pathErr, ok := errors.AsType[*os.PathError](err); ok {
 		err = pathErr.Err
 	}
-	var linkErr *os.LinkError
-	if errors.As(err, &linkErr) {
+	if linkErr, ok := errors.AsType[*os.LinkError](err); ok {
 		err = linkErr.Err
 	}
 	if sysMsg := classifySystemError(err); sysMsg != "" {

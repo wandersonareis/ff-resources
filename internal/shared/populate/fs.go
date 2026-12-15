@@ -29,7 +29,7 @@ func SafeJoin(dest, rel string) (string, error) {
 	if err != nil || back == ".." || strings.HasPrefix(back, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("caminho sai do destino: %q", rel)
 	}
-	for _, part := range strings.Split(rel, "/") {
+	for part := range strings.SplitSeq(rel, "/") {
 		if part == "" || part == "." || part == ".." {
 			return "", fmt.Errorf("caminho inválido: %q", rel)
 		}

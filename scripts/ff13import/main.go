@@ -69,8 +69,8 @@ func platformDataSubdir(p common.Platform) string {
 // minúsculas.
 func discDirName(path string) string {
 	base := strings.ToLower(filepath.Base(strings.TrimSpace(path)))
-	if i := strings.Index(base, "disc"); i >= 0 {
-		rest := strings.TrimLeft(base[i+len("disc"):], " .-_")
+	if _, after, ok := strings.Cut(base, "disc"); ok {
+		rest := strings.TrimLeft(after, " .-_")
 		if n := leadingDigits(rest); n != "" {
 			return "disc" + n
 		}

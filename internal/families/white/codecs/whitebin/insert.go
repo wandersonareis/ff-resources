@@ -177,10 +177,7 @@ func ExtractAt(whiteBinPath string, posSectors uint64, uncmpSize, cmpSize uint32
 func writeZeros(w io.Writer, n int64) error {
 	var zeros [4096]byte
 	for n > 0 {
-		chunk := int64(len(zeros))
-		if n < chunk {
-			chunk = n
-		}
+		chunk := min(n, int64(len(zeros)))
 		if _, err := w.Write(zeros[:chunk]); err != nil {
 			return err
 		}

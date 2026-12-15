@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
+	"maps"
 )
 
 // DedupDTO é o dedup RAW (texto atual contra o texto da def): usado só
@@ -51,9 +52,7 @@ func DedupDTO(c dto.Collection) dto.Collection {
 				continue
 			}
 			text := make(map[string]string, len(r.Text))
-			for lk, lv := range r.Text {
-				text[lk] = lv
-			}
+			maps.Copy(text, r.Text)
 			text[common.DefaultLocalization] = hash.Prefix(h)
 			r.Text = text
 		}
@@ -108,9 +107,7 @@ func ResolveDedupRefs(c dto.Collection) dto.Collection {
 				continue // ref órfã: identidade (mantém o texto atual)
 			}
 			text := make(map[string]string, len(r.Text))
-			for lk, lv := range r.Text {
-				text[lk] = lv
-			}
+			maps.Copy(text, r.Text)
 			text[common.DefaultLocalization] = resolved
 			r.Text = text
 		}
@@ -180,9 +177,7 @@ func ResolveApplyRefs(c dto.Collection) dto.Collection {
 				continue // órfã: nada a aplicar nesta row
 			}
 			text := make(map[string]string, len(r.Text))
-			for lk, lv := range r.Text {
-				text[lk] = lv
-			}
+			maps.Copy(text, r.Text)
 			text[common.DefaultLocalization] = resolved
 			r.Text = text
 			rows = append(rows, r)
@@ -401,9 +396,7 @@ func (ho *HashOrder) DefPending(h string) bool {
 // collapseInto escreve a ref "$h" no texto 'us' da row (cópia do map).
 func collapseInto(r *dto.TextRow, h string) {
 	text := make(map[string]string, len(r.Text))
-	for lk, lv := range r.Text {
-		text[lk] = lv
-	}
+	maps.Copy(text, r.Text)
 	text[common.DefaultLocalization] = hash.Prefix(h)
 	r.Text = text
 }

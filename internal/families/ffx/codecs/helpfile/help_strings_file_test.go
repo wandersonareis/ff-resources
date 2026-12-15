@@ -119,7 +119,7 @@ func TestSegmentCountFollowsDefaultLocalization(t *testing.T) {
 	panel.Files["us"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 2)}
 	panel.Files["jp"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 3)}
 	panel.Files["fr"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 5)}
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		if got := panel.SegmentCount(); got != 2 {
 			t.Fatalf("SegmentCount=%d na volta %d, esperado 2 (do us)", got, i)
 		}

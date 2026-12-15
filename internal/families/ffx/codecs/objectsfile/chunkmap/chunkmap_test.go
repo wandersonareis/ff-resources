@@ -408,7 +408,6 @@ func TestFFX2BattleSchema(t *testing.T) {
 		{"btl_txt", 4, ffx2BtlTxt, "btl_txt"},
 		{"btlend_txt", 8, ffx2CmdText, "btlend_txt"},
 	} {
-		c := c
 		t.Run(c.file, func(t *testing.T) {
 			switch c.typ {
 			case "command":
@@ -465,7 +464,6 @@ func TestLastMissionSchema(t *testing.T) {
 		{"lm_warehouse", 60, lm2, "lm_warehouse"},
 		{"lm_floorname", 4, lm1, "lm_floorname"},
 	} {
-		c := c
 		t.Run(c.file, func(t *testing.T) {
 			switch c.typ {
 			case "lm_accesary":

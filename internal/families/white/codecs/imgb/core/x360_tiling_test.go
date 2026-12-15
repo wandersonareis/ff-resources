@@ -18,16 +18,16 @@ func x360Sizes(unitsW, unitsH, unit int) (total int) {
 // untile(tile(x)) == x e tile(untile(x)) == x, para qualquer largura.
 func TestX360TileUntileRoundTrip(t *testing.T) {
 	cases := []struct{ unitsW, unitsH, unit int }{
-		{32, 32, 8},     // DXT1 128x128
-		{32, 32, 16},    // DXT5 128x128
-		{32, 32, 4},     // sem compressão 32x32
-		{32, 64, 8},     // DXT1 não quadrado 128x256
-		{64, 32, 16},    // DXT5 256x128
-		{128, 64, 16},   // DXT5 512x256
+		{32, 32, 8},   // DXT1 128x128
+		{32, 32, 16},  // DXT5 128x128
+		{32, 32, 4},   // sem compressão 32x32
+		{32, 64, 8},   // DXT1 não quadrado 128x256
+		{64, 32, 16},  // DXT5 256x128
+		{128, 64, 16}, // DXT5 512x256
 
-		{1024, 512, 8},  // grande
+		{1024, 512, 8}, // grande
 
-		{96, 96, 4},     // múltiplo de 32 maior, sem compressão
+		{96, 96, 4}, // múltiplo de 32 maior, sem compressão
 	}
 	for _, c := range cases {
 		total := x360Sizes(c.unitsW, c.unitsH, c.unit)
@@ -64,7 +64,7 @@ func TestX360TilingIsPermutation(t *testing.T) {
 
 	// Marca cada unidade com um id único de 2 bytes; o padding fica zerado.
 	ids := make([]byte, total)
-	for k := 0; k < units; k++ {
+	for k := range units {
 		ids[k*unit] = byte(k + 1)
 		ids[k*unit+1] = byte((k + 1) >> 8)
 		for b := 2; b < unit; b++ {
@@ -132,11 +132,11 @@ func TestX360TilingInexactDimensionsPassThrough(t *testing.T) {
 // textura editada e reimportada não corrompe o container.
 func TestX360ProcessRestoreRoundTrip(t *testing.T) {
 	cases := []struct{ unitsW, unitsH, unit int }{
-		{32, 32, 8},    // DXT1 128x128
-		{32, 32, 16},   // DXT5 128x128
-		{32, 64, 8},    // DXT1 128x256
-		{64, 64, 4},    // sem compressão 64x64
-		{128, 64, 16},  // DXT5 512x256
+		{32, 32, 8},   // DXT1 128x128
+		{32, 32, 16},  // DXT5 128x128
+		{32, 64, 8},   // DXT1 128x256
+		{64, 64, 4},   // sem compressão 64x64
+		{128, 64, 16}, // DXT5 512x256
 	}
 	for _, c := range cases {
 		total := x360Sizes(c.unitsW, c.unitsH, c.unit)

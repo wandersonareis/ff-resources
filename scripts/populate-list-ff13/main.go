@@ -130,6 +130,11 @@ func run(platform common.Platform, part, root, steamData, out string, fromRefere
 		})
 	}
 
+	// maxExamplesShown limita os exemplos impressos por categoria (amostra
+	// de divergentes coletada aqui e missing/erros de leitura no resumo):
+	// as contagens completas vão nos resumos, não na listagem de exemplos.
+	const maxExamplesShown = 10
+
 	crossMismatch := 0
 	var crossSample []string
 	if platform == common.PlatformWin32 {
@@ -147,7 +152,7 @@ func run(platform common.Platform, part, root, steamData, out string, fromRefere
 				ref, found := ix.Lookup(rel)
 				if !found {
 					crossMismatch++
-					if len(crossSample) < 10 {
+					if len(crossSample) < maxExamplesShown {
 						crossSample = append(crossSample, rel+" (ausente na instalação)")
 					}
 					continue
@@ -155,7 +160,7 @@ func run(platform common.Platform, part, root, steamData, out string, fromRefere
 				instData, ierr := ref.Read()
 				if ierr != nil || xxhash.Sum64(instData) != e.Hash {
 					crossMismatch++
-					if len(crossSample) < 10 {
+					if len(crossSample) < maxExamplesShown {
 						crossSample = append(crossSample, rel)
 					}
 				}
@@ -164,7 +169,7 @@ func run(platform common.Platform, part, root, steamData, out string, fromRefere
 			diskData, derr := os.ReadFile(filepath.Join(steamData, filepath.FromSlash(rel)))
 			if derr == nil && xxhash.Sum64(diskData) != e.Hash {
 				crossMismatch++
-				if len(crossSample) < 10 {
+				if len(crossSample) < maxExamplesShown {
 					crossSample = append(crossSample, rel)
 				}
 			}
@@ -184,10 +189,10 @@ func run(platform common.Platform, part, root, steamData, out string, fromRefere
 
 	fmt.Printf("lista %s/%s: %d entradas -> %s (%d bytes)\n", common.DataSubdir(platform), part, len(entries), out, len(blob))
 	fmt.Printf("found=%d missing=%d readErrors=%d\n", len(entries), len(missing), len(readErrors))
-	for _, s := range missing[:min(len(missing), 10)] {
+	for _, s := range missing[:min(len(missing), maxExamplesShown)] {
 		fmt.Printf("  missing ex.: %s\n", s)
 	}
-	for _, s := range readErrors[:min(len(readErrors), 10)] {
+	for _, s := range readErrors[:min(len(readErrors), maxExamplesShown)] {
 		fmt.Printf("  erro de leitura: %s\n", s)
 	}
 	if platform == common.PlatformWin32 {

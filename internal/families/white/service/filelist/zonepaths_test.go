@@ -40,7 +40,7 @@ func TestZoneIndexPaths(t *testing.T) {
 					samples = append(samples, lp)
 				}
 			}
-			top := strings.SplitN(lp, "/", 2)[0]
+			top, _, _ := strings.Cut(lp, "/")
 			prefixes[top]++
 		}
 		t.Logf("%s: %d entradas, %d com txtres, prefixos=%v", name, len(paths), txtres, prefixes)

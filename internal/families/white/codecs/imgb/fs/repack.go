@@ -12,6 +12,16 @@ import (
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 )
 
+// veffsHashEntries é o nº de entradas da hash table do IMGB veffs: com o
+// header de 16 bytes, 16 + 8191*16 = 131072 bytes fixos (tamanho do
+// veffs.us.win32.imgb original). É também o módulo do hash dos slots.
+const veffsHashEntries = 8191
+
+// c001FinalPaddingReps é quantas vezes o padrão de padding de 8 bytes é
+// repetido no fim do arquivo c001 (RepackIMGBType2): 1000*8 = 8000 bytes
+// de padding após os dados dos mipmaps.
+const c001FinalPaddingReps = 1000
+
 // RepackIMGB reempacota um arquivo IMGB a partir de arquivos DDS extraídos.
 // Equivalente a IMGBRepack1.RepackIMGBType1 e IMGBRepack2.RepackIMGBType2.
 func RepackIMGB(headerBlockFile, outputImgbFile, extractedDir string, platform imgbcore.Platform) error {
@@ -83,7 +93,7 @@ func parseDDSMipOffsets(data []byte, gtex *imgbcore.GTEX) ([]imgbcore.MipInfo, e
 	hasMipMap := (dwFlags & 0x00020000) != 0
 
 	if hasMipMap && dwMipMapCount > 0 {
-		for i := uint32(0); i < dwMipMapCount; i++ {
+		for i := range dwMipMapCount {
 			mipSize := gtex.MipSize(int(i))
 
 			mips = append(mips, imgbcore.MipInfo{
@@ -111,9 +121,9 @@ func writeIMGBVeffs(w io.Writer, ddsData []byte, mips []imgbcore.MipInfo, gtex *
 		totalDataSize += int(mip.Size)
 	}
 
-	// Header veffs: 16 bytes + 8191 entries * 16 bytes = 131072 bytes fixo?
+	// Header veffs: 16 bytes + veffsHashEntries * 16 bytes = 131072 bytes fixo?
 	// O veffs.us.win32.imgb tem exatamente 131072 bytes
-	const veffsTableSize = 8191 * 16
+	const veffsTableSize = veffsHashEntries * 16
 	const veffsHeaderSize = 16
 	const veffsTotalSize = veffsHeaderSize + veffsTableSize
 
@@ -127,7 +137,7 @@ func writeIMGBVeffs(w io.Writer, ddsData []byte, mips []imgbcore.MipInfo, gtex *
 	binary.LittleEndian.PutUint32(buf[12:16], 0xAAAAAAAA) // Magic4 do original
 
 	// Preencher tabela de hash (inicialmente tudo 0x55555555)
-	for i := 0; i < 8191; i++ {
+	for i := range veffsHashEntries {
 		off := 16 + i*16
 		binary.LittleEndian.PutUint32(buf[off:off+4], 1)
 		binary.LittleEndian.PutUint32(buf[off+4:off+8], 0x55555555)
@@ -179,9 +189,9 @@ func writeIMGBVeffs(w io.Writer, ddsData []byte, mips []imgbcore.MipInfo, gtex *
 // findHashSlot encontra um slot disponível na hash table.
 func findHashSlot(buf []byte, targetOffset uint32) int {
 	// Hash simples baseado no offset
-	hash := int(targetOffset % 8191)
-	for i := 0; i < 8191; i++ {
-		idx := (hash + i) % 8191
+	hash := int(targetOffset % veffsHashEntries)
+	for i := range veffsHashEntries {
+		idx := (hash + i) % veffsHashEntries
 		off := 16 + idx*16
 		val2 := binary.LittleEndian.Uint32(buf[off+4 : off+8])
 		if val2 == 0x55555555 {
@@ -225,7 +235,7 @@ func RepackIMGBType2(headerBlockFile, outputImgbFile, extractedDir string, platf
 	headerSize := headerEntries * 8
 
 	buf := make([]byte, headerSize)
-	for i := 0; i < headerEntries; i++ {
+	for i := range headerEntries {
 		off := i * 8
 		binary.LittleEndian.PutUint32(buf[off:off+4], 1)
 		binary.LittleEndian.PutUint32(buf[off+4:off+8], 0x55555555)
@@ -248,7 +258,7 @@ func RepackIMGBType2(headerBlockFile, outputImgbFile, extractedDir string, platf
 
 	// Padding final com pattern 0x1F84FF7B 0xAAAAAAAA
 	paddingPattern := []byte{0x1F, 0x84, 0xFF, 0x7B, 0xAA, 0xAA, 0xAA, 0xAA}
-	for i := 0; i < 1000; i++ {
+	for range c001FinalPaddingReps {
 		if _, err := outFile.Write(paddingPattern); err != nil {
 			return err
 		}

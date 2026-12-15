@@ -35,7 +35,7 @@ func parseChunk(data []byte, pos int) (*pageTable, int, error) {
 	type triple struct{ idx, a, b byte }
 	triples := make([]triple, 0, n)
 	seen := make(map[byte]bool, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		t := triple{data[base+3*i], data[base+3*i+1], data[base+3*i+2]}
 		if seen[t.idx] {
 			return nil, 0, fmt.Errorf("ztr: índice de página duplicado %d", t.idx)
@@ -75,15 +75,16 @@ func (pt *pageTable) expand(b byte) []byte {
 func splitGroups(size int) []int {
 	var groups []int
 	for left := size; left > 0; {
-		g := left
-		if g > maxChunkData {
-			g = maxChunkData
-		}
+		g := min(left, maxChunkData)
 		groups = append(groups, g)
 		left -= g
 	}
 	return groups
 }
+
+// byteValues é o nº de valores possíveis de um byte (0..255): os ponteiros
+// de página do chunk são bytes, então os candidatos livres varrem 0..255.
+const byteValues = 256
 
 // pageIndexSkip é o byte 8: a implementação de referência nunca o usa como
 // índice de página.
@@ -92,12 +93,12 @@ const pageIndexSkip = 8
 // freePageNumbers devolve os índices 0..255 ausentes dos dados, exceto o 8 —
 // apenas eles podem ser usados como ponteiros sem tornar o parse ambíguo.
 func freePageNumbers(data []byte) []byte {
-	present := [256]bool{}
+	present := [byteValues]bool{}
 	for _, b := range data {
 		present[b] = true
 	}
 	var out []byte
-	for i := 0; i < 256; i++ {
+	for i := range byteValues {
 		if i != pageIndexSkip && !present[i] {
 			out = append(out, byte(i))
 		}

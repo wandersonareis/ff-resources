@@ -47,10 +47,7 @@ func buildVBFNSW(t *testing.T, files map[string][]byte, compress bool) string {
 		e := ent{name: n, size: uint64(len(files[n])), start: blockIx}
 		data := files[n]
 		for pos := 0; pos < len(data); {
-			end := pos + blockSize
-			if end > len(data) {
-				end = len(data)
-			}
+			end := min(pos+blockSize, len(data))
 			stored, sz := encodeBlock(data[pos:end], compress, end == len(data))
 			blockSizes = append(blockSizes, sz)
 			chunks = append(chunks, stored)
@@ -120,10 +117,10 @@ func buildVBFNSW(t *testing.T, files map[string][]byte, compress bool) string {
 func nswFixture() map[string][]byte {
 	big := append(bytes.Repeat([]byte{0x5A}, blockSize), 0x5A) // 64 KiB + 1 byte
 	return map[string][]byte{
-		"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp": []byte("macro-payload-nsw"),
-		"ffx_ps2/ffx/master/new_uspc/menu/menumain.bin": big,
+		"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp":           []byte("macro-payload-nsw"),
+		"ffx_ps2/ffx/master/new_uspc/menu/menumain.bin":           big,
 		"ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin": []byte("lockit-us"),
-		"version_config/northamerica.txt":                        []byte("northamerica"),
+		"version_config/northamerica.txt":                         []byte("northamerica"),
 	}
 }
 
@@ -198,7 +195,7 @@ func TestOpenVariantSteamUnchanged(t *testing.T) {
 // TestVariantNSWExtract exercita a extração (bloco a bloco) da variante NSW.
 func TestVariantNSWExtract(t *testing.T) {
 	files := map[string][]byte{
-		"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp": []byte("macro"),
+		"ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp":                      []byte("macro"),
 		"ffx_ps2/ffx/master/new_uspc/event/obj_ps3/mi/mihn0200/mihn0200.bin": bytes.Repeat([]byte{0xAB}, 300000),
 	}
 	p := buildVBFNSW(t, files, true)

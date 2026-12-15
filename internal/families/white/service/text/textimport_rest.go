@@ -2,6 +2,7 @@ package text
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -302,8 +303,8 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 							file, unitID, strings.ToUpper(entryVariant), strings.ToUpper(targetVariant)))
 					continue
 				}
-				if i := strings.IndexByte(canonical, '/'); i >= 0 {
-					if rest := strings.TrimSpace(canonical[i+1:]); rest != "" {
+				if _, after, ok := strings.Cut(canonical, "/"); ok {
+					if rest := strings.TrimSpace(after); rest != "" {
 						unitID = rest
 					}
 				}
@@ -618,9 +619,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			continue
 		}
 		byKey := make(map[string]string, len(content.Cur))
-		for key, text := range content.Cur {
-			byKey[key] = text
-		}
+		maps.Copy(byKey, content.Cur)
 		names := make([]string, 0, len(u.Rows))
 		for name := range u.Rows {
 			names = append(names, name)

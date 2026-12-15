@@ -54,7 +54,7 @@ func newXlsxWidths(n int) *xlsxWidths {
 		current: make([]int, n),
 		caps:    make([]int, n),
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		w.current[i] = xlsxWidthBase
 		w.caps[i] = xlsxWidthMax
 	}

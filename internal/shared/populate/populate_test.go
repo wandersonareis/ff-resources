@@ -20,8 +20,6 @@ func entryOf(rel string, data []byte) Entry {
 func fakeIndex(files map[string][]byte) *MapIndex {
 	ix := NewMapIndex(nil)
 	for rel, data := range files {
-		data := data
-		rel := rel
 		ix.Add(&Ref{
 			NativeRel: rel,
 			Size:      uint64(len(data)),
@@ -148,7 +146,7 @@ func TestPopulateReparaTamanhoEHashDivergentes(t *testing.T) {
 	relA, relB := "a.bin", "b.bin"
 	ix := fakeIndex(map[string][]byte{relA: dataA, relB: dataB})
 	dest := t.TempDir()
-	writeDest(t, dest, relA, []byte("XXXX")) // mesmo tamanho, bytes outros (corrompido)
+	writeDest(t, dest, relA, []byte("XXXX"))  // mesmo tamanho, bytes outros (corrompido)
 	writeDest(t, dest, relB, []byte("curto")) // tamanho divergente
 	entries := []Entry{entryOf(relA, dataA), entryOf(relB, dataB)}
 

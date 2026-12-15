@@ -79,10 +79,3 @@ func TestObjectsWeaponNamesImportPreviewClean(t *testing.T) {
 		t.Fatalf("usages=%+v, queria a medida de w_name", plan.summary.Usages)
 	}
 }
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
-}

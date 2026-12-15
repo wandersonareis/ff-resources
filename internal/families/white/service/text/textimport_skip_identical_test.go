@@ -3,6 +3,7 @@ package text
 import (
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/servicetest"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -233,12 +234,10 @@ func TestPreviewImportTranslatedMergesIdenticalWarnings(t *testing.T) {
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hello"},
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "World"},
 	)
-	for k, v := range textUnitCollection(unit2, "part1",
+	maps.Copy(c, textUnitCollection(unit2, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hello"},
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "World"},
-	) {
-		c[k] = v
-	}
+	))
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), c)
 
 	preview, err := (&TextService{}).PreviewImportTranslated("part1", []string{"resident"})

@@ -32,7 +32,7 @@ func TestZoneCoverage(t *testing.T) {
 			if !strings.Contains(lower, "zone") {
 				continue
 			}
-			for _, seg := range strings.Split(lower, "/") {
+			for seg := range strings.SplitSeq(lower, "/") {
 				if strings.HasPrefix(seg, "z") && len(seg) == 4 {
 					zones[seg] = true
 				}

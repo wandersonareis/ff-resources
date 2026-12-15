@@ -34,7 +34,7 @@ func raizDados(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("wd: %v", err)
 	}
-	for i := 0; i < 8; i++ {
+	for range 8 {
 		if _, err := os.Stat(filepath.Join(dir, "build", "bin", "data")); err == nil {
 			return filepath.Join(dir, "build", "bin", "data")
 		}

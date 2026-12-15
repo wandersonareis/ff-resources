@@ -3,6 +3,7 @@ package builders_test
 import (
 	"bytes"
 	ffxpaths "ffresources/internal/families/ffx/artifactpaths"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -476,9 +477,7 @@ func TestHelpDedupApplyPropagatesToAllCopies(t *testing.T) {
 	for i := range rows {
 		if rows[i].Index == defRow.Index {
 			text := make(map[string]string, len(rows[i].Text))
-			for lk, lv := range rows[i].Text {
-				text[lk] = lv
-			}
+			maps.Copy(text, rows[i].Text)
 			text[common.DefaultLocalization] = newText
 			rows[i].Text = text
 		}
@@ -612,9 +611,7 @@ search:
 	for i := range rows {
 		if rows[i].Index == defRow.Index {
 			text := make(map[string]string, len(rows[i].Text))
-			for lk, lv := range rows[i].Text {
-				text[lk] = lv
-			}
+			maps.Copy(text, rows[i].Text)
 			text[common.DefaultLocalization] = newText
 			rows[i].Text = text
 		}
@@ -636,9 +633,7 @@ search:
 			continue
 		}
 		text := make(map[string]string, len(refRows[i].Text))
-		for lk, lv := range refRows[i].Text {
-			text[lk] = lv
-		}
+		maps.Copy(text, refRows[i].Text)
 		text[common.DefaultLocalization] = otherNew
 		refRows[i].Text = text
 		editedOther = true

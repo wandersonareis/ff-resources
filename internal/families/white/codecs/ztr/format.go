@@ -154,7 +154,7 @@ func readLittleEndianDictionary(data []byte, count int) (*File, error) {
 
 	ids := make([]string, count)
 	lines := make([][]byte, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		keyOff := int(binary.LittleEndian.Uint32(data[4+i*8 : 8+i*8]))
 		valueOff := int(binary.LittleEndian.Uint32(data[8+i*8 : 12+i*8]))
 

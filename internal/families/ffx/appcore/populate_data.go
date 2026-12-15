@@ -28,6 +28,7 @@ package appcore
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"ffresources/internal/families/ffx/populate"
@@ -100,12 +101,7 @@ func hasAnySource(platform common.Platform, req PopulateRequest) bool {
 	if len(populate.FindSources(platform, req.Roots...)) > 0 {
 		return true
 	}
-	for _, root := range req.LooseRoots {
-		if common.DirHasFiles(root) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(req.LooseRoots, common.DirHasFiles)
 }
 
 // PopulateData materializa por complemento a árvore pristine da plataforma

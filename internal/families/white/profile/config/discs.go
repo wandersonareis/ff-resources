@@ -105,8 +105,8 @@ func isGameInstallFor(root, part string, p common.Platform) bool {
 // de "Disc 2"). Sem número, o nome inteiro.
 func discSortKey(path string) string {
 	base := strings.ToLower(filepath.Base(path))
-	if i := strings.Index(base, "disc"); i >= 0 {
-		rest := base[i+4:]
+	if _, after, ok := strings.Cut(base, "disc"); ok {
+		rest := after
 		rest = strings.TrimLeft(rest, " .-_")
 		if n := leadingNumber(rest); n != "" {
 			return padNumber(n)

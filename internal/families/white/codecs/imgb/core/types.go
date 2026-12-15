@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -136,12 +137,7 @@ var GTEXTypeValues = []GTEXType{
 
 // IsKnownGTEXType informa se o tipo é um dos reconhecidos pelo IMGBlibrary.
 func (t GTEXType) IsKnownGTEXType() bool {
-	for _, v := range GTEXTypeValues {
-		if t == v {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(GTEXTypeValues, t)
 }
 
 // GTEXFormat representa o formato de pixel da textura.
@@ -424,7 +420,7 @@ func ParseTRB(data []byte) (*TRBHeader, []TRBEntry, error) {
 	h.DataOffset = uint32(headerFixed + count*16)
 
 	entries := make([]TRBEntry, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		off := headerFixed + i*16
 		entries[i] = TRBEntry{
 			Index:   binary.LittleEndian.Uint32(data[off+0 : off+4]),
@@ -790,7 +786,7 @@ func ParseMipInfoTable(data []byte, gtex *GTEX) ([]MipInfo, error) {
 		return nil, fmt.Errorf("offset de tabela de mipmaps inválido: 0x%X", offset)
 	}
 	mipTable := make([]MipInfo, 0, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		entryOffset := offset + i*8
 		if entryOffset+8 > len(data) {
 			break

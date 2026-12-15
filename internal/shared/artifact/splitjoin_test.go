@@ -167,7 +167,7 @@ func TestSplitDedupScope(t *testing.T) {
 	h := hash.Sum64Hex(text)
 	entry := func(id string, rows int) dto.FileEntry {
 		e := dto.FileEntry{Metadata: dto.Metadata{Key: "ffx/event/" + id, ID: id}}
-		for i := 0; i < rows; i++ {
+		for i := range rows {
 			e.Rows = append(e.Rows, dto.TextRow{
 				Index: i,
 				Text:  map[string]string{"us": text},

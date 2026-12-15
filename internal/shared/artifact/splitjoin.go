@@ -656,8 +656,8 @@ func bulkStem(stems []string, params SplitJoinParams) string {
 }
 
 func stemHead(stem string) string {
-	if idx := strings.Index(stem, "_all_localizations"); idx >= 0 {
-		return stem[:idx]
+	if before, _, ok := strings.Cut(stem, "_all_localizations"); ok {
+		return before
 	}
 	return stem
 }
@@ -677,10 +677,7 @@ func stripLastSegment(s string) string {
 }
 
 func commonPrefix(a, b string) string {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
+	n := min(len(b), len(a))
 	i := 0
 	for i < n && a[i] == b[i] {
 		i++

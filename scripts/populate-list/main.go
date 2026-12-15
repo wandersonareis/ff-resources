@@ -270,7 +270,7 @@ func steamPaths(root string) ([]string, error) {
 // langOf extrai o idioma de um path da referência para o relatório
 // (new_<lang>pc ou sufixo _<lang>.bin do lockit; "outro" no resto).
 func langOf(rel string) string {
-	for _, seg := range strings.Split(rel, "/") {
+	for seg := range strings.SplitSeq(rel, "/") {
 		lower := strings.ToLower(seg)
 		if strings.HasPrefix(lower, "new_") && strings.HasSuffix(lower, "pc") {
 			return strings.TrimSuffix(strings.TrimPrefix(lower, "new_"), "pc")

@@ -43,7 +43,7 @@ func TestBuildSetGroupsByPartAndCopiesUntouched(t *testing.T) {
 
 	outDir := filepath.Join(dir, "out")
 	res, err := set.BuildSet(replacements, outDir, SetBuildOptions{
-		BuildOptions:  BuildOptions{Verify: true, VerifyDeep: true},
+		Verify: true, VerifyDeep: true,
 		CopyUntouched: true,
 	})
 	if err != nil {
@@ -136,6 +136,7 @@ func TestBuildSetRefusesOverwriteSource(t *testing.T) {
 		t.Fatal("BuildSet aceitou sobrescrever a origem")
 	}
 }
+
 // O progresso do repack é por VOLUME: o callback recebe o acumulado em bytes
 // (partes copiadas e reescritas) e o total planejado. É o que alimenta a barra
 // do "Empacotar PSARC" — 1/1 por parte não servia no PS3 (conjunto de 1 parte).

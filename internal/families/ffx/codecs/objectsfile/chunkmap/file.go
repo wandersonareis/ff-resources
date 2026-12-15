@@ -132,7 +132,7 @@ func loadFileFromBytes[T any](version common.GameVersion, patternPath string, da
 // idioma) nos slots, por posição (a ordem dos chunks é a do arquivo).
 func (f *File[T]) mergeLocalizations(loc *File[T]) {
 	n := min(len(f.Objects), len(loc.Objects))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		f.Objects[i].SetLocalizations(loc.Objects[i])
 	}
 }

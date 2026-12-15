@@ -40,8 +40,8 @@ func (part3) PairKey(fileName string) (string, bool) {
 		n = cutPrefix(n, "white")
 		// white_img2a/white_imga -> 2a/a (os indices sao filelist2a/filelista);
 		// white_z0120a_img -> z0120a (filelist interno filelist_z0120a).
-		if strings.HasPrefix(n, "img") {
-			n = strings.TrimPrefix(n, "img")
+		if after, ok := strings.CutPrefix(n, "img"); ok {
+			n = after
 		}
 		n = strings.TrimSuffix(n, "_img2")
 		n = strings.TrimSuffix(n, "_img")

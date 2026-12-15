@@ -35,7 +35,7 @@ func TestLogServicePersistsFrontendEventsAndClearsView(t *testing.T) {
 		t.Fatal(err)
 	}
 	var found bool
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if line == "" {
 			continue
 		}

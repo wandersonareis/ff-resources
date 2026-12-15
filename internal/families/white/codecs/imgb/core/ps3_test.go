@@ -20,7 +20,7 @@ func TestColorAsBGRA(t *testing.T) {
 func TestMortonUnswizzle4x2(t *testing.T) {
 	g := &GTEX{Width: 4, Height: 2}
 	swizzled := make([]byte, 4*2*4)
-	for m := 0; m < 8; m++ {
+	for m := range 8 {
 		swizzled[m*4] = byte(m)
 	}
 
@@ -48,7 +48,7 @@ func TestProcessPS3ImageDataSwizzled(t *testing.T) {
 	g := &GTEX{Width: 4, Height: 2, Format: GTEXFormatRGBA, Type: GTEXTypeClassicConsole}
 
 	swizzled := make([]byte, 4*2*4)
-	for m := 0; m < 8; m++ {
+	for m := range 8 {
 		swizzled[m*4+0] = byte(m) // A
 		swizzled[m*4+1] = 0x11    // R
 		swizzled[m*4+2] = 0x22    // G

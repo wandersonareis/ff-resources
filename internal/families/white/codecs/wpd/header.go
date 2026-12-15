@@ -83,7 +83,7 @@ func parseHeader(data []byte) (*Header, int, error) {
 	}
 
 	records := make([]Record, total)
-	for i := uint32(0); i < total; i++ {
+	for i := range total {
 		o := tableStart + int(i)*RecordSize
 		name := parseName(data[o : o+16])
 		offset := binary.BigEndian.Uint32(data[o+16 : o+20])

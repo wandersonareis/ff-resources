@@ -278,13 +278,7 @@ func TestTxtRoundTrip(t *testing.T) {
 }
 
 func snippet(b []byte, at int) string {
-	lo := at - 20
-	if lo < 0 {
-		lo = 0
-	}
-	hi := at + 20
-	if hi > len(b) {
-		hi = len(b)
-	}
+	lo := max(at-20, 0)
+	hi := min(at+20, len(b))
 	return string(b[lo:hi])
 }

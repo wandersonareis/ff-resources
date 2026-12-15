@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // withDupTree monta, num root temporário, três texturas da versão FFX:
@@ -72,7 +72,7 @@ func mutateContainerName(t *testing.T, raw []byte) []byte {
 		t.Fatalf("dataOffsetOf: %v", err)
 	}
 	ns := raw[dx11HeaderSize:off]
-	for i := 0; i < len(ns); i++ {
+	for i := range ns {
 		ch := ns[i]
 		switch {
 		case ch >= 'a' && ch <= 'z':

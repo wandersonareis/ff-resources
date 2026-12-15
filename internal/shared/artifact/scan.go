@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -18,12 +19,7 @@ var TextFormats = []string{"json", "strings", "csv", "xlsx", "po"}
 // suportado.
 func IsTextFormat(ext string) bool {
 	ext = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(ext)), ".")
-	for _, f := range TextFormats {
-		if f == ext {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(TextFormats, ext)
 }
 
 // TextArtifact é um arquivo de texto encontrado na RAIZ de uma varredura.

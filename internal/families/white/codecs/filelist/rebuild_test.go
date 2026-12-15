@@ -35,7 +35,6 @@ func TestRebuildStructuralEquality(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			orig, err := os.ReadFile(tc.path)
 			if err != nil {
@@ -88,7 +87,7 @@ func TestRebuildStructuralEquality(t *testing.T) {
 			var cmpOrigTotal, cmpRebTotal int
 			var decompDiff int
 
-			for i := 0; i < chunkCount; i++ {
+			for i := range chunkCount {
 				p := base + chunkInfoOff + i*12
 				uncmpO := binary.LittleEndian.Uint32(plainOrig[p:])
 				cmpO := binary.LittleEndian.Uint32(plainOrig[p+4:])
@@ -161,7 +160,6 @@ func TestCipherIsExactInverse(t *testing.T) {
 		`D:\Mestre\Compressed\Final Fantasy XIII-2 Xbox 360 Rgh\Final Fantasy XIII-2\alba_data\sys\fileliste.x360.bin`,
 	}
 	for _, path := range paths {
-		path := path
 		t.Run(path, func(t *testing.T) {
 			data, err := os.ReadFile(path)
 			if err != nil {
@@ -187,12 +185,9 @@ func TestCipherIsExactInverse(t *testing.T) {
 }
 
 func countDiff(a, b []byte) int {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
+	n := min(len(b), len(a))
 	diff := abs(len(a) - len(b))
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if a[i] != b[i] {
 			diff++
 		}

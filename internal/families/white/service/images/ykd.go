@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -464,10 +465,7 @@ func ykdMaxTextWidth(original, current int32, left float32) int32 {
 	if original <= 0 {
 		return 1
 	}
-	limit := original * 2
-	if limit < original+64 {
-		limit = original + 64
-	}
+	limit := max(original*2, original+64)
 	screen := int32(ykdCanvasWidth)
 	if left > 0 {
 		screen -= int32(left)
@@ -656,6 +654,12 @@ type ykdWorld struct {
 	FlipY    bool
 }
 
+// maxBlockAncestryDepth é o teto de ancestrais seguidos na cadeia
+// AssociatedIndex de um bloco: hierarquias reais de tela são rasas, então
+// 32 ancestrais cortam cadeias corruptas/cíclicas sem afetar telas válidas
+// (o mapa seen ainda quebra ciclos antes disso).
+const maxBlockAncestryDepth = 32
+
 // ykdWorldOf acumula a posição/escala/rotação dos pais. É uma aproximação:
 // posições de filhos são somadas no espaço local (a maioria dos nós usa
 // escala 1) e a rotação 2D usa o eixo Z. Os eixos X/Y em π viram flip.
@@ -676,7 +680,7 @@ func ykdWorldOf(block *ykd.Block, byIndex map[uint32]*ykd.Block) ykdWorld {
 
 	seen := map[uint32]bool{block.Index: true}
 	parent := block.AssociatedIndex
-	for depth := 0; depth < 32 && parent != 0xFFFFFFFF; depth++ {
+	for depth := 0; depth < maxBlockAncestryDepth && parent != 0xFFFFFFFF; depth++ {
 		node, ok := byIndex[parent]
 		if !ok || seen[parent] {
 			break
@@ -722,10 +726,8 @@ func appendMissing(list []string, name string) []string {
 	if name == "" {
 		return list
 	}
-	for _, existing := range list {
-		if existing == name {
-			return list
-		}
+	if slices.Contains(list, name) {
+		return list
 	}
 	return append(list, name)
 }

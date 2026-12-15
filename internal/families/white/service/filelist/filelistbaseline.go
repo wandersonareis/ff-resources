@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -296,8 +297,8 @@ func appOwnedLocation(part string, s core.UnitSource, man *insertManifest) bool 
 	}
 	norm := normalizeInsertRel(s.Rel)
 	gameRoot := config.GameRoot(part)
-	for i := len(man.Patches) - 1; i >= 0; i-- {
-		rec := man.Patches[i]
+	for _, rec := range slices.Backward(man.Patches) {
+
 		if normalizeInsertRel(rec.RelPath) != norm {
 			continue
 		}
@@ -316,8 +317,8 @@ func appOwnedLocation(part string, s core.UnitSource, man *insertManifest) bool 
 			return true
 		}
 	}
-	for i := len(man.Inserts) - 1; i >= 0; i-- {
-		rec := man.Inserts[i]
+	for _, rec := range slices.Backward(man.Inserts) {
+
 		if normalizeInsertRel(rec.RelPath) != norm {
 			continue
 		}

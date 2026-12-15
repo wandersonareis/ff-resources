@@ -12,10 +12,22 @@ import "encoding/binary"
 // plataforma. Validado contra os três (decriptação byte-idêntica ao
 // ffxiiicrypt).
 
+const (
+	// bytePermutationSize é o nº de valores de um byte (0..255): as tabelas
+	// de permutação XOR são indexadas por byte e têm uma entrada por valor.
+	bytePermutationSize = 256
+	// xorBlockSize é o tamanho do bloco da cifra (e da semente): a tabela
+	// XOR é gerada e consumida em blocos de 8 bytes.
+	xorBlockSize = 8
+	// xorTableBlocks é o nº de blocos da tabela XOR: 33 blocos de 8 bytes
+	// = 264 bytes — o 1º bloco é a semente e o Loop 2 gera os outros 32.
+	xorTableBlocks = 33
+)
+
 // integers é a tabela de permutação usada por LoopAByte/LoopAByteReverse.
 // Equivale a IntegersArray.Integers, ou seja (i + 120) mod 256.
-var integers = func() [256]byte {
-	var a [256]byte
+var integers = func() [bytePermutationSize]byte {
+	var a [bytePermutationSize]byte
 	for i := range a {
 		a[i] = byte((i + 120) & 0xFF)
 	}
@@ -23,9 +35,9 @@ var integers = func() [256]byte {
 }()
 
 // integersInv é a inversa de integers.
-var integersInv = func() [256]byte {
-	var a [256]byte
-	for i := 0; i < 256; i++ {
+var integersInv = func() [bytePermutationSize]byte {
+	var a [bytePermutationSize]byte
+	for i := range bytePermutationSize {
 		a[(i+120)&0xFF] = byte(i)
 	}
 	return a
@@ -51,7 +63,7 @@ func generateXORTable(seedArray [8]byte) []byte {
 	xorBlock[0] += 0x45
 
 	// Loop 1
-	for i := 1; i < 8; i++ {
+	for i := 1; i < xorBlockSize; i++ {
 		tmp := int(xorBlock[i]) + 0xD4 + int(xorBlock[i-1])
 		tmp ^= int(xorBlock[i-1]) << 2
 		tmp ^= 0x45
@@ -63,7 +75,7 @@ func generateXORTable(seedArray [8]byte) []byte {
 	// Loop 2
 	previousXORBlock := binary.LittleEndian.Uint64(xorBlock)
 	copyIndex := 8
-	for i := 1; i < 0x21; i++ {
+	for i := 1; i < xorTableBlocks; i++ {
 		blockHalfA := uint32(previousXORBlock & 0xFFFFFFFF)
 		blockHalfB := uint32(previousXORBlock >> 32)
 
@@ -139,7 +151,7 @@ func blockCounterSetup(blockCounter uint32) (tableOffset, eval, fval uint32) {
 
 // loopAByte é CryptoFunctions.LoopAByte: 8 rodadas de b = (integers[b]-x) mod 256.
 func loopAByte(v uint32, xorTable []byte, tableOffset uint32) uint32 {
-	for i := 0; i < 8; i++ {
+	for i := range xorBlockSize {
 		computed := int(integers[byte(v)]) - int(xorTable[tableOffset+uint32(i)])
 		v = uint32(computed) & 0xFF
 	}
@@ -149,7 +161,7 @@ func loopAByte(v uint32, xorTable []byte, tableOffset uint32) uint32 {
 // loopAByteReverse é CryptoFunctions.LoopAByteReverse. O if/else do original
 // é equivalente a usar (x + b) mod 256 e buscar na tabela inversa.
 func loopAByteReverse(b byte, xorTable []byte, tableOffset uint32) uint32 {
-	for i := 7; i >= 0; i-- {
+	for i := xorBlockSize - 1; i >= 0; i-- {
 		v := int(xorTable[tableOffset+uint32(i)]) + int(b)
 		b = integersInv[byte(v)]
 	}
@@ -175,7 +187,7 @@ func arrayToFFNum(a [4]byte) uint64 {
 func computeCheckSum(data []byte, blocks, readPos uint32) uint32 {
 	var chkSum uint32
 	pos := readPos
-	for i := uint32(0); i < blocks; i++ {
+	for range blocks {
 		if int(pos) >= len(data) {
 			break
 		}
@@ -189,7 +201,7 @@ func computeCheckSum(data []byte, blocks, readPos uint32) uint32 {
 // body (que corresponde ao corpo a partir do offset 32 do arquivo).
 func cryptBody(xorTable, body []byte, blockCount uint32, encrypt bool) {
 	var blockCounter uint32
-	for i := uint32(0); i < blockCount; i++ {
+	for i := range blockCount {
 		readPos := int(i) * 8
 		if readPos+8 > len(body) {
 			break
@@ -225,7 +237,7 @@ func cryptBody(xorTable, body []byte, blockCount uint32, encrypt bool) {
 			putLE32(computed[4:8], uint32(higher))
 
 			prev := uint32((currentBlockId ^ 69) & 0xFF)
-			for k := 0; k < 8; k++ {
+			for k := range xorBlockSize {
 				prev ^= loopAByteReverse(computed[k], xorTable, tableOffset)
 				b[k] = byte(prev)
 			}

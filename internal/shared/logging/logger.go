@@ -111,13 +111,13 @@ func initLoggers() {
 	consoleWriter := zerolog.ConsoleWriter{
 		Out:        consoleOut(),
 		TimeFormat: "15:04:05",
-		FormatLevel: func(i interface{}) string {
+		FormatLevel: func(i any) string {
 			return strings.ToUpper(fmt.Sprintf("[%s]", i))
 		},
-		FormatMessage: func(i interface{}) string {
+		FormatMessage: func(i any) string {
 			return fmt.Sprintf("| %s |", i)
 		},
-		FormatCaller: func(i interface{}) string {
+		FormatCaller: func(i any) string {
 			if i == nil {
 				return ""
 			}

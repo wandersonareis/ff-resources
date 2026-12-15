@@ -483,7 +483,7 @@ func TestDedupeDupeIdempotent(t *testing.T) {
 	}
 
 	currentPath := artifact
-	for i := 0; i < 3; i++ {
+	for i := range 3 {
 		out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: currentPath})
 		if err != nil {
 			t.Fatalf("iter %d dedupe: %v", i, err)

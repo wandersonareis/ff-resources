@@ -43,7 +43,7 @@ func Parse(data []byte, g GameCode) (*Collection, error) {
 
 	entries := make([]rawEntry, 0, fileCount)
 	pos := base + 12
-	for i := uint32(0); i < fileCount; i++ {
+	for i := range fileCount {
 		if pos+8 > len(work) {
 			return nil, fmt.Errorf("filelist truncado na tabela de entradas (entrada %d)", i)
 		}

@@ -17,6 +17,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"ffresources/internal/families/white/codecs/ztr/encoding"
 )
@@ -158,13 +159,14 @@ func main() {
 			if err != nil {
 				fatal(err)
 			}
-			line := fmt.Sprintf("%-6s %-14s", g, cpName(cp))
+			var line strings.Builder
+			line.WriteString(fmt.Sprintf("%-6s %-14s", g, cpName(cp)))
 			for _, cat := range categories() {
-				line += fmt.Sprintf(" %s=%-3d", cat.name, len(cat.field(tc)))
+				line.WriteString(fmt.Sprintf(" %s=%-3d", cat.name, len(cat.field(tc))))
 			}
-			line += fmt.Sprintf(" pair_controls=%d glyphs=%d controls=%d",
-				len(tc.PairControls), len(tc.Glyphs), len(tc.Controls))
-			fmt.Println(line)
+			line.WriteString(fmt.Sprintf(" pair_controls=%d glyphs=%d controls=%d",
+				len(tc.PairControls), len(tc.Glyphs), len(tc.Controls)))
+			fmt.Println(line.String())
 		}
 	}
 

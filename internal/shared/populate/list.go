@@ -135,7 +135,7 @@ func DecodeList(blob []byte) ([]Entry, error) {
 		rest = rest[n:]
 		return v, nil
 	}
-	for i := uint32(0); i < count; i++ {
+	for i := range count {
 		pathLen, err := readUvarint()
 		if err != nil {
 			return nil, fmt.Errorf("%w: entrada %d: %v", ErrListInvalid, i, err)

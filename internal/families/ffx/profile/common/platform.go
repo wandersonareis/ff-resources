@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -75,7 +76,7 @@ func nswPathSegments(origin string) []string {
 		return nil
 	}
 	var segments []string
-	for _, s := range strings.Split(origin, "/") {
+	for s := range strings.SplitSeq(origin, "/") {
 		if s != "" {
 			segments = append(segments, s)
 		}
@@ -93,9 +94,9 @@ func nswTitleIDInSegments(segments []string) (string, bool) {
 			return strings.ToUpper(segments[i-1]), true
 		}
 	}
-	for i := len(segments) - 1; i >= 0; i-- {
-		if IsNSWTitleIDSegment(segments[i]) {
-			return strings.ToUpper(segments[i]), true
+	for _, segment := range slices.Backward(segments) {
+		if IsNSWTitleIDSegment(segment) {
+			return strings.ToUpper(segment), true
 		}
 	}
 	return "", false
@@ -369,7 +370,7 @@ func resolvePathCIFrom(root, rel string) (string, bool) {
 		return "", false
 	}
 	cur := root
-	for _, part := range strings.Split(clean, string(filepath.Separator)) {
+	for part := range strings.SplitSeq(clean, string(filepath.Separator)) {
 		if part == "" || part == "." {
 			continue
 		}

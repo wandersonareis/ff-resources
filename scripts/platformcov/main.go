@@ -33,6 +33,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -295,9 +296,7 @@ func analyzeTextRows(md *markdown) {
 		// Cada texto do PC que sobrou no multiset não existe em nenhuma
 		// posição do PS3 (removido ou reescrito).
 		rem := make(map[string]int, len(left))
-		for k, v := range left {
-			rem[k] = v
-		}
+		maps.Copy(rem, left)
 		for _, r := range a {
 			s := r.Text[common.DefaultLocalization]
 			if strings.TrimSpace(s) == "" {
@@ -402,7 +401,7 @@ func analyzeTranslation(md *markdown, ps3Dir string, pcSources map[string]int, t
 		if rows == nil {
 			continue
 		}
-		top := strings.SplitN(rel, "/", 2)[0]
+		top, _, _ := strings.Cut(rel, "/")
 		c := byDir[top]
 		if c == nil {
 			c = &cov{}

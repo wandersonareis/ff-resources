@@ -33,8 +33,7 @@ func (c *Controller) errBox(title, message string) { nativedialog.Error(title, m
 // (appcore.IncompatibleError) vira aviso; o resto vira erro técnico com a
 // causa legível (permissão, rede, ...).
 func (c *Controller) failure(op string, err error) {
-	var inc *appcore.IncompatibleError
-	if errors.As(err, &inc) {
+	if inc, ok := errors.AsType[*appcore.IncompatibleError](err); ok {
 		c.warn(op+" — arquivo incompatível", inc.Error())
 		return
 	}

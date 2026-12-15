@@ -386,10 +386,7 @@ func padSlotValue(pad uint64) uint16 {
 // writeZeros grava n bytes zero usando o buffer reaproveitado.
 func writeZeros(w io.Writer, n uint64, buf []byte) error {
 	for n > 0 {
-		chunk := uint64(len(buf))
-		if n < chunk {
-			chunk = n
-		}
+		chunk := min(n, uint64(len(buf)))
 		if _, err := w.Write(buf[:chunk]); err != nil {
 			return err
 		}
@@ -464,17 +461,14 @@ func compareRegions(af *os.File, aoff int64, bf *os.File, boff int64, n int64) e
 	ba := make([]byte, chunk)
 	bb := make([]byte, chunk)
 	for n > 0 {
-		size := int64(chunk)
-		if n < size {
-			size = n
-		}
+		size := min(n, int64(chunk))
 		if _, err := af.ReadAt(ba[:size], aoff); err != nil {
 			return err
 		}
 		if _, err := bf.ReadAt(bb[:size], boff); err != nil {
 			return err
 		}
-		for i := int64(0); i < size; i++ {
+		for i := range size {
 			if ba[i] != bb[i] {
 				return fmt.Errorf("byte %d difere", i)
 			}

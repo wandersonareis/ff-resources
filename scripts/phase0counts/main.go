@@ -241,11 +241,8 @@ func compareLang(a []string, b []string) pairStats {
 			inA[k] = true
 		}
 	}
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
-	for i := 0; i < n; i++ {
+	n := min(len(b), len(a))
+	for i := range n {
 		switch {
 		case baseOf(a[i]) == baseOf(b[i]):
 			s.posEqual++
@@ -404,7 +401,7 @@ func main() {
 
 	// comparações cruzadas de plataformas
 	names := presentPlat
-	for ai := 0; ai < len(names); ai++ {
+	for ai := range names {
 		for bi := ai + 1; bi < len(names); bi++ {
 			A, B := names[ai], names[bi]
 			fmt.Printf("\n=== %s × %s (pristine × pristine) ===\n", A, B)
@@ -462,11 +459,8 @@ func main() {
 						fmt.Printf("  TOPDIFF %s×%s us %s posDiff=%d countA=%d countB=%d onlyA=%d onlyB=%d\n",
 							A, B, fd.id, fd.s.posDiff, len(data[A][fd.id][lang]), len(data[B][fd.id][lang]), fd.s.keyOnlyA, fd.s.keyOnlyB)
 						a, b := data[A][fd.id][lang], data[B][fd.id][lang]
-						n := len(a)
-						if len(b) < n {
-							n = len(b)
-						}
-						for i := 0; i < n; i++ {
+						n := min(len(b), len(a))
+						for i := range n {
 							if baseOf(a[i]) != baseOf(b[i]) {
 								fmt.Printf("    [%d] steam=%q %s=%q\n", i, trunc(a[i], 80), B, trunc(b[i], 80))
 								break
@@ -507,11 +501,11 @@ func main() {
 				continue
 			}
 			shown := 0
-			n := len(a)
-			if len(b) < n {
-				n = len(b)
-			}
-			for i := 0; i < n && shown < 12; i++ {
+			n := min(len(b), len(a))
+			// maxShownDiffs limita os diffs impressos por id: é um script
+			// de diagnóstico, e despejar todos os diffs afogaria a saída.
+			const maxShownDiffs = 12
+			for i := 0; i < n && shown < maxShownDiffs; i++ {
 				if baseOf(a[i]) != baseOf(b[i]) {
 					fmt.Printf(" us diff steam×%s [%d] steam=%q %s=%q\n", other, i, trunc(a[i], 90), other, trunc(b[i], 90))
 					shown++

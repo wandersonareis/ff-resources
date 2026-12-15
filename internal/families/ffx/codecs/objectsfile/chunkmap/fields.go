@@ -38,14 +38,14 @@ type fieldsResult struct {
 
 var (
 	fieldsCache      sync.Map // reflect.Type -> fieldsResult
-	textExporterType = reflect.TypeOf((*models.TextSegmentsExporter)(nil)).Elem()
-	textImporterType = reflect.TypeOf((*models.TextSegmentsImporter)(nil)).Elem()
+	textExporterType = reflect.TypeFor[models.TextSegmentsExporter]()
+	textImporterType = reflect.TypeFor[models.TextSegmentsImporter]()
 )
 
 // Fields returns all fields in binary order. Text fields are identified only
 // through the explicit models.TextSegmentsExporter/Importer contracts.
 func Fields[T any]() ([]Field, error) {
-	t := reflect.TypeOf((*T)(nil)).Elem()
+	t := reflect.TypeFor[T]()
 	if cached, ok := fieldsCache.Load(t); ok {
 		r := cached.(fieldsResult)
 		if r.err != nil {
@@ -132,7 +132,7 @@ func (c *collector) walkStruct(rt reflect.Type, base int, prefix string, path []
 func (c *collector) walkValue(rt reflect.Type, base int, name string, path []int) error {
 	if isTextField(rt) {
 		value := reflect.New(rt).Elem().Interface().(models.TextSegmentsExporter).ExportTextSegments()
-		segmentSize := typeSize(reflect.TypeOf(models.Segment{}))
+		segmentSize := typeSize(reflect.TypeFor[models.Segment]())
 		if len(value) == 0 || len(value)*segmentSize != typeSize(rt) {
 			return fmt.Errorf("%s: text field %s declara %d segmentos para %d bytes", name, rt, len(value), typeSize(rt))
 		}

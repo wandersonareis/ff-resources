@@ -5,6 +5,7 @@ package text
 //   .ztr/.bin                     → binário/container (só tamanho; TODO conteúdo)
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -368,12 +369,8 @@ func (s *TextService) applyImportNodeText(part, unitID, path string, summary dto
 	// O escritor precisa do mapa COMPLETO: linhas puladas/iguais continuam com
 	// o texto atual; só as mudanças reais sobrescrevem.
 	byKey := make(map[string]string, len(content.Cur))
-	for k, v := range content.Cur {
-		byKey[k] = v
-	}
-	for k, v := range m.byKey {
-		byKey[k] = v
-	}
+	maps.Copy(byKey, content.Cur)
+	maps.Copy(byKey, m.byKey)
 	plan := &textImportPlan{
 		batch:   dto.ImportBatch{Kinds: []string{}, Files: []string{}, Errors: []string{}, Warnings: []string{}, Variant: opts.Variant},
 		summary: summary,

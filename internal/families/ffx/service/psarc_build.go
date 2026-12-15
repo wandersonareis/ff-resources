@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -52,13 +53,8 @@ func DefaultPsarcBuildDir() string {
 
 // modsContentPath informa se o caminho relativo pertence ao conteúdo do jogo.
 func modsContentPath(rel string) bool {
-	top := strings.SplitN(strings.ToLower(filepath.ToSlash(rel)), "/", 2)[0]
-	for _, dir := range modsGameDirs {
-		if top == dir {
-			return true
-		}
-	}
-	return false
+	top, _, _ := strings.Cut(strings.ToLower(filepath.ToSlash(rel)), "/")
+	return slices.Contains(modsGameDirs, top)
 }
 
 // psarcBuildFiles lista os arquivos do mods da plataforma ativa que viram
@@ -413,10 +409,8 @@ func (s *MetadataService) BuildPsarcWithOptions(version common.GameVersion, dest
 	// o BuildSet devolve o acumulado do conjunto e cada solto soma o seu.
 	var written int64
 	res, err := set.BuildSet(replacements, destDir, psarc.SetBuildOptions{
-		BuildOptions: psarc.BuildOptions{
-			Verify:     opts.Verify,
-			VerifyDeep: opts.DeepVerify,
-		},
+		Verify:        opts.Verify,
+		VerifyDeep:    opts.DeepVerify,
 		CopyUntouched: !opts.OnlyChanged,
 		Progress: func(_ string, w, _ int64) {
 			if w > written {

@@ -7,8 +7,8 @@ import (
 
 func linearPayload(elements, size int) []byte {
 	out := make([]byte, elements*size)
-	for i := 0; i < elements; i++ {
-		for j := 0; j < size; j++ {
+	for i := range elements {
+		for j := range size {
 			out[i*size+j] = byte(i*31 + j*7)
 		}
 	}

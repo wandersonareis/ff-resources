@@ -28,10 +28,7 @@ func newSynthPlan(t *testing.T, data []byte, raw bool) synthPlan {
 		return p
 	}
 	for off := 0; off < len(data); off += blockSize {
-		end := off + blockSize
-		if end > len(data) {
-			end = len(data)
-		}
+		end := min(off+blockSize, len(data))
 		chunk := data[off:end]
 		if !raw && len(chunk) == blockSize {
 			if comp := zlibBlock(t, chunk); len(comp) < len(chunk) {

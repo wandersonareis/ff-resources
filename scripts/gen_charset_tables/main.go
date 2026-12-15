@@ -10,6 +10,7 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -56,9 +57,7 @@ var usSlotFixes = map[uint]rune{
 // sp/fr/de/it têm fonts próprios com o glifo do trema intacto.
 func usDefaultSlotFixes() map[uint]rune {
 	m := make(map[uint]rune, len(usSlotFixes))
-	for code, to := range usSlotFixes {
-		m[code] = to
-	}
+	maps.Copy(m, usSlotFixes)
 	delete(m, 0xA6)
 	delete(m, 0xBD)
 	delete(m, 0xB4)
@@ -135,7 +134,7 @@ func main() {
 				codes = append(codes, int(code))
 			}
 			sort.Ints(codes)
-			applied := ""
+			var applied strings.Builder
 			for _, code := range codes {
 				to := s.fixes[uint(code)]
 				i := code - 0x30
@@ -144,9 +143,9 @@ func main() {
 				}
 				from := runes[i]
 				runes[i] = to
-				applied += fmt.Sprintf(" 0x%02X %c→%c", code, from, to)
+				applied.WriteString(fmt.Sprintf(" 0x%02X %c→%c", code, from, to))
 			}
-			fixed = fmt.Sprintf(" // fixes na fonte (%d slots):%s", len(runes), applied)
+			fixed = fmt.Sprintf(" // fixes na fonte (%d slots):%s", len(runes), applied.String())
 		}
 		fmt.Fprintf(&b, "\t%s = %q%s\n", s.name, string(runes), fixed)
 	}

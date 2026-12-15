@@ -1,6 +1,7 @@
 package builders_test
 
 import (
+	"maps"
 	"testing"
 
 	"ffresources/internal/families/ffx/builders"
@@ -13,9 +14,7 @@ import (
 // dedup é o hash do texto — byte-exato por XXH64).
 func rowOf(index int, us string, other map[string]string) dto.TextRow {
 	text := make(map[string]string, len(other)+1)
-	for lang, t := range other {
-		text[lang] = t
-	}
+	maps.Copy(text, other)
 	text[common.DefaultLocalization] = us
 	return dto.TextRow{Index: index, Hash: hash.Texts(text), Text: text}
 }
@@ -82,4 +81,3 @@ func TestDedupDTODoesNotMutateInput(t *testing.T) {
 		t.Fatalf("dedup não idempotente: %q != %q", got, wantRef)
 	}
 }
-

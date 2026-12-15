@@ -132,7 +132,7 @@ func poHeaderInfo(value string) formatters.DocumentInfo {
 	info := formatters.DocumentInfo{}
 	source, target := "", ""
 	version := 0
-	for _, line := range strings.Split(value, "\n") {
+	for line := range strings.SplitSeq(value, "\n") {
 		name, field, found := strings.Cut(strings.TrimSpace(line), ": ")
 		if !found {
 			continue
@@ -702,12 +702,12 @@ func (e *poEntry) referenceTexts() map[string]string {
 			continue
 		}
 		rest := strings.TrimPrefix(comment, refPrefix)
-		end := strings.Index(rest, "]:")
-		if end < 0 {
+		before, after, ok := strings.Cut(rest, "]:")
+		if !ok {
 			continue
 		}
-		lang := strings.TrimSpace(rest[:end])
-		text := unescapePO(strings.TrimSpace(rest[end+2:]))
+		lang := strings.TrimSpace(before)
+		text := unescapePO(strings.TrimSpace(after))
 		if lang == "" || text == "" {
 			continue
 		}

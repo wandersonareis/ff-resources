@@ -140,7 +140,7 @@ func shuffleX360(data []byte, unitsWidth, unitsHeight, bytesPerUnit int, toTiled
 	used := make([]bool, units)
 	dst := make([]int64, units)
 	ok := true
-	for k := int64(0); k < units; k++ {
+	for k := range units {
 		j := k / w
 		i := k % w
 		linear := j*w + i
@@ -163,7 +163,7 @@ func shuffleX360(data []byte, unitsWidth, unitsHeight, bytesPerUnit int, toTiled
 	}
 
 	out := make([]byte, total)
-	for k := int64(0); k < units; k++ {
+	for k := range units {
 		src := k * pitch
 		d := dst[k]
 		if !toTiled {
@@ -199,7 +199,7 @@ func swapEndianX360(data []byte, wordSize int) []byte {
 	}
 	out := make([]byte, len(data))
 	for i := 0; i+wordSize <= len(data); i += wordSize {
-		for k := 0; k < wordSize; k++ {
+		for k := range wordSize {
 			out[i+k] = data[i+wordSize-1-k]
 		}
 	}
@@ -286,7 +286,7 @@ func RestoreX360ImageData(gtex *GTEX, width, height int, data []byte) []byte {
 func MipDimensions(gtex *GTEX, level int) (width, height int) {
 	w := int(gtex.Width)
 	h := int(gtex.Height)
-	for i := 0; i < level; i++ {
+	for range level {
 		if w > 1 {
 			w >>= 1
 		}

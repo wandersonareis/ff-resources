@@ -80,7 +80,7 @@ func TestFileEntryShape(t *testing.T) {
 func TestBufferCap(t *testing.T) {
 	reset()
 
-	for i := 0; i < bufferCap+50; i++ {
+	for i := range bufferCap + 50 {
 		Info("Teste", "linha %d", i)
 	}
 	h := History()
@@ -132,7 +132,7 @@ func TestWriteThroughFile(t *testing.T) {
 	}
 
 	var sawFile, sawSuccess bool
-	for _, line := range strings.Split(string(raw), "\n") {
+	for line := range strings.SplitSeq(string(raw), "\n") {
 		if line == "" {
 			continue
 		}
@@ -185,11 +185,11 @@ func TestConcurrentPublish(t *testing.T) {
 
 	const goroutines, perG = 8, 50
 	var wg sync.WaitGroup
-	for g := 0; g < goroutines; g++ {
+	for g := range goroutines {
 		wg.Add(1)
 		go func(g int) {
 			defer wg.Done()
-			for i := 0; i < perG; i++ {
+			for i := range perG {
 				Info("Teste", "g%d-%d", g, i)
 			}
 		}(g)

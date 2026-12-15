@@ -2,6 +2,7 @@ package chunkmap
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"strings"
 
@@ -210,9 +211,7 @@ func (o *MappedTextObject[T]) ImportText(fields []TextField) error {
 			}
 			if sourceTexts, supplied := byIndex[sourceIndex]; supplied {
 				targetTexts := make(map[string]string, len(sourceTexts)+len(byIndex[targetIndex]))
-				for languageCode, text := range sourceTexts {
-					targetTexts[languageCode] = text
-				}
+				maps.Copy(targetTexts, sourceTexts)
 				for languageCode, text := range byIndex[targetIndex] {
 					if text != "" {
 						targetTexts[languageCode] = text

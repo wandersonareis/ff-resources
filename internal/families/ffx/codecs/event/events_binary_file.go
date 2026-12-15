@@ -209,20 +209,11 @@ func (b *EventsBinaryFile) LoadDiscovered() error {
 // parallelReadEvents lê os eventos em paralelo, mantendo o resultado no
 // índice de origem (ordem determinística para a publicação).
 func parallelReadEvents(infos []*models.EventFileInfo, files []*EventFile, errs []error) {
-	workers := runtime.NumCPU()
-	if workers > 8 {
-		workers = 8
-	}
-	if workers > len(infos) {
-		workers = len(infos)
-	}
-	if workers < 1 {
-		workers = 1
-	}
+	workers := max(min(min(runtime.NumCPU(), 8), len(infos)), 1)
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	wg.Add(workers)
-	for w := 0; w < workers; w++ {
+	for range workers {
 		go func() {
 			defer wg.Done()
 			for i := range jobs {

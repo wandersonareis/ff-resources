@@ -78,7 +78,7 @@ func main() {
 	logRows = append(logRows, []string{"file", "status", "output", "reason"})
 	var totalApplied, totalUnchanged, totalIgnored, totalErrors int
 
-	for _, l := range strings.Split(langsCSV, ",") {
+	for l := range strings.SplitSeq(langsCSV, ",") {
 		l = strings.TrimSpace(strings.ToLower(l))
 		if l == "" {
 			continue

@@ -98,7 +98,6 @@ func TestCodecRoundTripCorpusDisponivel(t *testing.T) {
 		}
 
 		for _, arq := range arquivos {
-			arq := arq
 			t.Run(arq.label, func(t *testing.T) {
 				roundTripCorpusArquivo(t, arq)
 			})

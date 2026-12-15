@@ -16,8 +16,8 @@ func StripVersionSuffix(fileName string) string {
 	ext := filepath.Ext(fileName)
 	base := strings.TrimSuffix(fileName, ext)
 	for _, s := range []string{"_eternalcalm", "_lastmiss", "_ffx2", "_ffx"} {
-		if strings.HasSuffix(base, s) {
-			base = strings.TrimSuffix(base, s)
+		if before, ok := strings.CutSuffix(base, s); ok {
+			base = before
 			break
 		}
 	}

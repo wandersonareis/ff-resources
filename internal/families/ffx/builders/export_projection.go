@@ -3,6 +3,7 @@ package builders
 import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
+	"maps"
 )
 
 // ProjectSourceTarget é a projeção de EXPORT para ferramentas CAT: devolve
@@ -58,9 +59,7 @@ func ApplyTargetAsText(c dto.Collection) dto.Collection {
 				continue
 			}
 			text := make(map[string]string, len(r.Text)+1)
-			for k, v := range r.Text {
-				text[k] = v
-			}
+			maps.Copy(text, r.Text)
 			text[common.DefaultLocalization] = r.Target
 			r.Text = text
 			rows[i] = r

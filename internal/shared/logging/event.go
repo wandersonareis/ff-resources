@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"runtime"
 	"sort"
@@ -109,9 +110,7 @@ func (o *Operation) SetFields(fields Fields) {
 		return
 	}
 	o.mu.Lock()
-	for key, value := range fields {
-		o.fields[key] = value
-	}
+	maps.Copy(o.fields, fields)
 	o.mu.Unlock()
 }
 
@@ -406,9 +405,7 @@ func updateSessionStats(result string, counts Counts) {
 
 func copyFields(fields Fields) Fields {
 	out := make(Fields, len(fields))
-	for key, value := range fields {
-		out[key] = value
-	}
+	maps.Copy(out, fields)
 	return out
 }
 

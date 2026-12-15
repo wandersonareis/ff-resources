@@ -3,6 +3,7 @@ package appcore
 import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
+	"maps"
 )
 
 // reconcileBySource reescreve o lote do artefato na identidade do binário
@@ -69,9 +70,7 @@ func reconcileBySource(target, art dto.Collection) (dto.Collection, int) {
 				continue // fonte divergente: fica para revisão manual
 			}
 			clone := make(map[string]string, len(r.Text)+1)
-			for k, v := range r.Text {
-				clone[k] = v
-			}
+			maps.Copy(clone, r.Text)
 			clone[common.DefaultLocalization] = text
 			r.Text = clone
 			r.Target = ""

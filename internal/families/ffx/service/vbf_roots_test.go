@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -253,12 +254,7 @@ func TestVbfRootVersions(t *testing.T) {
 }
 
 func containsVersion(versions []string, want string) bool {
-	for _, v := range versions {
-		if v == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(versions, want)
 }
 
 // Contra o dump REAL (opt-in): o Common_Data.vbf guarda tudo sob

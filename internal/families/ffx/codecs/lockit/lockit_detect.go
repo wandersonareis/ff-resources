@@ -12,7 +12,7 @@ func splitRecords(data []byte) (records [][]byte, terminated bool) {
 		return nil, false
 	}
 	start := 0
-	for i := 0; i < len(data); i++ {
+	for i := range data {
 		if data[i] != '\n' {
 			continue
 		}
@@ -88,7 +88,7 @@ func vote(raw []byte) int {
 // n é o número de registros; rawByLang mapeia idioma -> registros brutos.
 func detectKinds(rawByLang map[string][][]byte, n int) []Kind {
 	votes := make([]int8, n) // +1 game, -1 utf8, 0 indefinido
-	for i := 0; i < n; i++ {
+	for i := range n {
 		game, utf8Votes := 0, 0
 		for _, recs := range rawByLang {
 			if i >= len(recs) {

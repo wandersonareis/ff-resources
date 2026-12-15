@@ -2,11 +2,12 @@ package builders
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 
+	"ffresources/internal/families/ffx/codecs/lockit"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/families/ffx/codecs/lockit"
 	"ffresources/internal/shared/hash"
 	"ffresources/internal/shared/progress"
 )
@@ -224,8 +225,6 @@ func lockitFiles(version common.GameVersion, ids []string) ([]*lockit.LockitFile
 // arquivo em memória.
 func copyTextMap(in map[string]string) map[string]string {
 	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
+	maps.Copy(out, in)
 	return out
 }

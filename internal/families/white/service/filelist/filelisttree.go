@@ -301,7 +301,7 @@ func FindDir(root *TreeNode, dirPath string) *TreeNode {
 func splitIndexPath(p string) []string {
 	normalized := strings.ReplaceAll(strings.TrimSpace(p), "\\", "/")
 	out := make([]string, 0, 4)
-	for _, segment := range strings.Split(normalized, "/") {
+	for segment := range strings.SplitSeq(normalized, "/") {
 		if segment == "" || segment == "." {
 			continue
 		}

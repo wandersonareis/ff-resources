@@ -42,13 +42,7 @@ func nvnBlockHeight(gh int) int {
 	for pow < gh {
 		pow *= 2
 	}
-	bh := pow / 8
-	if bh < 1 {
-		bh = 1
-	}
-	if bh > 16 {
-		bh = 16
-	}
+	bh := min(max(pow/8, 1), 16)
 	return bh
 }
 
@@ -96,10 +90,7 @@ func nvnGobRows(blockHeight int) int {
 
 // nvnPaddedHeight arredonda a altura até um múltiplo de 8*blockHeight.
 func nvnPaddedHeight(gh, blockHeight int) int {
-	rows := nvnGobRows(blockHeight)
-	if rows < 1 {
-		rows = 1
-	}
+	rows := max(nvnGobRows(blockHeight), 1)
 	return (gh + rows - 1) / rows * rows
 }
 
@@ -181,8 +172,8 @@ func nvnUnswizzle(payload []byte, width, height, mips uint32, format string) ([]
 		}
 		levelBuf := make([]byte, gw*gh*sz)
 		stream := 0
-		for Y := 0; Y < hp; Y++ {
-			for X := 0; X < wp; X++ {
+		for Y := range hp {
+			for X := range wp {
 				if X < gw && Y < gh {
 					src := off + nvnAddress(X, Y, sz, blockHeight, gobsWide)
 					if src+sz > len(payload) {
@@ -246,8 +237,8 @@ func nvnSwizzle(payload []byte, width, height, mips uint32, format string) ([]by
 		wp := nvnPaddedWidth(gw, sz)
 		hp := nvnPaddedHeight(gh, blockHeight)
 		gobsWide := nvnGobsWide(wp, sz)
-		for Y := 0; Y < gh; Y++ {
-			for X := 0; X < gw; X++ {
+		for Y := range gh {
+			for X := range gw {
 				src := nvnAddress(X, Y, sz, blockHeight, gobsWide)
 				copy(out[offOut+src:offOut+src+sz], payload[offIn+(Y*gw+X)*sz:offIn+(Y*gw+X+1)*sz])
 			}

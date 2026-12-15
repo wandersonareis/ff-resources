@@ -70,8 +70,8 @@ func IsRef(s string) bool {
 
 // Strip remove o prefixo de referência, informando se ele existia.
 func Strip(s string) (string, bool) {
-	if strings.HasPrefix(s, RefPrefix) {
-		return strings.TrimPrefix(s, RefPrefix), true
+	if after, ok := strings.CutPrefix(s, RefPrefix); ok {
+		return after, true
 	}
 	return s, false
 }

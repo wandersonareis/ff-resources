@@ -244,14 +244,8 @@ func (m *TextSearchMatch) withSnippet(row indexedTextRow, query string) {
 		hitEnd = int(origins[last]) + 1
 	}
 
-	start := hitStart - searchSnippetContext
-	if start < 0 {
-		start = 0
-	}
-	tail := hitEnd + searchSnippetContext
-	if tail > len(origRunes) {
-		tail = len(origRunes)
-	}
+	start := max(hitStart-searchSnippetContext, 0)
+	tail := min(hitEnd+searchSnippetContext, len(origRunes))
 
 	m.SnippetBefore = string(origRunes[start:hitStart])
 	if start > 0 {

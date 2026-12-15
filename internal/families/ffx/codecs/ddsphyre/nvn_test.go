@@ -28,8 +28,8 @@ func nvnSynthetic(width, height uint32, mips uint32, format string, seed byte) (
 	// Padrão determinístico: cada elemento recebe bytes derivados do seu
 	// índice linear, então qualquer troca de posição aparece na comparação.
 	n := linear / sz
-	for e := 0; e < n; e++ {
-		for b := 0; b < sz; b++ {
+	for e := range n {
+		for b := range sz {
 			data[e*sz+b] = byte((e*31 + b*7 + int(seed)) & 0xFF)
 		}
 	}
@@ -208,10 +208,7 @@ func TestNvnMatchesDX11TwinSample(t *testing.T) {
 		}
 	}
 	sort.Strings(rels)
-	step := (len(rels) + limit - 1) / limit
-	if step < 1 {
-		step = 1
-	}
+	step := max((len(rels)+limit-1)/limit, 1)
 	tested, ok := 0, 0
 	var divergent []string
 	for i := 0; i < len(rels) && tested < limit; i += step {

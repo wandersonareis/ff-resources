@@ -154,7 +154,7 @@ func (n *namespace) findMember(memberStart, count uint64, memberName string) (ui
 	if memberStart+count > n.memberCount {
 		return 0, fmt.Errorf("dds.phyre: intervalo de membros [%d,%d) além de %d", memberStart, memberStart+count, n.memberCount)
 	}
-	for i := uint64(0); i < count; i++ {
+	for i := range count {
 		base := n.memberOff + (memberStart+i)*memberDescLen
 		nameOff, err := n.u32(base + memberOffNameOffset)
 		if err != nil {

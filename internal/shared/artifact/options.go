@@ -1,6 +1,7 @@
 package formatters
 
 import (
+	"slices"
 	"strings"
 
 	"ffresources/internal/shared/dto"
@@ -159,12 +160,7 @@ func AliasSource(configSource, checkedSource string) bool {
 	if configSource == checkedSource {
 		return true
 	}
-	for _, a := range SourceAliases[configSource] {
-		if a == checkedSource {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(SourceAliases[configSource], checkedSource)
 }
 
 // AliasTarget verifica se o código alvo informado é aceito como equivalente ao
@@ -178,12 +174,7 @@ func AliasTarget(configTarget, checkedTarget string) bool {
 	if !ok {
 		return false
 	}
-	for _, a := range aliases {
-		if a == checkedTarget {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(aliases, checkedTarget)
 }
 
 // SortedRows devolve uma cópia ordenada conforme a identidade/ordem.

@@ -40,8 +40,8 @@ func (part1) PairKey(fileName string) (string, bool) {
 		n = strings.TrimSuffix(n, "_img2")
 		n = strings.TrimSuffix(n, "_img")
 		// white_imgu/white_imgc -> u/c (o filelist irmao e filelistu/filelistc).
-		if strings.HasPrefix(n, "img") {
-			n = strings.TrimPrefix(n, "img")
+		if after, ok := strings.CutPrefix(n, "img"); ok {
+			n = after
 		}
 	default:
 		return "", false

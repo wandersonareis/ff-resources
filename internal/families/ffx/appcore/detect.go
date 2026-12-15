@@ -29,10 +29,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ffresources/internal/families/ffx/profile/common"
-	ffxstr "ffresources/internal/families/ffx/codecs/strings"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
 	"ffresources/internal/families/ffx/codecs/helpfile"
+	ffxstr "ffresources/internal/families/ffx/codecs/strings"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
 )
 
@@ -357,13 +357,16 @@ func detectChunkmap(path string, head []byte) (Detection, bool) {
 // tiverem fixtures).
 func looksLikeMacroDic(head []byte) bool {
 	const tableLen = 64
+	// macroDicSlots é o nº de offsets u32 da tabela do macrodic: 16 slots
+	// de 4 bytes = tableLen (64 bytes) de cabeçalho.
+	const macroDicSlots = 16
 	if len(head) < tableLen {
 		return false
 	}
 	prev := -1
 	nonZero := 0
 	hasFirst := false
-	for i := 0; i < 16; i++ {
+	for i := range macroDicSlots {
 		off := int(binary.LittleEndian.Uint32(head[i*4 : i*4+4]))
 		if off == 0 {
 			continue // placeholder de chunk vazio
@@ -401,12 +404,9 @@ func detectEventPattern(path string, head []byte) (Detection, bool) {
 	if len(head) <= first {
 		return Detection{}, false
 	}
-	sample := count
-	if sample > 32 {
-		sample = 32
-	}
+	sample := min(count, 32)
 	ok, empty := 0, 0
-	for i := 0; i < sample; i++ {
+	for i := range sample {
 		regular := int(binary.LittleEndian.Uint16(head[i*8 : i*8+2]))
 		simplified := int(binary.LittleEndian.Uint16(head[i*8+4 : i*8+6]))
 		for _, off := range []int{regular, simplified} {

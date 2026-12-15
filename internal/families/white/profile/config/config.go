@@ -10,6 +10,7 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -238,12 +239,8 @@ func Snapshot() ConfigSnapshot {
 	if cfg == nil {
 		return snap
 	}
-	for k, v := range cfg.Roots {
-		snap.Roots[k] = v
-	}
-	for k, v := range cfg.Binaries {
-		snap.Binaries[k] = v
-	}
+	maps.Copy(snap.Roots, cfg.Roots)
+	maps.Copy(snap.Binaries, cfg.Binaries)
 	snap.DefaultLanguage = cfg.Language()
 	if !languages.IsSourceLanguage(snap.DefaultLanguage) {
 		snap.DefaultLanguage = "us"

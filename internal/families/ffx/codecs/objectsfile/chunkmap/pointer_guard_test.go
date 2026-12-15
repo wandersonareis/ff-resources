@@ -408,7 +408,6 @@ func TestPointerGuardFFX(t *testing.T) {
 		{"ply_rom", guardOf[ffx.PlyRom](false)},
 		{"ply_save", guardOf[ffx.PlySave](false)},
 	} {
-		c := c
 		t.Run(c.file, func(t *testing.T) {
 			c.run(t, ffxKernelPath+c.file+".bin", common.GameVersionFFX)
 		})
@@ -438,7 +437,6 @@ func TestPointerReportFFX2(t *testing.T) {
 		{"btl_txt", reportOf[ffx2.BtlTxt]},
 		{"btlend_txt", reportOf[ffx2.BtlEndTxt]},
 	} {
-		c := c
 		t.Run(c.file, func(t *testing.T) {
 			c.run(t, ffxKernelPath+c.file+".bin", common.GameVersionFFX2)
 		})
@@ -465,7 +463,6 @@ func TestPointerReportLastMiss(t *testing.T) {
 		{"lm_warehouse", reportOf[ffx2.LmWarehouse]},
 		{"lm_floorname", reportOf[ffx2.LmFloorName]},
 	} {
-		c := c
 		t.Run(c.file, func(t *testing.T) {
 			c.run(t, lastMissPath+c.file+".bin", common.GameVersionLastMiss)
 		})

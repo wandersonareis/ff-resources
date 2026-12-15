@@ -3,6 +3,7 @@ package appcore
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,9 +159,7 @@ func applyTargetsToCollection(target dto.Collection, targets map[string]string) 
 				continue
 			}
 			clone := make(map[string]string, len(r.Text)+1)
-			for k, v := range r.Text {
-				clone[k] = v
-			}
+			maps.Copy(clone, r.Text)
 			clone[common.DefaultLocalization] = text
 			r.Text = clone
 			applied++

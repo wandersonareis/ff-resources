@@ -2,10 +2,11 @@ package datastore
 
 import (
 	"bytes"
+	"maps"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/components"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
 )
 
@@ -25,18 +26,18 @@ func newMockGlobalKeyedString() *mockGlobalKeyedString {
 	}
 }
 
-func (m *mockGlobalKeyedString) GetOffset() models.Offset                 { return m.offset }
-func (m *mockGlobalKeyedString) SetOffset(offset models.Offset)          { m.offset = offset }
-func (m *mockGlobalKeyedString) SetKey(key models.Key)                   { m.key = key }
-func (m *mockGlobalKeyedString) GetKey() models.Key                      { return m.key }
-func (m *mockGlobalKeyedString) SetHeaderBytes(buf *bytes.Buffer)        { m.header = buf }
-func (m *mockGlobalKeyedString) GetHeaderBytes(buf *bytes.Buffer)        { buf.Write(m.header.Bytes()) }
-func (m *mockGlobalKeyedString) SetCharset(charset string)               { m.charset = charset }
-func (m *mockGlobalKeyedString) GetCharset() string                      { return m.charset }
-func (m *mockGlobalKeyedString) GetString() string                       { return m.str }
-func (m *mockGlobalKeyedString) SetString(s, charset string)             { m.str, m.charset = s, charset }
-func (m *mockGlobalKeyedString) IsEmpty() bool                           { return m.str == "" }
-func (m *mockGlobalKeyedString) String() string                          { return m.str }
+func (m *mockGlobalKeyedString) GetOffset() models.Offset         { return m.offset }
+func (m *mockGlobalKeyedString) SetOffset(offset models.Offset)   { m.offset = offset }
+func (m *mockGlobalKeyedString) SetKey(key models.Key)            { m.key = key }
+func (m *mockGlobalKeyedString) GetKey() models.Key               { return m.key }
+func (m *mockGlobalKeyedString) SetHeaderBytes(buf *bytes.Buffer) { m.header = buf }
+func (m *mockGlobalKeyedString) GetHeaderBytes(buf *bytes.Buffer) { buf.Write(m.header.Bytes()) }
+func (m *mockGlobalKeyedString) SetCharset(charset string)        { m.charset = charset }
+func (m *mockGlobalKeyedString) GetCharset() string               { return m.charset }
+func (m *mockGlobalKeyedString) GetString() string                { return m.str }
+func (m *mockGlobalKeyedString) SetString(s, charset string)      { m.str, m.charset = s, charset }
+func (m *mockGlobalKeyedString) IsEmpty() bool                    { return m.str == "" }
+func (m *mockGlobalKeyedString) String() string                   { return m.str }
 
 type mockGlobalLocalizedKeyedStringObject struct {
 	localizations map[string]*mockGlobalKeyedString
@@ -93,9 +94,7 @@ func (m *mockGlobalLocalizedKeyedStringObject) GetDefaultString() string {
 
 func (m *mockGlobalLocalizedKeyedStringObject) CopyInto(other IGlobalLocalizedKeyedStringObject) {
 	if mo, ok := other.(*mockGlobalLocalizedKeyedStringObject); ok {
-		for lang, ks := range m.localizations {
-			mo.localizations[lang] = ks
-		}
+		maps.Copy(mo.localizations, m.localizations)
 		mo.defaultLang = m.defaultLang
 	}
 }
@@ -149,9 +148,7 @@ func (m *mockGlobalLocalizedMacroStringObject) GetDefaultContent() (IGlobalMacro
 
 func (m *mockGlobalLocalizedMacroStringObject) CopyInto(other IGlobalLocalizedMacroStringObject) {
 	if mo, ok := other.(*mockGlobalLocalizedMacroStringObject); ok {
-		for lang, ms := range m.localizations {
-			mo.localizations[lang] = ms
-		}
+		maps.Copy(mo.localizations, m.localizations)
 	}
 }
 
@@ -181,7 +178,7 @@ func newMockGlobalLocalizedTextObject(name string) *mockGlobalLocalizedTextObjec
 	}
 }
 
-func (m *mockGlobalLocalizedTextObject) GetName(languageCode string) string          { return m.name }
+func (m *mockGlobalLocalizedTextObject) GetName(languageCode string) string { return m.name }
 func (m *mockGlobalLocalizedTextObject) GetKeyedString(title string) IGlobalLocalizedKeyedStringObject {
 	if ks, ok := m.keyedStrings[title]; ok {
 		return ks
@@ -200,9 +197,11 @@ func (m *mockGlobalLocalizedTextObject) GetLocalizedKeyedStrings(languageCode st
 func (m *mockGlobalLocalizedTextObject) SetLocalizations(other IGlobalLocalizationSetter) {}
 func (m *mockGlobalLocalizedTextObject) GetTextObject() IGlobalLocalizedTextObject        { return m }
 func (m *mockGlobalLocalizedTextObject) GetHeaderLength() int                             { return 0 }
-func (m *mockGlobalLocalizedTextObject) ToBytes(languageCode string) ([]byte, error)      { return []byte{}, nil }
-func (m *mockGlobalLocalizedTextObject) ToString(languageCode string) string              { return m.name }
-func (m *mockGlobalLocalizedTextObject) String() string                                   { return m.name }
+func (m *mockGlobalLocalizedTextObject) ToBytes(languageCode string) ([]byte, error) {
+	return []byte{}, nil
+}
+func (m *mockGlobalLocalizedTextObject) ToString(languageCode string) string { return m.name }
+func (m *mockGlobalLocalizedTextObject) String() string                      { return m.name }
 
 func TestGlobalDataStore_Macros(t *testing.T) {
 	ds := newGlobalDataStore()
@@ -372,7 +371,7 @@ func TestGlobalDataStore_Concurrency(t *testing.T) {
 	done := make(chan bool, 100)
 
 	// Writers
-	for i := 0; i < 10; i++ {
+	for i := range 10 {
 		go func(idx int) {
 			mockMacro := newMockGlobalLocalizedMacroStringObject()
 			mockMacro.SetLocalizedContent("us", &mockGlobalMacroString{str: "macro"})
@@ -382,7 +381,7 @@ func TestGlobalDataStore_Concurrency(t *testing.T) {
 	}
 
 	// Readers
-	for i := 0; i < 10; i++ {
+	for range 10 {
 		go func() {
 			ds.GetMacros(common.GameVersionFFX)
 			done <- true
@@ -390,7 +389,7 @@ func TestGlobalDataStore_Concurrency(t *testing.T) {
 	}
 
 	// Wait for all goroutines
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		<-done
 	}
 

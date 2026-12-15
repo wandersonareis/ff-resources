@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
@@ -134,12 +135,7 @@ func TestDiscoverSeparaUniversoDeConteudo(t *testing.T) {
 		t.Fatalf("DiscoverEventIDsFromData: %v", err)
 	}
 	has := func(ids []string, id string) bool {
-		for _, v := range ids {
-			if v == id {
-				return true
-			}
-		}
-		return false
+		return slices.Contains(ids, id)
 	}
 	if !has(dataIDs, "sysfp") {
 		t.Fatal("a descoberta de disco deve incluir os ids da lista de skip")

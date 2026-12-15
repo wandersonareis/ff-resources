@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -62,8 +63,8 @@ func imageNodeMatches(node common.ImageNode, name string) bool {
 	if strings.EqualFold(node.Name, name) || strings.EqualFold(sanitizeImageName(node.Name), name) {
 		return true
 	}
-	if strings.HasPrefix(node.Path, "trb:") {
-		idx := strings.TrimPrefix(node.Path, "trb:")
+	if after, ok := strings.CutPrefix(node.Path, "trb:"); ok {
+		idx := after
 		if idx == name {
 			return true
 		}
@@ -217,7 +218,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 		payload, perr := core.ReadDataOnlyFile(part, found.Pair)
 		if perr != nil {
 			return nil, fmt.Errorf("payload %s não encontrado em %s", found.Pair,
-			common.AppDataDir(part))
+				common.AppDataDir(part))
 		}
 		target.payload = payload
 	}
@@ -496,12 +497,7 @@ func (b *imageImportBatch) put(variant, rel string, data []byte, display string)
 }
 
 func containsString(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, s)
 }
 
 // deliver grava os payloads acumulados nos destinos escolhidos. Os dois

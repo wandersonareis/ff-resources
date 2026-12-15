@@ -136,6 +136,11 @@ func PlatformDataRoot(t *testing.T) string {
 	return dir
 }
 
+// tempDirCleanupAttempts é o nº de retentativas ao remover o temp dir:
+// 20 tentativas espaçadas de 25ms (~500ms) para o Windows liberar o
+// "delete pendente" de arquivo recém-gravado (antivírus/indexador).
+const tempDirCleanupAttempts = 20
+
 // TempDir cria um diretório temporário e registra a remoção. A remoção é
 // feita em retentativas porque no Windows um arquivo recém-gravado pode ficar
 // em "delete pendente" por alguns instantes (antivírus/indexador) e o rmdir
@@ -148,7 +153,7 @@ func TempDir(t *testing.T) string {
 		t.Fatalf("temp dir: %v", err)
 	}
 	t.Cleanup(func() {
-		for i := 0; i < 20; i++ {
+		for range tempDirCleanupAttempts {
 			if err := os.RemoveAll(dir); err == nil {
 				return
 			}

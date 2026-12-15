@@ -164,7 +164,7 @@ func Open(path string) (*Archive, error) {
 	// Entrada 0 = tabela de nomes.
 	if names, err := a.ReadEntry(0); err == nil {
 		var list []string
-		for _, n := range strings.Split(strings.ReplaceAll(string(names), "\r", ""), "\n") {
+		for n := range strings.SplitSeq(strings.ReplaceAll(string(names), "\r", ""), "\n") {
 			if n = strings.TrimSpace(n); n != "" {
 				list = append(list, n)
 			}
@@ -377,7 +377,7 @@ func (a *Archive) ReadEntry(i int) ([]byte, error) {
 	out := make([]byte, 0, e.Size)
 	off := e.Offset
 	remaining := e.Size
-	for b := uint64(0); b < blocks; b++ {
+	for b := range blocks {
 		z := int(a.zsizes[int(e.ZIndex)+int(b)])
 		raw := z == 0
 		if z == 0 {
@@ -459,7 +459,7 @@ func (a *Archive) zLen(i int) uint64 {
 	bs := uint64(a.Header.BlockSize)
 	blocks := (e.Size + bs - 1) / bs
 	var total uint64
-	for b := uint64(0); b < blocks; b++ {
+	for b := range blocks {
 		z := a.zsizes[int(e.ZIndex)+int(b)]
 		if z == 0 {
 			total += bs
@@ -479,10 +479,7 @@ func compressBlocks(data []byte, blockSize int) ([][]byte, []uint16, error) {
 	var blocks [][]byte
 	var zsizes []uint16
 	for off := 0; off < len(data); off += blockSize {
-		end := off + blockSize
-		if end > len(data) {
-			end = len(data)
-		}
+		end := min(off+blockSize, len(data))
 		chunk := data[off:end]
 		var buf bytes.Buffer
 		zw, err := zlib.NewWriterLevel(&buf, zlib.BestCompression)

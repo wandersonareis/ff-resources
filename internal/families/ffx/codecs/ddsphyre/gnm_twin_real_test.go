@@ -85,7 +85,7 @@ func TestGnmMatchesDX11Twin(t *testing.T) {
 			// (Blocos repetidos não identificam posição e ficam fora da conta.)
 			if gnm.Format == FormatARGB8 {
 				if !bytes.Equal(gp, pp) {
-					for i := 0; i < len(gp); i++ {
+					for i := range gp {
 						if gp[i] != pp[i] {
 							t.Fatalf("ARGB8 divergiu no byte %d (0x%02x != 0x%02x)", i, gp[i], pp[i])
 						}

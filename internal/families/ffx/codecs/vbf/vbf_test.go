@@ -1,12 +1,12 @@
 package vbf
 
 import (
-	"ffresources/testdata/ffx/tempdir"
 	"bytes"
 	"compress/zlib"
 	"crypto/md5"
 	"encoding/binary"
 	"errors"
+	"ffresources/testdata/ffx/tempdir"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,10 +75,7 @@ func buildVBF(t *testing.T, files map[string][]byte, compress bool) string {
 		e := ent{name: n, size: uint64(len(files[n])), start: blockIx}
 		data := files[n]
 		for pos := 0; pos < len(data); {
-			end := pos + blockSize
-			if end > len(data) {
-				end = len(data)
-			}
+			end := min(pos+blockSize, len(data))
 			stored, sz := encodeBlock(data[pos:end], compress, end == len(data))
 			blockSizes = append(blockSizes, sz)
 			chunks = append(chunks, stored)
@@ -476,7 +473,7 @@ func buildVBFWithDeclaredSize(t *testing.T, files map[string][]byte, declared ui
 	}
 	_ = binary.Write(&out, binary.LittleEndian, uint32(nameTableLen))
 	out.Write(nameTab.Bytes())
-	for i := 0; i < blockCount; i++ {
+	for range blockCount {
 		out.Write([]byte{0, 0})
 	}
 	sum := md5.Sum(out.Bytes())

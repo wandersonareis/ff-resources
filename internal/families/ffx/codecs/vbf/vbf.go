@@ -283,7 +283,7 @@ func Open(filePath string) (*Archive, error) {
 	raws := make([]rawEntry, 0, numFiles)
 	sizes := make([]uint64, 0, numFiles)
 	var scratch [32]byte
-	for i := uint64(0); i < numFiles; i++ {
+	for i := range numFiles {
 		if _, err := io.ReadFull(r, scratch[:]); err != nil {
 			return nil, fmt.Errorf("%w: lendo entry %d: %v", ErrCorrupt, i, err)
 		}
@@ -645,7 +645,7 @@ func (a *Archive) ExtractEntry(e Entry, destPath string) error {
 
 	w := bufio.NewWriterSize(f, blockSize)
 	off := int64(e.DataOffset)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		stored := int(a.blocks[int(e.StartBlock)+i])
 		if stored == 0 {
 			stored = blockSize
@@ -726,7 +726,7 @@ func (a *Archive) ReadEntry(e Entry) ([]byte, error) {
 
 	out := make([]byte, 0, e.Size)
 	off := int64(e.DataOffset)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		stored := int(a.blocks[int(e.StartBlock)+i])
 		if stored == 0 {
 			stored = blockSize

@@ -25,7 +25,6 @@ func TestTextServiceSmoke(t *testing.T) {
 
 	var svc TextService
 	for _, part := range []string{"part1", "part2", "part3"} {
-		part := part
 		t.Run(part, func(t *testing.T) {
 			units, err := svc.ListTextUnits(part)
 			if err != nil {

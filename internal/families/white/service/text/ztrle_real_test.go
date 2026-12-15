@@ -81,7 +81,6 @@ func TestRealTranslationZtrFormats(t *testing.T) {
 		{"part2", filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods", "steam", "part2", "txtres", "ac", "ac_aaea_007", "txtres_us.ztr")},
 	}
 	for _, c := range cases {
-		c := c
 		t.Run(c.part, func(t *testing.T) {
 			raw, err := os.ReadFile(c.path)
 			if err != nil {

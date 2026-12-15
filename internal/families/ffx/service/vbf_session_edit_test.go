@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
@@ -117,9 +118,7 @@ func editPayload(id string, entry dto.FileEntry, novo string) dto.Collection {
 	rows := make([]dto.TextRow, len(entry.Rows))
 	copy(rows, entry.Rows)
 	text := make(map[string]string, len(rows[0].Text))
-	for k, v := range rows[0].Text {
-		text[k] = v
-	}
+	maps.Copy(text, rows[0].Text)
 	text[common.DefaultLocalization] = novo
 	rows[0].Text = text
 	return dto.Collection{id: dto.FileEntry{Metadata: entry.Metadata, Rows: rows}}

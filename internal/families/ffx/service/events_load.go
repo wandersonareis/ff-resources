@@ -215,10 +215,16 @@ func finishEventsRun(st *eventsLoadState, run *eventsLoadRun, err error) {
 	close(run.finished)
 }
 
+// eventsLoadAttempts são as passadas de espera da carga dos events: a 2ª
+// só roda quando a árvore de gamefiles mudou durante a 1ª (a carga é
+// descartada e redescoberta); persistindo a troca, a espera falha em vez
+// de loopar.
+const eventsLoadAttempts = 2
+
 // ensureEventsLoaded espera a carga COMPLETA da árvore. É o portão dos
 // caminhos que precisam de conteúdo (GetEntry/GetCollection/export/preload).
 func (s *MetadataService) ensureEventsLoaded(version common.GameVersion) error {
-	for attempt := 0; attempt < 2; attempt++ {
+	for range eventsLoadAttempts {
 		st, _, err := s.prepareEvents(version)
 		if err != nil {
 			return fmt.Errorf("failed to load events for version %s: %w", version, err)

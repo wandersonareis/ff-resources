@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
@@ -80,12 +81,7 @@ func (f *LockitFile) Languages() []string { return f.langs }
 
 // HasLanguage informa se o idioma foi carregado.
 func (f *LockitFile) HasLanguage(lang string) bool {
-	for _, l := range f.langs {
-		if l == lang {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(f.langs, lang)
 }
 
 // Terminated informa se o arquivo termina com quebra de linha.
@@ -189,7 +185,7 @@ func LoadFromBytes(l Layout, lang string, data []byte) (*LockitFile, error) {
 	rawByLang := map[string][][]byte{lang: recs}
 	kinds := detectKinds(rawByLang, len(recs))
 	records := make([]*Record, len(recs))
-	for i := 0; i < len(recs); i++ {
+	for i := range recs {
 		rec := &Record{
 			kind: kinds[i],
 			text: make(map[string]string, 1),

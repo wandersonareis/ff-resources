@@ -19,6 +19,26 @@ import (
 // Magic é o identificador "YKD_" (0x5F444B59 em little endian).
 const Magic uint32 = 0x5F444B59
 
+// vec4Components é o nº de componentes de um Vec4 do transform (x, y, z, w).
+const vec4Components = 4
+
+// textTailUnknownCount é o nº de words reservados no início do bloco de
+// texto (tipo 5/6), antes de Width/Height/FontSize/...
+const textTailUnknownCount = 4
+
+// resourceColorCount é o nº de cores fixas de um recurso (Colors[4]).
+const resourceColorCount = 4
+
+// resourceUnknownFloatCount é o nº de floats desconhecidos do recurso tipo 3 (Full).
+const resourceUnknownFloatCount = 4
+
+// resourceTailCount é o nº de words da cauda do recurso tipo 5 (Extra).
+const resourceTailCount = 4
+
+// offsetTableUnknownCount é o nº de words Unknown entre a contagem da
+// offset table e o array de offsets (o cabeçalho tem 4 + 3*4 = 16 bytes).
+const offsetTableUnknownCount = 3
+
 // Header são os 16 bytes iniciais.
 type Header struct {
 	Magic    uint32
@@ -185,10 +205,7 @@ func Parse(data []byte) (*File, error) {
 		return nil, err
 	}
 	file.Blocks = make([]Block, 0, blockTable.Count)
-	end := blockTable.End
-	if background.End > end {
-		end = background.End
-	}
+	end := max(background.End, blockTable.End)
 	for i := 0; i < blockTable.Count; i++ {
 		block, berr := p.block(int(blockTable.Offsets[i]), false)
 		if berr != nil {
@@ -276,7 +293,7 @@ func (p *parser) table(pos int) (*offsetTable, error) {
 	}
 
 	t := &offsetTable{Count: int(count)}
-	for i := 0; i < 3; i++ {
+	for i := range offsetTableUnknownCount {
 		t.Unknown[i], _ = p.i32(pos + 4 + i*4)
 	}
 
@@ -314,7 +331,7 @@ func (p *parser) block(pos int, first bool) (*Block, error) {
 
 	readVec := func(offset int) (Vec4, error) {
 		var v Vec4
-		for i := 0; i < 4; i++ {
+		for i := range vec4Components {
 			v[i], err = p.f32(offset + i*4)
 			if err != nil {
 				return v, err
@@ -412,7 +429,7 @@ func (p *parser) frames(pos int) (*FrameGroup, error) {
 	}
 
 	offsets := make([]int32, count)
-	for i := int32(0); i < count; i++ {
+	for i := range count {
 		offsets[i], err = p.i32(pos + 16 + int(i)*4)
 		if err != nil {
 			return nil, err
@@ -491,7 +508,7 @@ func (p *parser) tail(pos int, blockType uint32) (*Tail, int, error) {
 		if _, err := p.bytes(pos, 48); err != nil {
 			return nil, 0, err
 		}
-		for i := 0; i < 4; i++ {
+		for i := range textTailUnknownCount {
 			tail.Text.Unknown[i], _ = p.i32(pos + i*4)
 		}
 		tail.Text.Width, _ = p.i32(pos + 16)
@@ -543,7 +560,7 @@ func (p *parser) resource(pos int) (*Resource, error) {
 		resource.ViewHeight, _ = p.i32(pos + 52)
 		resource.Flags, _ = p.i32(pos + 56)
 		resource.Unknown5, _ = p.i32(pos + 60)
-		for i := 0; i < 4; i++ {
+		for i := range resourceColorCount {
 			color, _ := p.u32(pos + 64 + i*4)
 			resource.Colors[i] = color
 		}
@@ -551,12 +568,12 @@ func (p *parser) resource(pos int) (*Resource, error) {
 	case 1: // Empty
 		end = pos + 32
 	case 3: // Full
-		for i := 0; i < 4; i++ {
+		for i := range resourceUnknownFloatCount {
 			resource.UnknownFloats[i], _ = p.f32(pos + 32 + i*4)
 		}
 		resource.ViewWidth, _ = p.i32(pos + 48)
 		resource.ViewHeight, _ = p.i32(pos + 52)
-		for i := 0; i < 4; i++ {
+		for i := range resourceColorCount {
 			color, _ := p.u32(pos + 56 + i*4)
 			resource.Colors[i] = color
 		}
@@ -572,11 +589,11 @@ func (p *parser) resource(pos int) (*Resource, error) {
 		resource.ViewHeight, _ = p.i32(pos + 52)
 		resource.Flags, _ = p.i32(pos + 56)
 		resource.Unknown5, _ = p.i32(pos + 60)
-		for i := 0; i < 4; i++ {
+		for i := range resourceColorCount {
 			color, _ := p.u32(pos + 64 + i*4)
 			resource.Colors[i] = color
 		}
-		for i := 0; i < 4; i++ {
+		for i := range resourceTailCount {
 			resource.Tail[i], _ = p.i32(pos + 80 + i*4)
 		}
 		end = pos + 96

@@ -128,7 +128,7 @@ func vbfSelectionPath(raw string) (string, error) {
 	if strings.HasPrefix(raw, "/") || filepath.IsAbs(filepath.FromSlash(raw)) {
 		return "", fmt.Errorf("caminho absoluto não permitido na seleção do .vbf: %q", raw)
 	}
-	for _, segment := range strings.Split(raw, "/") {
+	for segment := range strings.SplitSeq(raw, "/") {
 		if segment == "" || segment == "." || segment == ".." {
 			return "", fmt.Errorf("caminho inválido na seleção do .vbf: %q", raw)
 		}

@@ -14,12 +14,11 @@ package appcore
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
@@ -27,7 +26,9 @@ import (
 	"ffresources/internal/families/ffx/codecs/lockit"
 	"ffresources/internal/families/ffx/codecs/macrodic"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
+	"ffresources/internal/shared/dto"
 )
 
 // decodeAvulso decodifica o binário apontado no DTO pronto de sua entrada
@@ -147,12 +148,8 @@ func applyAvulso(d Detection, version common.GameVersion, path string, data []by
 			return nil, err
 		}
 		merged := make(dto.Collection, len(base)+len(c))
-		for id, entry := range base {
-			merged[id] = entry
-		}
-		for id, entry := range c {
-			merged[id] = entry
-		}
+		maps.Copy(merged, base)
+		maps.Copy(merged, c)
 		rebuilt, err := builders.RebuildMacroContainers(version, builders.ResolveDedupRefs(merged))
 		if err != nil {
 			return nil, err
@@ -394,8 +391,8 @@ func idsOf(c dto.Collection) []string {
 // (new_<xx>pc/lockit _<lang>) — default: localização padrão (us).
 func detectFileLanguage(path string) string {
 	lower := strings.ToLower(strings.ReplaceAll(path, "\\", "/"))
-	if idx := strings.Index(lower, "/new_"); idx >= 0 {
-		rest := lower[idx+len("/new_"):]
+	if _, after, ok := strings.Cut(lower, "/new_"); ok {
+		rest := after
 		if len(rest) >= 2 {
 			lang := rest[:2]
 			if _, ok := common.SupportedLanguages[lang]; ok {

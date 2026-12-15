@@ -2,6 +2,7 @@ package services
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sync"
 
@@ -442,9 +443,7 @@ func (s *MetadataService) refOriginalsMap(kind, id string, version common.GameVe
 	rows := make(map[string]map[string]string, len(orig.Rows))
 	for _, r := range orig.Rows {
 		cp := make(map[string]string, len(r.Text))
-		for lang, t := range r.Text {
-			cp[lang] = t
-		}
+		maps.Copy(cp, r.Text)
 		rows[dto.RowKey(r)] = cp
 	}
 	refOriginalsMu.Lock()
@@ -692,9 +691,7 @@ func copyTextMap(src map[string]string) map[string]string {
 		return nil
 	}
 	cp := make(map[string]string, len(src))
-	for k, v := range src {
-		cp[k] = v
-	}
+	maps.Copy(cp, src)
 	return cp
 }
 

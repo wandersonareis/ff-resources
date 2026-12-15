@@ -83,7 +83,7 @@ func unmarshalOptionsInfo(data []byte, opts formatters.Options) (dto.Collection,
 func documentInfo(data []byte) (formatters.DocumentInfo, error) {
 	info := formatters.DocumentInfo{}
 	declared := false
-	for _, raw := range stdstrings.Split(string(data), "\n") {
+	for raw := range stdstrings.SplitSeq(string(data), "\n") {
 		h, ok, err := parseHeader(stdstrings.TrimRight(raw, "\r"))
 		if err != nil {
 			return formatters.DocumentInfo{}, err
@@ -133,7 +133,7 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 	expectedRows := make(map[string]int) // metadata.key -> row_count do header
 	lineno := 0
 
-	for _, raw := range stdstrings.Split(string(data), "\n") {
+	for raw := range stdstrings.SplitSeq(string(data), "\n") {
 		lineno++
 		line := stdstrings.TrimRight(raw, "\r")
 		if stdstrings.TrimSpace(line) == "" {
@@ -324,15 +324,15 @@ func parseHeader(line string) (h headerInfo, ok bool, err error) {
 	// source, target). O row_count é o primeiro token; o resto são campos.
 	rest := stdstrings.TrimSpace(inner[idx+len(" row_count="):])
 	head, tail := rest, ""
-	if sp := stdstrings.IndexByte(rest, ' '); sp >= 0 {
-		head, tail = rest[:sp], rest[sp+1:]
+	if before, after, ok := stdstrings.Cut(rest, " "); ok {
+		head, tail = before, after
 	}
 	n, aerr := strconv.Atoi(head)
 	if aerr != nil {
 		return headerInfo{}, false, nil
 	}
 	out := headerInfo{key: key, rowCount: n, version: 1}
-	for _, field := range stdstrings.Fields(tail) {
+	for field := range stdstrings.FieldsSeq(tail) {
 		name, value, found := stdstrings.Cut(field, "=")
 		if !found {
 			return headerInfo{}, false, nil
@@ -379,16 +379,16 @@ func parseLine(line string, lineno int, opts formatters.Options, version int) (p
 	fail := func(format string, args ...any) (parsedLine, error) {
 		return parsedLine{}, fmt.Errorf("strings line %d: %s", lineno, fmt.Sprintf(format, args...))
 	}
-	ki := stdstrings.Index(line, keyValueSep)
-	if ki < 0 {
+	before, after, ok0 := stdstrings.Cut(line, keyValueSep)
+	if !ok0 {
 		return fail("missing %q separator", keyValueSep)
 	}
-	keyPart, rest := line[:ki], line[ki+len(keyValueSep):]
-	eq := stdstrings.Index(rest, "=")
-	if eq < 0 {
+	keyPart, rest := before, after
+	before0, after0, ok00 := stdstrings.Cut(rest, "=")
+	if !ok00 {
 		return fail("missing = separator")
 	}
-	rawHash := stdstrings.TrimSpace(rest[:eq])
+	rawHash := stdstrings.TrimSpace(before0)
 	bare, ok := hash.Strip(rawHash)
 	if !ok || bare == "" {
 		return fail("missing $hash before =")
@@ -399,7 +399,7 @@ func parseLine(line string, lineno int, opts formatters.Options, version int) (p
 	if _, err := hex.DecodeString(bare); err != nil {
 		return fail("hash is not hex: %q", bare)
 	}
-	raw := stdstrings.TrimPrefix(rest[eq+1:], " ")
+	raw := stdstrings.TrimPrefix(after0, " ")
 	value, source, target := splitProjection(raw)
 	fields := stdstrings.Split(keyPart, ":")
 	if len(fields) < 3 {

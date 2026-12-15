@@ -101,7 +101,7 @@ func TestReadNowHelpPage(t *testing.T) {
 
 	// Os 155 registros de página têm o separador 0xFFFF e offsets dentro do
 	// próprio bloco (entre textEnd e footerPtr).
-	for r := 0; r < 155; r++ {
+	for r := range 155 {
 		off := int(bytesToU32(f.PagesBlock[r*8:]))
 		if off < int(f.TextEnd) || off >= int(f.FooterPtr) {
 			t.Fatalf("registro %d com offset 0x%X fora do bloco de páginas", r, off)

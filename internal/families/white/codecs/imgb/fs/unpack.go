@@ -11,6 +11,10 @@ import (
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 )
 
+// cubemapFaces é o número de faces de um cubemap DDS: a tabela de mipmaps
+// do IMGB guarda MipCount entradas por face, 6 faces no total.
+const cubemapFaces = 6
+
 // UnpackIMGB descompacta um arquivo IMGB emparelhado com um arquivo de header GTEX.
 // Equivalente a IMGBUnpack.UnpackIMGB.
 func UnpackIMGB(headerBlockFile, imgbFile, outputDir string, platform imgbcore.Platform, showLog bool) error {
@@ -179,14 +183,14 @@ func unpackCubemap(headerBlockFile string, imgbStream io.ReaderAt, outputDir str
 		return err
 	}
 
-	// Cubemap tem 6 faces * MipCount mipmaps
-	mipsPerFace := len(mipTable) / 6
-	if len(mipTable)%6 != 0 {
+	// Cubemap tem cubemapFaces faces * MipCount mipmaps
+	mipsPerFace := len(mipTable) / cubemapFaces
+	if len(mipTable)%cubemapFaces != 0 {
 		return fmt.Errorf("tabela de mipmaps inválida para cubemap: %d entradas", len(mipTable))
 	}
 
-	for face := 0; face < 6; face++ {
-		for mip := 0; mip < mipsPerFace; mip++ {
+	for face := range cubemapFaces {
+		for mip := range mipsPerFace {
 			idx := face*mipsPerFace + mip
 			mipInfo := mipTable[idx]
 

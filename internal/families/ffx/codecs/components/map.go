@@ -1,6 +1,7 @@
 package components
 
 import (
+	"maps"
 	"slices"
 	"sync"
 )
@@ -48,9 +49,7 @@ func (m *Map[K, V]) AddAll(entries map[K]V) {
 		return
 	}
 	m.ensureInit()
-	for k, v := range entries {
-		m.items[k] = v
-	}
+	maps.Copy(m.items, entries)
 }
 
 func (m *Map[K, V]) Remove(key K) {

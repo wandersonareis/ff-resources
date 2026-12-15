@@ -70,7 +70,7 @@ func TestBatchCycle(t *testing.T) {
 	// completo só aparece na transição (End publica forçado).
 	steps[0].Begin("", 0)
 	steps[0].SetTotal(301)
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		steps[0].Step("ev")
 	}
 	if snap := cap.last(); snap.Current != 0 || snap.Steps[0].State != StepRunning {
@@ -160,7 +160,7 @@ func TestBatchThrottle(t *testing.T) {
 	step := batch.Step("Arquivos")
 	step.Begin("", 100)
 	updates := cap.count("ProgressUpdate")
-	for i := 0; i < 100; i++ {
+	for range 100 {
 		step.Step("f")
 	}
 	if more := cap.count("ProgressUpdate") - updates; more > 5 {
@@ -183,7 +183,7 @@ func TestStepIssueCap(t *testing.T) {
 	batch := em.NewBatch("Lote")
 	step := batch.Step("Eventos")
 	step.Begin("", 20)
-	for i := 0; i < maxIssueToasts+5; i++ {
+	for range maxIssueToasts + 5 {
 		step.Issue("ev", "falha")
 	}
 	if warns != maxIssueToasts {
@@ -258,6 +258,7 @@ func TestNilSafety(t *testing.T) {
 		t.Fatal("OrNop(nil) deveria devolver o no-op")
 	}
 }
+
 // Ação medida por VOLUME: o backend conta bytes (repack do PSARC), o total é o
 // planejado e a unidade viaja no snapshot para o frontend formatar em GB.
 func TestStepAddCountsBytes(t *testing.T) {

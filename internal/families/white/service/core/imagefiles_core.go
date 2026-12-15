@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -60,10 +61,8 @@ func NormalizeImageVariant(part, variant string) (string, error) {
 	if v == "" || v == SourceNeutral {
 		return "", nil
 	}
-	for _, sigla := range parts.Get(part).Siglas() {
-		if v == sigla {
-			return v, nil
-		}
+	if slices.Contains(parts.Get(part).Siglas(), v) {
+		return v, nil
 	}
 	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
 }

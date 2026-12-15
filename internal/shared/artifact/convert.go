@@ -90,12 +90,12 @@ func canonicalConvertOutput(path, targetFormat, sourceLang, targetLang, platform
 	f, _ := Get(targetFormat)
 	ext := f.Extension()
 	stem := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	idx := strings.Index(stem, "_all_localizations")
-	if idx < 0 {
+	before, after, ok := strings.Cut(stem, "_all_localizations")
+	if !ok {
 		return fallback
 	}
-	head := stem[:idx]
-	tail := strings.TrimPrefix(stem[idx+len("_all_localizations"):], "_")
+	head := before
+	tail := strings.TrimPrefix(after, "_")
 	segs := []string{}
 	if tail != "" {
 		segs = strings.Split(tail, "_")
@@ -112,18 +112,19 @@ func canonicalConvertOutput(path, targetFormat, sourceLang, targetLang, platform
 	if err != nil {
 		return fallback
 	}
-	name := head + "_all_localizations" + pair
+	var name strings.Builder
+	name.WriteString(head + "_all_localizations" + pair)
 	for _, q := range segs {
 		if q != "" {
-			name += "_" + q
+			name.WriteString("_" + q)
 		}
 	}
 	if platform != "" {
 		if seg, perr := PlatformSegment(platform); perr == nil {
-			name += "_" + seg
+			name.WriteString("_" + seg)
 		}
 	}
-	return filepath.Join(filepath.Dir(path), name+ext)
+	return filepath.Join(filepath.Dir(path), name.String()+ext)
 }
 
 func isLangSeg(s string) bool {

@@ -24,8 +24,10 @@ import (
 const (
 	// VanmVertexStride é o tamanho de um vértice do quad.
 	VanmVertexStride = 28
+	// VanmQuadVerts é o nº de vértices de um quad de texto (retângulo).
+	VanmQuadVerts = 4
 	// VanmQuadSize é o tamanho dos 4 vértices de um quad.
-	VanmQuadSize = 4 * VanmVertexStride
+	VanmQuadSize = VanmQuadVerts * VanmVertexStride
 )
 
 // VanmVertex é um canto do quad, já com os offsets absolutos no arquivo.
@@ -40,16 +42,16 @@ type VanmVertex struct {
 
 // VanmQuad é um retângulo de texto mapeado numa textura vtex.
 type VanmQuad struct {
-	VanmName   string
+	VanmName    string
 	TextureName string // hash do vtex alvo, lido do registro vanm (offset 0xFC)
-	RecordOff  int // início do registro vanm no arquivo
-	QuadOff    int // início dos 4 vértices no arquivo
-	Verts      [4]VanmVertex
-	U0, V0     float64 // canto superior esquerdo
-	U1, V1     float64 // canto inferior direito
-	X0, Y0     float64 // caixa pos (tamanho na cena)
-	X1, Y1     float64
-	Outside    bool // UV fora de [0,1] — registrado degenerado (ex.: title_logo)
+	RecordOff   int    // início do registro vanm no arquivo
+	QuadOff     int    // início dos 4 vértices no arquivo
+	Verts       [4]VanmVertex
+	U0, V0      float64 // canto superior esquerdo
+	U1, V1      float64 // canto inferior direito
+	X0, Y0      float64 // caixa pos (tamanho na cena)
+	X1, Y1      float64
+	Outside     bool // UV fora de [0,1] — registrado degenerado (ex.: title_logo)
 }
 
 // UVBoxPixels devolve o retângulo em pixels da textura.
@@ -98,10 +100,7 @@ func FloatToHalf(v float64) uint16 {
 		sign, v = 0x8000, -v
 	}
 	if v < 6.103515625e-5 { // subnormal
-		n := uint16(math.Round(v / 6.103515625e-5))
-		if n > 0x3ff {
-			n = 0x3ff
-		}
+		n := min(uint16(math.Round(v/6.103515625e-5)), 0x3ff)
 		return sign | n
 	}
 	e := int(math.Floor(math.Log2(v)))
@@ -170,7 +169,7 @@ func ParseVanmQuads(data []byte, base, size int, name string) []VanmQuad {
 		start := base + rel
 		var q VanmQuad
 		ok := true
-		for k := 0; k < 4; k++ {
+		for k := range VanmQuadVerts {
 			o := start + k*VanmVertexStride
 			px, py := readPair(data, o)
 			u, v := readPair(data, o+12)

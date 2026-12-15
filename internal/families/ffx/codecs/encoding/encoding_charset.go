@@ -1,5 +1,7 @@
 package ffxencoding
 
+import "slices"
+
 import "ffresources/internal/families/ffx/profile/common"
 
 // localizationMap mapeia só os idiomas com tabela de encoding dedicada.
@@ -45,10 +47,8 @@ func GetCharsetForLanguage(languageCode string) string {
 // verdade), e o texto decodificava com o til do font us. O encode já usava
 // o bucket direto; só o decode re-resolvia.
 func ResolveCharset(localization string) string {
-	for _, cs := range common.Charsets {
-		if localization == cs {
-			return localization
-		}
+	if slices.Contains(common.Charsets, localization) {
+		return localization
 	}
 	return GetCharsetForLanguage(localization)
 }

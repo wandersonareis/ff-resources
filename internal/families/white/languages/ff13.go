@@ -11,6 +11,8 @@
 // arquivos (txtres_<code>.ztr) e nos artefatos.
 package languages
 
+import "slices"
+
 // FF13 é o catálogo canônico COMPLETO da trilogia, na ordem de exibição. O
 // inglês vem primeiro; ck/uk/ru são traduções comunitárias e continuam no
 // catálogo para reconhecer/referenciar os arquivos, mesmo quando não são
@@ -54,10 +56,5 @@ func IsSourceLanguage(code string) bool {
 	if sourceExcluded[code] {
 		return false
 	}
-	for _, l := range FF13 {
-		if l == code {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(FF13, code)
 }

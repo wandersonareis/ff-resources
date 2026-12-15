@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -71,11 +72,11 @@ func translateImageID(relSlash string) (id string, ok bool) {
 // a versão ativa.
 func translatedImageVersionMatches(rel string, version common.GameVersion) bool {
 	lower := strings.ToLower(filepath.ToSlash(rel))
-	idx := strings.Index(lower, ps3DataPrefix)
-	if idx < 0 {
+	before, _, ok := strings.Cut(lower, ps3DataPrefix)
+	if !ok {
 		return true
 	}
-	prefix := lower[:idx]
+	prefix := before
 	hasFFX := strings.Contains(prefix, "ffx_data/")
 	hasFFX2 := strings.Contains(prefix, "ffx-2_data/")
 	if !hasFFX && !hasFFX2 {
@@ -234,10 +235,7 @@ func scanTranslatedImages(root string, version common.GameVersion) ([]imageCandi
 	}
 
 	results := make([]imageCandidate, len(paths))
-	workers := runtime.NumCPU() * 4
-	if workers < 1 {
-		workers = 1
-	}
+	workers := max(runtime.NumCPU()*4, 1)
 	sem := make(chan struct{}, workers)
 	var wg sync.WaitGroup
 	for i, path := range paths {
@@ -423,10 +421,5 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 
 // containsString diz se a lista tem o valor.
 func containsString(list []string, want string) bool {
-	for _, v := range list {
-		if v == want {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(list, want)
 }

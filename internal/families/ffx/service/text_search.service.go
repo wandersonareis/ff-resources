@@ -17,6 +17,12 @@ import (
 // índice de conteúdo: abaixo disso quase tudo casa e o custo não compensa.
 const TextSearchMinQueryRunes = 2
 
+// textSearchAttempts são as passadas da busca por um slot corrente: a 2ª
+// só roda depois de descartar um índice obsoleto (arquivos mudaram entre
+// a montagem e a consulta); persistindo obsoleto, a busca falha pedindo
+// nova tentativa em vez de loopar.
+const textSearchAttempts = 2
+
 // TextSearchFreshCheckInterval limita a REVALIDAÇÃO do índice por versão
 // entre consultas: o isFresh dá stat em todos os arquivos indexados, então
 // consulta repetida reaproveita o último veredito. Escritas do app chamam
@@ -74,7 +80,7 @@ func (s *MetadataService) SearchText(version common.GameVersion, query string) (
 		return TextSearchResponse{}, nil
 	}
 
-	for attempt := 0; attempt < 2; attempt++ {
+	for range textSearchAttempts {
 		slot, err := s.textSearchSlot(version)
 		if err != nil {
 			return TextSearchResponse{}, err

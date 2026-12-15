@@ -88,8 +88,8 @@ func ControlTagDiff(orig, have string) []TagIssue {
 // firstSegment devolve o primeiro segmento de uma tag (antes de ':'): em
 // "ICON:01:02" → "ICON", em "PAUSE" → "PAUSE".
 func firstSegment(cmd string) string {
-	if i := strings.IndexByte(cmd, ':'); i >= 0 {
-		return cmd[:i]
+	if before, _, ok := strings.Cut(cmd, ":"); ok {
+		return before
 	}
 	return cmd
 }

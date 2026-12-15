@@ -63,6 +63,11 @@ type Config struct {
 // 2 = exports/ único (sem edits/ por plataforma), plataforma no nome.
 const CurrentLayoutVersion = 2
 
+// findUpMaxLevels limita a busca do arquivo de config subindo pastas: 8
+// níveis bastam para sair de subpastas fundas do repo/app (ex.:
+// apps/<app>/frontend/...) até a raiz, sem varrer até a raiz do disco.
+const findUpMaxLevels = 8
+
 // Placeholder devolve a config inicial (sem caminhos reais): serve para o
 // arquivo ser criado na primeira execução.
 func Placeholder() *Config {
@@ -98,13 +103,13 @@ func ResolvePath() string {
 	return ""
 }
 
-// findUp procura o arquivo subindo a partir de start (no máximo 8 níveis).
+// findUp procura o arquivo subindo a partir de start (no máximo findUpMaxLevels níveis).
 func findUp(name, start string) string {
 	dir, err := filepath.Abs(start)
 	if err != nil {
 		return ""
 	}
-	for i := 0; i < 8; i++ {
+	for range findUpMaxLevels {
 		candidate := filepath.Join(dir, name)
 		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
 			return candidate

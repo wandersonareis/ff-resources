@@ -42,6 +42,7 @@ package services
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -515,9 +516,7 @@ func mergeImportUs(store dto.Collection, matched map[string][]rowPair) dto.Colle
 			if ir, ok := byStore[binaryRowKey(r)]; ok {
 				if t := usText(ir); !isBlankText(t) {
 					text := make(map[string]string, len(r.Text)+1)
-					for k, v := range r.Text {
-						text[k] = v
-					}
+					maps.Copy(text, r.Text)
 					text[common.DefaultLocalization] = t
 					nr.Text = text
 				}

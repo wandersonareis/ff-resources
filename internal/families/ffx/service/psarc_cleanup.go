@@ -107,7 +107,7 @@ func nonUSRemovable(rel string) bool {
 	default:
 		return false
 	}
-	for _, seg := range strings.Split(rel, "/") {
+	for seg := range strings.SplitSeq(rel, "/") {
 		if loc, ok := localizationFromRoot(seg); ok && loc != common.DefaultLocalization {
 			return true
 		}

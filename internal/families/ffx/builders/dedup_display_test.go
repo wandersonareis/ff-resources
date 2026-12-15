@@ -1,6 +1,7 @@
 package builders_test
 
 import (
+	"maps"
 	"testing"
 
 	"ffresources/internal/families/ffx/builders"
@@ -18,14 +19,10 @@ func rawOf(index int, us string, other map[string]string) dto.TextRow {
 // withOriginal), Text = mods-first e Original = data/.
 func mergedOf(index int, originalUS, textUS string, other map[string]string) dto.TextRow {
 	text := make(map[string]string, len(other)+2)
-	for lang, v := range other {
-		text[lang] = v
-	}
+	maps.Copy(text, other)
 	text[common.DefaultLocalization] = textUS
 	orig := make(map[string]string, len(text))
-	for lang, v := range text {
-		orig[lang] = v
-	}
+	maps.Copy(orig, text)
 	orig[common.DefaultLocalization] = originalUS
 	return dto.TextRow{
 		Index:    index,

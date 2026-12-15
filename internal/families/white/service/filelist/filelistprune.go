@@ -2,6 +2,7 @@ package filelist
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
@@ -22,12 +23,7 @@ var keyDatPattern = regexp.MustCompile(`^sys/dlc/key/key\d{8}\.dat$`)
 
 func IsKnownKeyOnlyFilelist(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(BaseName(name)))
-	for _, known := range keyOnlyFilelists {
-		if n == known {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(keyOnlyFilelists, n)
 }
 
 func IsKeyDatPath(p string) bool {

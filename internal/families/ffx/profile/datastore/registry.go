@@ -1,8 +1,8 @@
 package datastore
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/components"
+	"ffresources/internal/families/ffx/profile/common"
 	"sort"
 	"sync"
 )
@@ -24,7 +24,7 @@ type GlobalDataStore struct {
 	// objects guarda os object files por versão e chave canônica
 	// (version/patternPath, ex: FileLayout.Key), igual a macros/events.
 	objects map[common.GameVersion]map[string]components.IList[IGlobalLocalizedTextObject]
-	lists   map[string]interface{} // Para armazenar IList[T] genéricos
+	lists   map[string]any // Para armazenar IList[T] genéricos
 }
 
 func newGlobalDataStore() *GlobalDataStore {

@@ -33,12 +33,12 @@ func ReadTxt(data []byte) ([]string, []string, error) {
 	ids := make([]string, 0, len(lines))
 	texts := make([]string, 0, len(lines))
 	for i, line := range lines {
-		idx := bytes.Index(line, []byte(txtSeparator))
-		if idx < 0 {
+		before, after, ok := bytes.Cut(line, []byte(txtSeparator))
+		if !ok {
 			return nil, nil, fmt.Errorf("ztr: linha %d sem separador %q", i+1, txtSeparator)
 		}
-		ids = append(ids, string(line[:idx]))
-		texts = append(texts, string(line[idx+len(txtSeparator):]))
+		ids = append(ids, string(before))
+		texts = append(texts, string(after))
 	}
 	return ids, texts, nil
 }

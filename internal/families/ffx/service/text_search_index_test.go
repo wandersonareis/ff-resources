@@ -13,7 +13,7 @@ import (
 // exercitar o corte de payload e o snippet sem fixture de jogo.
 func buildTestIndex(files int) textSearchIndex {
 	index := textSearchIndex{}
-	for i := 0; i < files; i++ {
+	for i := range files {
 		id := fmt.Sprintf("file%03d", i)
 		row := newIndexedTextRow(i, "name", "xx match "+id+" "+strings.Repeat("pad ", 40)+"fim", "")
 		index.files = append(index.files, indexedTextFile{kind: KindEvents, id: id, rows: []indexedTextRow{row}})

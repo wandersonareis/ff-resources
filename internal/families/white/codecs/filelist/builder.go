@@ -66,7 +66,7 @@ func (c *Collection) buildPlaintext() ([]byte, error) {
 	}
 	builds := make([]chunkBuild, chunkCount)
 
-	for i := 0; i < chunkCount; i++ {
+	for i := range chunkCount {
 		ch := &c.Chunks[i]
 		var data []byte
 		infos := make([]uint16, len(ch.Entries))
@@ -99,7 +99,7 @@ func (c *Collection) buildPlaintext() ([]byte, error) {
 	// Tabela de entradas.
 	entries := make([]byte, fileCount*8)
 	ep := 0
-	for i := 0; i < chunkCount; i++ {
+	for i := range chunkCount {
 		for j := range c.Chunks[i].Entries {
 			e := &c.Chunks[i].Entries[j]
 			binary.LittleEndian.PutUint32(entries[ep:], e.FileCode)
@@ -124,7 +124,7 @@ func (c *Collection) buildPlaintext() ([]byte, error) {
 	// Tabela de informações dos chunks.
 	chunkInfo := make([]byte, chunkCount*12)
 	var chunkPos uint32
-	for i := 0; i < chunkCount; i++ {
+	for i := range chunkCount {
 		b := builds[i]
 		binary.LittleEndian.PutUint32(chunkInfo[i*12+0:], uint32(len(b.data)))
 		binary.LittleEndian.PutUint32(chunkInfo[i*12+4:], uint32(len(b.cmp)))
@@ -134,7 +134,7 @@ func (c *Collection) buildPlaintext() ([]byte, error) {
 	out = append(out, chunkInfo...)
 
 	// Dados comprimidos dos chunks.
-	for i := 0; i < chunkCount; i++ {
+	for i := range chunkCount {
 		out = append(out, builds[i].cmp...)
 	}
 

@@ -63,10 +63,7 @@ func montarVbfSintetico(t *testing.T, path string, files map[string][]byte) {
 		data := files[n]
 		e := ent{name: n, size: uint64(len(data)), start: blockIx}
 		for pos := 0; pos < len(data); {
-			end := pos + blockSize
-			if end > len(data) {
-				end = len(data)
-			}
+			end := min(pos+blockSize, len(data))
 			chunk := data[pos:end]
 			var stored []byte
 			var sz uint16

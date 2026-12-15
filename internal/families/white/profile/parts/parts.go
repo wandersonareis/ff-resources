@@ -9,6 +9,7 @@ package parts
 
 import (
 	"path/filepath"
+	"slices"
 	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
@@ -101,12 +102,7 @@ func Kinds(id string) []string {
 // no conjunto servido. Fica em um helper para as parts não repetirem o
 // switch — só o CONJUNTO muda entre elas.
 func hasKinds(kind string, served ...string) bool {
-	for _, k := range served {
-		if kind == k {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(served, kind)
 }
 
 // HasTextKind diz se a part TEM o kind (usado pela lista de kinds e pelo

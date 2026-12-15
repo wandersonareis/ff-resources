@@ -5,8 +5,8 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // RebuildHelpBinary reconstrói o binário .sps2 a partir do arquivo carregado.
@@ -100,7 +100,7 @@ func shiftPageRecordOffsets(pages []byte, pageCount, delta int) []byte {
 	}
 	out := make([]byte, len(pages))
 	copy(out, pages)
-	for r := 0; r < pageCount; r++ {
+	for r := range pageCount {
 		off := binary.LittleEndian.Uint32(out[r*8:])
 		binary.LittleEndian.PutUint32(out[r*8:], off+uint32(delta))
 	}

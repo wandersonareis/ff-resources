@@ -347,7 +347,7 @@ func parseLE(data []byte, headerSize int, platform string) (*Texture, error) {
 	instBase := uint64(headerSize) + nsSize
 	var textureInstanceStart uint64
 	found := false
-	for i := uint64(0); i < instCount; i++ {
+	for i := range instCount {
 		off := instBase + i*instanceDescLen
 		classID, err := le32(data, off+instanceOffClassID)
 		if err != nil {

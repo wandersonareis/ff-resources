@@ -5,6 +5,7 @@ import (
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -410,12 +411,10 @@ func TestBulkPreviewArtifactsAndChangedTexts(t *testing.T) {
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"},
 	)
-	for k, v := range textUnitCollection(unitB, "part1",
+	maps.Copy(c, textUnitCollection(unitB, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hello"},
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "World"},
-	) {
-		c[k] = v
-	}
+	))
 	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), c)
 
 	got, err := (&TextService{}).PreviewBulkImport("part1", BulkModeTextImage, "json")

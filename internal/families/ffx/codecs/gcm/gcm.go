@@ -138,10 +138,7 @@ func Parse(data []byte) (*Texture, error) {
 	}
 	dataOffset := len(data) - vram
 
-	limit := dataOffset
-	if limit > 512<<10 {
-		limit = 512 << 10
-	}
+	limit := min(dataOffset, 512<<10)
 	for i := HeaderSize; i+16 <= limit; i++ {
 		f := data[i]
 		idx := f & formatMask
@@ -189,7 +186,7 @@ func Parse(data []byte) (*Texture, error) {
 // chainSize devolve o tamanho somado da cadeia de mips (sem padding).
 func chainSize(w, h, levels uint32, bpp float64) float64 {
 	total := 0.0
-	for k := uint32(0); k < levels; k++ {
+	for range levels {
 		total += float64(w*h) * bpp
 		if w > 1 {
 			w >>= 1
@@ -218,7 +215,7 @@ func (t *Texture) Unswizzled() []byte {
 	}
 	off := 0
 	w, h, levels := int(t.Width), int(t.Height), int(t.MipLevels)
-	for k := 0; k < levels; k++ {
+	for range levels {
 		size := w * h * bpp
 		if off+size > len(out) {
 			break
@@ -265,8 +262,8 @@ func MortonUnswizzle(data []byte, w, h, bpp int) []byte {
 		copy(out, data)
 		return out
 	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			src := MortonIndex(x, y) * bpp
 			dst := (y*w + x) * bpp
 			copy(out[dst:dst+bpp], data[src:src+bpp])
@@ -282,8 +279,8 @@ func MortonSwizzle(data []byte, w, h, bpp int) []byte {
 		copy(out, data)
 		return out
 	}
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
+	for y := range h {
+		for x := range w {
 			dst := MortonIndex(x, y) * bpp
 			src := (y*w + x) * bpp
 			copy(out[dst:dst+bpp], data[src:src+bpp])

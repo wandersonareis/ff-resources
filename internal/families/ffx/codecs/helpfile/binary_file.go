@@ -281,7 +281,7 @@ func ReadHelpBinary(data []byte, name, localization string, version common.GameV
 	}
 
 	f.Pointers = make([]uint32, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		f.Pointers[i] = binary.LittleEndian.Uint32(data[int(f.PtrTableOff)+i*4:])
 	}
 	for i, p := range f.Pointers {
@@ -300,7 +300,7 @@ func ReadHelpBinary(data []byte, name, localization string, version common.GameV
 	}
 
 	f.Segments = make([]*HelpSegment, count)
-	for i := 0; i < count; i++ {
+	for i := range count {
 		from := int(f.Pointers[i])
 		to := int(f.TextEnd)
 		if i < count-1 {

@@ -4,6 +4,7 @@ import (
 	ffxpaths "ffresources/internal/families/ffx/artifactpaths"
 	ffxmetadata "ffresources/internal/families/ffx/profile/metadata"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -455,11 +456,11 @@ func (s *MetadataService) resolvePath(q string) (string, string, bool, error) {
 
 // localizationPatternFromPath extrai o trecho após ffx_ps2/<v>/master/new_*pc/.
 func localizationPatternFromPath(slashAbs string) (string, bool) {
-	idx := strings.Index(slashAbs, "/master/")
-	if idx < 0 {
+	_, after, ok := strings.Cut(slashAbs, "/master/")
+	if !ok {
 		return "", false
 	}
-	rest := strings.Trim(slashAbs[idx+len("/master/"):], "/")
+	rest := strings.Trim(after, "/")
 	segs := strings.Split(rest, "/")
 	if len(segs) < 2 || !strings.HasPrefix(segs[0], "new_") {
 		return "", false
@@ -955,12 +956,8 @@ func applyObjectsCollection(version common.GameVersion, c dto.Collection) error 
 // no estado (a próxima carga pegaria um dicionário pela metade).
 func applyMacroCollection(version common.GameVersion, full, c, original dto.Collection) error {
 	base := make(dto.Collection, len(full)+len(c))
-	for id, entry := range full {
-		base[id] = entry
-	}
-	for id, entry := range c {
-		base[id] = entry
-	}
+	maps.Copy(base, full)
+	maps.Copy(base, c)
 	pruned, report, err := builders.PruneNotInOriginal(base, original)
 	if err != nil {
 		return err
@@ -1587,9 +1584,7 @@ func (s *MetadataService) buildObjectsCollection(version common.GameVersion, ids
 			common.LogVerbose("skip chunkmap %s: %v", key, cerr)
 			continue
 		}
-		for k, v := range c {
-			out[k] = v
-		}
+		maps.Copy(out, c)
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no objects with text data found")

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"ffresources/internal/families/white/profile/config"
@@ -28,10 +29,8 @@ func NormalizeSourceVariant(part, variant string) (string, error) {
 		return SourceNeutral, nil
 	}
 	p := parts.Get(part)
-	for _, sigla := range p.Siglas() {
-		if v == sigla {
-			return v, nil
-		}
+	if slices.Contains(p.Siglas(), v) {
+		return v, nil
 	}
 	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
 }

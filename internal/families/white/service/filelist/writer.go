@@ -31,6 +31,7 @@ import (
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -1150,8 +1151,8 @@ type insertManifest struct {
 	Version   int                            `json:"version"`
 	PackageID string                         `json:"package_id,omitempty"`
 	Status    string                         `json:"status,omitempty"`
-	CreatedAt time.Time                      `json:"created_at,omitempty"`
-	UpdatedAt time.Time                      `json:"updated_at,omitempty"`
+	CreatedAt time.Time                      `json:"created_at"`
+	UpdatedAt time.Time                      `json:"updated_at"`
 	Bins      map[string]int64               `json:"bins"`
 	BinLast   map[string]int64               `json:"bin_last_size,omitempty"`
 	BinMod    map[string]int64               `json:"bin_last_mod_unix,omitempty"`
@@ -1304,9 +1305,7 @@ func reconcilePendingManifest(part string, man *insertManifest) {
 			}
 			man.State[p] = st
 		}
-		for bin, size := range man.Pending.Bins {
-			man.BinLast[bin] = size
-		}
+		maps.Copy(man.BinLast, man.Pending.Bins)
 	}
 	man.Pending = nil
 }

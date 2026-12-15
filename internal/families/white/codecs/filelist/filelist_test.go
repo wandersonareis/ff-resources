@@ -25,7 +25,6 @@ var goldenCases = []goldenCase{
 // criptografia contra arquivos gerados pelo WhiteBinTools original.
 func TestGoldenJSON(t *testing.T) {
 	for _, tc := range goldenCases {
-		tc := tc
 		t.Run(tc.file, func(t *testing.T) {
 			golden, err := os.ReadFile(filepath.Join("testdata", tc.file))
 			if err != nil {
@@ -93,7 +92,6 @@ func TestRealFilelists(t *testing.T) {
 	}
 
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			data, err := os.ReadFile(tc.path)
 			if err != nil {

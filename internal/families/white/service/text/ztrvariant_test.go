@@ -80,10 +80,7 @@ func peekString(raw []byte, off uint32) string {
 	if int(off) >= len(raw) {
 		return ""
 	}
-	end := int(off) + 24
-	if end > len(raw) {
-		end = len(raw)
-	}
+	end := min(int(off)+24, len(raw))
 	b := raw[off:end]
 	for i, c := range b {
 		if c == 0 {

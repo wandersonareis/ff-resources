@@ -20,16 +20,7 @@ import (
 const maxValidationWorkers = 8
 
 func validationWorkers(n int) int {
-	w := runtime.GOMAXPROCS(0)
-	if w > maxValidationWorkers {
-		w = maxValidationWorkers
-	}
-	if w < 1 {
-		w = 1
-	}
-	if n < w {
-		w = n
-	}
+	w := min(n, max(min(runtime.GOMAXPROCS(0), maxValidationWorkers), 1))
 	return w
 }
 
@@ -40,7 +31,7 @@ func RunFileWorkers(n int, fn func(i int)) {
 	}
 	workers := validationWorkers(n)
 	if workers <= 1 {
-		for i := 0; i < n; i++ {
+		for i := range n {
 			fn(i)
 		}
 		return
@@ -48,7 +39,7 @@ func RunFileWorkers(n int, fn func(i int)) {
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	wg.Add(workers)
-	for w := 0; w < workers; w++ {
+	for range workers {
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
@@ -56,7 +47,7 @@ func RunFileWorkers(n int, fn func(i int)) {
 			}
 		}()
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		jobs <- i
 	}
 	close(jobs)

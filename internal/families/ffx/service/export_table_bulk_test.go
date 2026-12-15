@@ -490,12 +490,9 @@ func modsBinFiles(t *testing.T) []string {
 // byteDiffPositions devolve as posições em que a e b divergem (mesmo
 // comprimento conferido pelo chamador).
 func byteDiffPositions(a, b []byte) []int {
-	n := len(a)
-	if len(b) < n {
-		n = len(b)
-	}
+	n := min(len(b), len(a))
 	var diffs []int
-	for i := 0; i < n; i++ {
+	for i := range n {
 		if a[i] != b[i] {
 			diffs = append(diffs, i)
 		}

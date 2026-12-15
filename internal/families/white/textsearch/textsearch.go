@@ -45,11 +45,11 @@ func Snippet(original, query string) (before, hit, after string) {
 		return "", "", ""
 	}
 	folded, origins := FoldOffsets(original)
-	pos := strings.Index(folded, query)
-	if pos < 0 {
+	before0, _, ok := strings.Cut(folded, query)
+	if !ok {
 		return "", "", ""
 	}
-	foldedRuneStart := utf8.RuneCountInString(folded[:pos])
+	foldedRuneStart := utf8.RuneCountInString(before0)
 	queryRunes := utf8.RuneCountInString(query)
 	if foldedRuneStart >= len(origins) || foldedRuneStart+queryRunes > len(origins) {
 		return "", "", ""
@@ -63,14 +63,8 @@ func Snippet(original, query string) (before, hit, after string) {
 	if hitEnd > len(origRunes) {
 		hitEnd = len(origRunes)
 	}
-	start := hitStart - SnippetContext
-	if start < 0 {
-		start = 0
-	}
-	tail := hitEnd + SnippetContext
-	if tail > len(origRunes) {
-		tail = len(origRunes)
-	}
+	start := max(hitStart-SnippetContext, 0)
+	tail := min(hitEnd+SnippetContext, len(origRunes))
 	before = string(origRunes[start:hitStart])
 	if start > 0 {
 		before = "…" + before

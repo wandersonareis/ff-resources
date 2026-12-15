@@ -83,10 +83,7 @@ func checkZeros(a *Archive, off, n uint64) error {
 	const chunk = 1 << 20
 	buf := make([]byte, chunk)
 	for n > 0 {
-		size := uint64(chunk)
-		if n < size {
-			size = n
-		}
+		size := min(n, uint64(chunk))
 		if _, err := a.f.ReadAt(buf[:size], int64(off)); err != nil {
 			return err
 		}

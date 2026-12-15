@@ -51,10 +51,7 @@ func snippet(text string) string {
 	if len(runes) == 0 {
 		return ""
 	}
-	max := 24
-	if len(runes) < max {
-		max = len(runes)
-	}
+	max := min(len(runes), 24)
 	return string(runes[:max])
 }
 
@@ -132,17 +129,11 @@ func parallelFor(n int, fn func(i int)) {
 	if n <= 0 {
 		return
 	}
-	workers := diagWorkers
-	if workers > n {
-		workers = n
-	}
-	if workers < 1 {
-		workers = 1
-	}
+	workers := max(min(diagWorkers, n), 1)
 	jobs := make(chan int)
 	var wg sync.WaitGroup
 	wg.Add(workers)
-	for w := 0; w < workers; w++ {
+	for range workers {
 		go func() {
 			defer wg.Done()
 			for i := range jobs {
@@ -150,7 +141,7 @@ func parallelFor(n int, fn func(i int)) {
 			}
 		}()
 	}
-	for i := 0; i < n; i++ {
+	for i := range n {
 		jobs <- i
 	}
 	close(jobs)

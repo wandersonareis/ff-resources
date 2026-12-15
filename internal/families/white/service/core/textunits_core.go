@@ -12,18 +12,14 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 )
 
 // IsUnitLang diz se o codigo e um idioma do catalogo.
 func IsUnitLang(code string) bool {
-	for _, l := range UnitLangs {
-		if l == code {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(UnitLangs, code)
 }
 
 // LangRank ordena os idiomas na ordem do catalogo (us primeiro).

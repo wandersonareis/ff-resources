@@ -102,7 +102,7 @@ func Detect(header []string) (Version, error) {
 }
 
 func headerMatches(got, want []string) bool {
-	for i := 0; i < len(want); i++ {
+	for i := range want {
 		if strings.TrimSpace(got[i]) != want[i] {
 			return false
 		}

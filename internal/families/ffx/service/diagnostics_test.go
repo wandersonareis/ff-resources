@@ -108,7 +108,7 @@ func TestTreeDiagCountsParallelDeterministic(t *testing.T) {
 	// INVENTÁRIO, que deve ser idêntico com 1 ou N workers.
 	normalize := func(s string) string {
 		var kept []string
-		for _, line := range strings.Split(s, "\n") {
+		for line := range strings.SplitSeq(s, "\n") {
 			if strings.Contains(line, `"events loaded:`) {
 				continue
 			}

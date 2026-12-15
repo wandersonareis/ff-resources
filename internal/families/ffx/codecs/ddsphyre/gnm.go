@@ -16,6 +16,10 @@ import "fmt"
 // gnmTile é o lado do tile em elementos (8×8).
 const gnmTile = 8
 
+// mortonBitsPerAxis são os bits por eixo do índice Z-order do tile 8×8:
+// 2^3 = 8 elementos por lado, 3 bits por eixo (6 bits no total do índice).
+const mortonBitsPerAxis = 3
+
 // gnmElement descreve o elemento endereçável do formato: dimensões em texels
 // que ele cobre e tamanho em bytes.
 func gnmElement(format string) (blockW, blockH, size int, ok bool) {
@@ -35,7 +39,7 @@ func gnmElement(format string) (blockW, blockH, size int, ok bool) {
 
 // morton2D devolve (x,y) do índice Z-order para a grade 8×8 (6 bits).
 func morton2D(idx int) (x, y int) {
-	for b := 0; b < 3; b++ {
+	for b := range mortonBitsPerAxis {
 		x |= ((idx >> (2 * b)) & 1) << b
 		y |= ((idx >> (2*b + 1)) & 1) << b
 	}
@@ -83,11 +87,11 @@ func forEachGnmElement(gw, gh int, fn func(linear, stream int)) {
 	tilesX := (gw + gnmTile - 1) / gnmTile
 	tilesY := (gh + gnmTile - 1) / gnmTile
 	stream := 0
-	for ty := 0; ty < tilesY; ty++ {
-		for tx := 0; tx < tilesX; tx++ {
+	for ty := range tilesY {
+		for tx := range tilesX {
 			tw := min(gnmTile, gw-tx*gnmTile)
 			th := min(gnmTile, gh-ty*gnmTile)
-			for m := 0; m < gnmTile*gnmTile; m++ {
+			for m := range gnmTile * gnmTile {
 				x, y := morton2D(m)
 				if x >= tw || y >= th {
 					continue

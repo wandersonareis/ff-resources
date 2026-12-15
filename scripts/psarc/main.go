@@ -150,7 +150,7 @@ func cmdBuild(args []string) {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
-		top := strings.SplitN(strings.ToLower(rel), "/", 2)[0]
+		top, _, _ := strings.Cut(strings.ToLower(rel), "/")
 		switch top {
 		case "ffx_ps2", "ffx_data", "ffx-2_data":
 		default:
@@ -272,7 +272,7 @@ func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[str
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
-		top := strings.SplitN(strings.ToLower(rel), "/", 2)[0]
+		top, _, _ := strings.Cut(strings.ToLower(rel), "/")
 		switch top {
 		case "ffx_ps2", "ffx_data", "ffx-2_data":
 		default:
@@ -373,7 +373,7 @@ func cmdBuildSet(args []string) {
 		return
 	}
 	res, err := set.BuildSet(replacements, *out, psarc.SetBuildOptions{
-		BuildOptions:  psarc.BuildOptions{Verify: *verify, VerifyDeep: *deep},
+		Verify: *verify, VerifyDeep: *deep,
 		CopyUntouched: !*onlyChanged,
 	})
 	if err != nil {

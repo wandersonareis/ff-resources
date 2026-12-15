@@ -37,8 +37,8 @@ func (part2) PairKey(fileName string) (string, bool) {
 	case strings.HasPrefix(n, "white"):
 		n = cutPrefix(n, "white")
 		// white_img2a/white_imga -> 2a/a; white_z0093u_img -> z0093u.
-		if strings.HasPrefix(n, "img") {
-			n = strings.TrimPrefix(n, "img")
+		if after, ok := strings.CutPrefix(n, "img"); ok {
+			n = after
 		}
 		n = strings.TrimSuffix(n, "_img2")
 		n = strings.TrimSuffix(n, "_img")

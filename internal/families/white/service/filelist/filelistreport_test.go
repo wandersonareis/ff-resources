@@ -16,7 +16,6 @@ import (
 // varredura de índices não alcançou.
 func TestUnpairedWhiteBins(t *testing.T) {
 	for _, part := range []string{"part1", "part2", "part3"} {
-		part := part
 		t.Run(part, func(t *testing.T) {
 			servicetest.TestGameRoot(t, part)
 			p := parts.Get(part)

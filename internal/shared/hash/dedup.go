@@ -1,5 +1,7 @@
 package hash
 
+import "slices"
+
 import "unicode/utf8"
 
 // MinDedupRunes é o tamanho mínimo (em runes) do TEXTO VISÍVEL para um texto
@@ -119,10 +121,8 @@ func lastIndexRune(r []rune, from, to int, q rune) int {
 // containsRune informa se algum dos runes qs aparece em r[from:to).
 func containsRune(r []rune, from, to int, qs ...rune) bool {
 	for i := from; i < to; i++ {
-		for _, q := range qs {
-			if r[i] == q {
-				return true
-			}
+		if slices.Contains(qs, r[i]) {
+			return true
 		}
 	}
 	return false

@@ -11,7 +11,6 @@ import (
 func TestFilelistRootsAllParts(t *testing.T) {
 	var svc FilelistService
 	for _, part := range []string{"part1", "part2", "part3"} {
-		part := part
 		t.Run(part, func(t *testing.T) {
 			servicetest.TestGameRoot(t, part)
 			roots, err := svc.ListFilelistRoots(part)

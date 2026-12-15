@@ -623,17 +623,17 @@ func TestV2LanguageOrderAlphabeticalTargetLast(t *testing.T) {
 		t.Fatalf("Marshal: %v", err)
 	}
 	var got []string
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		const prefix = "ev001:0:"
 		if !strings.HasPrefix(line, prefix) {
 			continue
 		}
 		rest := strings.TrimPrefix(line, prefix)
-		end := strings.Index(rest, "║")
-		if end < 0 {
+		before, _, ok := strings.Cut(rest, "║")
+		if !ok {
 			t.Fatalf("linha sem separador: %q", line)
 		}
-		got = append(got, rest[:end])
+		got = append(got, before)
 	}
 	want := []string{"ch", "fr", "sp", "us", "br"}
 	if !reflect.DeepEqual(got, want) {

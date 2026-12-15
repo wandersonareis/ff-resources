@@ -17,7 +17,7 @@ func records(t *testing.T, dir string) []map[string]any {
 	t.Helper()
 	raw := appLogContent(t, dir)
 	var out []map[string]any
-	for _, line := range strings.Split(raw, "\n") {
+	for line := range strings.SplitSeq(raw, "\n") {
 		if line == "" {
 			continue
 		}

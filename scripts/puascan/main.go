@@ -13,13 +13,13 @@ import (
 	"sort"
 	"strings"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
-	"ffresources/internal/families/ffx/codecs/reader"
-	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/objectsfile/weaponnames"
+	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/profile/interactions"
 )
 
@@ -70,10 +70,7 @@ func main() {
 			total++
 			if example[code] == "" {
 				i := strings.Index(text, m[0])
-				end := i + len(m[0]) + 40
-				if end > len(text) {
-					end = len(text)
-				}
+				end := min(i+len(m[0])+40, len(text))
 				example[code] = fmt.Sprintf("%s | …%s…", where, text[max(0, i-30):end])
 			}
 		}
@@ -140,11 +137,4 @@ func main() {
 	for _, code := range codes {
 		fmt.Printf("  {PUA:%s} × %d  ex.: %s\n", code, counts[code], example[code])
 	}
-}
-
-func max(a, b int) int {
-	if a > b {
-		return a
-	}
-	return b
 }
