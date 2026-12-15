@@ -20,6 +20,10 @@ func ArtifactOptions(langs []string) formatters.Options {
 		StrictSource:        true,
 		CheckWrite:          CheckWritablePath,
 		ReservedKeyPrefixes: []string{"ffx", "ffx2", "lastmiss", "eternalcalm"},
+		// Guarda de app das ferramentas avulsas (separar/unir, dedupe):
+		// artefato cuja Metadata.Key não começa com um destes é de
+		// outro app e é ignorado. O conversor limpa o campo.
+		ArtifactKeyPrefixes: []string{"ffx", "ffx2", "lastmiss", "eternalcalm"},
 		Platform:            CurrentPlatform().String(),
 	}
 }

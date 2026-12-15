@@ -126,6 +126,14 @@ export const ff13Api: GameApi = {
     convert.PreviewConvertBatch(paths, targetFormat, disableDedup, platform),
   convertBatch: (paths, targetFormat, disableDedup, platform, overwrite) =>
     convert.ConvertBatch(paths, targetFormat, disableDedup, platform, overwrite),
+  previewSplitArtifacts: (paths, upgrade, disableDedup, platform) =>
+    convert.PreviewSplitArtifacts(paths, upgrade, disableDedup, platform),
+  splitArtifacts: (paths, upgrade, disableDedup, platform, overwrite) =>
+    convert.SplitArtifacts(paths, upgrade, disableDedup, platform, overwrite),
+  previewJoinArtifacts: (paths, upgrade, disableDedup, platform, outputName) =>
+    convert.PreviewJoinArtifacts(paths, upgrade, disableDedup, platform, outputName),
+  joinArtifacts: (paths, upgrade, disableDedup, platform, outputName, overwrite) =>
+    convert.JoinArtifacts(paths, upgrade, disableDedup, platform, outputName, overwrite),
   previewPopulateData: (part, platform) =>
     populate.PreviewPopulateData(part ?? 'part1', platform ?? ''),
   populateData: (part, platform) => populate.PopulateData(part ?? 'part1', platform ?? ''),

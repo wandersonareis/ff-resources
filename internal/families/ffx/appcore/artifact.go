@@ -15,9 +15,12 @@ package appcore
 import (
 	"context"
 	"fmt"
-	"os"
+	"path/filepath"
+	"strings"
 
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/artifact"
+	"ffresources/internal/shared/dto"
 )
 
 // ArtifactRequest é o pedido dedupe/dupe (um artefato por chamada — o menu
@@ -27,6 +30,25 @@ type ArtifactRequest struct {
 	Path string
 	// Langs filtra os idiomas (nil/vazio = todos).
 	Langs []string
+	// WriteVersion é a gramática de saída pedida: 0 = manter a da
+	// entrada (v2 fica v2, v3 fica v3, v1 sobe para a atual — a
+	// política das ferramentas avulsas); 2 ou 3 explícito nunca
+	// rebaixa abaixo da mantida.
+	WriteVersion int
+}
+
+// ArtifactProbe é a leitura prévia do atalho dedupe/dupe: o menu usa
+// para o aviso de incompatibilidade (outro app) e para a escolha de
+// versão ANTES de gravar.
+type ArtifactProbe struct {
+	// Format é o formato detectado (extensão), "" quando mismatch.
+	Format      string
+	FromVersion int
+	Compatible  bool
+	// Mismatch/Reason: arquivo que o atalho não atende (formato fora
+	// de .json/.strings, ilegível, sem entradas).
+	Mismatch bool
+	Reason   string
 }
 
 // DedupeArtifact colapsa textos repetidos do artefato em refs "$hash".
@@ -41,8 +63,73 @@ func DupeArtifact(ctx context.Context, req ArtifactRequest) (FileOutcome, error)
 	return artifactOp(ctx, req, PrefixDupe, "dupe")
 }
 
+// dedupeRead é a leitura comum do atalho (probe e execução): detecta,
+// lê com o perfil do app (guarda de prefixos + identidade) e devolve o
+// par declarado no documento quando há. mismatch != "" = o atalho não
+// atende o arquivo (o motivo vai para o diálogo). O parse EXPANDE as
+// refs "$hash" atuais pela tabela do próprio arquivo — a Collection é
+// sempre texto completo, não importa o estado do artefato escolhido.
+func dedupeRead(path string) (dto.Collection, formatters.DocumentInfo, formatters.Options, string) {
+	opts := common.ArtifactOptions(nil)
+	opts.StrictSource = false
+	opts.CheckWrite = nil
+	d, err := DetectFile(path)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, opts, err.Error()
+	}
+	if d.Format != FormatArtifactJSON && d.Format != FormatArtifactStrings {
+		return nil, formatters.DocumentInfo{}, opts, Incompatible(path, "artefato .json ou .strings", d.Format.String(),
+			"operação dedupe só roda em artefato de texto").Error()
+	}
+	rf, ok := formatters.Get(d.Format.artifactRegistryKey())
+	if !ok {
+		return nil, formatters.DocumentInfo{}, opts, Incompatible(path, "artefato .json ou .strings", d.Format.String(),
+			"operação dedupe só roda em artefato de texto").Error()
+	}
+	c, info, err := formatters.ReadInfo(rf, path, opts)
+	if err != nil {
+		return nil, formatters.DocumentInfo{}, opts, fmt.Sprintf("falha ao analisar artefato: %v", err)
+	}
+	if len(c) == 0 {
+		return nil, formatters.DocumentInfo{}, opts, "arquivo sem entradas"
+	}
+	if info.Declared {
+		opts.SourceLang = info.SourceLang
+		opts.TargetLang = info.TargetLang
+		opts.TargetLanguageName = info.TargetLang
+	}
+	return c, info, opts, ""
+}
+
+func dedupeFromVersion(info formatters.DocumentInfo) int {
+	if info.FormatVersion == 0 {
+		return 1
+	}
+	return info.FormatVersion
+}
+
+// ProbeArtifact é a leitura prévia do menu: formato, versão detectada
+// e compatibilidade com ESTE app (guarda de prefixos da Metadata.Key).
+func ProbeArtifact(path string) ArtifactProbe {
+	c, info, opts, mismatch := dedupeRead(path)
+	probe := ArtifactProbe{
+		Format:      strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
+		FromVersion: dedupeFromVersion(info),
+	}
+	if mismatch != "" {
+		probe.Mismatch = true
+		probe.Reason = mismatch
+		if c == nil {
+			probe.FromVersion = 0
+		}
+		return probe
+	}
+	probe.Compatible = formatters.CollectionCompatible(c, opts.ArtifactKeyPrefixes)
+	return probe
+}
+
 // artifactOp é o motor comum: read (expande refs) → marshal (com ou sem o
-// colapso) → grava com prefixo, sobrescrevendo.
+// colapso, na versão decidida) → grava com prefixo, sobrescrevendo.
 func artifactOp(ctx context.Context, req ArtifactRequest, prefix, label string) (FileOutcome, error) {
 	outcome := FileOutcome{Input: req.Path, Status: StatusFailed}
 
@@ -52,51 +139,28 @@ func artifactOp(ctx context.Context, req ArtifactRequest, prefix, label string) 
 	default:
 	}
 
-	d, err := DetectFile(req.Path)
-	if err != nil {
+	c, info, opts, mismatch := dedupeRead(req.Path)
+	if mismatch != "" {
 		outcome.Status = StatusMismatch
-		outcome.Reason = err.Error()
+		outcome.Reason = mismatch
 		return outcome, nil
 	}
-	if d.Format != FormatArtifactJSON && d.Format != FormatArtifactStrings {
+	fromVersion := dedupeFromVersion(info)
+	outcome.FromVersion = fromVersion
+	if !formatters.CollectionCompatible(c, opts.ArtifactKeyPrefixes) {
 		outcome.Status = StatusMismatch
-		outcome.Reason = Incompatible(req.Path, "artefato .json ou .strings", d.Format.String(),
-			"operação "+label+" só roda em artefato de texto").Error()
+		outcome.Reason = "artefato incompatível com este app"
 		return outcome, nil
 	}
-
-	raw, err := os.ReadFile(req.Path)
-	if err != nil {
-		return outcome, fmt.Errorf("lendo artefato: %w", err)
-	}
-
-	// O formatter vem do registry (chave canônica do formato detectado);
-	// o parse é o MESMO para todo kind. O Unmarshal EXPANDE as refs
-	// "$hash" atuais pelo valor da tabela hash→texto do próprio arquivo —
-	// o merge de entrada é sempre texto completo, não importa o estado
-	// do artefato escolhido.
-	rf, ok := formatters.Get(d.Format.artifactRegistryKey())
-	if !ok {
-		outcome.Status = StatusMismatch
-		outcome.Reason = Incompatible(req.Path, "artefato .json ou .strings", d.Format.String(),
-			"operação "+label+" só roda em artefato de texto").Error()
-		return outcome, nil
-	}
-	c, err := rf.Unmarshal(raw)
-	if err != nil {
-		outcome.Status = StatusMismatch
-		outcome.Reason = fmt.Sprintf("falha ao analisar artefato: %v", err)
-		return outcome, nil
-	}
-	if len(c) == 0 {
-		outcome.Status = StatusMismatch
-		outcome.Reason = "arquivo sem entradas"
-		return outcome, nil
-	}
+	opts.Languages = req.Langs
+	opts.WriteVersion = formatters.OutputVersion(fromVersion, req.WriteVersion)
+	opts.DisableDedup = prefix == PrefixDupe
+	outcome.ToVersion = opts.WriteVersion
 
 	// dedupe: marshal padrão (colapsa repetidos em $hash);
-	// dupe: MarshalNoDedup (texto literal — resolve os hashes de conteúdo).
-	key := d.Format.artifactRegistryKey()
+	// dupe: formatter -no-dedup (texto literal — resolve os hashes).
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(req.Path)), ".")
+	key := ext
 	if prefix == PrefixDupe {
 		key += "-no-dedup"
 	}
@@ -105,7 +169,12 @@ func artifactOp(ctx context.Context, req ArtifactRequest, prefix, label string) 
 		outcome.Reason = fmt.Sprintf("formatter %s não registrado", key)
 		return outcome, nil
 	}
-	out, err := mf.MarshalLangs(c, req.Langs)
+	om, ok := mf.(formatters.OptionsMarshaler)
+	if !ok {
+		outcome.Reason = fmt.Sprintf("formatter %s não serializa com opções", key)
+		return outcome, nil
+	}
+	out, err := om.MarshalOptions(c, opts)
 	if err != nil {
 		outcome.Reason = fmt.Sprintf("serializando %s: %v", label, err)
 		return outcome, nil
@@ -117,7 +186,6 @@ func artifactOp(ctx context.Context, req ArtifactRequest, prefix, label string) 
 		outcome.Reason = err.Error()
 		return outcome, nil
 	}
-
 	outcome.Output = target
 	if existed {
 		outcome.Status = StatusOverwritten

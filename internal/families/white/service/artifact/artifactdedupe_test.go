@@ -1,6 +1,7 @@
 package artifact
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 			path := filepath.Join(dir, "artifact."+ext)
 			writeDedupeArtifact(t, path, ext, c)
 
-			deduped, err := svc.DedupeArtifact(path)
+			deduped, err := svc.DedupeArtifact(path, 0)
 			if err != nil {
 				t.Fatalf("DedupeArtifact: %v", err)
 			}
@@ -66,7 +67,7 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 				t.Fatalf("output = %q", deduped.Output)
 			}
 
-			expanded, err := svc.DupeArtifact(deduped.Output)
+			expanded, err := svc.DupeArtifact(deduped.Output, 0)
 			if err != nil {
 				t.Fatalf("DupeArtifact: %v", err)
 			}
@@ -111,7 +112,7 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 				}
 			}
 
-			again, err := svc.DedupeArtifact(path)
+			again, err := svc.DedupeArtifact(path, 0)
 			if err != nil {
 				t.Fatalf("segundo dedupe: %v", err)
 			}
@@ -129,7 +130,7 @@ func TestArtifactDedupeRejectsPO(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc := &ArtifactService{}
-	if _, err := svc.DedupeArtifact(path); err == nil {
+	if _, err := svc.DedupeArtifact(path, 0); err == nil {
 		t.Fatal("esperava erro para PO")
 	}
 }
@@ -145,6 +146,110 @@ func TestArtifactPrefixedPath(t *testing.T) {
 		if got := ArtifactPrefixedPath(tc.path, tc.prefix); got != tc.want {
 			t.Fatalf("ArtifactPrefixedPath = %q, want %q", got, tc.want)
 		}
+	}
+}
+
+func detectedJSONVersion(t *testing.T, path string) int {
+	t.Helper()
+	f, _ := formatters.Get("json")
+	_, info, err := formatters.ReadInfo(f, path, text.TextArtifactOptions())
+	if err != nil {
+		t.Fatalf("ReadInfo %s: %v", path, err)
+	}
+	if info.FormatVersion == 0 {
+		return 1
+	}
+	return info.FormatVersion
+}
+
+func TestArtifactDedupeVersionPolicy(t *testing.T) {
+	t.Setenv(appconfig.EnvPath, filepath.Join(servicetest.TempDir(t), "config.json"))
+	dir := servicetest.TempDir(t)
+	svc := &ArtifactService{}
+	c, _ := dedupeCollection()
+
+	// Entrada v2 gravada de propósito.
+	v2opts := text.TextArtifactOptions()
+	v2opts.WriteVersion = 2
+	path := filepath.Join(dir, "events.json")
+	jf, _ := formatters.Get("json")
+	if _, err := formatters.NewWriter(jf, c, path, v2opts).Write(); err != nil {
+		t.Fatalf("gravando v2: %v", err)
+	}
+
+	out, err := svc.DedupeArtifact(path, 0)
+	if err != nil {
+		t.Fatalf("DedupeArtifact: %v", err)
+	}
+	if out.FromVersion != 2 || out.ToVersion != 2 {
+		t.Fatalf("versões: %d -> %d, want 2 -> 2 (mantida)", out.FromVersion, out.ToVersion)
+	}
+	if v := detectedJSONVersion(t, out.Output); v != 2 {
+		t.Fatalf("saída detectada v%d, want v2 mantida", v)
+	}
+
+	out, err = svc.DedupeArtifact(path, 3)
+	if err != nil {
+		t.Fatalf("DedupeArtifact upgrade: %v", err)
+	}
+	if out.FromVersion != 2 || out.ToVersion != 3 {
+		t.Fatalf("versões upgrade: %d -> %d, want 2 -> 3", out.FromVersion, out.ToVersion)
+	}
+	if v := detectedJSONVersion(t, out.Output); v != 3 {
+		t.Fatalf("saída upgrade detectada v%d, want v3", v)
+	}
+}
+
+func TestArtifactDedupeV1ForcedUpgrade(t *testing.T) {
+	t.Setenv(appconfig.EnvPath, filepath.Join(servicetest.TempDir(t), "config.json"))
+	dir := servicetest.TempDir(t)
+	svc := &ArtifactService{}
+	c, _ := dedupeCollection()
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "events.json")
+	if err := os.WriteFile(path, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := svc.DedupeArtifact(path, 0)
+	if err != nil {
+		t.Fatalf("DedupeArtifact v1: %v", err)
+	}
+	if out.FromVersion != 1 || out.ToVersion != 3 {
+		t.Fatalf("versões v1: %d -> %d, want 1 -> 3 forçado", out.FromVersion, out.ToVersion)
+	}
+	if v := detectedJSONVersion(t, out.Output); v != 3 {
+		t.Fatalf("saída v1 detectada v%d, want v3", v)
+	}
+}
+
+func TestArtifactDedupeGuard(t *testing.T) {
+	t.Setenv(appconfig.EnvPath, filepath.Join(servicetest.TempDir(t), "config.json"))
+	dir := servicetest.TempDir(t)
+	svc := &ArtifactService{}
+
+	// Artefato do FFX (chave ffx/...) neste app: probe marca
+	// incompatível e a engine recusa sem gravar.
+	foreign := dto.Collection{
+		"ffx/event/test": {
+			Metadata: dto.Metadata{Key: "ffx/event/test", ID: "test"},
+			Rows:     []dto.TextRow{{Index: 0, Text: map[string]string{"us": "texto"}}},
+		},
+	}
+	path := filepath.Join(dir, "foreign.json")
+	writeDedupeArtifact(t, path, "json", foreign)
+
+	probe, err := svc.ProbeDedupe(path)
+	if err != nil {
+		t.Fatalf("ProbeDedupe: %v", err)
+	}
+	if probe.Compatible {
+		t.Fatal("artefato ffx/... deveria ser incompatível no app FF13")
+	}
+	if _, err := svc.DedupeArtifact(path, 0); err == nil || !strings.Contains(err.Error(), "incompatível") {
+		t.Fatalf("esperava erro de incompatível, veio: %v", err)
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/appupdater"
 	"ffresources/internal/platform/appwindows"
+	"ffresources/internal/platform/nativedialog"
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/logging"
 
@@ -37,6 +38,22 @@ func ctxOp() context.Context { return context.Background() }
 func (c *Controller) onConvert() {
 	if err := appwindows.Open("convert"); err != nil {
 		c.errBox("Conversor de artefatos", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
+
+// onSeparate é Texto ▸ Separar artefato…: janela filha compartilhada já
+// no modo separar (/w/#separate) — o toggle interno troca o modo.
+func (c *Controller) onSeparate() {
+	if err := appwindows.Open("separate"); err != nil {
+		c.errBox("Separar artefato", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
+
+// onJoin é Texto ▸ Unir artefatos…: janela filha compartilhada já no
+// modo unir (/w/#join).
+func (c *Controller) onJoin() {
+	if err := appwindows.Open("join"); err != nil {
+		c.errBox("Unir artefatos", "Não foi possível abrir a janela:\n"+classifyError(err))
 	}
 }
 
@@ -221,6 +238,39 @@ func (c *Controller) resolveExportCollisions(rerun func(input string, policy app
 	return out
 }
 
+// chooseDedupeVersion é a pergunta de versão do atalho dedupe/dupe:
+// v3 sai direto; v2 escolhe manter (padrão) ou atualizar; v1 não tem
+// gravador — o aviso prévio deixa a subida para a atual transparente
+// (continuar/cancelar). Devolve a WriteVersion para o request.
+func chooseDedupeVersion(op string, fromVersion int) (int, bool) {
+	switch {
+	case fromVersion <= 1:
+		idx, ok := nativedialog.Choose(op,
+			"O artefato é v1 e não há gravador para essa versão.\nA saída será gravada como v3.\n\nContinuar?",
+			"Continuar", "Cancelar")
+		if !ok || idx != 0 {
+			return 0, false
+		}
+		return 3, true
+	case fromVersion == 2:
+		idx, ok := nativedialog.Choose(op,
+			"Versão de saída:",
+			"Manter v2 (padrão)", "Atualizar para a versão mais recente (v3)", "Cancelar")
+		if !ok {
+			return 0, false
+		}
+		if idx == 0 {
+			return 2, true
+		}
+		if idx == 1 {
+			return 3, true
+		}
+		return 0, false
+	default:
+		return 3, true
+	}
+}
+
 // onDedupe é Dedupe ▸ Substituir repetidos por hash.
 func (c *Controller) onDedupe() {
 	c.artifactOp("Dedupe", "Substituir repetidos por hash", appcore.DedupeArtifact)
@@ -231,10 +281,25 @@ func (c *Controller) onDupe() {
 	c.artifactOp("Dupe", "Resolver hashes (texto completo)", appcore.DupeArtifact)
 }
 
-// artifactOp coreografia comum do dedupe/dupe: escolhe artefato, confere o
-// destino prefixado (pergunta a certeza quando existe) e roda a operação.
+// artifactOp coreografia comum do dedupe/dupe: escolhe artefato, confere
+// app/versão (guarda + escolha de versão), confere o destino prefixado
+// (pergunta a certeza quando existe) e roda a operação.
 func (c *Controller) artifactOp(op, what string, run func(context.Context, appcore.ArtifactRequest) (appcore.FileOutcome, error)) {
 	path, ok := c.pickOpenSingle(op+" — selecione o artefato", artifactFilters(appcore.FormatJSON, true))
+	if !ok {
+		return
+	}
+
+	probe := appcore.ProbeArtifact(path)
+	if probe.Mismatch {
+		c.warn(op+" — arquivo incompatível", probe.Reason)
+		return
+	}
+	if !probe.Compatible {
+		c.warn(op+" — incompatível", "artefato incompatível com este app — ignorado\n\n"+path)
+		return
+	}
+	writeVersion, ok := chooseDedupeVersion(op, probe.FromVersion)
 	if !ok {
 		return
 	}
@@ -249,14 +314,18 @@ func (c *Controller) artifactOp(op, what string, run func(context.Context, appco
 		}
 	}
 
-	outcome, err := run(ctxOp(), appcore.ArtifactRequest{Path: path})
+	outcome, err := run(ctxOp(), appcore.ArtifactRequest{Path: path, WriteVersion: writeVersion})
 	if err != nil {
 		c.failure(op, err)
 		return
 	}
 	switch outcome.Status {
 	case appcore.StatusWritten, appcore.StatusOverwritten:
-		c.info(op+" — concluído", what+"\n\nGerado: "+outcome.Output)
+		msg := what + "\n\nGerado: " + outcome.Output
+		if outcome.FromVersion > 0 {
+			msg += fmt.Sprintf("\nVersão: v%d → v%d", outcome.FromVersion, outcome.ToVersion)
+		}
+		c.info(op+" — concluído", msg)
 	case appcore.StatusMismatch:
 		c.warn(op+" — arquivo incompatível", outcome.Reason)
 	default:

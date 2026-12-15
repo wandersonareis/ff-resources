@@ -139,6 +139,9 @@
       "@/components/window/populate-window": [
         "./node_modules/@ff-resources/ui/src/components/window/populate-window.tsx"
       ],
+      "@/components/window/splitjoin-window": [
+        "./node_modules/@ff-resources/ui/src/components/window/splitjoin-window.tsx"
+      ],
       "@/components/header/export-format-menu": [
         "./node_modules/@ff-resources/ui/src/components/header/export-format-menu.tsx"
       ],

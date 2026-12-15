@@ -112,6 +112,10 @@ func TextArtifactOptions() formatters.Options {
 		Identity:           dto.IdentityKey,
 		Ordered:            false,
 		StrictSource:       true,
+		// Guarda de app das ferramentas avulsas (separar/unir, dedupe):
+		// as três parts são do mesmo app — a chave é part1|2|3/... .
+		// O conversor limpa o campo.
+		ArtifactKeyPrefixes: []string{"part1", "part2", "part3"},
 	}
 }
 

@@ -48,6 +48,19 @@ type Options struct {
 	// usuário no select da janela do conversor — existe porque formatos
 	// como PO não declaram plataforma e a "ativa" pode não ser a da origem.
 	PlatformOverride string
+	// WriteVersion é a gramática de escrita pedida: 0 (ou 3) = gramática
+	// atual; 2 = gramática v2. Só as ferramentas avulsas de reestruturação
+	// (separar/unir) e o atalho dedupe/resolver setam o campo — export e
+	// conversor nunca setam, então gravar versão antiga só acontece
+	// nessas telas, por escolha explícita (manter versão da entrada).
+	WriteVersion int
+	// ArtifactKeyPrefixes são os prefixos de dto.Metadata.Key que o app
+	// chamador aceita como "artefato meu" (ex.: FFX "ffx/", "ffx2/"; FF13
+	// "part1/", "part2/", "part3/"). Vazio = sem guarda (o formato é
+	// universal e o conversor avulso é agnóstico de propósito). Quem
+	// preenche a guarda é o probe das ferramentas avulsas — ver
+	// CollectionCompatible e probeArtifact.
+	ArtifactKeyPrefixes []string
 }
 
 // DefaultOptions mantém o comportamento dos helpers antigos: fonte "us",

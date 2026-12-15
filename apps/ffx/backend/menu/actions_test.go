@@ -10,6 +10,7 @@ package menu
 
 import (
 	"context"
+	"encoding/json"
 	"math/rand"
 	"os"
 	"path/filepath"
@@ -17,11 +18,27 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/appcore"
+	formatters "ffresources/internal/shared/artifact"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	stringsfmt "ffresources/internal/shared/artifact/strings"
 	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx/tempdir"
 )
+
+// marshalV2Literal grava a fixture na gramática v2 com texto literal
+// (sem dedup): é a gramática com refs "$hash" que o dedupe colapsa —
+// a v3 é literal por desenho, então as expectativas de ref dos testes
+// de dedupe usam entradas v2 (e conferem a política "manter versão").
+func marshalV2Literal(t *testing.T, c dto.Collection) []byte {
+	t.Helper()
+	opts := formatters.DefaultOptions()
+	opts.DisableDedup = true
+	raw, err := jsonfmt.MarshalV2(c, opts)
+	if err != nil {
+		t.Fatalf("marshal v2: %v", err)
+	}
+	return raw
+}
 
 func TestArtifactPrefixedPath(t *testing.T) {
 	tests := []struct {
@@ -113,7 +130,7 @@ func TestDedupeArtifactWithJSON(t *testing.T) {
 	hashUnique := "b2c3d4e5f67890a1"
 
 	entry := dto.FileEntry{
-		Metadata: dto.Metadata{Key: "event/test.bin", ID: "test"},
+		Metadata: dto.Metadata{Key: "ffx/event/test.bin", ID: "test"},
 		Rows: []dto.TextRow{
 			{Index: 0, Text: map[string]string{"us": "Texto repetido para dedupe"}, Hash: map[string]string{"us": hashShared}},
 			{Index: 1, Text: map[string]string{"us": "Texto repetido para dedupe"}, Hash: map[string]string{"us": hashShared}},
@@ -121,12 +138,9 @@ func TestDedupeArtifactWithJSON(t *testing.T) {
 		},
 	}
 	entry.Metadata = entry.Metadata.WithRowCount(3)
-	c := dto.Collection{"event/test.bin": entry}
+	c := dto.Collection{"ffx/event/test.bin": entry}
 
-	original, err := jsonfmt.MarshalNoDedup(c)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	original := marshalV2Literal(t, c)
 	artifact := filepath.Join(dir, "test.json")
 	if err := os.WriteFile(artifact, original, 0o644); err != nil {
 		t.Fatal(err)
@@ -200,7 +214,7 @@ func TestDedupeArtifactWithStrings(t *testing.T) {
 	hashUnique := "b2c3d4e5f67890a1"
 
 	entry := dto.FileEntry{
-		Metadata: dto.Metadata{Key: "event/test.bin", ID: "test"},
+		Metadata: dto.Metadata{Key: "ffx/event/test.bin", ID: "test"},
 		Rows: []dto.TextRow{
 			{Index: 0, Text: map[string]string{"us": "Texto repetido para dedupe"}, Hash: map[string]string{"us": hashShared}},
 			{Index: 1, Text: map[string]string{"us": "Texto repetido para dedupe"}, Hash: map[string]string{"us": hashShared}},
@@ -208,7 +222,7 @@ func TestDedupeArtifactWithStrings(t *testing.T) {
 		},
 	}
 	entry.Metadata = entry.Metadata.WithRowCount(3)
-	c := dto.Collection{"event/test.bin": entry}
+	c := dto.Collection{"ffx/event/test.bin": entry}
 
 	original, err := stringsfmt.MarshalNoDedup(c)
 	if err != nil {
@@ -353,19 +367,16 @@ func TestDedupeArtifactWithLangsFilter(t *testing.T) {
 	ctx := context.Background()
 
 	entry := dto.FileEntry{
-		Metadata: dto.Metadata{Key: "event/test.bin", ID: "test"},
+		Metadata: dto.Metadata{Key: "ffx/event/test.bin", ID: "test"},
 		Rows: []dto.TextRow{
 			{Index: 0, Text: map[string]string{"us": "Hello", "jp": "こんにちは"}, Hash: map[string]string{"us": "aaaa1111", "jp": "bbbb2222"}},
 			{Index: 1, Text: map[string]string{"us": "Hello", "jp": "こんにちは"}, Hash: map[string]string{"us": "aaaa1111", "jp": "bbbb2222"}},
 		},
 	}
 	entry.Metadata = entry.Metadata.WithRowCount(2)
-	c := dto.Collection{"event/test.bin": entry}
+	c := dto.Collection{"ffx/event/test.bin": entry}
 
-	original, err := jsonfmt.MarshalNoDedup(c)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	original := marshalV2Literal(t, c)
 	artifact := filepath.Join(dir, "test.json")
 	if err := os.WriteFile(artifact, original, 0o644); err != nil {
 		t.Fatal(err)
@@ -396,14 +407,14 @@ func TestDupeArtifactOnAlreadyDeduped(t *testing.T) {
 	// Create an artifact where row 0 has full text (canonical) and row 1 has $hash ref
 	// This simulates an already-deduped artifact
 	entry := dto.FileEntry{
-		Metadata: dto.Metadata{Key: "event/test.bin", ID: "test"},
+		Metadata: dto.Metadata{Key: "ffx/event/test.bin", ID: "test"},
 		Rows: []dto.TextRow{
 			{Index: 0, Text: map[string]string{"us": "Texto original"}, Hash: map[string]string{"us": hash}},
 			{Index: 1, Text: map[string]string{"us": "Texto original"}, Hash: map[string]string{"us": hash}}, // Same text, will be collapsed to $hash by marshaller
 		},
 	}
 	entry.Metadata = entry.Metadata.WithRowCount(2)
-	c := dto.Collection{"event/test.bin": entry}
+	c := dto.Collection{"ffx/event/test.bin": entry}
 
 	// Marshal with dedup (will collapse row 1 to $hash)
 	original, err := jsonfmt.JSONFormatter{}.Marshal(c)
@@ -438,7 +449,7 @@ func TestDupeArtifactOnAlreadyDeduped(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unmarshal expanded: %v", err)
 	}
-	entry = got["event/test.bin"]
+	entry = got["ffx/event/test.bin"]
 
 	// Row 0 should have full text
 	if entry.Rows[0].Text["us"] != "Texto original" {
@@ -455,7 +466,7 @@ func TestDedupeDupeIdempotent(t *testing.T) {
 	ctx := context.Background()
 
 	entry := dto.FileEntry{
-		Metadata: dto.Metadata{Key: "test.bin", ID: "test"},
+		Metadata: dto.Metadata{Key: "ffx/event/test.bin", ID: "test"},
 		Rows: []dto.TextRow{
 			{Index: 0, Text: map[string]string{"us": "Texto A"}, Hash: map[string]string{"us": "aaaa1111"}},
 			{Index: 1, Text: map[string]string{"us": "Texto A"}, Hash: map[string]string{"us": "aaaa1111"}},
@@ -463,12 +474,9 @@ func TestDedupeDupeIdempotent(t *testing.T) {
 		},
 	}
 	entry.Metadata = entry.Metadata.WithRowCount(3)
-	c := dto.Collection{"test.bin": entry}
+	c := dto.Collection{"ffx/event/test.bin": entry}
 
-	original, err := jsonfmt.MarshalNoDedup(c)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	original := marshalV2Literal(t, c)
 	artifact := filepath.Join(dir, "test.json")
 	if err := os.WriteFile(artifact, original, 0o644); err != nil {
 		t.Fatal(err)
@@ -522,19 +530,16 @@ func TestDedupeArtifactOverwritesExisting(t *testing.T) {
 	ctx := context.Background()
 
 	entry := dto.FileEntry{
-		Metadata: dto.Metadata{Key: "test.bin", ID: "test"},
+		Metadata: dto.Metadata{Key: "ffx/event/test.bin", ID: "test"},
 		Rows: []dto.TextRow{
 			{Index: 0, Text: map[string]string{"us": "Texto A"}, Hash: map[string]string{"us": "aaaa1111"}},
 			{Index: 1, Text: map[string]string{"us": "Texto A"}, Hash: map[string]string{"us": "aaaa1111"}},
 		},
 	}
 	entry.Metadata = entry.Metadata.WithRowCount(2)
-	c := dto.Collection{"test.bin": entry}
+	c := dto.Collection{"ffx/event/test.bin": entry}
 
-	original, err := jsonfmt.MarshalNoDedup(c)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	original := marshalV2Literal(t, c)
 	artifact := filepath.Join(dir, "test.json")
 	if err := os.WriteFile(artifact, original, 0o644); err != nil {
 		t.Fatal(err)
@@ -583,7 +588,7 @@ func TestDedupeArtifactPreservesOtherLanguages(t *testing.T) {
 	uniqueTextFR := "Texte unique ici"
 
 	entry := dto.FileEntry{
-		Metadata: dto.Metadata{Key: "test.bin", ID: "test"},
+		Metadata: dto.Metadata{Key: "ffx/event/test.bin", ID: "test"},
 		Rows: []dto.TextRow{
 			{Index: 0, Text: map[string]string{"us": sharedTextUS, "jp": sharedTextJP, "fr": sharedTextFR}, Hash: map[string]string{"us": hashShared, "jp": "c3d4e5f67890a1b2", "fr": "d4e5f67890a1b2c3"}},
 			{Index: 1, Text: map[string]string{"us": sharedTextUS, "jp": sharedTextJP, "fr": sharedTextFR}, Hash: map[string]string{"us": hashShared, "jp": "c3d4e5f67890a1b2", "fr": "d4e5f67890a1b2c3"}},
@@ -591,12 +596,9 @@ func TestDedupeArtifactPreservesOtherLanguages(t *testing.T) {
 		},
 	}
 	entry.Metadata = entry.Metadata.WithRowCount(3)
-	c := dto.Collection{"test.bin": entry}
+	c := dto.Collection{"ffx/event/test.bin": entry}
 
-	original, err := jsonfmt.MarshalNoDedup(c)
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	original := marshalV2Literal(t, c)
 	artifact := filepath.Join(dir, "test.json")
 	if err := os.WriteFile(artifact, original, 0o644); err != nil {
 		t.Fatal(err)
@@ -635,7 +637,7 @@ func TestDedupeArtifactPreservesOtherLanguages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	entry = got["test.bin"]
+	entry = got["ffx/event/test.bin"]
 	// After unmarshal, all rows should have full text
 	if entry.Rows[0].Text["us"] != sharedTextUS {
 		t.Errorf("row 0 us after unmarshal: %q", entry.Rows[0].Text["us"])
@@ -658,5 +660,130 @@ func TestDedupeArtifactPreservesOtherLanguages(t *testing.T) {
 	}
 	if entry.Rows[1].Text["fr"] != sharedTextFR {
 		t.Errorf("row 1 fr: %q", entry.Rows[1].Text["fr"])
+	}
+}
+
+func dedupeVersionCollection(key string) dto.Collection {
+	hashShared := "a1b2c3d4e5f67890"
+	entry := dto.FileEntry{
+		Metadata: dto.Metadata{Key: key, ID: "test"},
+		Rows: []dto.TextRow{
+			{Index: 0, Text: map[string]string{"us": "Texto repetido para dedupe"}, Hash: map[string]string{"us": hashShared}},
+			{Index: 1, Text: map[string]string{"us": "Texto repetido para dedupe"}, Hash: map[string]string{"us": hashShared}},
+		},
+	}
+	entry.Metadata = entry.Metadata.WithRowCount(2)
+	return dto.Collection{key: entry}
+}
+
+func detectedVersion(t *testing.T, path string) int {
+	t.Helper()
+	f, ok := formatters.Get("json")
+	if !ok {
+		t.Fatal("formatter json não registrado")
+	}
+	_, info, err := formatters.ReadInfo(f, path, formatters.DefaultOptions())
+	if err != nil {
+		t.Fatalf("ReadInfo %s: %v", path, err)
+	}
+	if info.FormatVersion == 0 {
+		return 1
+	}
+	return info.FormatVersion
+}
+
+// Política de versão do atalho: v2 mantido sai v2; pedido explícito de
+// subida grava a atual. From/To voltam no outcome para o aviso/diálogo.
+func TestDedupeVersionPolicy(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	ctx := context.Background()
+	artifact := filepath.Join(dir, "test.json")
+	if err := os.WriteFile(artifact, marshalV2Literal(t, dedupeVersionCollection("ffx/event/test.bin")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	if err != nil {
+		t.Fatalf("dedupe: %v", err)
+	}
+	if out.FromVersion != 2 || out.ToVersion != 2 {
+		t.Fatalf("versões: %d -> %d, want 2 -> 2", out.FromVersion, out.ToVersion)
+	}
+	if v := detectedVersion(t, out.Output); v != 2 {
+		t.Fatalf("saída detectada v%d, want v2 mantida", v)
+	}
+
+	out, err = appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact, WriteVersion: 3})
+	if err != nil {
+		t.Fatalf("dedupe upgrade: %v", err)
+	}
+	if out.FromVersion != 2 || out.ToVersion != 3 {
+		t.Fatalf("versões upgrade: %d -> %d, want 2 -> 3", out.FromVersion, out.ToVersion)
+	}
+	if v := detectedVersion(t, out.Output); v != 3 {
+		t.Fatalf("saída upgrade detectada v%d, want v3", v)
+	}
+}
+
+// v1 não tem gravador: a saída sobe para a atual mesmo no modo manter.
+func TestDedupeV1ForcedUpgrade(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	ctx := context.Background()
+	raw, err := json.Marshal(dedupeVersionCollection("ffx/event/test.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact := filepath.Join(dir, "test.json")
+	if err := os.WriteFile(artifact, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	if err != nil {
+		t.Fatalf("dedupe v1: %v", err)
+	}
+	if out.Status != appcore.StatusWritten && out.Status != appcore.StatusOverwritten {
+		t.Fatalf("status = %v (%s)", out.Status, out.Reason)
+	}
+	if out.FromVersion != 1 || out.ToVersion != 3 {
+		t.Fatalf("versões v1: %d -> %d, want 1 -> 3 forçado", out.FromVersion, out.ToVersion)
+	}
+	if v := detectedVersion(t, out.Output); v != 3 {
+		t.Fatalf("saída v1 detectada v%d, want v3", v)
+	}
+}
+
+// Guarda de app no probe: artefato do FF13 (part1/...) é incompatível
+// neste app; artefato do FFX passa.
+func TestProbeArtifactGuard(t *testing.T) {
+	dir := tempdir.TempDir(t)
+
+	foreignPath := filepath.Join(dir, "foreign.json")
+	raw, err := jsonfmt.MarshalNoDedup(dedupeVersionCollection("part1/txtres/resident/book/txtres"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(foreignPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	probe := appcore.ProbeArtifact(foreignPath)
+	if probe.Mismatch {
+		t.Fatalf("probe estrangeiro virou mismatch: %s", probe.Reason)
+	}
+	if probe.Compatible {
+		t.Fatal("artefato part1/ deveria ser incompatível no app FFX")
+	}
+
+	ownPath := filepath.Join(dir, "own.json")
+	raw, err = jsonfmt.MarshalNoDedup(dedupeVersionCollection("ffx/event/test.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ownPath, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	probe = appcore.ProbeArtifact(ownPath)
+	if probe.Mismatch || !probe.Compatible {
+		t.Fatalf("probe próprio: %+v", probe)
 	}
 }

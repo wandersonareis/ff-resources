@@ -189,6 +189,12 @@ func (f POFormatter) marshal(c dto.Collection, opts formatters.Options) ([]byte,
 // ferramentas CAT leem como metadados do arquivo (o idioma alvo é o PT-BR —
 // a tradução vive no slot `us` do binário, como em todo o app).
 func writeHeader(b *strings.Builder, opts formatters.Options) {
+	// WriteVersion=2 grava o header v2 (só as ferramentas avulsas pedem;
+	// o resto grava sempre o v3).
+	version := 3
+	if opts.WriteVersion == 2 {
+		version = 2
+	}
 	b.WriteString("msgid \"\"\n")
 	b.WriteString("msgstr \"\"\n")
 	for _, field := range []string{
@@ -197,7 +203,7 @@ func writeHeader(b *strings.Builder, opts formatters.Options) {
 		"Content-Type: text/plain; charset=UTF-8",
 		"Content-Transfer-Encoding: 8bit",
 		"Language: " + opts.TargetLanguage(),
-		"X-Format-Version: 3",
+		"X-Format-Version: " + strconv.Itoa(version),
 		"X-Source-Language: " + opts.Source(),
 		"X-Target-Language: " + opts.Target(),
 	} {
@@ -221,6 +227,12 @@ func writeEntry(entry dto.FileEntry, id string, row dto.TextRow, refs []string, 
 
 	entryID := entryName(entry, id)
 	index := row.Index
+	// A chave estável só existe na gramática v3; na v2 o meta sai sem
+	// Key e o import cai no posicional, como nos artefatos v2 antigos.
+	rowKey := row.Key
+	if opts.WriteVersion == 2 {
+		rowKey = ""
+	}
 	meta := importMeta{
 		File:  entry.Metadata.Key,
 		Name:  entryID,
@@ -228,7 +240,7 @@ func writeEntry(entry dto.FileEntry, id string, row dto.TextRow, refs []string, 
 		Field: row.Name,
 		Lang:  opts.Source(),
 		Hash:  hash.Prefix(row.Hash[opts.Source()]),
-		Key:   row.Key,
+		Key:   rowKey,
 	}
 	payload, err := json.Marshal(meta)
 	if err != nil {

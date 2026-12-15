@@ -90,6 +90,14 @@ export const ffxApi: GameApi = {
     convert.PreviewConvertBatch(paths, targetFormat, disableDedup, platform) as never,
   convertBatch: (paths, targetFormat, disableDedup, platform, overwrite) =>
     convert.ConvertBatch(paths, targetFormat, disableDedup, platform, overwrite) as never,
+  previewSplitArtifacts: (paths, upgrade, disableDedup, platform) =>
+    convert.PreviewSplitArtifacts(paths, upgrade, disableDedup, platform) as never,
+  splitArtifacts: (paths, upgrade, disableDedup, platform, overwrite) =>
+    convert.SplitArtifacts(paths, upgrade, disableDedup, platform, overwrite) as never,
+  previewJoinArtifacts: (paths, upgrade, disableDedup, platform, outputName) =>
+    convert.PreviewJoinArtifacts(paths, upgrade, disableDedup, platform, outputName) as never,
+  joinArtifacts: (paths, upgrade, disableDedup, platform, outputName, overwrite) =>
+    convert.JoinArtifacts(paths, upgrade, disableDedup, platform, outputName, overwrite) as never,
   previewPopulateData: async (_part, platform) => {
     const r = (await populateSvc.PreviewPopulateData(
       platform ?? '',

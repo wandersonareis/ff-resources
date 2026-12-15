@@ -23,6 +23,12 @@ import (
 // o resultado no registro.
 type Service struct {
 	Options func() formatters.Options
+	// SingularBase/PluralBase traduzem a base do nome canônico entre o
+	// escopo bulk e o de entrada (só o FFX singulariza "events" ->
+	// "event"); nil = a base fica como está. Setados pela factory do
+	// app após o New, como as platforms.
+	SingularBase func(base string) string
+	PluralBase   func(base string) string
 	// platforms são as plataformas canônicas oferecidas no select da
 	// janela (as do app). A escolha do usuário chega como override.
 	platforms []string
@@ -46,12 +52,31 @@ func New(options func() formatters.Options, platforms []string) *Service {
 }
 
 func (s *Service) options(disableDedup bool, platform string) formatters.Options {
+	return s.optionsGuarded(disableDedup, platform, false)
+}
+
+// optionsGuarded é o perfil das ferramentas com guarda de app
+// (separar/unir): mantém os ArtifactKeyPrefixes da factory. O
+// conversor usa options() — guarda limpa de propósito: converter
+// artefato avulso é agnóstico de app (o documento vence o perfil).
+func (s *Service) optionsGuarded(disableDedup bool, platform string, keepGuard bool) formatters.Options {
 	opts := s.Options()
 	opts.DisableDedup = disableDedup
+	if !keepGuard {
+		opts.ArtifactKeyPrefixes = nil
+	}
 	if p := strings.TrimSpace(platform); p != "" {
 		opts.PlatformOverride = p
 	}
 	return opts
+}
+
+func (s *Service) splitJoinParams(upgrade bool) formatters.SplitJoinParams {
+	return formatters.SplitJoinParams{
+		Upgrade:      upgrade,
+		SingularBase: s.SingularBase,
+		PluralBase:   s.PluralBase,
+	}
 }
 
 // PlatformChoices devolve a plataforma atual do perfil e as oferecidas no
@@ -159,4 +184,37 @@ func (s *Service) PreviewConvert(path, targetFormat string, disableDedup bool, p
 // Destino existente sem overwrite devolve formatters.ErrConvertOutputExists.
 func (s *Service) ConvertFile(path, targetFormat string, disableDedup bool, platform string, overwrite bool) (formatters.ConvertResult, error) {
 	return formatters.ConvertFile(path, targetFormat, s.options(disableDedup, platform), overwrite)
+}
+
+// ---- Separar / Unir ---------------------------------------------------
+// Mesmo serviço bound: a tela /w/#separate e /w/#join consomem estes
+// métodos com a guarda de app ligada (optionsGuarded). Separar aceita
+// formatos mistos (cada arquivo sai no seu); unir exige formato único.
+
+// PreviewSplitArtifacts planeja o separar (um _all -> um por arquivo
+// interno, em subpasta) sem gravar nada.
+func (s *Service) PreviewSplitArtifacts(paths []string, upgrade bool, disableDedup bool, platform string) (formatters.SplitPlan, error) {
+	return formatters.ProbeSplitArtifacts(paths, s.optionsGuarded(disableDedup, platform, true), s.splitJoinParams(upgrade))
+}
+
+// SplitArtifacts executa o separar planejado.
+func (s *Service) SplitArtifacts(paths []string, upgrade bool, disableDedup bool, platform string, overwrite bool) (formatters.SplitPlan, error) {
+	return formatters.SplitArtifacts(paths, s.optionsGuarded(disableDedup, platform, true), s.splitJoinParams(upgrade), overwrite)
+}
+
+// PreviewJoinArtifacts planeja a união (N -> um _all) sem gravar nada.
+// Formatos de entrada mistos são recusados (mesma política do conversor).
+func (s *Service) PreviewJoinArtifacts(paths []string, upgrade bool, disableDedup bool, platform string, outputName string) (formatters.JoinPlan, error) {
+	if err := validateHomogeneous(paths); err != nil {
+		return formatters.JoinPlan{}, err
+	}
+	return formatters.ProbeJoinArtifacts(paths, s.optionsGuarded(disableDedup, platform, true), s.splitJoinParams(upgrade), outputName)
+}
+
+// JoinArtifacts executa a união planejada.
+func (s *Service) JoinArtifacts(paths []string, upgrade bool, disableDedup bool, platform string, outputName string, overwrite bool) (formatters.JoinPlan, error) {
+	if err := validateHomogeneous(paths); err != nil {
+		return formatters.JoinPlan{}, err
+	}
+	return formatters.JoinArtifacts(paths, s.optionsGuarded(disableDedup, platform, true), s.splitJoinParams(upgrade), outputName, overwrite)
 }

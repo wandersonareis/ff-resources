@@ -169,6 +169,65 @@ export interface ConvertBatchResult {
   items: ConvertBatchItem[];
 }
 
+/**
+ * Separar/Unir (janelas /w/#separate e /w/#join; serviço compartilhado
+ * artifactconvert com a guarda de app ligada). Espelhos de
+ * formatters.SplitItem/JoinPlan (internal/shared/artifact/splitjoin.go).
+ */
+export interface SplitOutputItem {
+  entry_id: string;
+  path: string;
+  rows: number;
+  status: string;
+  overwritten?: boolean;
+  error?: string;
+}
+
+export interface SplitItem {
+  input: string;
+  output_dir: string;
+  from_format: string;
+  from_version: number;
+  to_version: number;
+  platform?: string;
+  status: string;
+  entries: number;
+  rows: number;
+  outputs?: SplitOutputItem[];
+  warnings: string[];
+  error?: string;
+  detail?: string;
+}
+
+export interface SplitPlan {
+  items: SplitItem[];
+}
+
+export interface JoinInputItem {
+  input: string;
+  from_format: string;
+  from_version: number;
+  status: string;
+  entries: number;
+  rows: number;
+  error?: string;
+  detail?: string;
+}
+
+export interface JoinPlan {
+  output: string;
+  format: string;
+  from_versions?: number[];
+  to_version: number;
+  status: string;
+  entries: number;
+  rows: number;
+  inputs: JoinInputItem[];
+  warnings: string[];
+  overwritten?: boolean;
+  detail?: string;
+}
+
 /** Estado inicial do select de plataforma do conversor. */
 export interface PlatformChoices {
   /** Plataforma que o perfil do app usaria (aba/config ativa). */
@@ -338,6 +397,39 @@ export interface GameApi {
     platform: string,
     overwrite: boolean,
   ): Promise<ConvertBatchResult>;
+  /**
+   * Separar/Unir artefato avulso (mesmo serviço do conversor, com a
+   * guarda de app ligada). `upgrade` = gravar tudo na versão atual;
+   * desmarcado mantém a da entrada (v1 sobe com aviso no plano).
+   */
+  previewSplitArtifacts?(
+    paths: string[],
+    upgrade: boolean,
+    disableDedup: boolean,
+    platform: string,
+  ): Promise<SplitPlan>;
+  splitArtifacts?(
+    paths: string[],
+    upgrade: boolean,
+    disableDedup: boolean,
+    platform: string,
+    overwrite: boolean,
+  ): Promise<SplitPlan>;
+  previewJoinArtifacts?(
+    paths: string[],
+    upgrade: boolean,
+    disableDedup: boolean,
+    platform: string,
+    outputName: string,
+  ): Promise<JoinPlan>;
+  joinArtifacts?(
+    paths: string[],
+    upgrade: boolean,
+    disableDedup: boolean,
+    platform: string,
+    outputName: string,
+    overwrite: boolean,
+  ): Promise<JoinPlan>;
   /**
    * Popular dados (janela /w/#populate): preview é a análise antecipada
    * (hash conferido na fonte e no destino, sem gravar); populate grava por

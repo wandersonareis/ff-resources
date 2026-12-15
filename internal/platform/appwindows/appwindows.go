@@ -136,10 +136,15 @@ var specs = map[string]spec{
 	// convert: janela do conversor de artefatos (conteúdo do pacote
 	// compartilhado de frontend, montado pelo host de cada app).
 	"convert": {title: "Conversor de artefatos", width: 680, height: 600, minWidth: 520, minHght: 420, modal: true},
+	// separate/join: o mesmo conteúdo compartilhado (splitjoin-window)
+	// aberto já no modo correspondente — o host lê o hash e monta a
+	// operação inicial; o toggle interno permite trocar de modo.
+	"separate": {title: "Separar artefato", width: 680, height: 600, minWidth: 520, minHght: 420, modal: true},
+	"join":     {title: "Unir artefatos", width: 680, height: 600, minWidth: 520, minHght: 420, modal: true},
 	// populate: janela do "popular dados" (análise → confirmação → execução
 	// sobre a lista embutida; conteúdo do pacote compartilhado de frontend).
 	"populate": {title: "Popular dados", width: 720, height: 640, minWidth: 560, minHght: 420, modal: true},
-	"about":   {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
+	"about":    {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas
 	// (reuso) a geometria persiste e restoreSidebar só valida se ela ainda

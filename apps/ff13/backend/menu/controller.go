@@ -30,6 +30,22 @@ func (c *Controller) onConvert() {
 	}
 }
 
+// onSeparate é Texto ▸ Separar artefato…: janela filha compartilhada já
+// no modo separar (/w/#separate).
+func (c *Controller) onSeparate() {
+	if err := appwindows.Open("separate"); err != nil {
+		fail("Separar artefato", err)
+	}
+}
+
+// onJoin é Texto ▸ Unir artefatos…: janela filha compartilhada já no
+// modo unir (/w/#join).
+func (c *Controller) onJoin() {
+	if err := appwindows.Open("join"); err != nil {
+		fail("Unir artefatos", err)
+	}
+}
+
 // onPopulateData é Arquivo ▸ Popular dados…: só abre a janela filha
 // compartilhada (/w/#populate) — a part é escolhida dentro da tela.
 func (c *Controller) onPopulateData() {

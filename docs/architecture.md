@@ -528,10 +528,20 @@ identidade passa a ser a **chave estável**:
   mesmo `us` de formas diferentes, o apply por grupo de texto idêntico colapsa
   na última aplicada — o app trata "mesmo texto-fonte" como uma tradução só
   (dedup), por desenho. Divergência de contagem é reportada, não adivinhada.
-- **Compatibilidade**: a escrita é sempre v3; a leitura aceita v1, v2 e v3
-  pelo marcador do próprio arquivo (`format_version`, `version=`,
+- **Compatibilidade**: a escrita do app é sempre v3; a leitura aceita v1,
+  v2 e v3 pelo marcador do próprio arquivo (`format_version`, `version=`,
   `X-Format-Version` ou o header do CSV/XLSX). Versões antigas do app não
-  leem JSON/`.strings` v3 (erro de versão); a migração é reexportar.
+  leem JSON/`.strings` v3 (erro de versão); a migração é reexportar. A
+  **única exceção à escrita sempre-v3** são as ferramentas avulsas de
+  reestruturação (menu Texto ▸ Separar/Unir e o atalho Dedupe/Resolver):
+  elas gravam na versão da entrada (v2 fica v2) ou sobem para a atual por
+  escolha, via `Options.WriteVersion` — nunca rebaixam, e o v1 (sem
+  gravador) sobe para a atual com aviso. Nessas ferramentas vale ainda a
+  **guarda de app** (`Options.ArtifactKeyPrefixes` +
+  `CollectionCompatible` no probe): artefato cuja `Metadata.Key` não
+  começa com prefixo do app (FFX `ffx/…`, FF13 `part1|2|3/…`) é ignorado
+  com aviso genérico. O conversor limpa a guarda de propósito (agnóstico
+  de app); export/import não passam por ela.
 
 ### Imagens: `.dds` é a fonte, `.dds.phyre` é o build
 

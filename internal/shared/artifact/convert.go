@@ -196,11 +196,12 @@ func probeConvert(path, targetFormat string, opts Options) (ConvertPlan, dto.Col
 // plano, DTO para a escrita, perfil normalizado, assinatura canônica de
 // conteúdo (para o agrupamento do lote) e o flag de bloqueio.
 type probedArtifact struct {
-	plan       ConvertPlan
-	collection dto.Collection
-	opts       Options
-	signature  string
-	blocked    bool
+	plan         ConvertPlan
+	collection   dto.Collection
+	opts         Options
+	signature    string
+	blocked      bool
+	incompatible bool
 }
 
 func probeArtifact(path, targetFormat string, opts Options) (probedArtifact, error) {
@@ -326,5 +327,8 @@ func probeArtifact(path, targetFormat string, opts Options) (probedArtifact, err
 		signature:  collectionSignature(c, opts),
 		// Mesma versão + mesmo formato não é conversão: nada mudaria.
 		blocked: sameFormat && fromVersion >= ConvertVersion,
+		// Guarda de app: com prefixos declarados, artefato de outro app
+		// é marcado incompatível (o chamador decide ignorar/avisar).
+		incompatible: !CollectionCompatible(c, opts.ArtifactKeyPrefixes),
 	}, nil
 }

@@ -38,7 +38,15 @@ func (CSVFormatter) MarshalLangs(c dto.Collection, langs []string) ([]byte, erro
 }
 
 // MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
+// WriteVersion=2 grava a gramática v2 (só as ferramentas avulsas pedem).
 func (CSVFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	return marshalByOpts(c, opts)
+}
+
+func marshalByOpts(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	if opts.WriteVersion == 2 {
+		return marshalV2(c, opts)
+	}
 	return marshalV3(c, opts)
 }
 
@@ -124,7 +132,7 @@ func (CSVFormatterNoDedup) MarshalLangs(c dto.Collection, langs []string) ([]byt
 // MarshalOptions serializa SEM dedup, com o perfil neutro.
 func (CSVFormatterNoDedup) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 	opts.DisableDedup = true
-	return marshalV3(c, opts)
+	return marshalByOpts(c, opts)
 }
 
 // Unmarshal parseia o CSV de volta para a Collection (DTO).

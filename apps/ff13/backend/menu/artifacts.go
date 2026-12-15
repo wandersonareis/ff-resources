@@ -1,6 +1,8 @@
 package menu
 
 import (
+	"fmt"
+
 	"ffresources/internal/platform/nativedialog"
 
 	whiteservice "ffresources/internal/families/white/service"
@@ -27,30 +29,96 @@ func (c *Controller) artifactOp(dupe bool) {
 		return
 	}
 
+	probe, err := c.svc.ProbeDedupe(path)
+	if err != nil {
+		fail(title, err)
+		return
+	}
+	if !probe.Compatible {
+		nativedialog.Warn(title+" — incompatível",
+			"artefato incompatível com este app — ignorado\n\n"+path)
+		return
+	}
+	writeVersion, ok := chooseDedupeVersion(title, probe.FromVersion)
+	if !ok {
+		return
+	}
+
 	target := whiteservice.ArtifactPrefixedPath(path, prefix)
 	if len(existingTargets([]string{target})) > 0 && !nativedialog.ConfirmOverwrite(target) {
 		return
 	}
 
 	var (
-		res whiteservice.ArtifactOpResult
-		err error
+		res  whiteservice.ArtifactOpResult
+		err2 error
 	)
 	if dupe {
-		res, err = c.svc.DupeArtifact(path)
+		res, err2 = c.svc.DupeArtifact(path, writeVersion)
 	} else {
-		res, err = c.svc.DedupeArtifact(path)
+		res, err2 = c.svc.DedupeArtifact(path, writeVersion)
 	}
-	if err != nil {
-		fail(title, err)
+	if err2 != nil {
+		fail(title, err2)
 		return
 	}
-	nativedialog.Info(title+" — concluído", "Gerado: "+res.Output)
+	msg := "Gerado: " + res.Output
+	if res.FromVersion > 0 {
+		msg += fmt.Sprintf("\nVersão: v%d → v%d", res.FromVersion, res.ToVersion)
+	}
+	nativedialog.Info(title+" — concluído", msg)
 }
 
-// addDedupeMenu monta o grupo Dedupe (global, sem part).
-func (c *Controller) addDedupeMenu(menu *application.Menu) {
-	dedupeMenu := menu.AddSubmenu("Dedupe")
+// chooseDedupeVersion é a pergunta de versão do atalho: v3 sai direto;
+// v2 escolhe manter (padrão) ou atualizar; v1 não tem gravador — o
+// aviso prévio deixa a subida para a atual transparente.
+func chooseDedupeVersion(title string, fromVersion int) (int, bool) {
+	switch {
+	case fromVersion <= 1:
+		idx, ok := nativedialog.Choose(title,
+			"O artefato é v1 e não há gravador para essa versão.\nA saída será gravada como v3.\n\nContinuar?",
+			"Continuar", "Cancelar")
+		if !ok || idx != 0 {
+			return 0, false
+		}
+		return 3, true
+	case fromVersion == 2:
+		idx, ok := nativedialog.Choose(title,
+			"Versão de saída:",
+			"Manter v2 (padrão)", "Atualizar para a versão mais recente (v3)", "Cancelar")
+		if !ok {
+			return 0, false
+		}
+		if idx == 0 {
+			return 2, true
+		}
+		if idx == 1 {
+			return 3, true
+		}
+		return 0, false
+	default:
+		return 3, true
+	}
+}
+
+// addTextMenu monta o grupo Texto (global, sem part): agrupamento de
+// artefato avulso (janelas compartilhadas #separate/#join) e os atalhos
+// nativos de $hash.
+func (c *Controller) addTextMenu(menu *application.Menu) {
+	textMenu := menu.AddSubmenu("Texto")
+	textMenu.Add("Separar artefato…").OnClick(func(*application.Context) {
+		c.onSeparate()
+	})
+	textMenu.Add("Unir artefatos…").OnClick(func(*application.Context) {
+		c.onJoin()
+	})
+	textMenu.AddSeparator()
+	c.addDedupeMenu(textMenu)
+}
+
+// addDedupeMenu monta o submenu Dedupe dentro do Texto (global, sem part).
+func (c *Controller) addDedupeMenu(parent *application.Menu) {
+	dedupeMenu := parent.AddSubmenu("Dedupe")
 	dedupeMenu.Add("Substituir repetidos por hash…").OnClick(func(*application.Context) {
 		c.onDedupe()
 	})

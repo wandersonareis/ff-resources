@@ -179,6 +179,10 @@ type FileOutcome struct {
 	// Reason carrega o motivo (erro, formato detectado, caminho em
 	// colisão) quando Status != StatusWritten/StatusOverwritten.
 	Reason string
+	// FromVersion/ToVersion são as versões de formato da origem e da
+	// saída (dedupe/dupe) — transparência do "v1 sobe para v3".
+	FromVersion int
+	ToVersion   int
 }
 
 // ExportResult resume o lote de export/extrai.

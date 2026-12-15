@@ -37,7 +37,15 @@ func (XLSXFormatter) MarshalLangs(c dto.Collection, langs []string) ([]byte, err
 }
 
 // MarshalOptions serializa com o perfil neutro (idiomas, identidade, dedup).
+// WriteVersion=2 grava a gramática v2 (só as ferramentas avulsas pedem).
 func (XLSXFormatter) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	return marshalByOpts(c, opts)
+}
+
+func marshalByOpts(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	if opts.WriteVersion == 2 {
+		return marshalV2(c, opts)
+	}
 	return marshalV3(c, opts)
 }
 
@@ -122,7 +130,7 @@ func (XLSXFormatterNoDedup) MarshalLangs(c dto.Collection, langs []string) ([]by
 // MarshalOptions serializa SEM dedup, com o perfil neutro.
 func (XLSXFormatterNoDedup) MarshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 	opts.DisableDedup = true
-	return marshalV3(c, opts)
+	return marshalByOpts(c, opts)
 }
 
 // Unmarshal parseia o XLSX de volta para a Collection (DTO).

@@ -131,6 +131,14 @@ func MarshalLangs(c dto.Collection, langs []string) ([]byte, error) {
 // desliga só o colapso do TEXTO repetido em ref "$hash" — o hash de
 // identidade da linha permanece em qualquer modo. A saída é sempre v3.
 func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	// WriteVersion=2 grava a gramática v2 (header version=2, sem o campo
+	// k= da chave estável) — só as ferramentas avulsas pedem; o resto
+	// grava sempre a v3. Não há gravador v1 (a política das ferramentas
+	// sobe v1 para a versão atual).
+	version := formatVersion
+	if opts.WriteVersion == 2 {
+		version = pairVersion
+	}
 	var out stdstrings.Builder
 	seen := make(map[string]string) // hashHex bare -> texto (só idioma fonte)
 	for _, k := range c.SortedKeys() {
@@ -142,7 +150,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		// O par CAT vive no header: version=2 + o mapa fonte/alvo. O parser
 		// escolhe a gramática por ele — sem estes campos, o arquivo é v1.
 		out.WriteString(" version=")
-		out.WriteString(strconv.Itoa(formatVersion))
+		out.WriteString(strconv.Itoa(version))
 		out.WriteString(" source=")
 		out.WriteString(opts.Source())
 		out.WriteString(" target=")
@@ -156,7 +164,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 			// (FFX). No modo Key (FF13) a própria identidade da linha já é a
 			// chave; não duplicamos.
 			keyField := ""
-			if opts.IdentityOf() == dto.IdentityIndex {
+			if version >= formatVersion && opts.IdentityOf() == dto.IdentityIndex {
 				keyField = row.Key
 			}
 			source := row.Text[opts.Source()]

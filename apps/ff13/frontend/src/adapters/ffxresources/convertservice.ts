@@ -5,13 +5,17 @@
 import {
   ConvertBatch as convertBatch,
   ConvertFile as convertFile,
+  JoinArtifacts as joinArtifacts,
   PlatformChoices as platformChoices,
   PreviewConvert as previewConvert,
   PreviewConvertBatch as previewConvertBatch,
+  PreviewJoinArtifacts as previewJoinArtifacts,
+  PreviewSplitArtifacts as previewSplitArtifacts,
   ScanConvertFolder as scanConvertFolder,
   SelectArtifactFile as selectArtifactFile,
   SelectArtifactFiles as selectArtifactFiles,
   SelectConvertFolder as selectConvertFolder,
+  SplitArtifacts as splitArtifacts,
 } from '@/bindings/ffresources/internal/platform/artifactconvert/service';
 
 /** Abre o seletor nativo de UM artefato; "" = cancelado ou fora do desktop. */
@@ -68,6 +72,57 @@ export function ConvertBatch(
   overwrite: boolean,
 ): Promise<any> {
   return convertBatch(paths, targetFormat, disableDedup, platform, overwrite) as Promise<any>;
+}
+
+/** Planeja o separar (um _all -> um por arquivo interno, em subpasta). */
+export function PreviewSplitArtifacts(
+  paths: string[],
+  upgrade: boolean,
+  disableDedup: boolean,
+  platform: string,
+): Promise<any> {
+  return previewSplitArtifacts(paths, upgrade, disableDedup, platform) as Promise<any>;
+}
+
+/** Executa o separar planejado. */
+export function SplitArtifacts(
+  paths: string[],
+  upgrade: boolean,
+  disableDedup: boolean,
+  platform: string,
+  overwrite: boolean,
+): Promise<any> {
+  return splitArtifacts(paths, upgrade, disableDedup, platform, overwrite) as Promise<any>;
+}
+
+/** Planeja a união (N -> um _all) com o nome de saída escolhido. */
+export function PreviewJoinArtifacts(
+  paths: string[],
+  upgrade: boolean,
+  disableDedup: boolean,
+  platform: string,
+  outputName: string,
+): Promise<any> {
+  return previewJoinArtifacts(paths, upgrade, disableDedup, platform, outputName) as Promise<any>;
+}
+
+/** Executa a união planejada. */
+export function JoinArtifacts(
+  paths: string[],
+  upgrade: boolean,
+  disableDedup: boolean,
+  platform: string,
+  outputName: string,
+  overwrite: boolean,
+): Promise<any> {
+  return joinArtifacts(
+    paths,
+    upgrade,
+    disableDedup,
+    platform,
+    outputName,
+    overwrite,
+  ) as Promise<any>;
 }
 
 /** Grava o artefato convertido ao lado da entrada. */

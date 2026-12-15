@@ -1,6 +1,8 @@
 package service
 
 import (
+	"strings"
+
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/artifactconvert"
 	formatters "ffresources/internal/shared/artifact"
@@ -14,7 +16,22 @@ func NewConvertService() *artifactconvert.Service {
 	for _, p := range common.ConfigurablePlatforms() {
 		platforms = append(platforms, p.String())
 	}
-	return artifactconvert.New(func() formatters.Options {
+	svc := artifactconvert.New(func() formatters.Options {
 		return common.ArtifactOptions(nil)
 	}, platforms)
+	// O nome por entrada do FFX singulariza a base bulk ("events" ->
+	// "event_…"), como no export canônico; o unir faz o caminho de volta.
+	svc.SingularBase = func(base string) string {
+		if base == "events" {
+			return "event"
+		}
+		return strings.Replace(base, "_events", "_event", 1)
+	}
+	svc.PluralBase = func(base string) string {
+		if base == "event" {
+			return "events"
+		}
+		return strings.Replace(base, "_event", "_events", 1)
+	}
+	return svc
 }

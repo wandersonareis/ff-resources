@@ -22,6 +22,7 @@ import (
 
 	"ffresources/internal/families/white/service/text"
 	formatters "ffresources/internal/shared/artifact"
+	"ffresources/internal/shared/dto"
 )
 
 const (
@@ -36,6 +37,19 @@ type ArtifactOpResult struct {
 	Input       string `json:"input"`
 	Output      string `json:"output"`
 	Overwritten bool   `json:"overwritten"`
+	// FromVersion/ToVersion: versões de formato da origem e da saída
+	// (transparência do "v1 sobe para a atual").
+	FromVersion int `json:"from_version"`
+	ToVersion   int `json:"to_version"`
+}
+
+// ArtifactProbeResult é a leitura prévia do atalho: o menu usa para o
+// aviso de incompatibilidade (outro app) e para a escolha de versão
+// ANTES de gravar.
+type ArtifactProbeResult struct {
+	Format      string `json:"format"`
+	FromVersion int    `json:"from_version"`
+	Compatible  bool   `json:"compatible"`
 }
 
 // ArtifactPrefixedPath devolve o caminho de saída com o prefixo, na mesma
@@ -47,55 +61,89 @@ func ArtifactPrefixedPath(path, prefix string) string {
 }
 
 // DedupeArtifact colapsa o texto repetido do idioma fonte em refs "$hash".
-func (s *ArtifactService) DedupeArtifact(path string) (ArtifactOpResult, error) {
-	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDedupe, false)
+// writeVersion segue a política das ferramentas avulsas: 0 = manter a
+// versão da entrada (v1 sobe para a atual); explícito nunca rebaixa.
+func (s *ArtifactService) DedupeArtifact(path string, writeVersion int) (ArtifactOpResult, error) {
+	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDedupe, false, writeVersion)
 }
 
 // DupeArtifact resolve as refs "$hash" de volta ao texto completo.
-func (s *ArtifactService) DupeArtifact(path string) (ArtifactOpResult, error) {
-	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDupe, true)
+func (s *ArtifactService) DupeArtifact(path string, writeVersion int) (ArtifactOpResult, error) {
+	return (ArtifactService{}).artifactOp(path, ArtifactPrefixDupe, true, writeVersion)
 }
 
-func (ArtifactService) artifactOp(path, prefix string, disableDedup bool) (ArtifactOpResult, error) {
-	outcome := ArtifactOpResult{Input: path}
+// ProbeDedupe é a leitura prévia do menu (formato, versão, guarda de app).
+func (s *ArtifactService) ProbeDedupe(path string) (ArtifactProbeResult, error) {
+	c, info, opts, ext, err := readDedupe(path)
+	probe := ArtifactProbeResult{Format: ext}
+	if err != nil {
+		return probe, err
+	}
+	probe.FromVersion = dedupeFromVersion(info)
+	probe.Compatible = formatters.CollectionCompatible(c, opts.ArtifactKeyPrefixes)
+	return probe, nil
+}
+
+// readDedupe é a leitura comum do atalho (probe e execução).
+func readDedupe(path string) (dto.Collection, formatters.DocumentInfo, formatters.Options, string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return outcome, fmt.Errorf("artefato vazio")
+		return nil, formatters.DocumentInfo{}, formatters.Options{}, "", fmt.Errorf("artefato vazio")
 	}
-
 	ext := strings.ToLower(strings.TrimPrefix(filepath.Ext(path), "."))
 	switch ext {
 	case "json", "strings", "csv", "xlsx":
 	case "po":
-		return outcome, fmt.Errorf("PO não usa refs de hash; Dedupe/Dupe não se aplica")
+		return nil, formatters.DocumentInfo{}, formatters.Options{}, ext, fmt.Errorf("PO não usa refs de hash; Dedupe/Dupe não se aplica")
 	default:
-		return outcome, fmt.Errorf("formato não suportado: .%s (use .json, .strings, .csv ou .xlsx)", ext)
+		return nil, formatters.DocumentInfo{}, formatters.Options{}, ext, fmt.Errorf("formato não suportado: .%s (use .json, .strings, .csv ou .xlsx)", ext)
 	}
-
 	f, ok := formatters.Get(ext)
 	if !ok {
-		return outcome, fmt.Errorf("formatter %s não registrado", ext)
+		return nil, formatters.DocumentInfo{}, formatters.Options{}, ext, fmt.Errorf("formatter %s não registrado", ext)
 	}
-
 	opts := text.TextArtifactOptions()
 	// O utilitário não pertence a uma part; o par vem do documento quando ele
 	// declara, senão da configuração (v1/PO antigo).
 	opts.StrictSource = false
-
 	c, info, err := formatters.ReadInfo(f, path, opts)
 	if err != nil {
-		return outcome, err
+		return nil, formatters.DocumentInfo{}, opts, ext, err
 	}
 	if len(c) == 0 {
-		return outcome, fmt.Errorf("arquivo sem entradas")
+		return nil, formatters.DocumentInfo{}, opts, ext, fmt.Errorf("arquivo sem entradas")
 	}
 	if info.Declared {
 		opts.SourceLang = info.SourceLang
 		opts.TargetLang = info.TargetLang
 		opts.TargetLanguageName = info.TargetLang
 	}
-	opts.DisableDedup = disableDedup
+	return c, info, opts, ext, nil
+}
 
+func dedupeFromVersion(info formatters.DocumentInfo) int {
+	if info.FormatVersion == 0 {
+		return 1
+	}
+	return info.FormatVersion
+}
+
+func (ArtifactService) artifactOp(path, prefix string, disableDedup bool, writeVersion int) (ArtifactOpResult, error) {
+	outcome := ArtifactOpResult{Input: path}
+	c, info, opts, ext, err := readDedupe(path)
+	if err != nil {
+		return outcome, err
+	}
+	fromVersion := dedupeFromVersion(info)
+	outcome.FromVersion = fromVersion
+	if !formatters.CollectionCompatible(c, opts.ArtifactKeyPrefixes) {
+		return outcome, fmt.Errorf("artefato incompatível com este app")
+	}
+	opts.DisableDedup = disableDedup
+	opts.WriteVersion = formatters.OutputVersion(fromVersion, writeVersion)
+	outcome.ToVersion = opts.WriteVersion
+
+	f, _ := formatters.Get(ext)
 	target := ArtifactPrefixedPath(path, prefix)
 	_, statErr := os.Stat(target)
 	outcome.Overwritten = statErr == nil

@@ -1,5 +1,34 @@
 # Não lançado
 
+## Compartilhado — Separar/Unir artefatos, menu Texto e dedupe com versão
+
+- **Tela Separar/Unir** (`/w/#separate` e `/w/#join`, mesmo componente
+  compartilhado, chunk lazy): um `_all` vira um artefato por arquivo
+  interno numa subpasta ao lado da entrada; N arquivos voltam a um único
+  `_all` (nome derivado, editável na tela). Engine em
+  `internal/shared/artifact/splitjoin.go` sobre o mesmo probe do
+  conversor; serviço `artifactconvert` ganha os métodos
+  Preview/Split/Join com a guarda de app ligada. O formato nunca muda.
+- **Versão de escrita manter-ou-subir**: a escrita em gramática antiga
+  mora só nestas ferramentas (e no atalho dedupe/resolver) via
+  `Options.WriteVersion` — v2 sai v2 (gravadores v2 ligados nos cinco
+  formatos), v3 sai v3, e o v1 (sem gravador) sobe para a atual com
+  aviso no preview; nunca há downgrade. O checkbox "Atualizar para a
+  versão mais recente (v3)" força a subida.
+- **Menu Texto nos dois apps**: Separar/Unir abrem as janelas; o submenu
+  Dedupe (atalhos nativos) saiu da raiz para dentro dele. Os atalhos
+  ganham a mesma política de versão (diálogo Manter/Atualizar no v2;
+  aviso prévio no v1) e o resultado mostra `vX → vY`.
+- **Guarda de compatibilidade por app** no shared
+  (`Options.ArtifactKeyPrefixes` + `CollectionCompatible`): o app
+  declara os prefixos da `Metadata.Key` que aceita (FFX `ffx/…`, FF13
+  `part1|2|3/…`) e artefato de outro app é ignorado com um aviso
+  genérico, sem detalhe. O conversor não usa a guarda (segue agnóstico
+  de propósito); export/import não são tocados.
+- **Dedup por arquivo de saída**: unir+dedup colapsa repetições entre
+  as origens (o ganho cresce com o tamanho do lote); separar+dedup só
+  dentro de cada arquivo separado.
+
 ## Compartilhado — Popular dados por lista embutida nos dois apps
 
 - **Motor compartilhado** em `internal/shared/populate`: codec da lista

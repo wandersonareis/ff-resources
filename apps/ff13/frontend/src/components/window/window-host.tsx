@@ -35,6 +35,29 @@ function PopulateWindowContent() {
   );
 }
 
+/** O corpo do separar/unir só carrega quando a janela abre. */
+const LazySplitJoinWindowContent = lazy(() =>
+  import('@/components/window/splitjoin-window').then((module) => ({
+    default: module.SplitJoinWindowContent,
+  })),
+);
+
+function SeparateWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazySplitJoinWindowContent initialOperation="separate" />
+    </Suspense>
+  );
+}
+
+function JoinWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazySplitJoinWindowContent initialOperation="join" />
+    </Suspense>
+  );
+}
+
 /**
  * Host das janelas filhas: o backend cria a janela com URL "/w/#<nome>" e o
  * hash escolhe o conteúdo montado aqui dentro. Substitui a rota /w do Next.
@@ -51,6 +74,8 @@ const WINDOWS: Record<
 > = {
   config: { title: 'Configurações', Content: ConfigWindowContent, fitContent: true },
   convert: { title: 'Conversor de artefatos', Content: ConvertWindowContent },
+  separate: { title: 'Separar artefato', Content: SeparateWindowContent },
+  join: { title: 'Unir artefatos', Content: JoinWindowContent },
   populate: { title: 'Popular dados', Content: PopulateWindowContent },
   logs: {
     title: 'Logs',

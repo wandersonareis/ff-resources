@@ -36,7 +36,7 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		c.addImageMenu(p.id, imageMenu)
 	}
 
-	c.addDedupeMenu(menu)
+	c.addTextMenu(menu)
 	c.addHelpMenu(menu)
 
 	return menu

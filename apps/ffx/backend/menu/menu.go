@@ -45,8 +45,17 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	imageMenu.Add("Importar .dds").
 		OnClick(func(*application.Context) { c.onImportImage() })
 
-	// ---- Dedupe ---------------------------------------------------------
-	dedupeMenu := menu.AddSubmenu("Dedupe")
+	// ---- Texto (artefato avulso: agrupamento + $hash) -------------------
+	// Separar/Unir abrem a janela filha compartilhada já no modo
+	// (/w/#separate, /w/#join); Dedupe/Resolver são os atalhos nativos
+	// de um arquivo (a mesma engine do checkbox sem-dedup das telas).
+	artifactMenu := menu.AddSubmenu("Texto")
+	artifactMenu.Add("Separar artefato…").
+		OnClick(func(*application.Context) { c.onSeparate() })
+	artifactMenu.Add("Unir artefatos…").
+		OnClick(func(*application.Context) { c.onJoin() })
+	artifactMenu.AddSeparator()
+	dedupeMenu := artifactMenu.AddSubmenu("Dedupe")
 	dedupeMenu.Add("Substituir repetidos por hash").
 		OnClick(func(*application.Context) { c.onDedupe() })
 	dedupeMenu.Add("Resolver hashes").
