@@ -118,9 +118,15 @@ export function useContentTreeHotkeys({
 
   useHotkey(
     'Delete',
-    () => {
+    (event) => {
       if (imageAction) return;
-      if (selectedImageIds.length > 0) {
+      // A deleção em lote é da árvore de data/: no grupo do container quem
+      // manda é a marcação do vbfSelection (extração), não a de imagens.
+      const group =
+        event?.target instanceof Element
+          ? event.target.closest('[data-tree-group]')?.getAttribute('data-tree-group')
+          : null;
+      if (group !== 'vbf' && selectedImageIds.length > 0) {
         deleteSelectedImages();
         return;
       }

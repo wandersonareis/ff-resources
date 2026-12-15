@@ -5,6 +5,13 @@ import type { EntryKind } from './display-names';
 
 type GameVersionId = string;
 
+/**
+ * Fonte (árvore) da marcação. Cada árvore marca no seu próprio bucket: o
+ * mesmo id marcado em `data/` não aparece marcado no filelist (e vice-versa),
+ * e o export de uma árvore só enxerga os marcados dela.
+ */
+export type SelectionSource = 'data' | 'filelist';
+
 export type ExportFormat = 'json' | 'strings' | 'csv' | 'xlsx' | 'po';
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
@@ -37,20 +44,21 @@ function loadStoredFormat(): ExportFormat {
 
 interface SelectionSnapshot {
   revision: number;
-  /** ids selecionados por `${version}|${kind}` (imutável entre notificações). */
+  /** ids selecionados por `${version}|${source}|${kind}` (imutável entre notificações). */
   byKind: ReadonlyMap<string, readonly string[]>;
   /**
    * Kinds cuja seleção cobre o kind INTEIRO (o usuário marcou a raiz do
    * kind na árvore). Quando true, a exportação daquele kind vira o
    * artefato bulk único com prefixo `tree_`, em vez de um arquivo por
-   * entrada. Chave: `${version}|${kind}`.
+   * entrada. Chave: `${version}|${source}|${kind}`.
    */
   completeByKind: ReadonlyMap<string, boolean>;
   /** Formato ativo para todas as exportações feitas pelo frontend. */
   format: ExportFormat;
 }
 
-const stateKey = (version: GameVersionId, kind: EntryKind): string => `${version}|${kind}`;
+const stateKey = (version: GameVersionId, source: SelectionSource, kind: EntryKind): string =>
+  `${version}|${source}|${kind}`;
 
 /**
  * Store reativo da seleção (TanStack Store): o estado é o snapshot imutável
@@ -79,7 +87,7 @@ const exportStore = createStore<SelectionSnapshot>({
 class ExportSelectionStore {
   private format: ExportFormat = 'json';
   private readonly selected = new Map<string, Set<string>>();
-  /** Chaves `${version}|${kind}` marcadas por completo (raiz do kind). */
+  /** Chaves `${version}|${source}|${kind}` marcadas por completo (raiz do kind). */
   private readonly complete = new Set<string>();
 
   /** Snapshot imutável atual (leitura imperativa). */
@@ -141,6 +149,7 @@ class ExportSelectionStore {
    */
   setMany(
     version: GameVersionId,
+    source: SelectionSource,
     kind: EntryKind,
     ids: string[],
     checked: boolean,
@@ -148,6 +157,7 @@ class ExportSelectionStore {
   ): void {
     this.setManyByKind(
       version,
+      source,
       ids.map((id) => ({ kind, id })),
       checked,
       whole,
@@ -158,11 +168,13 @@ class ExportSelectionStore {
    * Marca/desmarca entradas de KINDS DIVERSOS numa única notificação.
    *
    * Um diretório do filelist (ou um índice embutido) pode conter texto e
-   * imagem sob o mesmo nó; a seleção é indexada por `version|kind`, então o
-   * grupo é dividido e todos os kinds recebem a marcação no mesmo snapshot.
+   * imagem sob o mesmo nó; a seleção é indexada por `version|source|kind`,
+   * então o grupo é dividido e todos os kinds recebem a marcação no mesmo
+   * snapshot (a fonte é a do nó marcante — um grupo nunca mistura árvores).
    */
   setManyByKind(
     version: GameVersionId,
+    source: SelectionSource,
     entries: readonly { kind: EntryKind; id: string }[],
     checked: boolean,
     whole = false,
@@ -170,7 +182,7 @@ class ExportSelectionStore {
     if (entries.length === 0) return;
     let mutated = false;
     for (const { kind, id } of entries) {
-      if (this.apply(version, kind, id, checked, whole)) mutated = true;
+      if (this.apply(version, source, kind, id, checked, whole)) mutated = true;
     }
     if (mutated) this.notify();
   }
@@ -178,12 +190,13 @@ class ExportSelectionStore {
   /** Aplica um id no kind; devolve true quando algo mudou (notifica depois). */
   private apply(
     version: GameVersionId,
+    source: SelectionSource,
     kind: EntryKind,
     id: string,
     checked: boolean,
     whole: boolean,
   ): boolean {
-    const key = stateKey(version, kind);
+    const key = stateKey(version, source, kind);
     let set = this.selected.get(key);
     if (!set) {
       if (!checked) return false;
@@ -202,17 +215,17 @@ class ExportSelectionStore {
     return true;
   }
 
-  has(version: GameVersionId, kind: EntryKind, id: string): boolean {
-    return this.selected.get(stateKey(version, kind))?.has(id) ?? false;
+  has(version: GameVersionId, source: SelectionSource, kind: EntryKind, id: string): boolean {
+    return this.selected.get(stateKey(version, source, kind))?.has(id) ?? false;
   }
 
-  /** ids marcados do kind. Vazio = nenhum → exportação considera "tudo". */
-  idsOf(version: GameVersionId, kind: EntryKind): string[] {
-    return [...(this.selected.get(stateKey(version, kind)) ?? [])];
+  /** ids marcados do kind na fonte. Vazio = nenhum → exportação considera "tudo". */
+  idsOf(version: GameVersionId, source: SelectionSource, kind: EntryKind): string[] {
+    return [...(this.selected.get(stateKey(version, source, kind)) ?? [])];
   }
 
-  countOf(version: GameVersionId, kind: EntryKind): number {
-    return this.selected.get(stateKey(version, kind))?.size ?? 0;
+  countOf(version: GameVersionId, source: SelectionSource, kind: EntryKind): number {
+    return this.selected.get(stateKey(version, source, kind))?.size ?? 0;
   }
 
   /**
@@ -220,8 +233,32 @@ class ExportSelectionStore {
    * na árvore). É o que faz a exportação deduplicar para o artefato bulk
    * único com prefixo `tree_`.
    */
-  completeOf(version: GameVersionId, kind: EntryKind): boolean {
-    return this.complete.has(stateKey(version, kind));
+  completeOf(version: GameVersionId, source: SelectionSource, kind: EntryKind): boolean {
+    return this.complete.has(stateKey(version, source, kind));
+  }
+
+  /**
+   * Limpa as marcações da versão (ou só de uma fonte). É o gesto do botão
+   * Recarregar da sidebar (coldReload): a marcação não persiste entre
+   * abertura/reload — exportar nunca chama isto, então exportar (de qualquer
+   * árvore) não desmarca nada.
+   */
+  clear(version: GameVersionId, source?: SelectionSource): void {
+    const prefix = source ? `${version}|${source}|` : `${version}|`;
+    let mutated = false;
+    for (const key of [...this.selected.keys()]) {
+      if (key.startsWith(prefix)) {
+        this.selected.delete(key);
+        mutated = true;
+      }
+    }
+    for (const key of [...this.complete]) {
+      if (key.startsWith(prefix)) {
+        this.complete.delete(key);
+        mutated = true;
+      }
+    }
+    if (mutated) this.notify();
   }
 }
 

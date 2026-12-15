@@ -44,7 +44,6 @@ export function EntryActionsMenu({
   onVbfExtractImages,
   onVbfExport,
   selectedImageCount = 0,
-  onExtractImageSelection,
   onDeleteImageSelection,
   children,
 }: {
@@ -62,9 +61,8 @@ export function EntryActionsMenu({
   onVbfExtractImages?: (mode: 'default' | 'choose') => void;
   /** Exporta em JSON/.strings os caminhos marcados no container. */
   onVbfExport?: () => void;
-  /** Operações em lote na seleção de imagens da árvore data/. */
+  /** Imagens marcadas na árvore data/ (0 no painel: lá Exportar é single). */
   selectedImageCount?: number;
-  onExtractImageSelection?: () => void;
   onDeleteImageSelection?: () => void;
   children: ReactNode;
 }) {
@@ -186,8 +184,10 @@ export function EntryActionsMenu({
         {!isContainer ? (
           <>
             <ContextMenuItem
-              disabled={isImage && !canExtract}
-              onSelect={() => (isImage ? openAction('extract') : onExport?.())}
+              disabled={isImage && !canExtract && selectedImageCount === 0}
+              onSelect={() =>
+                isImage && selectedImageCount === 0 ? openAction('extract') : onExport?.()
+              }
             >
               <Download size={16} />
               Exportar
@@ -206,18 +206,11 @@ export function EntryActionsMenu({
               </>
             ) : null}
             {isImage && selectedImageCount > 0 ? (
-              <>
-                <ContextMenuItem onSelect={onExtractImageSelection}>
-                  <Download size={16} />
-                  Extrair {selectedImageCount}{' '}
-                  {selectedImageCount === 1 ? 'imagem selecionada' : 'imagens selecionadas'}
-                </ContextMenuItem>
-                <ContextMenuItem variant="destructive" onSelect={onDeleteImageSelection}>
-                  <Trash2 size={16} />
-                  Deletar {selectedImageCount}{' '}
-                  {selectedImageCount === 1 ? 'imagem selecionada' : 'imagens selecionadas'}
-                </ContextMenuItem>
-              </>
+              <ContextMenuItem variant="destructive" onSelect={onDeleteImageSelection}>
+                <Trash2 size={16} />
+                Deletar {selectedImageCount}{' '}
+                {selectedImageCount === 1 ? 'imagem selecionada' : 'imagens selecionadas'}
+              </ContextMenuItem>
             ) : null}
             <ContextMenuItem
               variant="destructive"

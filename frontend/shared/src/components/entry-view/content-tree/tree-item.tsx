@@ -37,6 +37,7 @@ export const TreeItem = memo(function TreeItem({ node, depth }: { node: SideNode
     expanded,
     selectedId,
     selectedByKind,
+    selectedByKindFilelist,
     nodeState,
     typeLabels,
     typeIcons,
@@ -45,6 +46,9 @@ export const TreeItem = memo(function TreeItem({ node, depth }: { node: SideNode
     onSelect,
     onCheck,
   } = useContentTree();
+  // Fonte da marcação: nó do filelist lê o mapa do filelist; os demais, o de
+  // data/. Marcar numa árvore nunca aparece marcada na outra.
+  const byKind = node.filelist && selectedByKindFilelist ? selectedByKindFilelist : selectedByKind;
 
   // Nó ainda sem filhos carregados também pode ser expansível: o chevron
   // aparece ANTES da listagem chegar.
@@ -73,8 +77,7 @@ export const TreeItem = memo(function TreeItem({ node, depth }: { node: SideNode
   const displayLabel = typeLabel && node.label === node.type ? typeLabel : node.label;
   const customIcon = typeIcons?.[node.type ?? ''];
 
-  const checked =
-    custom?.checked ?? (selectable ? entryCheckStateByKind(node, selectedByKind) : false);
+  const checked = custom?.checked ?? (selectable ? entryCheckStateByKind(node, byKind) : false);
 
   const defaultRow = (
     <div
@@ -121,9 +124,7 @@ export const TreeItem = memo(function TreeItem({ node, depth }: { node: SideNode
                app injetou (navegador de container): sem ele o modelo olharia
                só `selectedByKind` e um nó marcado pela seleção do container
                nunca desmarcaria. */
-          onCheckedChange={() =>
-            void onCheck(node, nextCheckState(node, selectedByKind, custom?.checked))
-          }
+          onCheckedChange={() => void onCheck(node, nextCheckState(node, byKind, custom?.checked))}
           aria-label={`Selecionar ${node.label}`}
         />
       ) : null}

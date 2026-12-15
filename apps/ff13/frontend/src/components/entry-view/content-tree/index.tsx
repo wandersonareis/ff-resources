@@ -69,9 +69,12 @@ export function ContentTree({ view }: { view: EntryView }) {
         onFilelistExport={() => {
           if (tree.treeActions.startFilelistExport()) tree.setExportOpen(true);
         }}
-        selectedImageCount={tree.selectedImageIds.length}
-        onExtractImageSelection={(source) => void tree.treeActions.onExtractSelectedImages(source)}
-        onDeleteImageSelection={tree.treeActions.onDeleteSelectedImages}
+        imageSelectionCount={
+          ctxTarget?.source === 'filelist'
+            ? tree.selectedFilelistImageIds.length
+            : tree.selectedDataImageIds.length
+        }
+        onDeleteImageSelection={() => tree.treeActions.onDeleteSelectedImages(ctxTarget?.source)}
       >
         {/* O filho direto do ContextMenuTrigger precisa ser ELEMENTO DOM: o
             `asChild` do Radix encaminha a ele o `onContextMenu` que grava a
@@ -109,7 +112,7 @@ export function ContentTree({ view }: { view: EntryView }) {
         <Suspense fallback={null}>
           <FilelistExportDialog
             open
-            count={tree.selectedFilelistCount}
+            count={tree.filelistExportCount}
             onOpenChange={tree.setExportOpen}
             onConfirm={() => {
               tree.setExportOpen(false);

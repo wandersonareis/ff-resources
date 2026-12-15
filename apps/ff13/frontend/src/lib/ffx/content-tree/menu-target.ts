@@ -9,6 +9,8 @@ export interface TreeCtxNode {
   id: string;
   kind?: EntryKind;
   label: string;
+  /** Árvore do clique (data/ ou filelist) — o export só enxerga os marcados dela. */
+  source?: 'data' | 'filelist';
   /** Entry id (unit/ref) of the leaf, when present. */
   entryId?: string;
   /** Index root when the node belongs to the filelist browser. */
@@ -26,6 +28,8 @@ export interface EntryMenuTarget {
   kind?: EntryKind;
   id?: string | null;
   label: string;
+  /** Árvore do nó clicado (data/ ou filelist); painel de imagem não tem (undefined = data/). */
+  source?: 'data' | 'filelist';
   /** Filelist origin (filelist browser node). */
   filelistRoot?: string;
   /** Real audio sigla of the filelist (u/c/a/v), when known. */
@@ -43,6 +47,7 @@ export function menuTargetOf(node: TreeCtxNode | null): EntryMenuTarget | null {
       kind: 'images',
       id: node.id.slice('imagecontainer:'.length),
       label: node.label,
+      source: node.source,
       // Image containers also belong to the filelist: preserving the origin
       // keeps Import/Export available in the early return.
       filelistRoot: node.filelistRoot,
@@ -65,6 +70,7 @@ export function menuTargetOf(node: TreeCtxNode | null): EntryMenuTarget | null {
     // The displayed label is the NODE label (file/unit name). Never derive from
     // `id`: for images the id is an opaque base64 reference.
     label: node.label,
+    source: node.source,
     filelistRoot: node.filelistRoot,
     variant: node.variant,
     filelistPath: node.filelistPath,

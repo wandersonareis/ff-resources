@@ -76,12 +76,12 @@ export function ContentTree({ view }: { view: EntryView }) {
   const selectedByKind = useMemo(() => {
     const out = new Map<EntryKind, ReadonlySet<string>>();
     for (const kind of [...entryKindsFor(version), ...imageKindsFor(version)]) {
-      out.set(kind, new Set(selection.byKind.get(`${version}|${kind}`) ?? []));
+      out.set(kind, new Set(selection.byKind.get(`${version}|data|${kind}`) ?? []));
     }
     return out;
   }, [selection.byKind, version]);
   const selectedImageIds = useMemo(
-    () => [...(selection.byKind.get(`${version}|images`) ?? [])],
+    () => [...(selection.byKind.get(`${version}|data|images`) ?? [])],
     [selection.byKind, version],
   );
   // Alvo do menu: o nó clicado (folha leva o id; grupo/raiz, não).
@@ -223,7 +223,6 @@ export function ContentTree({ view }: { view: EntryView }) {
         }}
         onExport={() => void treeActions.onCtxExport()}
         selectedImageCount={selectedImageIds.length}
-        onExtractImageSelection={() => void treeActions.onExtractSelectedImages()}
         onDeleteImageSelection={treeActions.onDeleteSelectedImages}
         onVbfExtract={treeActions.onVbfExtract}
         onVbfExtractImages={treeActions.onVbfExtractImages}

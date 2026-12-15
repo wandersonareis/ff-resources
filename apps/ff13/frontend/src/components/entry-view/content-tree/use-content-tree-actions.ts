@@ -1,6 +1,6 @@
 'use client';
 
-import { type MouseEvent, useCallback, useRef } from 'react';
+import { type MouseEvent, useCallback, useRef, useState } from 'react';
 import type { TreeCtxNode } from '@/lib/ffx/content-tree/menu-target';
 import {
   buildNodeIndex,
@@ -13,11 +13,36 @@ import type { EntryKind } from '@/lib/ffx/display-names';
 import { parseError } from '@/lib/ffx/error-handler';
 import { exportLangs } from '@/lib/ffx/export-langs';
 import { exportOptionsOf, exportOutput } from '@/lib/ffx/export-output';
-import { exportSelection } from '@/lib/ffx/export-selection';
+import { exportSelection, type SelectionSource } from '@/lib/ffx/export-selection';
+import { ALL_FF13_KINDS, entryKindsFor } from '@/lib/ffx/kinds';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { exportArtifactBatch, extractImageFiles, extractImageSelection } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../entry-view-store';
+
+/** Um item de texto do plano de export (um por kind, com o `complete` dele). */
+interface ExportTextItem {
+  kind: EntryKind;
+  ids: string[];
+  complete: boolean;
+}
+
+/** Plano congelado do Exportar: textos por kind + imagens, tudo de UMA fonte. */
+interface ExportPlan {
+  items: ExportTextItem[];
+  imageIds: string[];
+}
+
+const planIsEmpty = (plan: ExportPlan): boolean =>
+  plan.items.length === 0 && plan.imageIds.length === 0;
+
+const planCount = (plan: ExportPlan): number =>
+  plan.imageIds.length + plan.items.reduce((n, it) => n + it.ids.length, 0);
+
+/** Fonte (árvore) de um nó: filelist explícito no nó/entry; o resto é data/. */
+function sourceOf(node: SideNode): SelectionSource {
+  return node.filelist || node.entry?.source === 'filelist' ? 'filelist' : 'data';
+}
 
 /**
  * Operações da árvore: marcar (checkbox), exportar, extrair e apagar.
@@ -25,27 +50,33 @@ import type { EntryView } from '../entry-view-store';
  * Saiu do componente porque nada disso é UI — tudo escreve em store, chama o
  * backend ou monta toast. Lê o estado de que precisa por parâmetro, então o
  * ContentTree continua sendo o único dono das assinaturas.
+ *
+ * A marcação vive no `exportSelection` compartilhado, separada POR FONTE
+ * (data/ e filelist não compartilham bucket): o Exportar de qualquer nó
+ * exporta TODOS os marcados da árvore daquele nó — nunca os da outra, nunca
+ * só os do kind clicado. Sem nenhum marcado na fonte, o nó clicado é o alvo.
+ * Exportar nunca desmarca; quem desmarca é o checkbox manual ou o botão
+ * Recarregar (coldReload limpa a seleção da versão).
  */
 export function useContentTreeActions({
   view,
   ctxNode,
-  selectedImageIds,
+  selectedDataImageIds,
+  selectedFilelistImageIds,
   setCtxNode,
 }: {
   view: EntryView;
   ctxNode: TreeCtxNode | null;
-  selectedImageIds: string[];
+  selectedDataImageIds: string[];
+  selectedFilelistImageIds: string[];
   setCtxNode: (node: TreeCtxNode | null) => void;
 }) {
   const { version, actions } = view;
   // O menu de contexto fecha quando o diálogo abre e o ctxNode vira null;
   // o plano do export do filelist é congelado AQUI para o confirmar do
   // diálogo não depender do estado do menu.
-  const filelistExportPlan = useRef<{
-    kind: EntryKind;
-    ids: string[];
-    complete: boolean;
-  } | null>(null);
+  const filelistExportPlan = useRef<ExportPlan | null>(null);
+  const [filelistExportCount, setFilelistExportCount] = useState(0);
 
   /**
    * Checkbox da árvore. Folha = as entradas do próprio nó; grupo = todas as
@@ -74,107 +105,82 @@ export function useContentTreeActions({
           await actions.loadNodeChildren(current);
         }
       }
-      const entries = nodeEntries(nodeIndex().get(node.id) ?? node);
+      const resolved = nodeIndex().get(node.id) ?? node;
+      const entries = nodeEntries(resolved);
       if (entries.length === 0) return;
-      exportSelection.setManyByKind(version, entries, checked, whole);
+      exportSelection.setManyByKind(version, sourceOf(resolved), entries, checked, whole);
     },
     [actions, version, view],
   );
 
-  const onExtractSelectedImages = useCallback(
-    async (source: 'filelist' | 'data') => {
-      if (selectedImageIds.length === 0) {
-        toast.message('Nenhuma imagem marcada para extrair.');
-        return;
-      }
-      // Imagem de /data não tem binário: sempre converte. Imagem do filelist
-      // segue o Converter (marcado = mods; desmarcado = data, sobrescrevendo).
-      const convert = source === 'data' || exportOutput.convertOf();
-      try {
-        if (convert) {
-          const result = await extractImageSelection(selectedImageIds, version);
-          if (result.failed.length > 0) {
-            toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
-              description: result.failed.slice(0, 3).join('; '),
-            });
-          } else {
-            toast.success(`Extraídas ${result.done.length} imagens selecionadas.`);
-          }
-        } else {
-          const result = await extractImageFiles(version, selectedImageIds, '', true);
-          if (result.failed.length > 0) {
-            toast.warning(`Extraído ${result.done.length} binário(s) do filelist.`, {
-              description: result.failed.slice(0, 3).join('; '),
-            });
-          } else if (result.done.length > 0) {
-            toast.success(`Extraído ${result.done.length} binário(s) para data/.`);
-          }
-        }
-        await actions.reload();
-      } catch (error) {
-        toast.error(parseError(error));
-      }
+  const onDeleteSelectedImages = useCallback(
+    (source: SelectionSource = 'data') => {
+      const ids = source === 'filelist' ? selectedFilelistImageIds : selectedDataImageIds;
+      if (ids.length === 0) return;
+      actions.openImageAction({
+        type: 'delete-selection',
+        id: ids[0],
+        ids,
+        label: `${ids.length} imagens selecionadas`,
+        duplicates: null,
+        source,
+      });
     },
-    [actions, selectedImageIds, version],
+    [actions, selectedDataImageIds, selectedFilelistImageIds],
   );
 
-  const onDeleteSelectedImages = useCallback(() => {
-    if (selectedImageIds.length === 0) return;
-    actions.openImageAction({
-      type: 'delete-selection',
-      id: selectedImageIds[0],
-      ids: selectedImageIds,
-      label: `${selectedImageIds.length} imagens selecionadas`,
-      duplicates: null,
-    });
-  }, [actions, selectedImageIds]);
-
-  // Exporta só o que está marcado na árvore de data/ no FORMATO SELECIONADO
-  // no topo (JSON | Strings | CSV | XLSX) — leitura imperativa do store
-  // compartilhado. Uma ação = modal de progresso com o resumo no final.
-  //
-  // Seleção marcada pela RAIZ do kind (`complete`) deduplica para o
-  // artefato bulk único (prefixo tree_ no backend): um arquivo em vez de N.
-  const idsForContext = useCallback((): string[] => {
-    const kind = ctxNode?.kind;
-    if (!kind) return [];
-    const marked = exportSelection.idsOf(version, kind);
-    if (marked.length > 0) return marked;
-    // Sem checkbox: o nó clicado é o alvo (um item).
-    if (ctxNode?.entryId) return [ctxNode.entryId];
-    if (kind === 'images') {
-      const container = ctxNode?.id?.startsWith('imagecontainer:')
-        ? ctxNode.id.slice('imagecontainer:'.length)
-        : '';
-      if (container) return [container];
+  /**
+   * Plano do Exportar para o nó sob o cursor: TODOS os marcados da fonte
+   * dele (textos agrupados por kind + imagens), de qualquer nó da árvore —
+   * pasta, raiz, folha marcada ou não, de qualquer kind. Sem marcados na
+   * fonte, o nó clicado é o alvo (folha = a entrada; container de imagem =
+   * o ref do container).
+   */
+  const planForContext = useCallback((): ExportPlan => {
+    const source = ctxNode?.source ?? 'data';
+    const textKinds = [
+      ...new Set<EntryKind>([...entryKindsFor(version), ...ALL_FF13_KINDS, 'ztr']),
+    ].filter((k) => k !== 'images' && k !== 'ykd');
+    const items: ExportTextItem[] = [];
+    for (const kind of textKinds) {
+      const ids = exportSelection.idsOf(version, source, kind);
+      if (ids.length > 0) {
+        items.push({ kind, ids, complete: exportSelection.completeOf(version, source, kind) });
+      }
     }
-    return [];
+    const imageIds = exportSelection.idsOf(version, source, 'images');
+    const plan: ExportPlan = { items, imageIds };
+    if (!planIsEmpty(plan)) return plan;
+    // Sem marcados na fonte: o nó clicado é o alvo.
+    if (ctxNode?.entryId && ctxNode.kind) {
+      if (ctxNode.kind === 'images') plan.imageIds = [ctxNode.entryId];
+      else if (ctxNode.kind !== 'ykd') {
+        plan.items = [{ kind: ctxNode.kind, ids: [ctxNode.entryId], complete: false }];
+      }
+      return plan;
+    }
+    if (ctxNode?.kind === 'images' && ctxNode.id.startsWith('imagecontainer:')) {
+      plan.imageIds = [ctxNode.id.slice('imagecontainer:'.length)];
+    }
+    return plan;
   }, [ctxNode, version]);
 
   /**
-   * Congela o alvo do export do filelist ANTES de o menu de contexto fechar
+   * Congela o plano do export do filelist ANTES de o menu de contexto fechar
    * (o ctxNode vira null no onOpenChange). Devolve false quando não há o que
    * exportar - aí o diálogo nem abre.
    */
   const startFilelistExport = useCallback((): boolean => {
-    if (!ctxNode?.filelistRoot) return false;
-    const kind = ctxNode.kind;
-    if (!kind) {
-      toast.info('Selecione uma folha do filelist (um arquivo) para exportar.');
+    if (ctxNode?.source !== 'filelist') return false;
+    const plan = planForContext();
+    if (planIsEmpty(plan)) {
+      toast.message('Nenhum arquivo marcado para exportar no filelist.');
       return false;
     }
-    const ids = idsForContext();
-    if (ids.length === 0) {
-      toast.message(`Nenhum arquivo marcado para exportar (${kind}).`);
-      return false;
-    }
-    filelistExportPlan.current = {
-      kind,
-      ids,
-      complete: exportSelection.completeOf(version, kind),
-    };
+    filelistExportPlan.current = plan;
+    setFilelistExportCount(planCount(plan));
     return true;
-  }, [ctxNode, idsForContext, version]);
+  }, [ctxNode, planForContext]);
 
   /** Executa o plano congelado; lê Converter no momento do confirmar. */
   const runFilelistExport = useCallback(async () => {
@@ -183,12 +189,20 @@ export function useContentTreeActions({
     if (!plan) return;
     const convert = exportOutput.convertOf();
     try {
-      if (plan.kind === 'images') {
+      if (plan.imageIds.length > 0) {
+        // Imagem do filelist segue o Converter (marcado = mods; desmarcado =
+        // binário real para data/, sobrescrevendo).
         if (convert) {
-          const result = await extractImageSelection(plan.ids, version);
-          if (result.total === 0) toast.info('A seleção não contém imagens compatíveis.');
+          const result = await extractImageSelection(plan.imageIds, version);
+          if (result.total === 0) {
+            toast.info('A seleção não contém imagens compatíveis.');
+          } else if (result.failed.length > 0) {
+            toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
+              description: result.failed.slice(0, 3).join('; '),
+            });
+          }
         } else {
-          const result = await extractImageFiles(version, plan.ids, '', true);
+          const result = await extractImageFiles(version, plan.imageIds, '', true);
           if (result.failed.length > 0) {
             toast.warning(`Extraído ${result.done.length} binário(s) para data/.`, {
               description: result.failed.slice(0, 3).join('; '),
@@ -197,17 +211,18 @@ export function useContentTreeActions({
             toast.success(`Extraído ${result.done.length} binário(s) para data/.`);
           }
         }
-        return;
       }
-      const paths = await exportArtifactBatch(
-        [{ kind: plan.kind, ids: plan.ids, complete: plan.complete, source: 'filelist' }],
-        version,
-        exportLangs.langsOf(),
-        exportSelection.formatOf(),
-        exportOptionsOf(convert),
-      );
-      if ((paths ?? []).length === 0) toast.info('Nada para exportar.');
-      // Modal de progresso mostrou o resumo — sem toast de sucesso.
+      if (plan.items.length > 0) {
+        const paths = await exportArtifactBatch(
+          plan.items.map((it) => ({ ...it, source: 'filelist' })),
+          version,
+          exportLangs.langsOf(),
+          exportSelection.formatOf(),
+          exportOptionsOf(convert),
+        );
+        if ((paths ?? []).length === 0) toast.info('Nada para exportar.');
+        // Modal de progresso mostrou o resumo — sem toast de sucesso.
+      }
     } catch (error) {
       if (!progressWasShown()) toast.error(parseError(error));
     }
@@ -215,47 +230,49 @@ export function useContentTreeActions({
 
   /**
    * Export do menu de contexto de /data: NUNCA extrai binário (não existe
-   * pristine de filelist ali), então sempre converte. O filelist passa pelo
-   * diálogo (startFilelistExport/runFilelistExport).
+   * pristine de filelist ali), então imagens sempre convertem e textos saem
+   * com Converter ligado. O filelist passa pelo diálogo
+   * (startFilelistExport/runFilelistExport). Exportar nunca desmarca.
    */
   const onCtxExport = useCallback(async () => {
-    const kind = ctxNode?.kind;
-    if (!kind || ctxNode?.filelistRoot) return;
-    const ids = idsForContext();
-    if (ids.length === 0) {
-      toast.message(`Nenhum arquivo marcado para exportar (${kind}).`);
+    if (!ctxNode || ctxNode.source === 'filelist') return;
+    const plan = planForContext();
+    if (planIsEmpty(plan)) {
+      toast.message('Nenhum arquivo marcado para exportar.');
       return;
     }
     try {
-      if (kind === 'images') {
-        const result = await extractImageSelection(ids, version);
-        if (result.total === 0) toast.info('A seleção não contém imagens compatíveis.');
-        return;
+      if (plan.imageIds.length > 0) {
+        const result = await extractImageSelection(plan.imageIds, version);
+        if (result.total === 0) {
+          toast.info('A seleção não contém imagens compatíveis.');
+        } else if (result.failed.length > 0) {
+          toast.warning(`Extraídas ${result.done.length} de ${result.total} imagens.`, {
+            description: result.failed.slice(0, 3).join('; '),
+          });
+        }
       }
-      const paths = await exportArtifactBatch(
-        [
-          {
-            kind,
-            ids,
-            complete: exportSelection.completeOf(version, kind),
-            source: 'data',
-          },
-        ],
-        version,
-        exportLangs.langsOf(),
-        exportSelection.formatOf(),
-        exportOptionsOf(true),
-      );
-      if ((paths ?? []).length === 0) toast.info('Nada para exportar.');
-      // Modal de progresso mostrou o resumo — sem toast de sucesso.
+      if (plan.items.length > 0) {
+        const paths = await exportArtifactBatch(
+          plan.items.map((it) => ({ ...it, source: 'data' })),
+          version,
+          exportLangs.langsOf(),
+          exportSelection.formatOf(),
+          exportOptionsOf(true),
+        );
+        if ((paths ?? []).length === 0) toast.info('Nada para exportar.');
+        // Modal de progresso mostrou o resumo — sem toast de sucesso.
+      }
     } catch (error) {
       if (!progressWasShown()) toast.error(parseError(error));
     }
-  }, [ctxNode, idsForContext, version]);
+  }, [ctxNode, planForContext, version]);
 
   /**
    * Clique direito na árvore → estado do menu. O atributo `data-node-id`
-   * decide o alvo.
+   * decide o alvo; o grupo (`data-tree-group`) decide a FONTE (data/filelist)
+   * — o menu abre em QUALQUER nó das duas árvores (pasta e raiz inclusas):
+   * o Exportar age sobre os marcados da fonte, não sobre o nó clicado.
    */
   const onNodeContextMenu = useCallback(
     (event: MouseEvent) => {
@@ -271,21 +288,18 @@ export function useContentTreeActions({
       const entryId = row.getAttribute('data-node-entry-id') ?? undefined;
       const filelistRoot = row.getAttribute('data-node-filelist-root') ?? undefined;
       const filelistPath = row.getAttribute('data-node-filelist-path') ?? undefined;
-      // O menu abre em TODA linha do filelist (inclusive pastas/índices sem
-      // `kind`): o item Importar aparece só quando há unidade/imagem (id).
-      setCtxNode(
-        kind || filelistRoot
-          ? {
-              id,
-              kind: kind ?? undefined,
-              label,
-              readOnly,
-              entryId,
-              filelistRoot,
-              filelistPath,
-            }
-          : null,
-      );
+      const group = row.closest('[data-tree-group]')?.getAttribute('data-tree-group');
+      const source: SelectionSource = group === 'filelist' || filelistRoot ? 'filelist' : 'data';
+      setCtxNode({
+        id,
+        kind: kind ?? undefined,
+        label,
+        readOnly,
+        entryId,
+        filelistRoot,
+        filelistPath,
+        source,
+      });
     },
     [setCtxNode],
   );
@@ -294,8 +308,8 @@ export function useContentTreeActions({
     checkNode,
     startFilelistExport,
     runFilelistExport,
+    filelistExportCount,
     onCtxExport,
-    onExtractSelectedImages,
     onDeleteSelectedImages,
     onNodeContextMenu,
   };

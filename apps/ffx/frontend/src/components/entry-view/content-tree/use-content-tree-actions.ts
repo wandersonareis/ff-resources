@@ -6,6 +6,7 @@ import { entryIdsInNode, isKindRootNode, type SideNode } from '@/lib/ffx/content
 import { parseError } from '@/lib/ffx/error-handler';
 import { exportLangs } from '@/lib/ffx/export-langs';
 import { exportSelection } from '@/lib/ffx/export-selection';
+import { entryKindsFor } from '@/lib/ffx/kinds';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import type { EntryRow } from '@/lib/ffx/tree-data';
@@ -72,32 +73,10 @@ export function useContentTreeActions({
       // A raiz do kind (kind:<kind>) cobre tudo que a árvore serve dele:
       // marcar ela é marcar o kind inteiro — daí o `whole`.
       const whole = isKindRootNode(node) && checked;
-      exportSelection.setMany(version, node.kind, entryIdsInNode(node), checked, whole);
+      exportSelection.setMany(version, 'data', node.kind, entryIdsInNode(node), checked, whole);
     },
     [version],
   );
-
-  const onExtractSelectedImages = useCallback(async () => {
-    if (selectedImageIds.length === 0) {
-      toast.message('Nenhuma imagem marcada para extrair.');
-      return;
-    }
-    try {
-      const result = await extractImageSelection(selectedImageIds, version);
-      const failed = result.failed ?? [];
-      const done = result.done ?? [];
-      if (failed.length > 0) {
-        toast.warning(`Extraídas ${done.length} de ${result.total} imagens.`, {
-          description: failed.slice(0, 3).join('; '),
-        });
-      } else {
-        toast.success(`Extraídas ${done.length} imagens selecionadas.`);
-      }
-      await actions.reload();
-    } catch (error) {
-      toast.error(parseError(error));
-    }
-  }, [actions, selectedImageIds, version]);
 
   const onDeleteSelectedImages = useCallback(() => {
     if (selectedImageIds.length === 0) return;
@@ -107,36 +86,63 @@ export function useContentTreeActions({
       ids: selectedImageIds,
       label: `${selectedImageIds.length} imagens selecionadas`,
       duplicates: null,
+      source: 'data',
     });
   }, [actions, selectedImageIds]);
 
-  // Exporta só o que está marcado na árvore de data/ no FORMATO SELECIONADO
-  // no topo (JSON | Strings | CSV | XLSX) — leitura imperativa do store
-  // compartilhado. Uma ação = modal de progresso com o resumo no final.
+  // Exporta TODOS os marcados da árvore de data/ no FORMATO SELECIONADO no
+  // topo (JSON | Strings | CSV | XLSX) — textos agrupados por kind e
+  // imagens em lote, de QUALQUER nó (pasta, raiz, folha marcada ou não, de
+  // qualquer kind). Sem marcados, o nó clicado é o alvo. Exportar nunca
+  // desmarca (quem desmarca é o checkbox manual ou o Recarregar).
   //
   // Seleção marcada pela RAIZ do kind (`complete`) deduplica para o
   // artefato bulk único (prefixo tree_ no backend): um arquivo em vez de N.
   const onCtxExport = useCallback(async () => {
-    const kind = ctxNode?.kind;
-    if (!kind) return;
-    const ids = exportSelection.idsOf(version, kind);
-    if (ids.length === 0) {
-      toast.message(`Nenhum arquivo marcado para exportar (${kind}).`);
+    if (!ctxNode || ctxNode.vbfRoot) return;
+    const items = entryKindsFor(version).flatMap((kind) => {
+      const ids = exportSelection.idsOf(version, 'data', kind);
+      return ids.length > 0
+        ? [{ kind, ids, complete: exportSelection.completeOf(version, 'data', kind) }]
+        : [];
+    });
+    let imageIds = exportSelection.idsOf(version, 'data', 'images');
+    if (items.length === 0 && imageIds.length === 0) {
+      // Sem marcados: o nó clicado é o alvo.
+      if (ctxNode.entryId && ctxNode.kind === 'images') imageIds = [ctxNode.entryId];
+      else if (ctxNode.entryId && ctxNode.kind) {
+        items.push({ kind: ctxNode.kind, ids: [ctxNode.entryId], complete: false });
+      }
+    }
+    if (items.length === 0 && imageIds.length === 0) {
+      toast.message('Nenhum arquivo marcado para exportar.');
       return;
     }
-    const format = exportSelection.formatOf();
-    const complete = exportSelection.completeOf(version, kind);
     try {
-      const paths = await exportArtifactBatch(
-        [{ kind, ids, complete }],
-        version,
-        exportLangs.langsOf(),
-        format,
-      );
-      if ((paths ?? []).length === 0) {
-        toast.info('Nada para exportar.');
+      if (items.length > 0) {
+        const paths = await exportArtifactBatch(
+          items,
+          version,
+          exportLangs.langsOf(),
+          exportSelection.formatOf(),
+        );
+        if ((paths ?? []).length === 0) {
+          toast.info('Nada para exportar.');
+        }
+        // Modal de progresso mostrou o resumo — sem toast de sucesso.
       }
-      // Modal de progresso mostrou o resumo — sem toast de sucesso.
+      if (imageIds.length > 0) {
+        const result = await extractImageSelection(imageIds, version);
+        const failed = result.failed ?? [];
+        const done = result.done ?? [];
+        if (failed.length > 0) {
+          toast.warning(`Extraídas ${done.length} de ${result.total} imagens.`, {
+            description: failed.slice(0, 3).join('; '),
+          });
+        } else if (done.length > 0) {
+          toast.success(`Extraídas ${done.length} imagens selecionadas.`);
+        }
+      }
     } catch (error) {
       if (!progressWasShown()) toast.error(parseError(error));
     }
@@ -249,7 +255,10 @@ export function useContentTreeActions({
         );
         return;
       }
-      setCtxNode(kind ? { id, kind, label } : null);
+      // data/: o menu abre em QUALQUER nó (wrapper/pasta inclusos) — o
+      // Exportar age sobre os marcados da árvore, não sobre o nó clicado.
+      const entryId = row.getAttribute('data-node-entry-id') ?? undefined;
+      setCtxNode({ id, kind: kind ?? undefined, label, entryId, source: 'data' });
     },
     [setCtxNode],
   );
@@ -257,7 +266,6 @@ export function useContentTreeActions({
   return {
     checkNode,
     onCtxExport,
-    onExtractSelectedImages,
     onDeleteSelectedImages,
     onVbfExtract,
     onVbfExtractImages,

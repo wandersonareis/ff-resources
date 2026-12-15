@@ -50,57 +50,68 @@ export function useContentTree({ view }: { view: EntryView }) {
   // Depende de `byKind`, não do snapshot inteiro: o store preserva a
   // identidade do mapa quando só o formato muda, então trocar JSON/Strings
   // não reconstrói os Set por kind nem a lista de imagens marcadas.
-  const selectedByKind = useMemo(() => {
-    const out = new Map<EntryKind, ReadonlySet<string>>();
-    // Todos os kinds que a árvore pode representar: os da part + os do
-    // filelist (que deriva o kind do caminho da unidade e cai em `ztr` no
-    // fallback). Sem a lista completa, uma folha de filelist com kind fora
-    // do escopo da part marcaria no store sem o checkbox refletir.
-    //
-    // `ykd` entra pelo mesmo motivo: as telas são folhas dos containers de
-    // imagem e, sem a chave, o tri-state as lia como "nunca marcadas" — o
-    // container e a pasta ficavam `indeterminate` para sempre depois de
-    // marcar (as .txbh apareciam marcadas e as .ykd não).
-    const kinds = new Set<EntryKind>([
-      ...entryKindsFor(version),
-      ...imageKindsFor(version),
-      ...ALL_FF13_KINDS,
-      'ztr',
-      'ykd',
-    ]);
-    for (const kind of kinds) {
-      out.set(kind, new Set(selection.byKind.get(`${version}|${kind}`) ?? []));
-    }
-    return out;
-  }, [selection.byKind, version]);
-  const selectedImageIds = useMemo(
-    () => [...(selection.byKind.get(`${version}|images`) ?? [])],
+  // Conjuntos de marcação POR FONTE (data/ e filelist na mesma sidebar):
+  // marcar numa árvore não aparece marcado na outra, e cada export só lê o
+  // bucket da sua árvore.
+  const kindsForSelection = useMemo(
+    () =>
+      new Set<EntryKind>([
+        ...entryKindsFor(version),
+        ...imageKindsFor(version),
+        ...ALL_FF13_KINDS,
+        'ztr',
+        'ykd',
+      ]),
+    [version],
+  );
+  const byKindOfSource = useCallback(
+    (source: 'data' | 'filelist') => {
+      const out = new Map<EntryKind, ReadonlySet<string>>();
+      // Todos os kinds que a árvore pode representar: os da part + os do
+      // filelist (que deriva o kind do caminho da unidade e cai em `ztr` no
+      // fallback). Sem a lista completa, uma folha de filelist com kind fora
+      // do escopo da part marcaria no store sem o checkbox refletir.
+      //
+      // `ykd` entra pelo mesmo motivo: as telas são folhas dos containers de
+      // imagem e, sem a chave, o tri-state as lia como "nunca marcadas" — o
+      // container e a pasta ficavam `indeterminate` para sempre depois de
+      // marcar (as .txbh apareciam marcadas e as .ykd não).
+      for (const kind of kindsForSelection) {
+        out.set(kind, new Set(selection.byKind.get(`${version}|${source}|${kind}`) ?? []));
+      }
+      return out;
+    },
+    [kindsForSelection, selection.byKind, version],
+  );
+  const selectedByKind = useMemo(() => byKindOfSource('data'), [byKindOfSource]);
+  const selectedByKindFilelist = useMemo(() => byKindOfSource('filelist'), [byKindOfSource]);
+  const selectedDataImageIds = useMemo(
+    () => [...(selection.byKind.get(`${version}|data|images`) ?? [])],
+    [selection.byKind, version],
+  );
+  const selectedFilelistImageIds = useMemo(
+    () => [...(selection.byKind.get(`${version}|filelist|images`) ?? [])],
     [selection.byKind, version],
   );
   // Alvo do menu: o nó clicado (folha leva o id; grupo/raiz, não).
   const ctxTarget = useMemo(() => menuTargetOf(ctxNode), [ctxNode]);
   const [importTarget, setImportTarget] = useState<ImportNodeTarget | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
-  const selectedFilelistCount = useMemo(() => {
-    let n = 0;
-    for (const [key, ids] of selection.byKind) {
-      if (key.startsWith(`${version}|`)) n += ids.length;
-    }
-    return Math.max(1, n);
-  }, [selection, version]);
   const selectedId = useMemo(() => highlightedNodeId(selectedEntry, image), [selectedEntry, image]);
 
   const treeActions = useContentTreeActions({
     view,
     ctxNode,
-    selectedImageIds,
+    selectedDataImageIds,
+    selectedFilelistImageIds,
     setCtxNode,
   });
 
   useContentTreeHotkeys({
     view,
     treeRef,
-    selectedImageIds,
+    selectedDataImageIds,
+    selectedFilelistImageIds,
     deleteSelectedImages: treeActions.onDeleteSelectedImages,
   });
 
@@ -113,6 +124,7 @@ export function useContentTree({ view }: { view: EntryView }) {
       expanded,
       selectedId,
       selectedByKind,
+      selectedByKindFilelist,
       typeLabels: part.typeLabels,
       onToggle: actions.toggleNode,
       onSelect,
@@ -122,6 +134,7 @@ export function useContentTree({ view }: { view: EntryView }) {
       expanded,
       selectedId,
       selectedByKind,
+      selectedByKindFilelist,
       actions,
       onSelect,
       treeActions.checkNode,
@@ -164,8 +177,9 @@ export function useContentTree({ view }: { view: EntryView }) {
     setImportTarget,
     exportOpen,
     setExportOpen,
-    selectedFilelistCount,
-    selectedImageIds,
+    filelistExportCount: treeActions.filelistExportCount,
+    selectedDataImageIds,
+    selectedFilelistImageIds,
     treeActions,
     treeValue,
     groups,

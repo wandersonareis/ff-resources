@@ -20,12 +20,23 @@ describe('export selection snapshot', () => {
 
   it('marcar entradas reconstrói byKind (identidade nova)', () => {
     const before = exportSelection.getSnapshot();
-    exportSelection.setMany('us', 'events', ['k'], true);
+    exportSelection.setMany('us', 'data', 'events', ['k'], true);
     const after = exportSelection.getSnapshot();
     expect(after.byKind).not.toBe(before.byKind);
-    expect(after.byKind.get('us|events')).toEqual(['k']);
+    expect(after.byKind.get('us|data|events')).toEqual(['k']);
 
-    exportSelection.setMany('us', 'events', ['k'], false);
-    expect(exportSelection.getSnapshot().byKind.has('us|events')).toBe(false);
+    exportSelection.setMany('us', 'data', 'events', ['k'], false);
+    expect(exportSelection.getSnapshot().byKind.has('us|data|events')).toBe(false);
+  });
+
+  it('clear limpa a versão sem tocar nas outras', () => {
+    exportSelection.setMany('us', 'data', 'events', ['d1'], true);
+    exportSelection.setMany('eu', 'data', 'events', ['e1'], true);
+
+    exportSelection.clear('us');
+    expect(exportSelection.idsOf('us', 'data', 'events')).toEqual([]);
+    expect(exportSelection.idsOf('eu', 'data', 'events')).toEqual(['e1']);
+
+    exportSelection.setMany('eu', 'data', 'events', ['e1'], false);
   });
 });

@@ -59,8 +59,8 @@ export function ImagePanel({ view }: { view: EntryView }) {
       >
         {locked ? (
           <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
-            Textura Xbox 360 (tiled/swizzled): a prévia pode parecer embaralhada e o
-            export/import está desabilitado nesta versão.
+            Textura Xbox 360 (tiled/swizzled): a prévia pode parecer embaralhada e o export/import
+            está desabilitado nesta versão.
           </p>
         ) : null}
         <ImageToolbar

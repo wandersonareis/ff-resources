@@ -27,6 +27,13 @@ export interface ContentTreeValue {
   selectedId: string | null;
   selectedByKind: ReadonlyMap<EntryKind, ReadonlySet<string>>;
   /**
+   * Mapa de marcação da árvore de FILELIST, quando o app tem as duas
+   * (FF13: data/ + filelist na mesma sidebar). Nós com `node.filelist`
+   * leem daqui; os demais leem de `selectedByKind` (data/). Apps com uma
+   * fonte só (FFX data/) não passam.
+   */
+  selectedByKindFilelist?: ReadonlyMap<EntryKind, ReadonlySet<string>>;
+  /**
    * Regras de checkbox/atributos específicas do app para um nó (ex.: o
    * navegador de containers do FFX). Apps sem fonte extra não passam.
    */

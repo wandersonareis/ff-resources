@@ -31,8 +31,7 @@ export function EntryActionsMenu({
   onExport,
   onFilelistImport,
   onFilelistExport,
-  selectedImageCount = 0,
-  onExtractImageSelection,
+  imageSelectionCount = 0,
   onDeleteImageSelection,
   children,
 }: {
@@ -42,15 +41,14 @@ export function EntryActionsMenu({
   /** Cópias já conhecidas pelo chamador (id a que pertencem). */
   initialId?: string | null;
   initialDuplicates?: dto.ImageDuplicate[] | null;
-  /** Exportar de TEXTO — a lógica de seleção/formato fica no chamador. */
+  /** Exportar em data/ (marcados da fonte ou o nó — lógica no chamador). */
   onExport?: () => void;
   /** Importar um arquivo no nó do filelist (texto/binário ou imagem vista). */
   onFilelistImport?: () => void;
   /** Exportar a seleção do filelist (diálogo com Converter). */
   onFilelistExport?: () => void;
-  /** Operações em lote na seleção de imagens da árvore data/. */
-  selectedImageCount?: number;
-  onExtractImageSelection?: (source: 'filelist' | 'data') => void;
+  /** Imagens marcadas NA FONTE do alvo (0 no painel: lá Exportar é single). */
+  imageSelectionCount?: number;
   onDeleteImageSelection?: () => void;
   children: ReactNode;
 }) {
@@ -74,13 +72,12 @@ export function EntryActionsMenu({
         canDelete={actions.canDelete}
         readOnly={actions.readOnly}
         replicateLabel={actions.replicateLabel}
-        selectedImageCount={selectedImageCount}
+        imageSelectionCount={imageSelectionCount}
         openAction={actions.openAction}
         onReveal={actions.onReveal}
         onExport={onExport}
         onFilelistImport={onFilelistImport}
         onFilelistExport={onFilelistExport}
-        onExtractImageSelection={onExtractImageSelection}
         onDeleteImageSelection={onDeleteImageSelection}
       />
     </ContextMenu>

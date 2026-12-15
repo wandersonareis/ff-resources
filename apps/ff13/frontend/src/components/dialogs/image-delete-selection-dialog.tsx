@@ -68,7 +68,7 @@ export function DeleteImageSelectionDialog({ view, action }: ActionProps) {
     try {
       const res = await deleteImageSelection(ids, withCopies, scope, version);
       reportBatch(res, 'Apagada', 'Apagadas');
-      exportSelection.setMany(version, 'images', res.done ?? [], false);
+      exportSelection.setMany(version, action.source ?? 'data', 'images', res.done ?? [], false);
       await actions.reload();
       close();
     } catch (error) {

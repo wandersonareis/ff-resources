@@ -73,7 +73,9 @@ vi.mock('@/lib/parts/local-config', () => ({
   })),
   invalidateLocalConfig: vi.fn(),
   localRoot: (cfg: { roots?: Record<string, string> } | null, part: string, platform = 'win32') =>
-    cfg?.roots?.[platform === 'win32' || platform === 'steam' ? `${part}|steam` : `${part}|${platform}`] ?? '',
+    cfg?.roots?.[
+      platform === 'win32' || platform === 'steam' ? `${part}|steam` : `${part}|${platform}`
+    ] ?? '',
 }));
 
 beforeEach(() => {
@@ -126,7 +128,8 @@ describe('ConfigDialogContent: validação da instalação', () => {
     await waitFor(() => expect(SetPlatform).toHaveBeenCalledWith('ps3'));
   });
 
-  it('checkbox de pular linhas idênticas começa desmarcado e alterna', () => {    localStorage.removeItem('ff13.skipIdenticalText');
+  it('checkbox de pular linhas idênticas começa desmarcado e alterna', () => {
+    localStorage.removeItem('ff13.skipIdenticalText');
     render(<ConfigDialogContent />);
 
     const checkbox = screen.getByRole('checkbox', { name: /Pular linhas idênticas/ });

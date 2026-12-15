@@ -14,6 +14,10 @@ export interface TreeCtxNode {
   id: string;
   kind?: EntryKind;
   label: string;
+  /** Entry id da folha (data-node-entry-id), quando o nó tem entry. */
+  entryId?: string;
+  /** Árvore do clique: a de data/ do FFX é a única do exportSelection. */
+  source?: 'data';
   vbfRoot?: string;
   vbfPath?: string;
   selectedVbfPaths?: string[];
@@ -24,6 +28,8 @@ export interface EntryMenuTarget {
   kind?: EntryKind;
   id?: string | null;
   label: string;
+  /** Árvore do nó clicado (data/); painel de imagem não tem (undefined = data/). */
+  source?: 'data';
   /** Presente para nó do navegador .vbf. */
   vbfRoot?: string;
   vbfPath?: string;
@@ -39,13 +45,15 @@ export function menuTargetOf(node: TreeCtxNode | null): EntryMenuTarget | null {
       vbfPath: node.vbfPath ?? '',
     };
   }
-  if (!node.kind) return null;
-  const prefix = `leaf:${node.kind}:`;
-  const isLeaf = node.id.startsWith(prefix);
-  const id = isLeaf ? node.id.slice(prefix.length) : null;
+  // Nó de data/ SEM kind (wrapper/pasta) também abre menu: o Exportar age
+  // sobre os marcados da árvore, não sobre o nó clicado.
+  const prefix = node.kind ? `leaf:${node.kind}:` : null;
+  const isLeaf = prefix ? node.id.startsWith(prefix) : false;
+  const id = node.entryId ?? (isLeaf && prefix ? node.id.slice(prefix.length) : null);
   return {
     kind: node.kind,
     id,
-    label: id ? resolveEntryLabel(node.kind, id) : node.label,
+    label: id && node.kind ? resolveEntryLabel(node.kind, id) : node.label,
+    source: node.source,
   };
 }

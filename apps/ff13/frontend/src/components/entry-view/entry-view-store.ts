@@ -15,7 +15,7 @@ import { type EntryKind, KIND_LABELS } from '@/lib/ffx/display-names';
 import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
 import { type EntryProgress, entryProgress } from '@/lib/ffx/entry-progress';
 import { sendErrorNotification, sendErrorNotificationWithMessage } from '@/lib/ffx/error-handler';
-import { loadLocalConfigPlatform } from '@/lib/parts/local-config';
+import { exportSelection } from '@/lib/ffx/export-selection';
 import {
   invalidateFilelistCache,
   loadFilelistDir,
@@ -41,6 +41,7 @@ import {
   loadYkd,
 } from '@/lib/ffx/tree-data';
 import { partUi } from '@/lib/parts';
+import { loadLocalConfigPlatform } from '@/lib/parts/local-config';
 import { buildUnitTree } from '@/lib/parts/unit-tree';
 
 /** Estado de carga de um item principal da árvore. */
@@ -71,6 +72,8 @@ export type ImageActionState = {
   duplicates: dto.ImageDuplicate[] | null;
   /** Presente apenas em delete-selection: arquivos explicitamente marcados. */
   ids?: string[];
+  /** Fonte (árvore) dos marcados em delete-selection: data/ ou filelist. */
+  source?: 'data' | 'filelist';
 };
 
 export interface EntryViewState {
@@ -346,6 +349,14 @@ function imageContainerChildren(
   node: SideNode,
   records: readonly ImageContainerRecord[],
 ): SideNode[] {
+  // Os filhos HERDAM a fonte do container (filelist ou data/): sem isto a
+  // folha perdia o filelistRoot no DOM e o menu a tratava como nó de data/.
+  const inherited = {
+    filelist: node.filelist || undefined,
+    filelistRoot: node.filelistRoot,
+    variant: node.variant,
+    filelistPath: node.filelistPath,
+  };
   return records.map((child) => {
     if (child.kind === 'image') {
       const imageRef = child.imageRef ?? child.id;
@@ -354,6 +365,7 @@ function imageContainerChildren(
         label: child.name,
         kind: 'images',
         type: 'image',
+        ...inherited,
         entry: {
           kind: 'images',
           id: imageRef,
@@ -373,6 +385,7 @@ function imageContainerChildren(
         label: child.name,
         kind: 'ykd',
         type: 'ykd',
+        ...inherited,
         entry: {
           kind: 'ykd',
           id: ykdRef,
@@ -387,6 +400,7 @@ function imageContainerChildren(
       label: child.name,
       type: 'file',
       unsupported: true,
+      ...inherited,
     } satisfies SideNode;
   });
 }
@@ -937,6 +951,9 @@ export function createEntryView(version: GameVersionId): EntryView {
   const coldReload = async (): Promise<void> => {
     const gen = ++generationCounter.current;
     const kinds = allKindsFor(version);
+    // Recarregar desmarca tudo desta aba (as duas árvores): a marcação é
+    // estado da sessão e não sobrevive ao reload. Exportar nunca limpa.
+    exportSelection.clear(version);
     invalidateFilelistCache();
     // A coleção de data/partN é o inventário cacheado no backend: o cold
     // reload descarta para a varredura refazer o que está no disco agora (o

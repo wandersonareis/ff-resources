@@ -20,13 +20,13 @@ describe('export selection snapshot', () => {
 
   it('marcar entradas reconstrói byKind (identidade nova)', () => {
     const before = exportSelection.getSnapshot();
-    exportSelection.setMany('us', 'events', ['k'], true);
+    exportSelection.setMany('us', 'data', 'events', ['k'], true);
     const after = exportSelection.getSnapshot();
     expect(after.byKind).not.toBe(before.byKind);
-    expect(after.byKind.get('us|events')).toEqual(['k']);
+    expect(after.byKind.get('us|data|events')).toEqual(['k']);
 
-    exportSelection.setMany('us', 'events', ['k'], false);
-    expect(exportSelection.getSnapshot().byKind.has('us|events')).toBe(false);
+    exportSelection.setMany('us', 'data', 'events', ['k'], false);
+    expect(exportSelection.getSnapshot().byKind.has('us|data|events')).toBe(false);
   });
 
   it('marca kinds diferentes numa ÚNICA notificação (grupo do filelist)', () => {
@@ -36,14 +36,49 @@ describe('export selection snapshot', () => {
       { kind: 'images' as const, id: 'b' },
     ];
 
-    exportSelection.setManyByKind('us', entries, true);
+    exportSelection.setManyByKind('us', 'filelist', entries, true);
     const after = exportSelection.getSnapshot();
     expect(after.revision).toBe(before.revision + 1);
-    expect(after.byKind.get('us|events')).toEqual(['a']);
-    expect(after.byKind.get('us|images')).toEqual(['b']);
+    expect(after.byKind.get('us|filelist|events')).toEqual(['a']);
+    expect(after.byKind.get('us|filelist|images')).toEqual(['b']);
 
-    exportSelection.setManyByKind('us', entries, false);
-    expect(exportSelection.getSnapshot().byKind.has('us|events')).toBe(false);
-    expect(exportSelection.getSnapshot().byKind.has('us|images')).toBe(false);
+    exportSelection.setManyByKind('us', 'filelist', entries, false);
+    expect(exportSelection.getSnapshot().byKind.has('us|filelist|events')).toBe(false);
+    expect(exportSelection.getSnapshot().byKind.has('us|filelist|images')).toBe(false);
+  });
+
+  it('fontes não se misturam: marcar numa árvore não vaza para a outra', () => {
+    exportSelection.setMany('us', 'data', 'events', ['shared-id'], true, true);
+    exportSelection.setMany('us', 'filelist', 'events', ['shared-id'], true);
+
+    expect(exportSelection.idsOf('us', 'data', 'events')).toEqual(['shared-id']);
+    expect(exportSelection.idsOf('us', 'filelist', 'events')).toEqual(['shared-id']);
+    expect(exportSelection.completeOf('us', 'data', 'events')).toBe(true);
+    expect(exportSelection.completeOf('us', 'filelist', 'events')).toBe(false);
+
+    // Desmarcar na fonte apaga só o bucket dela (e o complete dela).
+    exportSelection.setMany('us', 'data', 'events', ['shared-id'], false);
+    expect(exportSelection.idsOf('us', 'data', 'events')).toEqual([]);
+    expect(exportSelection.completeOf('us', 'data', 'events')).toBe(false);
+    expect(exportSelection.idsOf('us', 'filelist', 'events')).toEqual(['shared-id']);
+
+    exportSelection.setMany('us', 'filelist', 'events', ['shared-id'], false);
+  });
+
+  it('clear limpa a versão (ou só uma fonte) sem tocar nas outras', () => {
+    exportSelection.setMany('us', 'data', 'events', ['d1'], true);
+    exportSelection.setMany('us', 'filelist', 'events', ['f1'], true);
+    exportSelection.setMany('eu', 'data', 'events', ['e1'], true);
+
+    exportSelection.clear('us', 'data');
+    expect(exportSelection.idsOf('us', 'data', 'events')).toEqual([]);
+    expect(exportSelection.idsOf('us', 'filelist', 'events')).toEqual(['f1']);
+    expect(exportSelection.idsOf('eu', 'data', 'events')).toEqual(['e1']);
+
+    exportSelection.clear('us');
+    expect(exportSelection.idsOf('us', 'filelist', 'events')).toEqual([]);
+    expect(exportSelection.idsOf('eu', 'data', 'events')).toEqual(['e1']);
+
+    exportSelection.setMany('eu', 'data', 'events', ['e1'], false);
   });
 });

@@ -190,6 +190,13 @@ class VbfSelectionStore {
   clear(root: string): void {
     if (this.selected.delete(root)) this.notify();
   }
+
+  /** Limpa TODOS os containers (gesto do Recarregar/coldReload da sidebar). */
+  clearAll(): void {
+    if (this.selected.size === 0) return;
+    this.selected.clear();
+    this.notify();
+  }
 }
 
 export const vbfSelection = new VbfSelectionStore();

@@ -18,13 +18,15 @@ import type { EntryView } from '../entry-view-store';
 export function useContentTreeHotkeys({
   view,
   treeRef,
-  selectedImageIds,
+  selectedDataImageIds,
+  selectedFilelistImageIds,
   deleteSelectedImages,
 }: {
   view: EntryView;
   treeRef: RefObject<HTMLDivElement | null>;
-  selectedImageIds: string[];
-  deleteSelectedImages: () => void;
+  selectedDataImageIds: string[];
+  selectedFilelistImageIds: string[];
+  deleteSelectedImages: (source: 'data' | 'filelist') => void;
 }) {
   const { store, actions } = view;
   const roots = useSelector(store, (s) => s.roots);
@@ -121,10 +123,18 @@ export function useContentTreeHotkeys({
 
   useHotkey(
     'Delete',
-    () => {
+    (event) => {
       if (imageAction) return;
-      if (selectedImageIds.length > 0) {
-        deleteSelectedImages();
+      // A deleção em lote segue a ÁRVORE sob o foco: grupo do filelist apaga
+      // os marcados do filelist; o resto (grupo data) apaga os de data/.
+      const group =
+        event?.target instanceof Element
+          ? event.target.closest('[data-tree-group]')?.getAttribute('data-tree-group')
+          : null;
+      const source = group === 'filelist' ? 'filelist' : 'data';
+      const ids = source === 'filelist' ? selectedFilelistImageIds : selectedDataImageIds;
+      if (ids.length > 0) {
+        deleteSelectedImages(source);
         return;
       }
       if (selectedEntry?.kind !== 'images') return;
@@ -136,7 +146,11 @@ export function useContentTreeHotkeys({
       });
     },
     {
-      enabled: !imageAction && (selectedImageIds.length > 0 || selectedEntry?.kind === 'images'),
+      enabled:
+        !imageAction &&
+        (selectedDataImageIds.length > 0 ||
+          selectedFilelistImageIds.length > 0 ||
+          selectedEntry?.kind === 'images'),
       ignoreInputs: true,
     },
   );

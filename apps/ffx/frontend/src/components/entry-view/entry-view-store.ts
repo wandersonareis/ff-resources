@@ -21,6 +21,7 @@ import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
 import { type EntryProgress, entryProgress } from '@/lib/ffx/entry-progress';
 import { sendErrorNotification, sendErrorNotificationWithMessage } from '@/lib/ffx/error-handler';
 import { formatEventGroupLabel, resolveEventGroup, shortenedOf } from '@/lib/ffx/event-group-names';
+import { exportSelection } from '@/lib/ffx/export-selection';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { allKindsFor, eagerKindsFor, lazyKindsFor } from '@/lib/ffx/kinds';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
@@ -44,6 +45,7 @@ import {
 } from '@/lib/ffx/vbf';
 import { locFromVbfPath } from '@/lib/ffx/vbf-path';
 import { vbfRootsForVersion } from '@/lib/ffx/vbf-roots';
+import { vbfSelection } from '@/lib/ffx/vbf-selection';
 
 /** Estado de carga de um item principal da árvore. */
 export type KindLoadStatus = 'loading' | 'ready' | 'error';
@@ -92,6 +94,8 @@ export type ImageActionState = {
   duplicates: dto.ImageDuplicate[] | null;
   /** Presente apenas em delete-selection: arquivos explicitamente marcados. */
   ids?: string[];
+  /** Fonte dos marcados em delete-selection (no FFX, sempre data/). */
+  source?: 'data' | 'filelist';
   /** A origem veio de um container .vbf somente leitura. */
   vbf?: { root: string; path: string };
 };
@@ -830,6 +834,10 @@ export function createEntryView(version: GameVersionId): EntryView {
     const gen = ++generationCounter.current;
     const lazy = lazyKindsFor(version);
     const kinds = eagerKindsFor(version);
+    // Recarregar desmarca tudo desta aba (data/ e containers): a marcação é
+    // estado da sessão e não sobrevive ao reload. Exportar nunca limpa.
+    exportSelection.clear(version);
+    vbfSelection.clearAll();
     // Recomeça do zero também o lado do .vbf: cache de diretórios/entradas
     // descartado e as raízes re-descobertas (executável do jogo pode ter
     // mudado no diálogo de configuração).
