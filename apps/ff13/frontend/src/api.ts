@@ -139,6 +139,16 @@ export const ff13Api: GameApi = {
     populate.PreviewPopulateData(part ?? 'part1', platform ?? ''),
   populateData: (part, platform) => populate.PopulateData(part ?? 'part1', platform ?? ''),
   populateChoices: () => populate.GetPopulateChoices(),
+  /* ---- extração apontada do appmenu (/w/#image-extract) ---- */
+  selectPointedImages: async () => {
+    const path = await image.SelectPointedImageFile();
+    return path ? [path] : [];
+  },
+  listPointedImages: (paths) => image.ListPointedImages(paths),
+  previewPointedImage: (id) => image.PreviewPointedImage(id),
+  pointedTargetsExist: (paths) => image.PointedTargetsExist(paths),
+  extractPointedImages: (ids, format, overwrite) =>
+    image.ExtractPointedImages(ids, format, overwrite),
   selectImportNodeFile: (version) => text.SelectImportNodeFile(version),
   previewImportNode: (version, unitId, path, options) =>
     text.PreviewImportNode(version, unitId, path, options),

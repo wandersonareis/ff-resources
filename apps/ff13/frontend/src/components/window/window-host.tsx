@@ -21,6 +21,21 @@ function ConvertWindowContent() {
   );
 }
 
+/** O corpo do extrair imagens só carrega quando esta janela abre. */
+const LazyImageExtractWindowContent = lazy(() =>
+  import('@/components/appmenu/image-extract-window').then((module) => ({
+    default: module.ImageExtractWindowContent,
+  })),
+);
+
+function ImageExtractWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyImageExtractWindowContent />
+    </Suspense>
+  );
+}
+
 /** O corpo do popular dados só carrega quando esta janela abre. */
 const LazyPopulateWindowContent = lazy(() =>
   import('@/components/window/populate-window').then((module) => ({
@@ -78,6 +93,7 @@ const WINDOWS: Record<
   separate: { title: 'Separar artefato', Content: SeparateWindowContent },
   join: { title: 'Unir artefatos', Content: JoinWindowContent },
   populate: { title: 'Popular dados', Content: PopulateWindowContent },
+  'image-extract': { title: 'Extrair imagens', Content: ImageExtractWindowContent },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,

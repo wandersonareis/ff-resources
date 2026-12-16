@@ -334,50 +334,12 @@ func (c *Controller) artifactOp(op, what string, run func(context.Context, appco
 	}
 }
 
-// onExtractDDS é Imagem ▸ Extrair .dds.
-func (c *Controller) onExtractDDS() { c.extractImage(appcore.ImageDDS) }
-
-// onExtractPNG é Imagem ▸ Extrair .png.
-func (c *Controller) onExtractPNG() { c.extractImage(appcore.ImagePNG) }
-
-// extractImage coreografia da extração: multi-seleção de .dds.phyre,
-// colisão pergunta (régua do export), resultado em Info/Warning.
-func (c *Controller) extractImage(artifact appcore.ImageArtifact) {
-	phyres, ok := c.pickOpenMulti("Extrair ."+artifact.String()+" — selecione as texturas", []application.FileFilter{
-		{DisplayName: "Texturas (*.dds.phyre)", Pattern: "*.dds.phyre"},
-		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
-	})
-	if !ok {
-		return
+// onExtractImages é Imagem ▸ Extrair imagens…: só abre a janela filha
+// compartilhada (/w/#image-extract) — nenhuma coleta de argumento aqui.
+func (c *Controller) onExtractImages() {
+	if err := appwindows.Open("image-extract"); err != nil {
+		c.errBox("Extrair imagens", "Não foi possível abrir a janela:\n"+classifyError(err))
 	}
-
-	res, err := appcore.ExtractImage(ctxOp(), appcore.ExtractImageRequest{
-		Phyres:    phyres,
-		Artifact:  artifact,
-		Collision: appcore.CollisionFail,
-	})
-	if err != nil {
-		c.failure("Extrair "+artifact.String(), err)
-		return
-	}
-
-	outcomes := c.resolveExportCollisions(func(input string, policy appcore.CollisionPolicy) (appcore.FileOutcome, bool) {
-		again, err := appcore.ExtractImage(ctxOp(), appcore.ExtractImageRequest{
-			Phyres:    []string{input},
-			Artifact:  artifact,
-			Collision: policy,
-		})
-		if err != nil {
-			c.failure("Extrair "+artifact.String(), err)
-			return appcore.FileOutcome{}, false
-		}
-		if len(again.Outcomes) == 0 {
-			return appcore.FileOutcome{}, false
-		}
-		return again.Outcomes[0], true
-	}, res.Outcomes)
-
-	c.report("Extrair "+artifact.String(), outcomes)
 }
 
 // onImportImage é Imagem ▸ Importar .dds.

@@ -152,6 +152,13 @@ export const ffxApi: GameApi = {
       platform: ((await populateSvc.PopulateInitialSelection()) as { platform?: string }).platform,
     },
   }),
+  /* ---- extração apontada do appmenu (/w/#image-extract) ---- */
+  selectPointedImages: async () => ((await (image as any).SelectPointedPhyres()) ?? []) as string[],
+  listPointedImages: (paths) => (image as any).ListPointedPhyres(paths),
+  previewPointedImage: (id) => (image as any).PreviewPointedPhyre(id),
+  pointedTargetsExist: (paths) => (image as any).PointedTargetsExist(paths),
+  extractPointedImages: (ids, format, overwrite) =>
+    (image as any).ExtractPointedPhyres(ids, format, overwrite),
   ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 

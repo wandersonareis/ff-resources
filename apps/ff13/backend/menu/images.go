@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"ffresources/internal/platform/appwindows"
 	"ffresources/internal/platform/nativedialog"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/opresult"
@@ -11,40 +12,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// onExportImages é Imagens ▸ <part> ▸ Exportar .dds/.png do container.
-func (c *Controller) onExportImages(part, format string) {
-	title := "Exportar ." + format + " (" + partLabel(part) + ")"
-	path, ok := nativedialog.PickOpenSingle(title+" — selecione o container", imageContainerFilters())
-	if !ok {
-		return
+// onExtractImages é Imagens ▸ Extrair imagens…: só abre a janela filha
+// compartilhada (/w/#image-extract) — o arquivo é apontado, as imagens são
+// escolhidas e o formato é definido dentro da tela, sem depender de aba
+// ativa nem de part (o fluxo apontado grava ao lado do binário).
+func (c *Controller) onExtractImages() {
+	if err := appwindows.Open("image-extract"); err != nil {
+		fail("Extrair imagens", err)
 	}
-
-	refs, err := c.svc.ListImageRefsFromPath(part, path)
-	if err != nil {
-		fail(title, err)
-		return
-	}
-	if len(refs) == 0 {
-		nativedialog.Info(title, "Nenhum registro de imagem encontrado no arquivo apontado.")
-		return
-	}
-
-	res, err := c.svc.ExportImages(part, refs, format, "")
-	if err != nil {
-		fail(title, err)
-		return
-	}
-
-	msg := fmt.Sprintf("%d imagem(ns) exportada(s).", len(res.Done))
-	if len(res.Done) > 0 {
-		msg += "\n\n" + joinCapped(res.Done, 8)
-	}
-	if len(res.Failed) > 0 {
-		msg += fmt.Sprintf("\n\nFalhas (%d):\n%s", len(res.Failed), joinCapped(res.Failed, 6))
-		nativedialog.Warn(title+" — concluído com ressalvas", strings.TrimSpace(msg))
-		return
-	}
-	nativedialog.Info(title+" — concluído", strings.TrimSpace(msg))
 }
 
 // onImportImagePair é Imagens ▸ <part> ▸ Importar DDS em imagem.
@@ -202,16 +177,10 @@ func (c *Controller) onImportImagesTranslated(part string) {
 	})
 }
 
-// addImageMenu preenche Imagens ▸ <part>.
+// addImageMenu preenche Imagens ▸ <part>. A extração apontada NÃO fica aqui:
+// ela é única (sem part) e entra direto no menu Imagens (ver Build).
 func (c *Controller) addImageMenu(part string, imageMenu *application.Menu) {
 	partMenu := imageMenu.AddSubmenu(partLabel(part))
-	partMenu.Add("Exportar .dds do container…").OnClick(func(*application.Context) {
-		c.onExportImages(part, "dds")
-	})
-	partMenu.Add("Exportar .png do container…").OnClick(func(*application.Context) {
-		c.onExportImages(part, "png")
-	})
-	partMenu.AddSeparator()
 	partMenu.Add("Importar DDS em imagem (container + DDS)…").OnClick(func(*application.Context) {
 		c.onImportImagePair(part)
 	})

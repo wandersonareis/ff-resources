@@ -144,6 +144,11 @@ var specs = map[string]spec{
 	// populate: janela do "popular dados" (análise → confirmação → execução
 	// sobre a lista embutida; conteúdo do pacote compartilhado de frontend).
 	"populate": {title: "Popular dados", width: 720, height: 640, minWidth: 560, minHght: 420, modal: true},
+	// image-extract: janela do "Extrair imagens" do appmenu (arquivo apontado
+	// → lista de imagens → extração ao lado do binário; conteúdo do pacote
+	// compartilhado de frontend, montado pelo host de cada app). Larga como
+	// o editor de quads: prévia à esquerda, lista à direita.
+	"image-extract": {title: "Extrair imagens", width: 980, height: 680, minWidth: 720, minHght: 480, modal: true},
 	"about":    {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas

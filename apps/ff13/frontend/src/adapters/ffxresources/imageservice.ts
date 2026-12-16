@@ -227,3 +227,40 @@ export function ImageQuadsApply(
 ): Promise<any> {
   return svc.ImageQuadsApply(partOf(version), ref, edits);
 }
+
+/* ---- extração apontada do appmenu (/w/#image-extract) — sem part ---- */
+
+/** Um container ou imagem direta apontados na tela de extração. */
+export function SelectPointedImageFile(): Promise<string> {
+  return Promise.resolve(svc.SelectPointedImageFile() ?? '');
+}
+
+/** Lista as imagens do arquivo apontado (o primeiro caminho; a tela aponta um). */
+export function ListPointedImages(paths: string[]): Promise<any> {
+  return svc.ListPointedImages(paths[0] ?? '');
+}
+
+/** Prévia sob demanda de um item: a part interna não importa (ref com Disk). */
+export function PreviewPointedImage(id: string): Promise<any> {
+  return svc.GetImageEntry('part1', id).then((e: any) => ({
+    pngData: e.pngData,
+    width: e.width,
+    height: e.height,
+    format: e.format,
+    platform: e.platform,
+  }));
+}
+
+/** Confere a existência dos destinos (alimenta o modal de colisão). */
+export function PointedTargetsExist(paths: string[]): Promise<boolean[]> {
+  return svc.PointedTargetsExist(paths);
+}
+
+/** Extrai as refs apontadas ao lado do binário, nos formatos pedidos. */
+export function ExtractPointedImages(
+  ids: string[],
+  format: string,
+  overwrite: boolean,
+): Promise<any> {
+  return svc.ExtractPointedImages(ids, format, overwrite);
+}

@@ -142,6 +142,9 @@
       "@/components/window/splitjoin-window": [
         "./node_modules/@ff-resources/ui/src/components/window/splitjoin-window.tsx"
       ],
+      "@/components/appmenu/image-extract-window": [
+        "./node_modules/@ff-resources/ui/src/components/appmenu/image-extract-window.tsx"
+      ],
       "@/components/header/export-format-menu": [
         "./node_modules/@ff-resources/ui/src/components/header/export-format-menu.tsx"
       ],

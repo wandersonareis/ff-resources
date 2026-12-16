@@ -37,10 +37,11 @@ func Build(a *application.App, c *Controller) *application.Menu {
 
 	// ---- Imagem --------------------------------------------------------
 	imageMenu := menu.AddSubmenu("Imagem")
-	imageMenu.Add("Extrair .dds").
-		OnClick(func(*application.Context) { c.onExtractDDS() })
-	imageMenu.Add("Extrair .png").
-		OnClick(func(*application.Context) { c.onExtractPNG() })
+	// Extrair imagens apontadas: só abre a janela filha compartilhada
+	// (/w/#image-extract) — os phyres são escolhidos, vistos e extraídos
+	// dentro da tela, sem depender de aba ativa nem de versão selecionada.
+	imageMenu.Add("Extrair imagens…").
+		OnClick(func(*application.Context) { c.onExtractImages() })
 	imageMenu.AddSeparator()
 	imageMenu.Add("Importar .dds").
 		OnClick(func(*application.Context) { c.onImportImage() })
