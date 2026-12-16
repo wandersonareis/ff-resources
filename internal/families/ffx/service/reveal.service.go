@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/platform/explorer"
 )
 
 // RevealEntryFile abre o explorador de arquivos do sistema já com o
@@ -26,22 +27,17 @@ func (s *MetadataService) RevealEntryFile(kind, id string, version common.GameVe
 	return revealInExplorer(abs)
 }
 
-// revealInExplorer é a casca portátil do "revelar no explorador": resolve o
-// caminho absoluto, registra o que foi revelado (rastreabilidade — sem isso,
+// revealInExplorer registra o que foi revelado (rastreabilidade — sem isso,
 // uma falha da shell aparece como "abriu a pasta errada", sem diagnóstico) e
-// delega a chamada real para revealFileOnOS, implementada UMA vez por sistema,
-// cada uma no seu arquivo com build tag.
-//
-// O runtime nunca é comutado por runtime.GOOS: um GOOS sem o seu arquivo falha
-// na compilação (undefined: revealFileOnOS) em vez de rodar em silêncio a
-// chamada errada.
+// delega ao pacote compartilhado internal/platform/explorer (Windows via
+// shell32/COM STA, macOS via open -R/open, demais via xdg-open).
 func revealInExplorer(path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return fmt.Errorf("caminho inválido: %w", err)
 	}
 	common.LogVerbose("reveal: revelando arquivo no explorador: %s", abs)
-	if err := revealFileOnOS(abs); err != nil {
+	if err := explorer.Reveal(abs); err != nil {
 		common.LogWarning("reveal: falha ao revelar %s: %v", abs, err)
 		return err
 	}

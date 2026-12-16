@@ -1,5 +1,6 @@
 'use client';
 
+import { OperationResultHost } from '@ff-resources/ui';
 import { useHotkey, useHotkeys } from '@tanstack/react-hotkeys';
 import { useSelector } from '@tanstack/react-store';
 import { lazy, Suspense, startTransition, useCallback, useEffect, useState } from 'react';
@@ -268,6 +269,7 @@ export function AppShell() {
       ) : null}
       <ProgressNotifier />
       <ProgressModal />
+      <OperationResultHost listenEvent />
     </div>
   );
 }

@@ -7,6 +7,7 @@
 import {
   CloseWindow as closeWindow,
   OpenWindow as openWindow,
+  RevealPath as revealPath,
 } from '@/bindings/ffresources/apps/ff13/backend/service/windowservice';
 
 /** Abre (ou foca) uma janela filha pelo nome lógico ("config" | "logs"). */
@@ -17,4 +18,9 @@ export function OpenWindow(name: string): Promise<void> {
 /** Fecha a janela filha pelo nome lógico ("config" | "logs"). */
 export function CloseWindow(name: string): Promise<void> {
   return closeWindow(name) as Promise<void>;
+}
+
+/** Abre um caminho no gerenciador de arquivos do sistema (Explorer/Finder). */
+export function RevealPath(path: string): Promise<void> {
+  return revealPath(path) as Promise<void>;
 }

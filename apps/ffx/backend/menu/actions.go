@@ -25,6 +25,7 @@ import (
 	"ffresources/internal/platform/nativedialog"
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/logging"
+	"ffresources/internal/shared/opresult"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -554,8 +555,19 @@ func (c *Controller) reportImport(op string, outcomes []appcore.FileOutcome) {
 }
 
 func (c *Controller) reportOutcomes(op string, outcomes []appcore.FileOutcome, silentIgnored bool) {
+	kind := "operation"
+	if strings.HasPrefix(op, "Exportar") {
+		kind = "export"
+	} else if strings.HasPrefix(op, "Importar") {
+		kind = "import"
+	}
 	if len(outcomes) == 0 {
-		c.info(op, "Nada foi processado.")
+		opresult.Emit(opresult.Result{
+			Kind:    kind,
+			Tone:    opresult.ToneWarning,
+			Title:   op,
+			Summary: "Nada foi processado.",
+		})
 		return
 	}
 
@@ -580,6 +592,7 @@ func (c *Controller) reportOutcomes(op string, outcomes []appcore.FileOutcome, s
 		}
 	}
 
+	tone := opresult.ToneSuccess
 	summary := fmt.Sprintf("%d arquivo(s) gerado(s)", written+overwritten)
 	if overwritten > 0 {
 		summary += fmt.Sprintf(" (%d sobrescrito(s))", overwritten)
@@ -590,23 +603,40 @@ func (c *Controller) reportOutcomes(op string, outcomes []appcore.FileOutcome, s
 	if ignored > 0 && silentIgnored {
 		summary += fmt.Sprintf(", %d sem correspondência no texto (ignorado(s))", ignored)
 	}
-	if len(outputs) > 0 {
-		summary += "\n\n" + joinCapped(outputs, 12)
-	}
-
 	if mismatch > 0 || failed > 0 {
-		summary += "\n\n" + fmt.Sprintf("%d incompatível(eis)/falha(s):\n", mismatch+failed) + joinCapped(problems, 8)
+		tone = opresult.ToneWarning
 	}
-
 	if written+overwritten == 0 {
-		c.warn(op+" — nada processado", summary)
-		return
+		tone = opresult.ToneWarning
+		summary = "Nada processado — " + summary
 	}
-	if mismatch > 0 || failed > 0 {
-		c.warn(op+" — concluído com ressalvas", summary)
-		return
+
+	sections := make([]opresult.Section, 0, 2)
+	if len(outputs) > 0 {
+		sections = append(sections, opresult.Section{
+			Title: "Arquivos gerados",
+			Items: outputs,
+		})
 	}
-	c.info(op+" — concluído", summary)
+	if len(problems) > 0 {
+		sections = append(sections, opresult.Section{
+			Title: "Problemas",
+			Items: problems,
+			Tone:  "error",
+		})
+	}
+	destination := ""
+	if len(outputs) > 0 {
+		destination = filepath.Dir(outputs[0])
+	}
+	opresult.Emit(opresult.Result{
+		Kind:        kind,
+		Tone:        tone,
+		Title:       op,
+		Summary:     summary,
+		Destination: destination,
+		Sections:    sections,
+	})
 }
 
 // joinCapped junta as linhas limitando a lista (o dialog não faz scroll

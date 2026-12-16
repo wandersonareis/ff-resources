@@ -111,6 +111,7 @@ export const ff13Api: GameApi = {
   searchTextEntries: (version, query) => text.SearchTextEntries(version, query) as Promise<any>,
   warmTextSearch: (version) => text.WarmTextSearch(version),
   revealEntryFile: async () => {},
+  revealPath: (path) => win.RevealPath(path),
   getMetadata: async (query) => ({ key: query }),
   selectImportFile: (version) => text.SelectImportFile(version),
   selectArtifactFile: () => convert.SelectArtifactFile(),

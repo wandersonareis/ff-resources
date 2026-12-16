@@ -75,6 +75,7 @@ export const ffxApi: GameApi = {
   searchTextEntries: (version, query) => text.SearchTextEntries(v(version), query) as never,
   warmTextSearch: (version) => text.WarmTextSearch(v(version)) as never,
   revealEntryFile: (kind, id, version) => text.RevealEntryFile(kind, id, v(version)) as never,
+  revealPath: (path) => win.RevealPath(path) as never,
   getMetadata: (query) => text.GetMetadata(query) as never,
   selectImportFile: () => text.SelectImportFile() as never,
   selectArtifactFile: () => convert.SelectArtifactFile() as never,

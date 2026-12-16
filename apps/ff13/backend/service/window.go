@@ -2,6 +2,7 @@ package service
 
 import (
 	"ffresources/internal/platform/appwindows"
+	"ffresources/internal/platform/explorer"
 )
 
 // WindowService expõe as janelas FILHAS ao frontend do FF13.
@@ -24,4 +25,11 @@ func (w *WindowService) OpenWindow(name string) error {
 // chama está sincronizando estado de UI, não gerenciando ciclo de vida).
 func (w *WindowService) CloseWindow(name string) error {
 	return appwindows.Close(name)
+}
+
+// RevealPath abre um caminho no gerenciador de arquivos do sistema: arquivo
+// destacado na pasta pai, diretório aberto em si. Usado no link do modal de
+// conclusão.
+func (w *WindowService) RevealPath(path string) error {
+	return explorer.Reveal(path)
 }

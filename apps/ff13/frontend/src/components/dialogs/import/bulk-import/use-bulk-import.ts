@@ -1,4 +1,4 @@
-import { soleFormatToSelect } from '@ff-resources/ui';
+import { showOperationResult, soleFormatToSelect } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
 import { useEffect, useRef, useState } from 'react';
 import { parseError } from '@/lib/ffx/error-handler';
@@ -51,7 +51,6 @@ export function useBulkImport({
     title: 'Lendo o lote…',
     detail: 'Verificando binários, textos e imagens nas fontes.',
   });
-  const [report, setReport] = useState<dto.BulkImportResult | null>(null);
   // Lista longa (275 avisos num caso real) vive em modal próprio; o sumário
   // só mostra a contagem e o gatilho.
   const [issuesOpen, setIssuesOpen] = useState<'warnings' | 'errors' | null>(null);
@@ -106,7 +105,7 @@ export function useBulkImport({
   }, [open, version, mode, selectedFormat, includeExports]);
 
   useEffect(() => {
-    if (!open || report !== null) return;
+    if (!open) return;
     if (sources !== null && sources.length === 0) {
       setPreview(null);
       setBusy(false);
@@ -142,17 +141,7 @@ export function useBulkImport({
     return () => {
       cancelled = true;
     };
-  }, [
-    open,
-    mode,
-    version,
-    selectedFormat,
-    options,
-    report,
-    includeExports,
-    skipIdentical,
-    sources,
-  ]);
+  }, [open, mode, version, selectedFormat, options, includeExports, skipIdentical, sources]);
 
   // Se o formato escolhido sumir da detecção (ex.: checkbox edits mudou),
   // limpa a seleção para o usuário escolher de novo.
@@ -234,19 +223,40 @@ export function useBulkImport({
       });
       const issues = result.issues ?? [];
       const warns = result.warnings ?? [];
-      if (issues.length === 0 && warns.length === 0) {
-        toast.success(
-          `Importado: ${result.applied} arquivo(s) — ` +
-            `${result.binaries_applied} binário(s), ${result.texts_applied} texto(s), ` +
-            `${result.changed_texts} linha(s) alterada(s), ${result.images_applied} imagem(ns).`,
-          { id: toastId },
-        );
-        onDone();
-        onOpenChange(false);
-        return;
+      const groups = new Map<string, string[]>();
+      for (const issue of issues) {
+        const key = issue.kind || 'other';
+        const list = groups.get(key) ?? [];
+        list.push(`${issue.path ? `${issue.path}: ` : ''}${issue.reason}`);
+        groups.set(key, list);
       }
-      toast.info('Importação concluída com pendências.', { id: toastId });
-      setReport(result);
+      const kindLabels: Record<string, string> = {
+        text: 'Texto',
+        image: 'Imagem',
+        binary: 'Binário',
+      };
+      const sections = [
+        ...[...groups.entries()].map(([kind, items]) => ({
+          title: `${kindLabels[kind] ?? kind} (${items.length})`,
+          items,
+          tone: 'error' as const,
+        })),
+        ...(warns.length > 0
+          ? [{ title: `Avisos (${warns.length})`, items: warns, tone: 'warning' as const }]
+          : []),
+      ];
+      showOperationResult({
+        kind: 'import',
+        tone: issues.length > 0 || warns.length > 0 ? 'warning' : 'success',
+        title: 'Importar em lote',
+        summary:
+          `Importado: ${result.applied} arquivo(s) — ` +
+          `${result.binaries_applied} binário(s), ${result.texts_applied} texto(s), ` +
+          `${result.changed_texts} linha(s) alterada(s), ${result.images_applied} imagem(ns).`,
+        sections,
+      });
+      onDone();
+      onOpenChange(false);
     } catch (error) {
       toast.error(parseError(error), { id: toastId });
     } finally {
@@ -273,8 +283,6 @@ export function useBulkImport({
     setConflictOpen,
     busy,
     busyLabel,
-    report,
-    setReport,
     issuesOpen,
     setIssuesOpen,
     availableFormats,

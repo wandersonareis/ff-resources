@@ -1,3 +1,4 @@
+import { OperationResultHost } from '@ff-resources/ui';
 import { Window } from '@wailsio/runtime';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { LogPanelControls } from '@/components/log-panel-controls';
@@ -109,6 +110,7 @@ export function WindowHost() {
       fitContent={fitContent}
     >
       <Content />
+      <OperationResultHost />
     </WindowChrome>
   );
 }

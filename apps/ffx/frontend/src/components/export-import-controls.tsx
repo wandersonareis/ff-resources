@@ -1,6 +1,6 @@
 'use client';
 
-import { ImportLoadingDialog, soleFormatToSelect } from '@ff-resources/ui';
+import { ImportLoadingDialog, showOperationResult, soleFormatToSelect } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
 import { Events } from '@wailsio/runtime';
 import { ChevronDown, Download, FileUp, FolderInput, ListChecks, Upload } from 'lucide-react';
@@ -222,19 +222,38 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           setImportBatch(null);
           setSelectedFormat('');
           if (result.changed_texts === 0) {
-            toast.info('Nada a importar.', { id: toastId });
+            showOperationResult({
+              kind: 'import',
+              tone: 'warning',
+              title: 'Importar textos de mods/translated',
+              summary: 'Nada a importar.',
+            });
           } else {
-            const arquivos =
-              result.errors.length > 0 ? ` (${result.errors.length} arquivo(s) pulado(s))` : '';
-            const entradas =
-              result.warnings.length > 0
-                ? ` (${result.warnings.length} entrada(s) ignorada(s))`
-                : '';
-            toast.success(
-              `Importado: ${result.changed_texts} texto(s) alterado(s) em ` +
-                `${result.files.length} arquivo(s).${arquivos}${entradas}`,
-              { id: toastId },
-            );
+            const errors = result.errors ?? [];
+            const warnings = result.warnings ?? [];
+            const sections = [
+              ...(errors.length > 0
+                ? [{ title: `Pulados (${errors.length})`, items: errors, tone: 'error' as const }]
+                : []),
+              ...(warnings.length > 0
+                ? [
+                    {
+                      title: `Ignorados (${warnings.length})`,
+                      items: warnings,
+                      tone: 'warning' as const,
+                    },
+                  ]
+                : []),
+            ];
+            showOperationResult({
+              kind: 'import',
+              tone: errors.length > 0 || warnings.length > 0 ? 'warning' : 'success',
+              title: 'Importar textos de mods/translated',
+              summary:
+                `Importado: ${result.changed_texts} texto(s) alterado(s) em ` +
+                `${result.files.length} arquivo(s).`,
+              sections,
+            });
             // Avisa a aba ativa para recarregar árvore/tabela (rascunhos preservados).
             try {
               Events.Emit('ImportDone');
@@ -271,10 +290,17 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
           if (ignored > 0) parts.push(`${ignored} entrada(s) ignorada(s)`);
           if (skippedRows > 0) parts.push(`${skippedRows} row(s) ignorada(s)`);
           const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
-          toast.success(
-            `Importação concluída — ${changed} texto(s) atualizado(s) e salvos em binário (mods/).${suffix}`,
-            { id: toastId },
-          );
+          const warnings = current.warnings ?? [];
+          showOperationResult({
+            kind: 'import',
+            tone: ignored > 0 || skippedRows > 0 ? 'warning' : 'success',
+            title: 'Importar textos',
+            summary: `Importação concluída — ${changed} texto(s) atualizado(s) e salvos em binário (mods/).${suffix}`,
+            sections:
+              warnings.length > 0
+                ? [{ title: `Avisos (${warnings.length})`, items: warnings, tone: 'warning' }]
+                : undefined,
+          });
           // Avisa a aba ativa para recarregar árvore/tabela (rascunhos preservados).
           try {
             Events.Emit('ImportDone');

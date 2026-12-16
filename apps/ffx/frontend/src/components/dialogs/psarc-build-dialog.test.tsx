@@ -1,3 +1,4 @@
+import { dismissOperationResult, getOperationResult } from '@ff-resources/ui';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -107,6 +108,7 @@ beforeEach(() => {
   });
   clipboard.copy.mockReset();
   clipboard.copy.mockResolvedValue(true);
+  dismissOperationResult();
 });
 
 describe('PsarcBuildDialog', () => {
@@ -329,6 +331,9 @@ describe('PsarcBuildDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Empacotar' }));
 
     await waitFor(() => expect(state.build).toHaveBeenCalledWith('ffx', 'D:\\mods\\repack\\ps3'));
-    expect(await screen.findByText(/Conjunto gravado em/)).toBeInTheDocument();
+    await waitFor(() => expect(getOperationResult()?.kind).toBe('build'));
+    expect(getOperationResult()?.destination).toBe('D:\\mods\\repack\\ps3');
+    expect(getOperationResult()?.summary).toContain('Conjunto gravado em');
+    dismissOperationResult();
   });
 });

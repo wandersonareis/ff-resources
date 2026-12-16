@@ -18,7 +18,6 @@ import { BulkImportEmptyState } from './bulk-import-empty-state';
 import { BulkImportFooter } from './bulk-import-footer';
 import { BulkImportIssues } from './bulk-import-issues';
 import { BulkImportMode } from './bulk-import-mode';
-import { BulkImportReportDialog } from './bulk-import-report-dialog';
 import { BulkImportSources } from './bulk-import-sources';
 import { useBulkImport } from './use-bulk-import';
 
@@ -45,7 +44,7 @@ export function BulkImportDialog({
   return (
     <>
       <Dialog
-        open={open && bulk.report === null}
+        open={open}
         onOpenChange={(next) => {
           if (!next && !bulk.busy) onOpenChange(false);
         }}
@@ -219,17 +218,6 @@ export function BulkImportDialog({
         }
         items={bulk.issuesOpen === 'errors' ? bulk.errors : bulk.warnings}
         tone={bulk.issuesOpen === 'errors' ? 'destructive' : 'warning'}
-      />
-
-      <BulkImportReportDialog
-        report={bulk.report}
-        open={bulk.report !== null}
-        onOpenChange={(next) => {
-          if (next) return;
-          bulk.setReport(null);
-          onDone();
-          onOpenChange(false);
-        }}
       />
 
       <ImportLoadingDialog

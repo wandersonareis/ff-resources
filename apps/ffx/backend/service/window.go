@@ -2,6 +2,7 @@ package service
 
 import (
 	"ffresources/internal/platform/appwindows"
+	"ffresources/internal/platform/explorer"
 )
 
 // WindowService expõe a abertura de janelas filhas e de URLs externas ao
@@ -30,4 +31,11 @@ func (w *WindowService) CloseWindow(name string) error {
 // OpenExternal abre uma URL no navegador padrão (whitelist: repo/releases).
 func (w *WindowService) OpenExternal(url string) error {
 	return appwindows.OpenExternal(url)
+}
+
+// RevealPath abre um caminho no gerenciador de arquivos do sistema: arquivo
+// destacado na pasta pai, diretório aberto em si. Usado no link do modal de
+// conclusão e pelo "Abrir até o arquivo".
+func (w *WindowService) RevealPath(path string) error {
+	return explorer.Reveal(path)
 }

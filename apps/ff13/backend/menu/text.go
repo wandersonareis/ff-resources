@@ -3,12 +3,13 @@ package menu
 import (
 	"ffresources/internal/families/white/profile/common"
 	"fmt"
-	"strings"
+	"path/filepath"
 
 	"ffresources/internal/families/white/profile/parts"
 	whiteservice "ffresources/internal/families/white/service"
 	"ffresources/internal/platform/nativedialog"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/opresult"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -48,10 +49,23 @@ func (c *Controller) exportItems(part, what string, items []whiteservice.ExportP
 		return
 	}
 	if len(paths) == 0 {
-		nativedialog.Info(title, "Nada para exportar.")
+		opresult.Emit(opresult.Result{
+			Kind:    "export",
+			Tone:    opresult.ToneWarning,
+			Title:   title,
+			Summary: "Nada para exportar.",
+		})
 		return
 	}
-	nativedialog.Info(title+" — concluído", fmt.Sprintf("%d arquivo(s):\n%s", len(paths), joinCapped(paths, 12)))
+	destination := filepath.Dir(paths[0])
+	opresult.Emit(opresult.Result{
+		Kind:        "export",
+		Tone:        opresult.ToneSuccess,
+		Title:       title,
+		Summary:     fmt.Sprintf("%d arquivo(s) gerado(s)", len(paths)),
+		Destination: destination,
+		Sections:    []opresult.Section{{Title: "Arquivos gerados", Items: paths}},
+	})
 }
 
 // onImportText é Importar ▸ <part> ▸ <kind> ▸ <formato>. O artefato é
@@ -106,10 +120,20 @@ func (c *Controller) onImportText(part, kind, format string) {
 	}
 
 	if changed == 0 {
-		nativedialog.Info(title, "Nada a importar — os values são iguais ao texto atual ou ao original.")
+		opresult.Emit(opresult.Result{
+			Kind:    "import",
+			Tone:    opresult.ToneWarning,
+			Title:   title,
+			Summary: "Nada a importar — os values são iguais ao texto atual ou ao original.",
+		})
 		return
 	}
-	nativedialog.Info(title+" — concluído", fmt.Sprintf("%d texto(s) atualizado(s).", changed))
+	opresult.Emit(opresult.Result{
+		Kind:    "import",
+		Tone:    opresult.ToneSuccess,
+		Title:   title,
+		Summary: fmt.Sprintf("%d texto(s) atualizado(s).", changed),
+	})
 }
 
 // onImportTranslatedBatch é Importar ▸ <part> ▸ Lote de translated/text.
@@ -128,7 +152,12 @@ func (c *Controller) onImportTranslatedBatch(part string) {
 		return
 	}
 	if batch.EntryCount == 0 && len(batch.Files) == 0 {
-		nativedialog.Info(title, "Nenhum artefato encontrado em translated/text/"+part+".")
+		opresult.Emit(opresult.Result{
+			Kind:    "import",
+			Tone:    opresult.ToneWarning,
+			Title:   title,
+			Summary: "Nenhum artefato encontrado em translated/text/" + part + ".",
+		})
 		return
 	}
 
@@ -155,14 +184,28 @@ func (c *Controller) onImportTranslatedBatch(part string) {
 		return
 	}
 
-	msg := fmt.Sprintf("%d texto(s) atualizado(s) em %d unidade(s).", res.ChangedTexts, res.EntryCount)
+	tone := opresult.ToneSuccess
+	if len(res.Errors) > 0 || len(res.Warnings) > 0 {
+		tone = opresult.ToneWarning
+	}
+	sections := make([]opresult.Section, 0, 2)
 	if len(res.Warnings) > 0 {
-		msg += "\n\nAvisos:\n" + joinCapped(res.Warnings, 6)
+		sections = append(sections, opresult.Section{
+			Title: "Avisos", Items: res.Warnings, Tone: "warning",
+		})
 	}
 	if len(res.Errors) > 0 {
-		msg += "\n\nErros:\n" + joinCapped(res.Errors, 6)
+		sections = append(sections, opresult.Section{
+			Title: "Erros", Items: res.Errors, Tone: "error",
+		})
 	}
-	nativedialog.Info(title+" — concluído", strings.TrimSpace(msg))
+	opresult.Emit(opresult.Result{
+		Kind:     "import",
+		Tone:     tone,
+		Title:    title,
+		Summary:  fmt.Sprintf("%d texto(s) atualizado(s) em %d unidade(s).", res.ChangedTexts, res.EntryCount),
+		Sections: sections,
+	})
 }
 
 // addTextExportMenu preenche Exportar ▸ <part>.

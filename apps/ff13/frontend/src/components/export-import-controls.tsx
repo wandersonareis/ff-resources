@@ -1,5 +1,6 @@
 'use client';
 
+import { showOperationResult } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
 import { Events } from '@wailsio/runtime';
 import { ChevronDown, Download, FileUp, FolderInput, ListChecks, Upload } from 'lucide-react';
@@ -202,7 +203,6 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
       };
       setImporting(true);
       const toastId = 'import';
-      toast.loading('Importando…', { id: toastId });
       try {
         const changed = await importFile(current.path, version, textImportOptions(options));
         setImportSummary(null);
@@ -216,17 +216,26 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
         if (skippedRows > 0) parts.push(`${skippedRows} row(s) ignorada(s)`);
         const suffix = parts.length > 0 ? ` (${parts.join(', ')})` : '';
         if (changed === 0) {
-          toast.warning(
-            `Nada a importar — ${current.path.split(/[\\/]/).pop() ?? current.path}: ` +
+          showOperationResult({
+            kind: 'import',
+            tone: 'warning',
+            title: 'Importar textos',
+            summary:
+              `Nada a importar — ${current.path.split(/[\\/]/).pop() ?? current.path}: ` +
               'os values são iguais ao ZTR atual ou ao original.',
-            { id: toastId, duration: 6000 },
-          );
+          });
         } else {
-          toast.success(
-            `Importação concluída — ${changed} texto(s) atualizado(s) → ` +
-              `${destinationLabel(options)}.${suffix}`,
-            { id: toastId },
-          );
+          const warnings = current.warnings ?? [];
+          showOperationResult({
+            kind: 'import',
+            tone: ignored > 0 || skippedRows > 0 ? 'warning' : 'success',
+            title: 'Importar textos',
+            summary: `Importação concluída — ${changed} texto(s) atualizado(s) → ${destinationLabel(options)}.${suffix}`,
+            sections:
+              warnings.length > 0
+                ? [{ title: `Avisos (${warnings.length})`, items: warnings, tone: 'warning' }]
+                : undefined,
+          });
         }
         afterTextImport(options);
       } catch (error) {

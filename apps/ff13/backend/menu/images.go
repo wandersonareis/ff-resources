@@ -6,6 +6,7 @@ import (
 
 	"ffresources/internal/platform/nativedialog"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/opresult"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -98,7 +99,16 @@ func (c *Controller) onImportImagePair(part string) {
 		fail(title, err)
 		return
 	}
-	nativedialog.Info(title+" — concluído", "DDS importado com sucesso.\n\n"+imagePairMessage(summary))
+	opresult.Emit(opresult.Result{
+		Kind:    "import",
+		Tone:    opresult.ToneSuccess,
+		Title:   title,
+		Summary: "DDS importado com sucesso.",
+		Sections: []opresult.Section{{
+			Title: "Detalhes",
+			Items: strings.Split(strings.TrimSpace(imagePairMessage(summary)), "\n"),
+		}},
+	})
 }
 
 // onImportImagesTranslated é Imagens ▸ <part> ▸ Importar imagens de
@@ -111,7 +121,12 @@ func (c *Controller) onImportImagesTranslated(part string) {
 		return
 	}
 	if preview.Max == 0 {
-		nativedialog.Info(title, "Nenhum .dds encontrado em translated/images/"+part+".")
+		opresult.Emit(opresult.Result{
+			Kind:    "import",
+			Tone:    opresult.ToneWarning,
+			Title:   title,
+			Summary: "Nenhum .dds encontrado em translated/images/" + part + ".",
+		})
 		return
 	}
 	if idx, ok := nativedialog.Choose(title+" — prévia", imagePreviewMessage(preview), "Continuar", "Cancelar"); !ok || idx != 0 {
@@ -125,7 +140,12 @@ func (c *Controller) onImportImagesTranslated(part string) {
 		}
 	}
 	if len(entries) == 0 {
-		nativedialog.Info(title, "Nada a importar — nenhuma imagem nova/diferente selecionada.")
+		opresult.Emit(opresult.Result{
+			Kind:    "import",
+			Tone:    opresult.ToneWarning,
+			Title:   title,
+			Summary: "Nada a importar — nenhuma imagem nova/diferente selecionada.",
+		})
 		return
 	}
 
@@ -156,16 +176,30 @@ func (c *Controller) onImportImagesTranslated(part string) {
 		fail(title, err)
 		return
 	}
-	msg := fmt.Sprintf("%d imagem(ns) atualizada(s).", len(res.Updated))
+	tone := opresult.ToneSuccess
+	if len(res.Failed) > 0 || len(res.Warnings) > 0 {
+		tone = opresult.ToneWarning
+	}
+	sections := make([]opresult.Section, 0, 2)
 	if len(res.Warnings) > 0 {
-		msg += "\n\nAvisos:\n" + joinCapped(res.Warnings, 6)
+		sections = append(sections, opresult.Section{
+			Title: "Avisos", Items: res.Warnings, Tone: "warning",
+		})
 	}
 	if len(res.Failed) > 0 {
-		msg += fmt.Sprintf("\n\nFalhas (%d):\n%s", len(res.Failed), joinCapped(res.Failed, 6))
-		nativedialog.Warn(title+" — concluído com ressalvas", strings.TrimSpace(msg))
-		return
+		sections = append(sections, opresult.Section{
+			Title: fmt.Sprintf("Falhas (%d)", len(res.Failed)),
+			Items: res.Failed,
+			Tone:  "error",
+		})
 	}
-	nativedialog.Info(title+" — concluído", strings.TrimSpace(msg))
+	opresult.Emit(opresult.Result{
+		Kind:     "import",
+		Tone:     tone,
+		Title:    title,
+		Summary:  fmt.Sprintf("%d imagem(ns) atualizada(s).", len(res.Updated)),
+		Sections: sections,
+	})
 }
 
 // addImageMenu preenche Imagens ▸ <part>.

@@ -1,5 +1,6 @@
 'use client';
 
+import { showOperationResult } from '@ff-resources/ui';
 import { FolderOpen, Package } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -57,7 +58,6 @@ export function PsarcBuildDialog({
   const [preview, setPreview] = useState<common.PsarcBuildPreview | null>(null);
   const [destDir, setDestDir] = useState('');
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<common.PsarcBuildResult | null>(null);
 
   const loadPreview = useCallback((): void => {
     void PreviewPsarcBuild(version)
@@ -91,8 +91,6 @@ export function PsarcBuildDialog({
 
   const close = () => {
     if (busy) return;
-    // A próxima abertura começa do zero (nada de resultado antigo na tela).
-    setResult(null);
     onOpenChange(false);
   };
 
@@ -110,8 +108,30 @@ export function PsarcBuildDialog({
     setBusy(true);
     try {
       const res = await BuildPsarc(version, destDir);
-      setResult(res);
-      toast.success(`PSARC empacotado em ${res.out_dir}`);
+      const details = [
+        countLabel(res.replaced, 'entrada substituída', 'entradas substituídas'),
+        countLabel(res.parts.length, 'parte reescrita', 'partes reescritas'),
+        countLabel(res.copied.length, 'parte copiada', 'partes copiadas'),
+        ...(res.loose_count > 0
+          ? [countLabel(res.loose_count, 'arquivo solto copiado', 'arquivos soltos copiados')]
+          : []),
+        ...(res.redundant > 0
+          ? [countLabel(res.redundant, 'redundante pulado', 'redundantes pulados')]
+          : []),
+        `${formatBytes(res.bytes_written)} gravados`,
+      ].join(' · ');
+      showOperationResult({
+        kind: 'build',
+        tone: 'success',
+        title: 'Empacotar PSARC',
+        summary: `Conjunto gravado em ${res.out_dir} — ${details}.`,
+        destination: res.out_dir,
+        sections:
+          res.loose_count > 0
+            ? [{ title: 'Copiados ao lado do PSARC', items: res.loose }]
+            : undefined,
+      });
+      onOpenChange(false);
     } catch (error) {
       toast.error(parseError(error));
     } finally {
@@ -121,7 +141,7 @@ export function PsarcBuildDialog({
 
   const blocked = preview !== null && preview.errors.length > 0;
   const empty = preview !== null && !blocked && preview.files === 0;
-  const showForm = result === null && !blocked && !empty;
+  const showForm = !blocked && !empty;
   const canBuild = !busy && preview !== null && !blocked && !empty;
 
   return (
@@ -218,46 +238,8 @@ export function PsarcBuildDialog({
           </>
         ) : null}
 
-        {result !== null ? (
-          <div className="grid gap-1.5 text-sm">
-            <p>
-              Conjunto gravado em <code className="break-all">{result.out_dir}</code>.
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {countLabel(result.replaced, 'entrada substituída', 'entradas substituídas')} ·{' '}
-              {countLabel(result.parts.length, 'parte reescrita', 'partes reescritas')} ·{' '}
-              {countLabel(result.copied.length, 'parte copiada', 'partes copiadas')}
-              {result.loose_count > 0
-                ? ` · ${countLabel(result.loose_count, 'arquivo solto copiado', 'arquivos soltos copiados')}`
-                : ''}
-              {result.redundant > 0
-                ? ` · ${countLabel(result.redundant, 'redundante pulado', 'redundantes pulados')}`
-                : ''}
-              {' · '}
-              {formatBytes(result.bytes_written)} gravados
-            </p>
-            {result.loose_count > 0 ? (
-              <div className="grid gap-1 rounded-md border border-muted bg-muted/30 p-2">
-                <p className="text-xs font-medium">
-                  Copiados ao lado do PSARC (fora do archive), com o caminho real:
-                </p>
-                <ul className="max-h-24 space-y-0.5 overflow-auto font-mono text-[11px] break-all text-muted-foreground">
-                  {result.loose.map((rel) => (
-                    <li key={rel}>{rel}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-            {result.ignored_count > 0 ? (
-              <PsarcBuildIgnoredNotice count={result.ignored_count} />
-            ) : null}
-          </div>
-        ) : null}
-
         <DialogFooter>
-          {result !== null ? (
-            <Button onClick={close}>Concluir</Button>
-          ) : blocked || empty ? (
+          {blocked || empty ? (
             <Button variant="outline" disabled={busy} onClick={close}>
               Fechar
             </Button>
