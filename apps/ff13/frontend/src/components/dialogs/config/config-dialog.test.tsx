@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyConfigSnapshot } from '@/lib/ffx/config-store';
+import { applyPlatform } from '@/lib/parts/platform-store';
 import { ConfigDialogContent } from './config-dialog';
 
 /**
@@ -90,6 +91,9 @@ beforeEach(() => {
   for (const key of Object.keys(roots)) delete roots[key];
   localStorage.removeItem('ff13.skipIdenticalText');
   applyConfigSnapshot({ enable_mods: true, game_version: 'part1' });
+  // O store de plataforma é de módulo: o teste de troca de plataforma vaza
+  // 'ps3' para os seguintes sem este reset.
+  applyPlatform('win32');
 });
 
 describe('ConfigDialogContent: validação da instalação', () => {

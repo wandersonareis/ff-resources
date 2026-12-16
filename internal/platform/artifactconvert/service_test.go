@@ -29,6 +29,20 @@ func TestPreviewConvertBatchRejectsMixedInputFormats(t *testing.T) {
 	}
 }
 
+// TestSelectArtifactFilesCancelReturnsEmptySlice cobre o cancelamento do
+// seletor: fora do ciclo de vida do app (e no cancelamento nativo) o seletor
+// não devolve nada — o contrato é slice VAZIA, nunca nil. nil serializa para
+// null no binding e o frontend (convert/splitjoin) faria .length em null.
+func TestSelectArtifactFilesCancelReturnsEmptySlice(t *testing.T) {
+	got := testService().SelectArtifactFiles()
+	if got == nil {
+		t.Fatal("SelectArtifactFiles devolveu nil no cancelamento — esperava []string{}")
+	}
+	if len(got) != 0 {
+		t.Fatalf("esperado slice vazio no cancelamento, veio %v", got)
+	}
+}
+
 func TestScanConvertFolderRecursive(t *testing.T) {
 	root := t.TempDir()
 	must := func(rel string) {

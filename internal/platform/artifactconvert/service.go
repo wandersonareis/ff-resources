@@ -96,11 +96,13 @@ func (s *Service) SelectArtifactFile() string {
 }
 
 // SelectArtifactFiles abre o seletor nativo MULTI-arquivo do lote.
-// Cancelar (ou estar fora do desktop) devolve lista vazia.
+// Cancelar (ou estar fora do desktop) devolve lista VAZIA — nunca nil:
+// nil serializa para null no binding e o frontend (.catch(() => [])) não
+// trata null, então o .length estouraria TypeError.
 func (s *Service) SelectArtifactFiles() []string {
 	paths, ok := nativedialog.PickOpenMulti("Converter — selecione os artefatos", dialogfilters.TextImportFilters())
-	if !ok {
-		return nil
+	if !ok || len(paths) == 0 {
+		return []string{}
 	}
 	return paths
 }
