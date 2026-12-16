@@ -108,7 +108,15 @@ export function ConvertWindowContent() {
   // mexe, manda override vazio (detecção continua); depois, a escolha vence.
   const [platform, setPlatform] = useState('');
   const [platformOptions, setPlatformOptions] = useState<string[]>([]);
+  // O ref rege as leituras em callbacks assíncronos (probe/montagem); o
+  // estado espelha o mesmo valor para o RENDER — React Compiler proíbe ler
+  // .current durante o render (react(refs)).
   const platformTouchedRef = useRef(false);
+  const [platformTouched, setPlatformTouched] = useState(false);
+  const markPlatformTouched = (value: boolean): void => {
+    platformTouchedRef.current = value;
+    setPlatformTouched(value);
+  };
   const [overwriteBatch, setOverwriteBatch] = useState(false);
   const [plan, setPlan] = useState<ConvertBatchPlan | null>(null);
   const [result, setResult] = useState<ConvertBatchResult | null>(null);
@@ -193,7 +201,7 @@ export function ConvertWindowContent() {
   );
 
   // Override só quando o usuário escolheu: sem tocar, a detecção continua.
-  const platformOverride = platformTouchedRef.current ? platform : '';
+  const platformOverride = platformTouched ? platform : '';
 
   // Plataformas do select: a atual do perfil + as do app (uma vez por janela).
   useEffect(() => {
@@ -253,7 +261,9 @@ export function ConvertWindowContent() {
       );
       return;
     }
-    const picked = await api.selectArtifactFiles().catch(() => []);
+    // ?? []: cancelamento pode chegar como null (resolve, não reject) — o
+    // .catch sozinho não pega null e o .length estouraria TypeError.
+    const picked = (await api.selectArtifactFiles().catch(() => [])) ?? [];
     if (picked.length > 0) addSources(picked);
   };
 
@@ -322,7 +332,7 @@ export function ConvertWindowContent() {
 
   const reset = (): void => {
     targetTouchedRef.current = false;
-    platformTouchedRef.current = false;
+    markPlatformTouched(false);
     setSources([]);
     setNewPath('');
     setFolderRoot('');
@@ -598,7 +608,7 @@ export function ConvertWindowContent() {
             value={platform}
             disabled={controlsDisabled}
             onChange={(e) => {
-              platformTouchedRef.current = true;
+              markPlatformTouched(true);
               setPlatform(e.target.value);
               invalidate();
             }}

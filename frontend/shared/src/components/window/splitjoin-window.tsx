@@ -244,7 +244,9 @@ export function SplitJoinWindowContent({
       );
       return;
     }
-    const picked = await api.selectArtifactFiles().catch(() => []);
+    // ?? []: cancelamento pode chegar como null (resolve, não reject) — o
+    // .catch sozinho não pega null e o .length estouraria TypeError.
+    const picked = (await api.selectArtifactFiles().catch(() => [])) ?? [];
     if (picked.length > 0) addSources(picked);
   };
 

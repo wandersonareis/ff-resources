@@ -5,8 +5,25 @@ export type {
   GameApi,
   ImportSummary,
 } from './api/GameApi';
+export type {
+  OperationResult,
+  OperationResultSection,
+  OperationResultTone,
+} from './app/operation-result-store';
+export {
+  dismissOperationResult,
+  getOperationResult,
+  showOperationResult,
+  useOperationResult,
+} from './app/operation-result-store';
 /* Bloqueio de import/preview/gravação compartilhado. */
 export { ImportLoadingDialog } from './components/dialogs/import-loading-dialog';
+/* Conclusão de operações (export/import/extração/build) compartilhada. */
+export {
+  OperationResultContent,
+  OperationResultDialog,
+} from './components/dialogs/operation-result-dialog';
+export { OperationResultHost } from './components/dialogs/operation-result-host';
 /* Import de texto compartilhado (FFX e FF13). */
 export { ImportFormatSelector } from './components/import/format-selector';
 /* Primitivas de UI (shadcn) compartilhadas por FFX e FF13. */

@@ -313,6 +313,54 @@ export interface PopulateChoices {
   initial: PopulateInitialSelection;
 }
 
+/**
+ * Item extraível da tela "Extrair imagens" do appmenu (janela
+ * /w/#image-extract; conteúdo só do pacote compartilhado, backend por app).
+ * `id` é opaco (ref codificada no FF13, caminho no FFX) — a tela só devolve.
+ * `destBase` é o caminho absoluto de destino SEM extensão, ao lado do
+ * binário apontado; a tela soma `.dds`/`.png` para conferir colisões.
+ * Formato/dimensões/plataforma, quando presentes, vêm dos bytes do próprio
+ * arquivo — versão do jogo nunca é derivada de caminho nem de estado do app.
+ */
+export interface PointedImageItem {
+  id: string;
+  name: string;
+  size: number;
+  destBase: string;
+  format?: string;
+  width?: number;
+  height?: number;
+  platform?: string;
+}
+
+/** Listagem de um lote apontado (container expandido ou arquivos diretos). */
+export interface PointedImageListing {
+  sourcePath: string;
+  destDir: string;
+  items: PointedImageItem[];
+  /** Registros/arquivos ignorados por não serem imagem extraível. */
+  ignoredRecords: number;
+  totalRecords: number;
+  /** Arquivos da listagem que falharam individualmente (só FFX). */
+  errors?: string[];
+}
+
+/** Prévia sob demanda de um item apontado (decodificada um item por vez). */
+export interface PointedImagePreview {
+  pngData: string;
+  width: number;
+  height: number;
+  format?: string;
+  platform?: string;
+}
+
+/** Resultado da extração apontada (espelha o BatchResult do backend). */
+export interface PointedExtractResult {
+  done: string[];
+  failed: string[];
+  total: number;
+}
+
 export interface GameApi {
   /* ---- texto ---- */
   getTagCatalog(version: string, lang?: string): Promise<TagCatalog | null>;
@@ -354,6 +402,12 @@ export interface GameApi {
   searchTextEntries(version: string, query: string): Promise<any>;
   warmTextSearch(version: string): Promise<void>;
   revealEntryFile(kind: string, id: string, version: string): Promise<void>;
+  /**
+   * Abre um caminho no gerenciador de arquivos do sistema (arquivo destacado
+   * na pasta pai; diretório aberto em si). Usado pelo link do caminho no
+   * modal de conclusão; ausente se o app não expõe o serviço.
+   */
+  revealPath?(path: string): Promise<void>;
   getMetadata(query: string): Promise<any>;
   selectImportFile(version?: string): Promise<string>;
   /**
@@ -440,6 +494,30 @@ export interface GameApi {
   populateData?(part?: string, platform?: string): Promise<PopulateSummary>;
   /** Plataformas/parts do seletor + seleção inicial (ativas do app). */
   populateChoices?(): Promise<PopulateChoices>;
+  /**
+   * Extrair imagens do appmenu (janela /w/#image-extract): fluxo APONTADO e
+   * independente do app — sem aba ativa, sem part, sem caminhos canônicos.
+   * O backend de cada app implementa os quatro; sem eles a janela mostra
+   * "indisponível neste app" (mesmo padrão do popular dados).
+   */
+  /** Abre o seletor nativo: FF13 = 1 container/imagem; FFX = N .dds.phyre. */
+  selectPointedImages?(): Promise<string[]>;
+  /** Lista as imagens extraíveis dos caminhos apontados (só imagens). */
+  listPointedImages?(paths: string[]): Promise<PointedImageListing>;
+  /** Prévia PNG de UM item (decodificação sob demanda, nunca em lote). */
+  previewPointedImage?(id: string): Promise<PointedImagePreview>;
+  /** Confere a existência dos destinos (alimenta o modal de colisão). */
+  pointedTargetsExist?(paths: string[]): Promise<boolean[]>;
+  /**
+   * Extrai os ids ao lado do binário apontado. `format` é
+   * "dds" | "png" | "dds+png" (mesma store do seletor de formato dos
+   * painéis). `overwrite=false` recusa destino existente por item.
+   */
+  extractPointedImages?(
+    ids: string[],
+    format: string,
+    overwrite: boolean,
+  ): Promise<PointedExtractResult>;
   /** FF13/FFX: cria as pastas de tradução no clique de import. */
   ensureTranslatedDirs?(version?: string): Promise<void>;
   /** FF13: import por nó do filelist. */

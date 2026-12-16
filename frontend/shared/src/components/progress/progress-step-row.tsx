@@ -32,7 +32,8 @@ export function ProgressStepRow({ step }: { step: ProgressStep }) {
       </span>
       {step.state === 'running' ? (
         <Progress
-          value={step.total > 0 ? Math.min(100, (step.processed / step.total) * 100) : 0}
+          indeterminate={step.total <= 0}
+          value={step.total > 0 ? Math.min(100, (step.processed / step.total) * 100) : undefined}
           className="h-1.5 min-w-0"
         />
       ) : (

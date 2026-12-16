@@ -1,4 +1,4 @@
-import '@testing-library/jest-dom';
+import '@testing-library/jest-dom/vitest';
 
 // jsdom não implementa ResizeObserver; o Radix (popper/tooltip, usado pelos
 // diálogos) consulta o tamanho do trigger no layout effect.

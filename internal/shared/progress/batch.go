@@ -43,11 +43,19 @@ func emitWails(event string, snap BatchSnapshot) {
 }
 
 // NewBatch cria a operação agrupada (nil-safe: emitter nil → batch nil).
+//
+// O batch nasce INDETERMINADO: publica ProgressStart sem steps, e o modal
+// mostra uma barra indeterminada enquanto a operação demora. Quem conhece os
+// passos/totais chama Steps ou StepsWithTotals depois — isso publica os steps
+// (ProgressUpdate) e a UI passa a determinar. Ações curtas do appmenu podem
+// usar o batch só para o modal indeterminado e encerrar com End.
 func (e *Emitter) NewBatch(title string) *Batch {
 	if e == nil {
 		return nil
 	}
-	return &Batch{em: e, title: title}
+	b := &Batch{em: e, title: title, started: true}
+	b.em.emit("ProgressStart", b.snapshotLocked())
+	return b
 }
 
 // stepState é o estado interno de uma ação (protegido pelo mutex do

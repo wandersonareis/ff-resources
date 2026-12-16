@@ -39,6 +39,40 @@ func (c *captured) last() BatchSnapshot {
 	return c.snaps[len(c.snaps)-1]
 }
 
+// O padrão é INDETERMINADO: NewBatch publica ProgressStart sem steps (o
+// modal abre com barra indeterminada) e End encerra; só quem declara
+// Steps/StepsWithTotals sai disso e publica os passos.
+func TestBatchIndeterminateByDefault(t *testing.T) {
+	em, cap := newTestEmitter(nil)
+	batch := em.NewBatch("Operação curta")
+	if got := cap.count("ProgressStart"); got != 1 {
+		t.Fatalf("ProgressStart: %d, esperado 1", got)
+	}
+	start := cap.last()
+	if start.Title != "Operação curta" || len(start.Steps) != 0 || start.Done {
+		t.Fatalf("start indeterminado inesperado: %+v", start)
+	}
+	if got := cap.count("ProgressUpdate"); got != 0 {
+		t.Fatalf("NewBatch não deveria publicar update: %d", got)
+	}
+	batch.End()
+	end := cap.last()
+	if !end.Done || len(end.Steps) != 0 {
+		t.Fatalf("end indeterminado inesperado: %+v", end)
+	}
+
+	// Declarar steps depois do start muda para determinado (Update, não Start).
+	em2, cap2 := newTestEmitter(nil)
+	b2 := em2.NewBatch("Lote")
+	b2.Steps("A")
+	if cap2.count("ProgressStart") != 1 || cap2.count("ProgressUpdate") != 1 {
+		t.Fatalf("eventos = %v, esperado Start+Update", cap2.events)
+	}
+	if len(cap2.last().Steps) != 1 {
+		t.Fatalf("update deveria levar o step declarado: %+v", cap2.last())
+	}
+}
+
 // O ciclo agrupado: steps declarados upfront (o ProgressStart leva a
 // lista completa), conduzidos como Reporter, encerrados um a um até o
 // ProgressEnd com o estado final.

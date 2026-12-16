@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { getCurrentApi, hasCurrentApi } from '../../api/registry';
+import { parseError } from '../../app/error-handler';
 import {
   clearProgressBatch,
   type ProgressBatch,
@@ -9,9 +11,11 @@ import {
   progressUpdated,
   useProgressBatch,
 } from '../../app/progress-store';
+import { loggedToast as toast } from '../../app/toast-logged';
 import { useWailsEvent } from '../../app/use-wails-event';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
+import { Progress } from '../ui/progress';
 import { ProgressBatchResult } from './progress-batch-result';
 import { ProgressStepRow } from './progress-step-row';
 
@@ -49,6 +53,15 @@ export function ProgressModal() {
     setDismissed(true);
     clearProgressBatch();
   };
+  const reveal = (path: string): void => {
+    if (!hasCurrentApi()) return;
+    const api = getCurrentApi();
+    if (!api.revealPath) {
+      toast.error('Abrir no gerenciador de arquivos não está disponível neste app.');
+      return;
+    }
+    void api.revealPath(path).catch((error) => toast.error(parseError(error)));
+  };
 
   return (
     <Dialog
@@ -77,7 +90,18 @@ export function ProgressModal() {
         </DialogHeader>
         {batch ? (
           done ? (
-            <ProgressBatchResult batch={batch} />
+            <ProgressBatchResult
+              batch={batch}
+              onReveal={hasCurrentApi() && getCurrentApi().revealPath ? reveal : undefined}
+            />
+          ) : batch.steps.length === 0 ? (
+            // Operação sem passos/totais declarados: o padrão é indeterminado.
+            <div className="space-y-2 py-1" role="status" aria-label="Operação em andamento">
+              <Progress indeterminate className="h-1.5" />
+              <p className="text-center text-xs text-muted-foreground">
+                Aguardando a operação concluir…
+              </p>
+            </div>
           ) : (
             <div className="grid grid-cols-[minmax(0,auto)_minmax(0,1fr)_auto] gap-x-3 gap-y-2.5 py-1">
               {batch.steps.map((step) => (
