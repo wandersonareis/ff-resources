@@ -2,8 +2,8 @@ package converter
 
 import (
 	"errors"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	"fmt"
 	"strings"
@@ -317,9 +317,12 @@ func (d *binaryDecoder) writeSpeaker(rawValue byte) {
 	fmt.Fprintf(&d.out, "{UNKDBLCHR:13:%02X}", rawValue)
 }
 
-// writeMacro: 0x13..0x22 carregam seção/linha da macro. Quando o dicionário da
-// versão está carregado, o texto localizado entra entre aspas; macro ausente
-// (ou idioma sem conteúdo) vira <Missing>.
+// writeMacro: 0x14..0x22 carregam seção/linha da macro (seção = idx-0x13,
+// linha = arg-0x30 módulo 256 — a faixa de camada 0xD0..0xFF volta do byte
+// 0x00..0x2F; ver macroBytes no encoder). Quando o dicionário da versão está
+// carregado, o texto localizado entra entre aspas; macro ausente (ou idioma sem
+// conteúdo) vira <Missing>. O payload é escrito cru entre aspas: nome de macro
+// com " ou } quebra o re-parse da tag (o catálogo de tags pula esses).
 func (d *binaryDecoder) writeMacro(idx byte, line byte) {
 	section := uint(idx) - 0x13
 	lineAdjusted := line - 0x30
@@ -339,7 +342,12 @@ func (d *binaryDecoder) writeMacro(idx byte, line byte) {
 }
 
 // macroContent resolve a macro pelo índice flat (seção*0x100 + linha) e o
-// conteúdo no idioma da extração.
+// conteúdo no idioma da extração. A "seção" é o byte ALTO da chave do
+// dicionário, não necessariamente o chunk físico: um chunk com mais de 256
+// entradas tem chaves chunk*0x100+j que passam de 0x?FF para 0x?(?+1)00, então
+// as entradas além de 255 resolvem na seção IMEDIATAMENTE SEGUINTE (que pode
+// estar vazia no container). Ex.: o chunk 11 do FFX (349 entradas) serve s0B
+// (linhas 0..255) + s0C (linhas 0..92).
 func (d *binaryDecoder) macroContent(section uint, line byte) (datastore.IGlobalMacroString, bool) {
 	index := int(section*0x100 + uint(line))
 	macro, exists := datastore.GetMacro(d.gameVersion, index)

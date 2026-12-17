@@ -197,7 +197,27 @@ func GetStringBytesAtLookupOffset(table []byte, offset int) []byte {
 }
 
 // macroBytes converte os campos hex (seção, linha) de um token MCR/MACRO nos
-// bytes do jogo: seção 0x13.. e linha 0x30...
+// bytes do jogo: [0x13+seção, 0x30+linha].
+//
+// Faixa de seção VÁLIDA é 0x01..0x0F (bytes 0x14..0x22). Fora disso o byte
+// colide com outro comando e a tag NÃO volta como MCR no decode:
+//   - seção 0x00 → byte 0x13 = speaker (PC);
+//   - seção ≥0x10 → byte 0x23 = key item (KEY), 0x24..0x2B = ops.
+//
+// O encode NÃO valida esse range de propósito: rejeitar aqui (devolver false)
+// faria ParseCommand descartar o token e o "MCR:sXX:lYY}" vazar como texto
+// literal. Quem gera tags (catálogo de tags, decoder) já filtra 0x01..0x0F; a
+// colisão é interpretada pelo jogo como PC/KEY, não é corrupção silenciosa.
+//
+// Linha: 0x30+linha estoura o uint8 quando linha ≥ 0xD0 (o byte cai em
+// 0x00..0x2F). A decode (writeMacro) refaz o caminho inverso com a mesma
+// aritmética modular (linha = byte-0x30), então o par seção/linha round-trip
+// EXATO em toda a faixa 0x00..0xFF — o dicionário real usa 0xD0..0xFF (chunks
+// com 256 entradas). Atenção: o byte 0x00 resultante de linha 0xD0 é também o
+// terminador de string; só é seguro porque o decoder consome o byte seguinte à
+// seção como argumento do MCR (d.arg) ANTES de checar terminador — qualquer
+// pré-processamento que fatie o texto em 0x00 antes de decodificar truncaria
+// essas referências.
 func macroBytes(secHex, lineHex string) (uint, uint, bool) {
 	secVal, ok1 := parseHexByte(secHex)
 	lineVal, ok2 := parseHexByte(lineHex)
