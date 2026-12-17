@@ -1,5 +1,21 @@
 # Não lançado
 
+## FFX — Encoding CJK: repetições auditadas e slots mortos corrigidos
+
+- **Auditoria das tabelas de encoding CJK** (`scripts/cjk_encoding_audit`,
+  cruza as tabelas com os glifos da font `.dds.phyre` e com o texto real do
+  jogo): ch/jp/kr não têm repetição problemática — as repetições de cn são
+  fusões de homógrafos Trad→Simpl (genuínas) e o charset cn não é usado por
+  nenhum idioma suportado. O round-trip decode→encode→decode já era estável
+  (as "duas tabelas" existem: `byteToChar` + `charToByte` canônico + tokens
+  `{PUA:XX:CHAR}`).
+- **Correção — slots mortos**: o FFX2_ch terminava em 37 slots que o formato
+  de texto não alcança (código > `0x84F`: 譽脈富…額譬揭姑娘…樹倫脅). Codificá-los
+  corrompia em silêncio (`額` saía como `懼␣`). Agora `CharToBytes` falha com
+  `ErrSlotUnencodable` — o chamador loga e pula, como caractere desconhecido —
+  em vez de corromper o round-trip. Regressão em
+  `codecs/converter/encoding_roundtrip_test.go`.
+
 ## Compartilhado — Tela "Importar imagens" do appmenu (/w/#image-import)
 
 - **Nova janela filha nos dois apps** (conteúdo compartilhado, espelho da

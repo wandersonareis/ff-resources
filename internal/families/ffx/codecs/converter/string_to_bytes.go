@@ -24,6 +24,24 @@ var (
 	rePUA = regexp.MustCompile(`^PUA:([0-9A-Fa-f]+)`)
 )
 
+// maxEncodableCode é o maior código de slot que o formato de texto consegue
+// gravar: byte único (0x30..0xFF), seção 0x2C..0x2F (0xD0..0x43F) e extensão
+// de 5 seções 0x04 (0x410..0x84F — seções 1..4 + low 0xFF + 0x410). Acima
+// disso nenhuma sequência de bytes decodifica: o encoder produziria bytes
+// inválidos (0x850 → [04 30 30], que o decoder lê como 0x440+0x30, não 0x850).
+//
+// Algumas tabelas do jogo terminam em slots mortos que o formato não alcança
+// (FFX2_ch 0x850..0x874 com 37 runas, FFX2_cn 0x850..0x852). Um caractere
+// cujo slot canônico (1ª ocorrência) caiu num slot morto não tem codificação
+// válida — ver ErrSlotUnencodable.
+const maxEncodableCode = 0x84F
+
+// ErrSlotUnencodable indica que o slot canônico do caractere está fora do
+// alcance codificável do formato (slot morto na tabela de encoding). É dado
+// ruim: o chamador loga e pula, como em ErrCharNotFound — em vez de corromper
+// em silêncio com bytes que decodificam para outro caractere.
+var ErrSlotUnencodable = errors.New("slot fora do alcance codificável do formato")
+
 func CharToBytes(chr rune, charset string, version common.GameVersion) ([]uint, error) {
 	if chr == '\n' {
 		return []uint{0x03}, nil
@@ -39,13 +57,22 @@ func CharToBytes(chr rune, charset string, version common.GameVersion) ([]uint, 
 		// (pular, abortar, logar).
 		return nil, fmt.Errorf("CharToBytes: %w", err)
 	}
+	if indexValue > maxEncodableCode {
+		// Slot morto: indexBytes produziria bytes inválidos (corrompendo o
+		// round-trip em silêncio). Falha alto para o chamador logar e pular.
+		return nil, fmt.Errorf("CharToBytes: %q (U+%04X): %w (slot 0x%02X > máx 0x%02X)",
+			chr, chr, ErrSlotUnencodable, indexValue, maxEncodableCode)
+	}
 
 	return indexBytes(indexValue), nil
 }
 
 // indexBytes converte o índice flat do slot (código do jogo) nos bytes do
 // encoding: single byte (0x30..0xFF), bytes de seção (0x2B/0xD0) ou extensão
-// de 5 seções (0x04/0x410). É a inversa exata do decode em string_bytes.go.
+// de 5 seções (0x04/0x410). É a inversa exata do decode em string_bytes.go
+// para todo slot que o decode alcança (≤ maxEncodableCode); acima disso os
+// bytes saíam inválidos — o chamador (CharToBytes) bloqueia com
+// ErrSlotUnencodable antes de chegar aqui.
 func indexBytes(indexValue uint) []uint {
 	if indexValue < 0x100 {
 		return []uint{indexValue}

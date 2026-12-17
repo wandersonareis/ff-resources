@@ -624,6 +624,48 @@ conhecimento do idioma e do formato; os testes de medição
 (`internal/families/ffx/codecs/event/shape_alias_test.go`) registram o
 comportamento e abortam sem fixture.
 
+### Repetições CJK, charset cn e slots mortos (análise)
+
+Auditoria das tabelas de encoding CJK com `scripts/cjk_encoding_audit` —
+cruza cada tabela com os **glifos da font** (decodificando o `.dds.phyre` pelo
+codec do repo) e com o **texto real do jogo**. A atlas é empacotada row-major,
+9 colunas de 56px; `font_0_0` = slots de índice par, `font_0_1` = ímpares
+(confirmado pelos slots sem glifo: o espaço `0x3A`/U+3000 cai na célula 5 de
+`font_0_0`). Os PNG `ddsout*.png` soltos na pasta do jogo **não são a textura
+do jogo** (re-renderizados, ~32% de diferença) — a fonte da verdade é o
+`.dds.phyre`.
+
+| tabela | repetições | veredito |
+|---|---|---|
+| ch / jp (FFX+FFX2), kr FFX2 | 0 | encode unívoco |
+| kr FFX | 2 | `딤` (0x556/0x559) genuína (glifo idêntico); `웅`: 0x2FE real (usada em 영웅/배웅), 0x54E slot morto (glifo diferente, 0 usos no texto) |
+| cn FFX | 33 | fusões de homógrafos Trad→Simpl (後/后→后, 隻/只→只, 衝/沖→冲…) — genuínas; 1 erro inerte (0x54C 能 por 慧) |
+| cn FFX2 | 14 | 11 homógrafos genuínos; 3 (柜厅廊) em slots mortos |
+
+O charset **cn não é usado** por nenhum idioma suportado
+(`GetCharsetForLanguage`/`LanguageCodeToCharset` nunca devolvem "cn"), então
+toda repetição cn é inerte na prática. **Não há troca tipo ç/Ç no texto real**
+de ch/jp/kr: as repetições são genuínas (mesmo glifo) ou inertes.
+
+A **abordagem de duas tabelas já existe**: `byteToChar` (decode, muitos-para-um,
+todos os slots) + `charToByte` (encode, 1 canônico por rune — a 1ª ocorrência).
+O round-trip `decode→encode→decode` é estável no nível do caractere: slot
+repetido vira `{PUA:XX:CHAR}` (preserva o byte exato) e o canônico é sempre o
+slot certo (o de `웅` é o real, 0x2FE).
+
+**Bug corrigido — slots mortos.** O formato de texto codifica no máximo o
+código `0x84F` (byte único 0x30..0xFF, seção 0x2C..0x2F → 0xD0..0x43F,
+extensão `0x04` → 0x410..0x84F). O FFX2_ch termina em **37 slots inatingíveis**
+(0x850..0x874: 譽脈富炒拔碟檢例併額譬揭姑娘哼唔呣愚蠢嗶灌儘嚐矇鼓乾逮霉綢繆患毫
+獎樹倫脅) e o FFX2_cn em 3 (0x850..0x852). Um caractere cujo canônico caiu num
+slot morto codificava em **bytes inválidos** — `額` → `[04 30 3A]` → decodifica
+`懼 ` — corrompendo o round-trip em silêncio. Correção: `CharToBytes`
+(`codecs/converter/string_to_bytes.go`) agora falha com
+`ErrSlotUnencodable` (o chamador loga e pula, como em `ErrCharNotFound`) em vez
+de corromper. Regressão: `TestCharsetEncodeDecodeRoundTrip` (percorre todas as
+tabelas — todo rune ou falha com `ErrSlotUnencodable` ou round-tripia limpo) e
+`TestDeadSlotCharsUnencodable` (`codecs/converter/encoding_roundtrip_test.go`).
+
 ### Migração do store existente (medido em `apps/ffx/bin/data/mods`)
 
 O store real ainda é **v1**:
