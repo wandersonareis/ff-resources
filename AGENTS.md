@@ -392,7 +392,13 @@ duplicar diagnóstico.
 
 Binários e textos do jogo usados como fixture **não entram no repositório** —
 são gigabytes de material com copyright e o repo tem de continuar clonável em
-segundos. Só o **código** de teste (`*.go` sob `testdata/`) é versionado.
+segundos. Só o **código** de teste (`*.go` sob `testdata/`) é versionado. A
+regra vale para **qualquer caminho** em que um binário do jogo possa nascer:
+`testdata/`, as árvores de runtime dos apps (`apps/<app>/bin/data`,
+gitignored), os caches de extração/populate e os configs locais
+(`ff13.config.json`, `apps/<app>/bin/config/config.json` — gitignored). Se um
+fluxo novo de teste materializar bytes do jogo em algum lugar, esse lugar tem
+de ser gitignored — nunca o commit.
 
 Regras (valem para qualquer agente/PR):
 
@@ -410,9 +416,35 @@ Regras (valem para qualquer agente/PR):
   **aborta** (`t.Skip`) com o motivo — nunca `t.Fatal` de "arquivo não
   encontrado". Um teste que dorme sem fixture é dívida; um que falha sem
   fixture é ruído.
-- Para rodar a suíte com os bins do jogo, aponte a raiz:
-  `$env:FFX_TESTDATA_ROOT='…'` (raiz que contém `FFX/binary` e `FFX-2/binary`,
-  ou a árvore plana `data/steam`). Sem isso, os testes dependentes pulam.
+- **Complemento por populate no BeforeAll** (os dois apps): a árvore de dados
+  de teste é completada/reparada a partir dos containers/instalação
+  **disponíveis**, por complemento (arquivo pristine é pulado por
+  tamanho+hash, corrompido é reparado, fonte com tradução inserida é recusada
+  — nada é sobrescrito à força). FFX: `testdata/fixtures.complementTree` roda
+  dentro da resolução da raiz (fontes: `FFX_CONTAINER_ROOT`/`FFX_GAME_EXE` +
+  as localizações do config do app); FF13: `servicetest.Main` chama
+  `filelist.PopulatePartsForTest` (hook `PopulatePartsHook`) e completa
+  `apps/ff13/bin/data/steam/partN` a partir da instalação do config. Sem
+  fonte disponível o populate falha e os testes dependentes pulam — a suíte
+  nunca quebra por isso.
+- **Envs dos testes de dados**: `FFX_TESTDATA_ROOT` (raiz explícita: árvore
+  com `FFX/binary` e `FFX-2/binary`, ou a árvore plana `data/steam`),
+  `FFX_CONTAINER_ROOT`/`FFX_GAME_EXE` (containers para o populate),
+  `FFX_TESTDATA_NO_EXTRACT` (desliga extração E complemento),
+  `FFX_TESTDATA_POPULATE=0`/`FF13_TESTDATA_POPULATE=0` (desligam só o
+  complemento). Sem fonte configurada, os testes dependentes pulam.
+- **Config de teste do FF13 é pinado**: `servicetest.Main` copia os
+  roots/binários/idiomas do config do app para um config temporário, mas
+  crava `platform: win32` e `enableMods: false` — a suíte não pode herdar o
+  estado vivo do app (o usuário troca de plataforma/mods no app; os testes
+  continuam determinísticos). Testes de outra plataforma usam o parâmetro
+  explícito, não o config.
+- **Testes não gravam em mods real**: todo fluxo de gravação dos testes
+  (save/edit/export/import/insert) aponta `FF_RESOURCES_MODS`/raiz de mods
+  para um diretório temporário (`SetupInsertEnv`/`TempDir`/`t.Setenv`). O
+  populate do BeforeAll grava só em `data/` (complemento validado por hash).
+  O núcleo parametrizado do populate FF13 é `filelist.PopulateDataTo` (o
+  destino é parâmetro; a fachada do serviço passa o caminho do config).
 
 ## Regras rápidas
 
