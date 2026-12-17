@@ -23,6 +23,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
 	formatters "ffresources/internal/shared/artifact"
+	"ffresources/internal/shared/pointedimport"
 )
 
 // Prefixos por operação — a identidade de origem num directory listing.
@@ -32,8 +33,9 @@ const (
 	PrefixDedupe  = "dedupe_"
 	PrefixDupe    = "dupe_"
 
-	// ImportDir é a pasta criada ao lado do binário no import.
-	ImportDir = "imported"
+	// ImportDir é a pasta criada ao lado do binário no import — a mesma
+	// convenção reaproveitável de shared/pointedimport (todos os apps).
+	ImportDir = pointedimport.DirName
 )
 
 // ExportBaseName devolve o nome canônico do artefato de export para o
@@ -117,18 +119,12 @@ func ExtractImageOutputPath(phyrePath string, artifact ImageArtifact, policy Col
 // ImportOutputPath resolve o destino do import: imported/<basename real>
 // ao lado do próprio binário apontado (cada binário do lote grava na sua
 // pasta — a origem preservada, sem colisão entre homônimos de pastas
-// diferentes).
-func ImportOutputPath(binaryPath string, policy CollisionPolicy) (out string, existed bool) {
-	dir := filepath.Join(filepath.Dir(binaryPath), ImportDir)
-	name := filepath.Base(binaryPath)
-	target := filepath.Join(dir, name)
-	if fileExists(target) {
-		existed = true
-		if policy == CollisionFail {
-			return target, true
-		}
-	}
-	return target, existed
+// diferentes). A convenção mora em shared/pointedimport (reaproveitável por
+// todos os apps); a política de colisão não muda o destino do import (o nome
+// é o real do container), só o existed devolvido para o chamador confirmar.
+func ImportOutputPath(binaryPath string, _ CollisionPolicy) (out string, existed bool) {
+	target := pointedimport.OutputPath(binaryPath)
+	return target, fileExists(target)
 }
 
 // ArtifactPrefixedPath resolve o destino do dedupe/dupe: prefixo fixo

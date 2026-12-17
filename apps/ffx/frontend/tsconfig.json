@@ -145,6 +145,9 @@
       "@/components/appmenu/image-extract-window": [
         "./node_modules/@ff-resources/ui/src/components/appmenu/image-extract-window.tsx"
       ],
+      "@/components/appmenu/image-import-window": [
+        "./node_modules/@ff-resources/ui/src/components/appmenu/image-import-window.tsx"
+      ],
       "@/components/header/export-format-menu": [
         "./node_modules/@ff-resources/ui/src/components/header/export-format-menu.tsx"
       ],

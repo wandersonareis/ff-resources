@@ -6,6 +6,7 @@
 //
 //	IMPORTAR — .dds apontado + containers .dds.phyre apontados (multi): o
 //	casamento é por DIMENSÕES e FORMATO DX (o nome pode ser ignorado,
+//
 // desde que batam as informações do header), o pack é sobre o container
 // APONTADO (ddsphyre.PackDDS) e a saída é imported/<stem>.dds.phyre ao
 // lado de cada container.
@@ -174,14 +175,14 @@ func phyreArtifactBytes(texture *ddsphyre.Texture, artifact ImageArtifact) ([]by
 // jogo NÃO é derivável do phyre — só formato, dimensões e plataforma do
 // codec).
 type PhyreInfo struct {
-	Path         string `json:"path"`
-	Format       string `json:"format"`
-	Platform     string `json:"platform"`
-	Width        uint32 `json:"width"`
-	Height       uint32 `json:"height"`
-	MipmapCount  uint32 `json:"mipmapCount"`
-	AssetPath    string `json:"assetPath,omitempty"`
-	Size         int64  `json:"size"`
+	Path        string `json:"path"`
+	Format      string `json:"format"`
+	Platform    string `json:"platform"`
+	Width       uint32 `json:"width"`
+	Height      uint32 `json:"height"`
+	MipmapCount uint32 `json:"mipmapCount"`
+	AssetPath   string `json:"assetPath,omitempty"`
+	Size        int64  `json:"size"`
 }
 
 // ProbePhyre lê o header do phyre apontado e devolve seu retrato. Arquivo
@@ -237,6 +238,112 @@ func phyreDataURL(media string, payload []byte) string {
 		return ""
 	}
 	return "data:" + media + ";base64," + base64.StdEncoding.EncodeToString(payload)
+}
+
+// DDSFileInfo é o retrato do header de um .dds apontado (o box direito da
+// tela "Importar imagens" do appmenu: formato/dimensões para o casamento).
+type DDSFileInfo struct {
+	Path        string `json:"path"`
+	Format      string `json:"format"`
+	Width       uint32 `json:"width"`
+	Height      uint32 `json:"height"`
+	MipMapCount uint32 `json:"mipmapCount"`
+	Size        int64  `json:"size"`
+}
+
+// PreviewDDSFile devolve a prévia PNG (data URL) de UM .dds apontado e o seu
+// retrato — a decodificação sob demanda do box direito da tela "Importar
+// imagens" do appmenu (um arquivo por vez, nunca o lote inteiro).
+func PreviewDDSFile(path string) (string, DDSFileInfo, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", DDSFileInfo{}, fmt.Errorf("lendo %s: %w", filepath.Base(path), err)
+	}
+	probe, err := ddsphyre.ProbeDDS(raw)
+	if err != nil {
+		return "", DDSFileInfo{}, fmt.Errorf("%s: %w", filepath.Base(path), err)
+	}
+	png, err := ddsphyre.DDSToPNG(raw)
+	if err != nil {
+		return "", DDSFileInfo{}, fmt.Errorf("convertendo para PNG: %w", err)
+	}
+	info := DDSFileInfo{
+		Path:        path,
+		Format:      probe.Format,
+		Width:       probe.Width,
+		Height:      probe.Height,
+		MipMapCount: probe.MipMapCount,
+	}
+	if st, serr := os.Stat(path); serr == nil {
+		info.Size = st.Size()
+	}
+	return phyreDataURL("image/png", png), info, nil
+}
+
+// PhyreDDSIdentical diz se o .dds empacotado sobre o phyre apontado produz o
+// MESMO conteúdo do container — a régua do comparador de cópias do app
+// (ddsphyre.PayloadHash: SHA-256 do payload, os pixels puros sem header).
+// Incompatível (formato/dimensões/mips) volta false: quem reporta a
+// divergência é a gravação; o comparador é advisory (aviso + desliga o
+// importar), nunca erro.
+func PhyreDDSIdentical(phyrePath string, dds []byte) (bool, error) {
+	// Incompatível (formato/dimensões/mips) não é idêntico: o hash do payload
+	// sozinho não pega header trocado em DX11 (o PackDDS não checa dimensões
+	// nessa plataforma) — a validação explícita vem antes.
+	if verr := ValidateDDSForPhyre(phyrePath, dds); verr != nil {
+		return false, nil
+	}
+	original, err := os.ReadFile(phyrePath)
+	if err != nil {
+		return false, fmt.Errorf("lendo textura: %w", err)
+	}
+	packed, err := ddsphyre.PackDDS(original, dds)
+	if err != nil {
+		return false, nil
+	}
+	wantHash, wantSize, err := ddsphyre.PayloadHash(original)
+	if err != nil {
+		return false, err
+	}
+	gotHash, gotSize, err := ddsphyre.PayloadHash(packed)
+	if err != nil {
+		return false, err
+	}
+	return wantHash == gotHash && wantSize == gotSize, nil
+}
+
+// ValidateDDSForPhyre confere o header do .dds contra o phyre apontado —
+// formato, dimensões e mips (a DDS conta a textura base como mip; a régua é
+// a do PackDDS). É a revalidação AUTORITATIVA da tela "Importar imagens": o
+// frontend compara metadados para o aceite rápido, mas é aqui que o par é
+// recusado quando os bytes divergem — vale para TODAS as plataformas (o
+// PackDDS só checa dimensões/mips em GNM/NVN).
+func ValidateDDSForPhyre(phyrePath string, dds []byte) error {
+	texture, err := ddsphyre.ParseFile(phyrePath)
+	if err != nil {
+		return fmt.Errorf("decodificando textura: %w", err)
+	}
+	probe, err := ddsphyre.ProbeDDS(dds)
+	if err != nil {
+		return err
+	}
+	if probe.Format != texture.Format {
+		return fmt.Errorf("formato: phyre %q, DDS %q", texture.Format, probe.Format)
+	}
+	if probe.Width != texture.Width || probe.Height != texture.Height {
+		return fmt.Errorf("dimensões: phyre %dx%d, DDS %dx%d",
+			texture.Width, texture.Height, probe.Width, probe.Height)
+	}
+	fixed := probe.MipMapCount
+	if fixed > 1 {
+		fixed--
+	} else {
+		fixed = 0
+	}
+	if fixed != texture.MipmapCount {
+		return fmt.Errorf("mipmaps: phyre %d, DDS %d", texture.MipmapCount, fixed)
+	}
+	return nil
 }
 
 // PointedPhyreDestBase é o destino (sem extensão) da imagem extraída do

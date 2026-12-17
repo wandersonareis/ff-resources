@@ -36,6 +36,21 @@ function ImageExtractWindowContent() {
   );
 }
 
+/** O corpo do importar imagens só carrega quando esta janela abre. */
+const LazyImageImportWindowContent = lazy(() =>
+  import('@/components/appmenu/image-import-window').then((module) => ({
+    default: module.ImageImportWindowContent,
+  })),
+);
+
+function ImageImportWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyImageImportWindowContent />
+    </Suspense>
+  );
+}
+
 /** O corpo do popular dados só carrega quando esta janela abre. */
 const LazyPopulateWindowContent = lazy(() =>
   import('@/components/window/populate-window').then((module) => ({
@@ -94,6 +109,7 @@ const WINDOWS: Record<
   join: { title: 'Unir artefatos', Content: JoinWindowContent },
   populate: { title: 'Popular dados', Content: PopulateWindowContent },
   'image-extract': { title: 'Extrair imagens', Content: ImageExtractWindowContent },
+  'image-import': { title: 'Importar imagens', Content: ImageImportWindowContent },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,

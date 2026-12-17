@@ -10,6 +10,7 @@ import (
 	"ffresources/apps/ff13/backend/dialog"
 	"ffresources/internal/families/white/profile/config"
 	whiteservice "ffresources/internal/families/white/service"
+	"ffresources/internal/platform/nativedialog"
 )
 
 // SELETORES de imagem do app. O núcleo (internal/families/white/service) só
@@ -47,6 +48,61 @@ func (FF13Service) SelectPointedImageFile() string {
 		lastPointedImageDir = filepath.Dir(path)
 	}
 	return path
+}
+
+// lastPointedImportDir guarda a pasta do último arquivo apontado na tela de
+// import do appmenu (sessão). Não é diretório canônico nenhum: o picker
+// reabre onde o usuário estava.
+var lastPointedImportDir string
+
+// pointedImportBinFilters são os filtros do seletor do binário apontado da
+// tela "Importar imagens" — os mesmos da extração apontada (container de
+// imagem ou imagem direta).
+func pointedImportBinFilters() []application.FileFilter {
+	return []application.FileFilter{
+		{DisplayName: "Containers de imagem (*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp)", Pattern: "*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp"},
+		{DisplayName: "Imagens diretas (*.dds;*.png)", Pattern: "*.dds;*.png"},
+		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
+	}
+}
+
+func pointedImportDDSFilter() []application.FileFilter {
+	return []application.FileFilter{
+		{DisplayName: "DirectDraw Surface (*.dds)", Pattern: "*.dds"},
+		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
+	}
+}
+
+// SelectImportImageFile abre o seletor do binário apontado da tela
+// "Importar imagens" do appmenu (janela /w/#image-import): um container de
+// imagem ou uma imagem direta. Devolve "" no cancelamento.
+func (FF13Service) SelectImportImageFile() string {
+	path := dialog.PickFile("Importar imagens — selecione o container ou a imagem", lastPointedImportDir,
+		pointedImportBinFilters()...)
+	if path != "" {
+		lastPointedImportDir = filepath.Dir(path)
+	}
+	return path
+}
+
+// SelectImportDDS abre o seletor de UM .dds da tela de import (fluxo avulso:
+// o DDS casa com a imagem VISUALIZADA por formato e dimensões, dispensando o
+// nome). Devolve "" no cancelamento.
+func (FF13Service) SelectImportDDS() string {
+	path := dialog.PickFile("Importar imagens — selecione o .dds", lastPointedImportDir,
+		pointedImportDDSFilter()...)
+	return path
+}
+
+// SelectImportDDSFiles abre o seletor de VÁRIOS .dds da tela de import (em
+// lote: cada arquivo casa sozinho com as imagens do binário por nome,
+// formato e dimensões). Devolve slice vazia no cancelamento.
+func (FF13Service) SelectImportDDSFiles() []string {
+	paths, ok := nativedialog.PickOpenMulti("Importar imagens — selecione os .dds", pointedImportDDSFilter())
+	if !ok {
+		return []string{}
+	}
+	return paths
 }
 
 // SelectImageFile abre o seletor de DDS para importar. O diretório inicial é

@@ -78,6 +78,10 @@ export function sharedAliases(appDir) {
       shared,
       'components/appmenu/image-extract-window.tsx',
     ),
+    '@/components/appmenu/image-import-window': path.resolve(
+      shared,
+      'components/appmenu/image-import-window.tsx',
+    ),
     '@/components/header/log-window-toggle': path.resolve(
       shared,
       'components/header/log-window-toggle.tsx',

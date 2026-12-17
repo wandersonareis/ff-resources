@@ -149,7 +149,13 @@ var specs = map[string]spec{
 	// compartilhado de frontend, montado pelo host de cada app). Larga como
 	// o editor de quads: prévia à esquerda, lista à direita.
 	"image-extract": {title: "Extrair imagens", width: 980, height: 680, minWidth: 720, minHght: 480, modal: true},
-	"about":    {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
+	// image-import: janela do "Importar imagens" do appmenu (espelho apontado
+	// da extração: binário apontado → prévia do binário + prévia do DDS lado
+	// a lado → imported/ ao lado do binário; conteúdo do pacote compartilhado
+	// de frontend, montado pelo host de cada app). Mais alta que a extração:
+	// dois boxes de prévia (50% cada) + lista de imagens.
+	"image-import": {title: "Importar imagens", width: 980, height: 760, minWidth: 720, minHght: 540, modal: true},
+	"about":        {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas
 	// (reuso) a geometria persiste e restoreSidebar só valida se ela ainda

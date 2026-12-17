@@ -361,6 +361,16 @@ export interface PointedExtractResult {
   total: number;
 }
 
+/**
+ * Par do import apontado da tela "Importar imagens" do appmenu: a imagem do
+ * binário apontado (`itemId` é o id opaco da listagem — ref codificada no
+ * FF13, caminho no FFX) recebe o conteúdo do `.dds` escolhido (`ddsPath`).
+ */
+export interface PointedImportPair {
+  itemId: string;
+  ddsPath: string;
+}
+
 export interface GameApi {
   /* ---- texto ---- */
   getTagCatalog(version: string, lang?: string): Promise<TagCatalog | null>;
@@ -518,6 +528,38 @@ export interface GameApi {
     format: string,
     overwrite: boolean,
   ): Promise<PointedExtractResult>;
+  /**
+   * Importar imagens do appmenu (janela /w/#image-import): fluxo APONTADO
+   * espelho da extração — o binário é apontado, o .dds é escolhido e a saída
+   * é a pasta `imported/` ao lado de cada binário (convenção reaproveitável
+   * do backend compartilhado; reimportar sobrescreve a cópia anterior). O
+   * casamento é da tela, com os metadados da listagem e da prévia do DDS:
+   * avulso = formato+dimensões (dispensa nome, só na imagem visualizada);
+   * lote = nome+formato+dimensões. O backend REVALIDA na gravação.
+   */
+  /**
+   * Abre o seletor nativo do binário apontado (FF13 = 1 container/imagem
+   * direta; FFX = N .dds.phyre). Vazio = cancelou.
+   */
+  selectImportBinaries?(): Promise<string[]>;
+  /** Abre o seletor nativo de UM .dds (fluxo avulso). "" = cancelou. */
+  selectImportDDS?(): Promise<string>;
+  /** Abre o seletor nativo de VÁRIOS .dds (em lote). Vazio = cancelou. */
+  selectImportDDSFiles?(): Promise<string[]>;
+  /**
+   * Prévia PNG de UM arquivo DDS escolhido (o box direito da tela) com o
+   * retrato do header (formato/dimensões) — é o que o casamento compara.
+   */
+  previewImageFile?(path: string): Promise<PointedImagePreview>;
+  /**
+   * Comparador de conteúdo idêntico: o .dds escolhido produz MESMO conteúdo
+   * da imagem apontada (a mesma régua do índice de cópias do app — payload
+   * reempacotado byte a byte)? Conteúdo idêntico NÃO é erro: a tela avisa e
+   * desliga o importar. Ausente/erro = assume não idêntico (advisory).
+   */
+  pointedImageIdentical?(itemId: string, ddsPath: string): Promise<boolean>;
+  /** Importa os pares para a pasta `imported/` ao lado de cada binário. */
+  importPointedImages?(pairs: PointedImportPair[]): Promise<PointedExtractResult>;
   /** FF13/FFX: cria as pastas de tradução no clique de import. */
   ensureTranslatedDirs?(version?: string): Promise<void>;
   /** FF13: import por nó do filelist. */

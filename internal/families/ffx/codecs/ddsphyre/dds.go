@@ -156,6 +156,31 @@ func parseDDSHeader(b []byte) (ddsHeader, error) {
 	return h, nil
 }
 
+// DDSProbe é o retrato do header de um DDS para a UI: formato Phyre,
+// dimensões e contagem de mips CRUA do arquivo (a DDS conta a textura base
+// como mipmap — dwMipMapCount = mipmaps + 1).
+type DDSProbe struct {
+	Format      string
+	Width       uint32
+	Height      uint32
+	MipMapCount uint32
+}
+
+// ProbeDDS lê o header de um DDS sem decodificar pixels — é a validação
+// leve da tela "Importar imagens" do appmenu (formato/dimensões/mips contra
+// o container apontado) e do retrato da prévia do .dds escolhido.
+func ProbeDDS(b []byte) (DDSProbe, error) {
+	h, err := parseDDSHeader(b)
+	if err != nil {
+		return DDSProbe{}, err
+	}
+	format, err := ddsFormat(h)
+	if err != nil {
+		return DDSProbe{}, err
+	}
+	return DDSProbe{Format: format, Width: h.width, Height: h.height, MipMapCount: h.mips}, nil
+}
+
 // prepareDDSHeader é o prepareDDSHeader do tool C++: monta o header DDS a
 // partir do formato Phyre, dimensões e contagem de mips PHYRE (a DDS conta
 // a textura base como mipmap → dwMipMapCount = mipmaps + 1).

@@ -149,6 +149,16 @@ export const ff13Api: GameApi = {
   pointedTargetsExist: (paths) => image.PointedTargetsExist(paths),
   extractPointedImages: (ids, format, overwrite) =>
     image.ExtractPointedImages(ids, format, overwrite),
+  /* ---- importação apontada do appmenu (/w/#image-import) ---- */
+  selectImportBinaries: async () => {
+    const path = await image.SelectImportImageFile();
+    return path ? [path] : [];
+  },
+  selectImportDDS: () => image.SelectImportDDS(),
+  selectImportDDSFiles: () => image.SelectImportDDSFiles(),
+  previewImageFile: (path) => image.PreviewPointedDDS(path),
+  pointedImageIdentical: (itemId, ddsPath) => image.PointedImageIdentical(itemId, ddsPath),
+  importPointedImages: (pairs) => image.ImportPointedImages(pairs),
   selectImportNodeFile: (version) => text.SelectImportNodeFile(version),
   previewImportNode: (version, unitId, path, options) =>
     text.PreviewImportNode(version, unitId, path, options),

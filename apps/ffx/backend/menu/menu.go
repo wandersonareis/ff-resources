@@ -42,6 +42,11 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	// dentro da tela, sem depender de aba ativa nem de versão selecionada.
 	imageMenu.Add("Extrair imagens…").
 		OnClick(func(*application.Context) { c.onExtractImages() })
+	// Importar imagens apontadas: espelho apontado da extração — abre a
+	// janela filha compartilhada (/w/#image-import); os .dds são escolhidos e
+	// validados dentro da tela, com saída em imported/ ao lado do binário.
+	imageMenu.Add("Importar imagens…").
+		OnClick(func(*application.Context) { c.onImportImages() })
 	imageMenu.AddSeparator()
 	imageMenu.Add("Importar .dds").
 		OnClick(func(*application.Context) { c.onImportImage() })

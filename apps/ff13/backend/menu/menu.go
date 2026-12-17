@@ -35,11 +35,14 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	for _, p := range menuParts {
 		c.addImageMenu(p.id, imageMenu)
 	}
-	// Extrair imagens apontadas: item único, sem part — a tela escolhe o
-	// arquivo, as imagens e o formato, e grava ao lado do binário.
+	// Extrair/Importar imagens apontadas: itens únicos, sem part — as telas
+	// escolhem o arquivo, as imagens e o formato/DDS, e gravam ao lado do
+	// binário (import: pasta imported/ reaproveitável da mesma origem).
 	imageMenu.AddSeparator()
 	imageMenu.Add("Extrair imagens…").
 		OnClick(func(*application.Context) { c.onExtractImages() })
+	imageMenu.Add("Importar imagens…").
+		OnClick(func(*application.Context) { c.onImportImages() })
 
 	c.addTextMenu(menu)
 	c.addHelpMenu(menu)

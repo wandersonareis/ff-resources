@@ -1,5 +1,51 @@
 # Não lançado
 
+## Compartilhado — Tela "Importar imagens" do appmenu (/w/#image-import)
+
+- **Nova janela filha nos dois apps** (conteúdo compartilhado, espelho da
+  extração apontada): o binário é apontado, a imagem é visualizada (box
+  esquerdo) e o .dds escolhido aparece ao lado (box direito — 50% para cada,
+  quebrando a linha em telas estreitas). Menu: Imagem (FFX) / Imagens (FF13)
+  ▸ Importar imagens….
+- **Import avulso sem hierarquia de diretórios**: a lista é só SELEÇÃO (o
+  importar é exclusivamente o botão do rodapé — não há botão de importar nas
+  linhas); o DDS se escolhe no slot pontilhado do box de preview, e o botão
+  "Trocar DDS…" troca o par a qualquer momento — a seleção nunca bloqueia a
+  mudança. O .dds casa por formato+dimensões (dispensa nome) com a imagem
+  selecionada — servindo, vira par (preview mostra binário + DDS); não
+  servindo, abre modal de rejeição e o DDS é descartado. A borda pontilhada
+  existe enquanto não há DDS para a imagem, INCLUSIVE com o diálogo de
+  arquivo aberto — nesse período só os botões desabilitam; o texto
+  "decodificando" aparece apenas na decodificação real (DDS ou binário). O
+  topo mantém só "Selecionar várias…" (em lote: casa sozinho por
+  nome+formato+dimensões, 1:1, primeiroDDS-first) e a lista destaca EM AZUL
+  os itens com par válido pronto para inserir. Os dois boxes de prévia têm
+  dimensões CONSTANTES (linhas iguais do grid, lado a lado ou empilhadas):
+  abrir o diálogo, carregar prévia ou trocar de estado não redimensiona o
+  layout. O input do caminho mostra o FINAL do caminho (o arquivo sempre
+  visível, começo oculto); clicar/focar seleciona o caminho inteiro.
+- **Comparador de conteúdo idêntico** (a régua do índice de cópias do app —
+  `payloadMatches` no White, `ddsphyre.PayloadHash` no FFX, com validação de
+  formato/dimensões/mips antes): DDS que produz o MESMO conteúdo do binário
+  sai do lote de importação e DESLIGA o importar — gravar seria um no-op;
+  nunca é erro. O aviso é só o badge "conteúdo idêntico" no box do DDS (sem
+  banner nem lista de nomes).
+- **Saída em `imported/` ao lado do binário** — convenção única e
+  reaproveitável em `internal/shared/pointedimport`: todos os importados da
+  mesma origem gravam na mesma pasta com o basename real (reimportar
+  sobrescreve, sem acumular variantes). FF13 grava o PAR completo (a tabela
+  é copiada SEM alteração — GTEX/tabela de mips não mudam — e o .imgb é
+  remendado in-place, com um par por payload tocado); FFX empacota sobre o
+  phyre apontado (`ddsphyre.PackDDS`) com validação explícita de
+  formato/dimensões/mips em todas as plataformas (o PackDDS só checava
+  dimensões/mips em GNM/NVN).
+- **Nenhum caminho canônico do app participa** (mesma régua do extrair
+  apontado): o jogo e as pastas do app não são tocados. Fachada por app — o
+  contrato GameApi (`selectImportBinaries`, `selectImportDDS`,
+  `selectImportDDSFiles`, `previewImageFile`, `importPointedImages`) é ligado
+  pelo adapter de cada app ao seu serviço (peculiaridades: par container+
+  .imgb no FF13, .dds.phyre no FFX); app futuro implementa só a fachada.
+
 ## FF13 — Variante de áudio (u/c, a/v) no artefato
 
 - **A variante mora no prefixo da chave** (`part1_u/<unit>`, `part3_a/<unit>`):

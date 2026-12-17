@@ -264,3 +264,35 @@ export function ExtractPointedImages(
 ): Promise<any> {
   return svc.ExtractPointedImages(ids, format, overwrite);
 }
+
+/* ---- importação apontada do appmenu (/w/#image-import) — sem part ---- */
+
+/** O binário apontado na tela de import (container ou imagem direta). */
+export function SelectImportImageFile(): Promise<string> {
+  return Promise.resolve(svc.SelectImportImageFile() ?? '');
+}
+
+/** UM .dds escolhido (fluxo avulso: casa com a imagem visualizada). */
+export function SelectImportDDS(): Promise<string> {
+  return Promise.resolve(svc.SelectImportDDS() ?? '');
+}
+
+/** VÁRIOS .dds escolhidos (em lote: casa por nome+formato+dimensões). */
+export function SelectImportDDSFiles(): Promise<string[]> {
+  return Promise.resolve(svc.SelectImportDDSFiles() ?? []);
+}
+
+/** Prévia PNG de UM .dds escolhido (box direito) + retrato do header. */
+export function PreviewPointedDDS(path: string): Promise<any> {
+  return svc.PreviewPointedDDS(path);
+}
+
+/** Conteúdo idêntico: o .dds produz MESMO conteúdo da imagem apontada? */
+export function PointedImageIdentical(itemId: string, ddsPath: string): Promise<boolean> {
+  return svc.PointedImageIdentical(itemId, ddsPath);
+}
+
+/** Importa os pares para a pasta imported/ ao lado de cada binário. */
+export function ImportPointedImages(pairs: any[]): Promise<any> {
+  return svc.ImportPointedImages(pairs);
+}

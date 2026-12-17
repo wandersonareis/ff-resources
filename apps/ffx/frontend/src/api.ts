@@ -159,6 +159,14 @@ export const ffxApi: GameApi = {
   pointedTargetsExist: (paths) => (image as any).PointedTargetsExist(paths),
   extractPointedImages: (ids, format, overwrite) =>
     (image as any).ExtractPointedPhyres(ids, format, overwrite),
+  /* ---- importação apontada do appmenu (/w/#image-import) ---- */
+  selectImportBinaries: async () => ((await (image as any).SelectImportPhyres()) ?? []) as string[],
+  selectImportDDS: async () => ((await (image as any).SelectImportDDS()) ?? '') as string,
+  selectImportDDSFiles: async () =>
+    ((await (image as any).SelectImportDDSFiles()) ?? []) as string[],
+  previewImageFile: (path) => (image as any).PreviewPointedDDS(path),
+  pointedImageIdentical: (itemId, ddsPath) => (image as any).PointedImageIdentical(itemId, ddsPath),
+  importPointedImages: (pairs) => (image as any).ImportPointedImages(pairs),
   ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 

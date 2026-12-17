@@ -342,6 +342,15 @@ func (c *Controller) onExtractImages() {
 	}
 }
 
+// onImportImages é Imagem ▸ Importar imagens…: só abre a janela filha
+// compartilhada (/w/#image-import) — nenhuma coleta de argumento aqui (o
+// binário, o .dds e a validação acontecem dentro da tela).
+func (c *Controller) onImportImages() {
+	if err := appwindows.Open("image-import"); err != nil {
+		c.errBox("Importar imagens", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
+
 // onImportImage é Imagem ▸ Importar .dds.
 func (c *Controller) onImportImage() {
 	dds, ok := c.pickOpenSingle("Importar .dds — selecione a imagem", []application.FileFilter{
