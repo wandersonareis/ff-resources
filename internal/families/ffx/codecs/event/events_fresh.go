@@ -33,6 +33,24 @@ func eventStampRelPath(version common.GameVersion, eventID string) (string, erro
 	return filepath.Join(common.GetLocalizationRootForVersion(version, common.DefaultLocalization), rel), nil
 }
 
+// ClearEventStamps remove os carimbos de frescura da versão. O store foi
+// limpo (ClearEvents): carimbos órfãos não podem disparar recarga de evento
+// que não está mais no store — numa troca de árvore/teste com o MESMO id de
+// evento, o carimbo da árvore anterior divergia do arquivo novo e a próxima
+// leitura recarregava por cima do store (o vigia só vigia o que está lá).
+func ClearEventStamps(version common.GameVersion) {
+	eventStampsMu.Lock()
+	defer eventStampsMu.Unlock()
+	delete(eventStamps, version)
+}
+
+// ClearAllEventStamps remove todos os carimbos de frescura (ClearAllEvents).
+func ClearAllEventStamps() {
+	eventStampsMu.Lock()
+	defer eventStampsMu.Unlock()
+	eventStamps = map[common.GameVersion]map[string]common.FileStamp{}
+}
+
 // StampEvent registra o carimbo físico do evento (ou o remove quando o
 // binário não existe mais).
 func StampEvent(version common.GameVersion, eventID string) {

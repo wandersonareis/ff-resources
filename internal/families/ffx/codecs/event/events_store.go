@@ -35,15 +35,20 @@ func GetEvent(gameVersion common.GameVersion, eventID string) *EventFile {
 	return nil
 }
 
-// ClearEvents limpa todos os eventos do datastore para a versão indicada
+// ClearEvents limpa todos os eventos do datastore para a versão indicada.
+// Os carimbos de frescura da versão vão junto: o vigia só vigia eventos no
+// store — carimbos órfãos recarregariam por cima do store numa árvore nova
+// com o mesmo id de evento.
 func ClearEvents(gameVersion common.GameVersion) {
 	datastore.Instance.ClearEvents(gameVersion)
+	ClearEventStamps(gameVersion)
 	storeGeneration.Add(1)
 }
 
-// ClearAllEvents limpa os eventos de todas as versões
+// ClearAllEvents limpa os eventos de todas as versões (carimbos junto).
 func ClearAllEvents() {
 	datastore.Instance.ClearAllEvents()
+	ClearAllEventStamps()
 	storeGeneration.Add(1)
 }
 
