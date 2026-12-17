@@ -35,6 +35,9 @@ export function Launch(appID: string): $CancellablePromise<void> {
  * Load lê o manifest.json. Caminhos relativos são resolvidos ao lado do
  * executável, que é onde stage:launcher deixa o manifesto; se o arquivo não
  * estiver lá, mantém o caminho original (útil rodando a partir da raiz).
+ * 
+ * Receivers por ponteiro em todos os métodos: o serviço carrega sync.Mutex e
+ * receiver por valor copiaria o lock (go vet copylocks).
  */
 export function Load(path: string): $CancellablePromise<launcher$0.Manifest | null> {
     return $Call.ByID(2506148373, path);

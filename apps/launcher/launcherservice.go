@@ -40,17 +40,20 @@ type LauncherService struct {
 // Load lê o manifest.json. Caminhos relativos são resolvidos ao lado do
 // executável, que é onde stage:launcher deixa o manifesto; se o arquivo não
 // estiver lá, mantém o caminho original (útil rodando a partir da raiz).
-func (LauncherService) Load(path string) (*launcher.Manifest, error) {
+//
+// Receivers por ponteiro em todos os métodos: o serviço carrega sync.Mutex e
+// receiver por valor copiaria o lock (go vet copylocks).
+func (s *LauncherService) Load(path string) (*launcher.Manifest, error) {
 	return launcher.LoadManifest(resolvePath(path))
 }
 
 // Mode informa em que modo o launcher foi compilado: production, dev ou server.
-func (LauncherService) Mode() string {
+func (s *LauncherService) Mode() string {
 	return launchMode
 }
 
 // Installed informa se o executável do app existe ao lado do launcher.
-func (LauncherService) Installed(appID string) bool {
+func (s *LauncherService) Installed(appID string) bool {
 	entry, err := findApp(appID)
 	if err != nil {
 		return false
