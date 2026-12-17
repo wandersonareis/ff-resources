@@ -72,7 +72,6 @@ export function AppShell() {
   useEffect(() => {
     // Hydration-safe: localStorage só existe no cliente.
     const index = tabStorage.load(GAME_VERSIONS.length);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedIndex(index);
     // A part ativa é estado do BACKEND (o ConfigSnapshot a devolve, e a
     // janela de config mostra a instalação dela): a aba restaurada precisa

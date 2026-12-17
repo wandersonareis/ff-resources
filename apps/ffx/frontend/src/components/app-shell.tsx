@@ -45,7 +45,6 @@ export function AppShell() {
 
   useEffect(() => {
     // Hydration-safe: localStorage só existe no cliente.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedIndex(tabStorage.load(GAME_VERSIONS.length));
     // Carga inicial do config no store — as mudanças vêm pelo eco
     // AppConfigChanged abaixo (o dialog de config lê o store, sem

@@ -95,7 +95,6 @@ export function useEntryTableColumns({
           matchesByRow,
         }),
       ]),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       activeKind,
       selectedEntry,
