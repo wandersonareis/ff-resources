@@ -64,11 +64,11 @@ type PopulateResult struct {
 	// não-pristine) e por isso NÃO foram escritos.
 	Divergent int `json:"divergent,omitempty"`
 	// Amostras cappeadas para a UI.
-	MissingPaths    []string `json:"missingPaths,omitempty"`
-	CorruptPaths    []string `json:"corruptPaths,omitempty"`
-	DivergentPaths  []string `json:"divergentPaths,omitempty"`
-	Failed          []string `json:"failed,omitempty"`
-	SourceKind      string   `json:"sourceKind,omitempty"`
+	MissingPaths   []string `json:"missingPaths,omitempty"`
+	CorruptPaths   []string `json:"corruptPaths,omitempty"`
+	DivergentPaths []string `json:"divergentPaths,omitempty"`
+	Failed         []string `json:"failed,omitempty"`
+	SourceKind     string   `json:"sourceKind,omitempty"`
 }
 
 // populateListName monta o nome do artefato da (plataforma, part): a
@@ -290,11 +290,10 @@ func resolvePopulatePlatform(platform string) common.Platform {
 	return common.ParsePlatform(platform)
 }
 
-// PreviewPopulateData conta o que o populate da part faria na plataforma
-// pedida (vazia = a ativa), SEM gravar: total da lista, encontrados na
-// instalação, já pristine no destino, não-pristine a reparar e faltantes.
-func (FilelistService) PreviewPopulateData(part, platformName string) (PopulateResult, error) {
-	platform := resolvePopulatePlatform(platformName)
+// PreviewPopulateDataTo é o núcleo do preview com destino EXPLÍCITO: conta o
+// que o populate faria em dest, SEM gravar. A fachada do serviço passa o
+// destino configurado; testes/scripts passam o caminho direto.
+func PreviewPopulateDataTo(part string, platform common.Platform, dest string) (PopulateResult, error) {
 	part = config.NormalizePart(part)
 	entries, err := LoadPopulateList(platform, part)
 	if err != nil {
@@ -305,7 +304,6 @@ func (FilelistService) PreviewPopulateData(part, platformName string) (PopulateR
 		return PopulateResult{}, err
 	}
 	defer ix.Close()
-	dest := populateDest(platform, part)
 	res, err := sharedpop.Preview(entries, ix, dest)
 	if err != nil {
 		return PopulateResult{}, err
@@ -313,12 +311,55 @@ func (FilelistService) PreviewPopulateData(part, platformName string) (PopulateR
 	return toPopulateResult(part, platform, dest, res, true), nil
 }
 
+// PopulateDataTo é o núcleo de "popular data" com destino EXPLÍCITO:
+// materializa por complemento a árvore pristine de dest a partir da lista
+// embutida da (part, plataforma) e da instalação dessa plataforma.
+// Pristine é pulado (tamanho+hash), não-pristine é reparado, e fonte com
+// hash divergente (instalação com tradução inserida) é recusada arquivo a
+// arquivo. Ao fim, os caches de filelist são invalidados.
+//
+// A fachada PopulateData do serviço passa o destino configurado
+// (data/<plataforma>/partN); testes e scripts chamam esta função com o
+// caminho direto — sem refatoração em cascata.
+func PopulateDataTo(part string, platform common.Platform, dest string) (PopulateResult, error) {
+	part = config.NormalizePart(part)
+	if strings.TrimSpace(dest) == "" {
+		return PopulateResult{}, fmt.Errorf("destino vazio para %s/%s", platform, part)
+	}
+	entries, err := LoadPopulateList(platform, part)
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	ix, err := BuildPopulateIndexFor(part, platform, "")
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	defer ix.Close()
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return PopulateResult{}, err
+	}
+	res, err := sharedpop.Populate(entries, ix, dest, sharedpop.Options{})
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	out := toPopulateResult(part, platform, dest, res, false)
+	InvalidateFilelistCaches()
+	return out, nil
+}
+
+// PreviewPopulateData conta o que o populate da part faria na plataforma
+// pedida (vazia = a ativa), SEM gravar: total da lista, encontrados na
+// instalação, já pristine no destino, não-pristine a reparar e faltantes.
+func (FilelistService) PreviewPopulateData(part, platformName string) (PopulateResult, error) {
+	platform := resolvePopulatePlatform(platformName)
+	part = config.NormalizePart(part)
+	return PreviewPopulateDataTo(part, platform, populateDest(platform, part))
+}
+
 // PopulateData materializa por complemento a árvore pristine de
 // data/<plataforma>/partN a partir da lista embutida e da instalação da
-// plataforma pedida (vazia = a ativa): pristine é pulado, não-pristine é
-// reparado, fonte com hash divergente (instalação com tradução inserida)
-// é recusada arquivo a arquivo. Ao fim, os caches de filelist são
-// invalidados para a UI reler a árvore populada.
+// plataforma pedida (vazia = a ativa). É a fachada do menu/tela: o destino
+// sai do config; o núcleo parametrizado é PopulateDataTo.
 func (FilelistService) PopulateData(part, platformName string) (out PopulateResult, retErr error) {
 	platform := resolvePopulatePlatform(platformName)
 	part = config.NormalizePart(part)
@@ -327,25 +368,5 @@ func (FilelistService) PopulateData(part, platformName string) (out PopulateResu
 	defer func() {
 		op.Finish(retErr, logging.Counts{Total: out.Total, Processed: out.Found, Written: out.Written + out.Repaired})
 	}()
-
-	entries, err := LoadPopulateList(platform, part)
-	if err != nil {
-		return PopulateResult{}, err
-	}
-	ix, err := BuildPopulateIndexFor(part, platform, "")
-	if err != nil {
-		return PopulateResult{}, err
-	}
-	defer ix.Close()
-	dest := populateDest(platform, part)
-	if err := os.MkdirAll(dest, 0o755); err != nil {
-		return PopulateResult{}, err
-	}
-	res, err := sharedpop.Populate(entries, ix, dest, sharedpop.Options{})
-	if err != nil {
-		return PopulateResult{}, err
-	}
-	out = toPopulateResult(part, platform, dest, res, false)
-	InvalidateFilelistCaches()
-	return out, nil
+	return PopulateDataTo(part, platform, populateDest(platform, part))
 }

@@ -14,6 +14,7 @@ package fixtures
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -32,6 +33,10 @@ const RootEnv = "FFX_TESTDATA_ROOT"
 
 // NoExtractEnv desabilita a extração automática do container.
 const NoExtractEnv = "FFX_TESTDATA_NO_EXTRACT"
+
+// PopulateEnv desabilita o complemento por populate da árvore de fixtures
+// (ver complementTree). "0" desliga; vazio (default) liga.
+const PopulateEnv = "FFX_TESTDATA_POPULATE"
 
 // gameTrees são as pastas que formam uma árvore de jogo completa.
 var gameTrees = []string{"ffx_ps2", "ffx_data", "ffx-2_data"}
@@ -166,17 +171,23 @@ func resolve() string {
 	if env := strings.TrimSpace(os.Getenv(RootEnv)); env != "" {
 		return env
 	}
-	// data/steam e as demais plataformas já extraídas.
+	// data/steam e as demais plataformas já extraídas — complementadas por
+	// populate (lista embutida + containers disponíveis) quando houver
+	// container: a árvore de teste passa a ter os binários PRISTINE da lista,
+	// não só "o que o app extraiu por ali".
 	for _, platform := range []common.Platform{
 		common.PlatformSteam, common.PlatformPS3, common.PlatformPS4, common.PlatformNSW,
 	} {
 		if dir := platformDataDir(platform); dir != "" {
+			complementTree(platform, dir)
 			return dir
 		}
 	}
 	// Fallback /data: a raiz plana (layout anterior à separação por
-	// plataforma), que ainda existe em instalações antigas.
+	// plataforma), que ainda existe em instalações antigas. O conteúdo é o da
+	// referência steam.
 	if base := AppDataDir(); base != "" && isGameTree(base) {
+		complementTree(common.PlatformSteam, base)
 		return base
 	}
 	// Último recurso: extrair do container.
@@ -186,6 +197,119 @@ func resolve() string {
 		}
 	}
 	return ""
+}
+
+// complementTree completa dir com o que falta da lista CONGELADA da
+// plataforma, lendo dos containers disponíveis — o mesmo populate do app
+// (Arquivo ▸ Popular dados…): por complemento, arquivo pristine (tamanho+hash)
+// é pulado sem tocar na fonte, corrompido é reparado e fonte com hash
+// divergente (container com tradução inserida) é recusada. Nunca limpa
+// extras.
+//
+// A verificação de entrada é por TAMANHO (barata: um stat por entrada da
+// lista): se todos os arquivos existem com o tamanho esperado, a árvore está
+// completa e nada é lido dos containers nem gravado — só com lacuna o
+// populate por hash roda. A reparação completa por hash (mesmo tamanho
+// corrompido) continua sendo a do menu do app; em teste o gate por tamanho
+// mantém a suíte rápida.
+//
+// Fontes de container: FFX_CONTAINER_ROOT/FFX_GAME_EXE (CandidateRoots) + as
+// localizações do config do app (<bin>/config/config.json — GameExeLocation
+// do Steam, dumps PS3/PS4). Sem container disponível o populate falha e a
+// árvore segue como está — os testes dependentes de arquivo específico pulam
+// sozinhos (regra do repo: nunca falhar por fixture ausente).
+//
+// FFX_TESTDATA_NO_EXTRACT desliga também o complemento (é a mesma classe de
+// operação: container → disco); FFX_TESTDATA_POPULATE=0 desliga só o
+// complemento. `roots` limita a busca de containers (vazio = CandidateRoots +
+// config do app); os testes injetam uma pasta para garantir que nenhum
+// container real é tocado.
+func complementTree(platform common.Platform, dir string, roots ...string) {
+	if strings.TrimSpace(os.Getenv(NoExtractEnv)) != "" {
+		return
+	}
+	if strings.TrimSpace(os.Getenv(PopulateEnv)) == "0" {
+		return
+	}
+	entries, err := populate.LoadList(platform)
+	if err != nil || len(entries) == 0 {
+		return
+	}
+	gaps := 0
+	for _, e := range entries {
+		st, serr := os.Stat(filepath.Join(dir, filepath.FromSlash(e.Rel)))
+		if serr != nil || st.IsDir() || uint64(st.Size()) != e.Size {
+			gaps++
+			if gaps > 8 {
+				break // amostra: já há lacuna, não é preciso varrer a lista toda
+			}
+		}
+	}
+	if gaps == 0 {
+		return // árvore completa pelo tamanho: nada a popular
+	}
+	if len(roots) == 0 {
+		roots = populate.CandidateRoots(platform)
+		roots = append(roots, appConfigContainerRoots()...)
+	}
+	_, _ = populate.PopulateList(platform, dir, populate.ListOptions{Roots: roots})
+}
+
+// appConfigContainerRoots lê o config do app FFX (<pasta-do-bin>/config/
+// config.json — gitignored, é o estado local do app) e devolve as pastas dos
+// containers que ele configura: o diretório do GameExeLocation (Steam: a
+// pasta do exe e o data/ ao lado têm os .vbf) e cada localização de plataforma
+// (dumps PS3/PS4). O populate do app usa as mesmas fontes. Sem config
+// legível: nil (o complemento fica só com as envs/CandidateRoots).
+func appConfigContainerRoots() []string {
+	return appConfigContainerRootsFor(AppDataDirs())
+}
+
+// appConfigContainerRootsFor é appConfigContainerRoots com as pastas de data
+// injetáveis (testes): o config é procurado em <pasta-do-bin>/config/
+// config.json de cada candidato.
+func appConfigContainerRootsFor(dataDirs []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(p string) {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return
+		}
+		if st, err := os.Stat(p); err != nil || !st.IsDir() {
+			return
+		}
+		key := strings.ToLower(filepath.Clean(p))
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, p)
+	}
+	for _, dataDir := range dataDirs {
+		cfgPath := filepath.Join(filepath.Dir(dataDir), "config", "config.json")
+		data, err := os.ReadFile(cfgPath)
+		if err != nil {
+			continue
+		}
+		var cfg struct {
+			Locations       map[string]string `json:"Locations"`
+			GameExeLocation string            `json:"GameExeLocation"`
+		}
+		if json.Unmarshal(data, &cfg) != nil {
+			continue
+		}
+		// O exe do jogo fica DENTRO da pasta varrida pelo populate
+		// (containerDirs olha a raiz e o data/ ao lado): entra a pasta do exe.
+		add(filepath.Dir(cfg.GameExeLocation))
+		for _, loc := range cfg.Locations {
+			add(loc)
+		}
+		// NÃO há break: todos os candidatos contribuem (um config defasado em
+		// build/bin não pode esconder as localizações do config atual de
+		// bin/config). O dedupe por pasta evita repetição.
+	}
+	return out
 }
 
 // extractFromContainers materializa a árvore de texto do container num

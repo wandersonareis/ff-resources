@@ -1,14 +1,17 @@
 // Package servicetest concentra o apoio aos testes do domínio White: o
-// TestMain comum (config local do app), as raízes de fixture e os helpers de
-// arquivo.
+// TestMain comum (config local de teste), as raízes de fixture e os helpers
+// de arquivo.
 //
 // Os pacotes de teste ficam um nível abaixo de white/service, então as
 // relativas daqui apontam cinco níveis acima (a raiz do monorepo).
 package servicetest
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,21 +41,101 @@ func findRepoRoot() string {
 	}
 }
 
-// Main é o TestMain dos pacotes de domínio: fixa o arquivo de config no app
-// (apps/ff13/ff13.config.json) para que os testes não criem um placeholder no
-// diretório do pacote quando procuram a raiz do jogo.
+// testPlatform é a plataforma da suíte: win32/steam é a plataforma de
+// referência (fixture data/steam, instalações sintéticas com token .win32). A
+// plataforma do config VIVO do app não entra em jogo — o usuário troca de
+// plataforma no app e os testes não podem ser não-determinísticos por causa
+// disso.
+const testPlatform = "win32"
+
+// PopulatePartsHook é o gancho do BeforeAll: o TestMain de cada pacote de
+// domínio registra aqui a complementação da árvore de dados de teste
+// (filelist.PopulatePartsForTest) e o Main chama antes de m.Run(). O erro
+// NÃO derruba a suíte (vai para o stderr): sem instalação configurada ou sem
+// container, os testes dependentes pulam como sempre. O pacote filelist não
+// pode ser importado daqui (os testes dele importam servicetest — ciclo),
+// por isso o hook em vez de chamada direta.
+var PopulatePartsHook func() error
+
+// Main é o TestMain dos pacotes de domínio.
+//
+// Cria um arquivo de config DE TESTE num diretório temporário: copia
+// roots/binários/idiomas do config do app (apps/ff13/ff13.config.json, para
+// que os testes dependentes de instalação continuem funcionando) mas CRAVA a
+// plataforma (win32) e o enableMods (false) — a suíte não pode depender do
+// estado vivo do app (esse arquivo é config local gitignored; trocar de
+// plataforma ou de mods no app não pode mudar o comportamento dos testes).
+// Quem já fixou FF_RESOURCES_CONFIG (env) tem o config respeitado.
+//
+// Depois do config, roda o PopulatePartsHook (BeforeAll): a árvore de dados
+// de teste se completa por complemento a partir da instalação, sem depender
+// de o app já ter extraído tudo.
 func Main(m *testing.M) {
-	cfg, err := filepath.Abs(filepath.Join(repoRoot, "apps", "ff13", "ff13.config.json"))
-	if err == nil {
-		_ = os.Setenv(appconfig.EnvPath, cfg)
+	cfgPath, err := writeTestConfig()
+	if err == nil && cfgPath != "" {
+		_ = os.Setenv(appconfig.EnvPath, cfgPath)
 	}
-	os.Exit(m.Run())
+	if PopulatePartsHook != nil {
+		if err := PopulatePartsHook(); err != nil {
+			fmt.Fprintf(os.Stderr, "servicetest: populate da árvore de teste incompleto (seguindo sem): %v\n", err)
+		}
+	}
+	code := m.Run()
+	if cfgPath != "" {
+		_ = os.RemoveAll(filepath.Dir(cfgPath))
+	}
+	os.Exit(code)
+}
+
+// writeTestConfig monta o config de teste no diretório temporário e devolve o
+// caminho. Caminho vazio (sem erro) = deixar o config atual como está.
+func writeTestConfig() (string, error) {
+	if p := strings.TrimSpace(os.Getenv(appconfig.EnvPath)); p != "" {
+		return "", nil // config explícito: respeitar.
+	}
+	return writeTestConfigFrom(filepath.Join(repoRoot, "apps", "ff13", appconfig.FileName))
+}
+
+// writeTestConfigFrom copia o config do app (appCfgPath) para um config de
+// teste em diretório temporário, CRAVANDO a plataforma (win32) e o
+// enableMods (false) — a suíte não pode herdar o estado vivo do app. O
+// config do app é só LIDO (ReadFile + unmarshal): o appconfig.Load não pode
+// ser usado aqui porque migra layout e REESCREVE o arquivo — o teste nunca
+// toca no estado do app. Config do app ausente/ilegível: roots vazios (os
+// testes dependentes de instalação pulam), pin mantido.
+func writeTestConfigFrom(appCfgPath string) (string, error) {
+	appCfg := &appconfig.Config{}
+	if data, err := os.ReadFile(appCfgPath); err == nil {
+		_ = json.Unmarshal(data, appCfg)
+	}
+	if appCfg.Roots == nil {
+		appCfg.Roots = map[string]string{}
+	}
+	if appCfg.Binaries == nil {
+		appCfg.Binaries = map[string]string{}
+	}
+	// O pin da suíte: plataforma e mods seguem o baseline dos testes, não o
+	// app. LayoutVersion já nasce na versão atual (Load não migra nada).
+	appCfg.Platform = testPlatform
+	enabled := false
+	appCfg.EnableMods = &enabled
+	appCfg.LayoutVersion = appconfig.CurrentLayoutVersion
+
+	dir, err := os.MkdirTemp("", "ff13-test-cfg-")
+	if err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, appconfig.FileName)
+	if err := appconfig.Save(path, appCfg); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 // EnableMods aponta a config para um arquivo temporário com mods LIGADOS: o
-// Main fixa apps/ff13/ff13.config.json, que deixa enableMods=false (o padrão
-// do produto é mods-first). As raízes/binários do config do app são herdados
-// para os testes que dependem do fallback entre containers.
+// Main fixa o config de teste, que deixa enableMods=false (o padrão do
+// produto é mods-first). As raízes/binários do config são herdados para os
+// testes que dependem do fallback entre containers.
 func EnableMods(t *testing.T) {
 	t.Helper()
 	enabled := true
@@ -103,8 +186,8 @@ func PartModsRoot(t *testing.T, part string) string {
 }
 
 // TestGameRoot devolve a raiz de instalação da part lida do ARQUIVO DE CONFIG
-// local (ff13.config.json — o mesmo que o app usa). Skippa o teste quando o
-// caminho não está configurado ou o jogo não está instalado.
+// de teste (roots copiados do config do app pelo Main). Skippa o teste quando
+// o caminho não está configurado ou o jogo não está instalado.
 func TestGameRoot(t *testing.T, part string) string {
 	t.Helper()
 	cfg, path, err := appconfig.Load()

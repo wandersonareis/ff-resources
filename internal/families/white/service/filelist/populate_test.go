@@ -15,9 +15,9 @@ import (
 // arquivo. Sem isso nada casaria.
 func TestStripPlatformToken(t *testing.T) {
 	cases := map[string]string{
-		"gui/resident/title0.win32.imgb":    "gui/resident/title0..imgb",
-		"gui/resident/title0.ps3.imgb":      "gui/resident/title0..imgb",
-		"gui/resident/title0.x360.imgb":     "gui/resident/title0..imgb",
+		"gui/resident/title0.win32.imgb":      "gui/resident/title0..imgb",
+		"gui/resident/title0.ps3.imgb":        "gui/resident/title0..imgb",
+		"gui/resident/title0.x360.imgb":       "gui/resident/title0..imgb",
 		"txtres/ac/ac_aaea_007/txtres_us.ztr": "txtres/ac/ac_aaea_007/txtres_us.ztr",
 	}
 	for in, want := range cases {
@@ -38,6 +38,39 @@ func TestStripPlatformTokenMatchesAcrossPlatforms(t *testing.T) {
 	}
 	if populateKey("gui/resident/title0.win32.imgb") != populateKey("gui/resident/title0.PS3.imgb") {
 		t.Fatal("populateKey devia casar tokens e caixa")
+	}
+}
+
+// PlatformCandidates (usada só na GERAÇÃO da lista): o caminho steam com o
+// token trocado primeiro, o original como fallback. Win32 e caminhos sem
+// token: só o original.
+func TestPlatformCandidates(t *testing.T) {
+	steamRel := "gui/resident/title0.win32.imgb"
+	if got := PlatformCandidates(common.PlatformPS3, steamRel); len(got) != 2 ||
+		got[0] != "gui/resident/title0.ps3.imgb" || got[1] != steamRel {
+		t.Errorf("ps3 = %v", got)
+	}
+	if got := PlatformCandidates(common.PlatformX360, steamRel); len(got) != 2 ||
+		got[0] != "gui/resident/title0.x360.imgb" || got[1] != steamRel {
+		t.Errorf("x360 = %v", got)
+	}
+	if got := PlatformCandidates(common.PlatformWin32, steamRel); len(got) != 1 || got[0] != steamRel {
+		t.Errorf("win32 = %v", got)
+	}
+	plain := "txtres/ac/ac_aaea_007/txtres_us.ztr"
+	if got := PlatformCandidates(common.PlatformPS3, plain); len(got) != 1 || got[0] != plain {
+		t.Errorf("sem token = %v", got)
+	}
+}
+
+// PopulateDataTo é o núcleo com destino EXPLÍCITO (a fachada do serviço
+// passa o caminho do config; os testes/BeforeAll passam o direto). Destino
+// vazio é erro — não há default implícito.
+func TestPopulateDataToDestinoVazio(t *testing.T) {
+	for _, dest := range []string{"", "   "} {
+		if _, err := PopulateDataTo("part1", common.PlatformWin32, dest); err == nil {
+			t.Errorf("destino %q devia ser recusado", dest)
+		}
 	}
 }
 
