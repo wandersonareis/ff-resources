@@ -170,7 +170,8 @@ func TestGameEncodingRoundTripWithRealTables(t *testing.T) {
 
 // TestGameEncodingMacrodic carrega os macrodic.dcp de testData e confere o
 // conteúdo real injetado nos tokens {MCR:sXX:lYY:...}. s06:l40 = índice 0x640
-// e s06:l29 = 0x629 na tabela us do testData.
+// e s06:l29 = 0x629 na tabela us do testData. O caso de AUSÊNCIA não depende
+// do conteúdo do fixture: procura um índice inexistente no datastore.
 func TestGameEncodingMacrodic(t *testing.T) {
 	setupGameInternals(t)
 
@@ -178,6 +179,7 @@ func TestGameEncodingMacrodic(t *testing.T) {
 		t.Fatal("macros não publicados pelo InitializeInternals")
 	}
 
+	absentRaw, absentWant := findAbsentMacro(t)
 	cases := []struct {
 		name    string
 		raw     []byte
@@ -186,9 +188,9 @@ func TestGameEncodingMacrodic(t *testing.T) {
 	}{
 		{"macro us s06:l40", []byte{0x19, 0x70}, "us", `{MCR:s06:l40:"Sin"}`},
 		{"macro us s06:l29", []byte{0x19, 0x59}, "us", `{MCR:s06:l29:"Cid"}`},
-		// O dicionário jp de testData não tem o índice 0x640; o token continua
-		// com o marcador de ausência (HasMacros é global da versão).
-		{"macro jp ausente", []byte{0x19, 0x70}, "jp", `{MCR:s06:l40:<Missing>}`},
+		// Índice fora do dicionário carregado: o token sai com o marcador de
+		// ausência (HasMacros é global da versão; o conteúdo é por índice).
+		{"macro ausente", absentRaw, "jp", absentWant},
 	}
 
 	for _, tc := range cases {
@@ -211,6 +213,27 @@ func TestGameEncodingMacrodic(t *testing.T) {
 	if got := converter.BytesToString(encoded, "us", common.GameVersionFFX); got != `{MCR:s06:l40:"Sin"}` {
 		t.Fatalf("round-trip MCR: got %q", got)
 	}
+}
+
+// findAbsentMacro procura um par seção/linha cujo índice flat NÃO está no
+// datastore da versão (a faixa de macro do decoder é o byte 0x14..0x22 —
+// seção 0x01..0x0F, já que 0x13 é o comando de speaker — e linha
+// 0x00..0xCF). Devolve os bytes crus do MCR (seção+0x13, linha+0x30) e o
+// token esperado com <Missing> — o marcador de ausência não pode depender do
+// conteúdo de um fixture específico.
+func findAbsentMacro(t *testing.T) (raw []byte, want string) {
+	t.Helper()
+	for sec := uint(1); sec <= 0x0F; sec++ {
+		for line := uint(0); line <= 0xCF; line++ {
+			if _, ok := datastore.GetMacro(common.GameVersionFFX, int(sec*0x100+line)); ok {
+				continue
+			}
+			return []byte{byte(0x13 + sec), byte(0x30 + line)},
+				fmt.Sprintf("{MCR:s%02X:l%02X:<Missing>}", sec, line)
+		}
+	}
+	t.Fatal("dicionário cobre todas as seções/linhas — não há índice ausente para o caso")
+	return nil, ""
 }
 
 // TestDecodeExtractedStringsCorpus roda o decode sobre os .strings extraídos

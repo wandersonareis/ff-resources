@@ -27,10 +27,12 @@ func TestExportArtifactTargets(t *testing.T) {
 	if len(targets) != 2 {
 		t.Fatalf("targets = %d", len(targets))
 	}
-	if base := filepath.Base(targets[0]); !strings.HasPrefix(base, "ac_all_localizations") || !strings.HasSuffix(base, "_part1.json") {
+	// Nome canônico (ArtifactNameSpec): a plataforma vai SEMPRE por último,
+	// antes da extensão (o config de teste é win32 → "_steam").
+	if base := filepath.Base(targets[0]); !strings.HasPrefix(base, "ac_all_localizations") || !strings.HasSuffix(base, "_part1_steam.json") {
 		t.Fatalf("target[0] = %q", base)
 	}
-	if base := filepath.Base(targets[1]); !strings.HasPrefix(base, "resident_txtres_resident_book_txtres_all_localizations") {
+	if base := filepath.Base(targets[1]); !strings.HasPrefix(base, "resident_txtres_resident_book_txtres_all_localizations") || !strings.HasSuffix(base, "_part1_steam.json") {
 		t.Fatalf("target[1] = %q", base)
 	}
 

@@ -281,7 +281,6 @@ func TestFilelistTreeSchema(t *testing.T) {
 	}
 }
 
-// mustAbs devolve o caminho absoluto (relativo ao package do teste).
 // manifestTargetsByInternal agrupa os targets do manifesto por caminho
 // interno. O mesmo internal pode aparecer no índice global e no de zona com
 // targets diferentes; só um deles existe no layout canônico.
@@ -307,6 +306,7 @@ func resolveModsPath(mods, target, internal string) string {
 	return filepath.Join(mods, filepath.FromSlash(internal))
 }
 
+// mustAbs devolve o caminho absoluto (relativo ao package do teste).
 func mustAbs(t *testing.T, path string) string {
 	t.Helper()
 	abs, err := filepath.Abs(path)

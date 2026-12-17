@@ -2,6 +2,7 @@ package services_test
 
 import (
 	"bytes"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -26,14 +27,46 @@ func TestServices(t *testing.T) {
 	RunSpecs(t, "Metadata Service Suite")
 }
 
+// copyFSNoOverwrite copia a árvore de src para dst sem sobrescrever arquivos
+// já existentes: no layout plano dos fixtures o tree do FFX e o do FFX-2 são
+// a MESMA raiz (ffx_ps2/ffx e ffx_ps2/ffx2 convivem), e a segunda cópia não
+// pode colidir com a primeira (os.CopyFS falha com "file exists").
+func copyFSNoOverwrite(dst, src string) error {
+	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, rerr := filepath.Rel(src, path)
+		if rerr != nil {
+			return rerr
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if _, serr := os.Lstat(target); serr == nil {
+			return nil // já existe (veio da cópia anterior da mesma raiz)
+		}
+		data, rerr := os.ReadFile(path)
+		if rerr != nil {
+			return rerr
+		}
+		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+			return err
+		}
+		return os.WriteFile(target, data, 0o644)
+	})
+}
+
 var _ = Describe("MetadataService", Ordered, func() {
 	var (
-		rootDir         string
-		gameLocation    string
-		tmpRoot         string
-		config          *interactions.AppConfig
-		mockNotifier    *testcommon.MockNotifier
-		metadataService *services.MetadataService
+		rootDir           string
+		gameLocation      string
+		tmpRoot           string
+		prevGameFilesRoot string
+		config            *interactions.AppConfig
+		mockNotifier      *testcommon.MockNotifier
+		metadataService   *services.MetadataService
 	)
 
 	BeforeAll(func() {
@@ -66,8 +99,11 @@ var _ = Describe("MetadataService", Ordered, func() {
 		// Copia a árvore do FFX (jogo-pai do eternalcalm) e semeia um
 		// evento no grupo "sc" (sc/scene*.bin — Eternal Calm) para cobrir
 		// a régua espelhada: ffx esconde "sc", eternalcalm só o mostra.
+		// No layout PLANO dos fixtures os dois trees são a MESMA raiz —
+		// ffx_ps2/ffx já veio junto da cópia do FFX-2 acima — então a cópia
+		// não sobrescreve (os.CopyFS puro falharia com "file exists").
 		ffxSrc := filepath.Join(testcommon.TreeFor("FFX"), "ffx_ps2")
-		Expect(os.CopyFS(filepath.Join(gameLocation, "ffx_ps2"), os.DirFS(ffxSrc))).To(Succeed())
+		Expect(copyFSNoOverwrite(filepath.Join(gameLocation, "ffx_ps2"), ffxSrc)).To(Succeed())
 		ffxObjRoot := filepath.Join(gameLocation, "ffx_ps2", "ffx", "master", "new_uspc", "event", "obj_ps3")
 		sceneData, err := os.ReadFile(filepath.Join(ffxObjRoot, "az", "azit0000", "azit0000.bin"))
 		Expect(err).NotTo(HaveOccurred())
@@ -82,9 +118,21 @@ var _ = Describe("MetadataService", Ordered, func() {
 		config.SetLocation("TranslateLocation", filepath.Join(tmpRoot, "translated"))
 
 		interactions.NewInteractionServiceWithConfig(config)
+
+		// GameFilesRoot é EXPLÍCITO: na plataforma Steam a resolução de data/
+		// do app usa sempre <exec>/data/steam (o GameFilesLocation do config
+		// não encurta esse caminho), então sem esta linha a suíte leria a
+		// árvore do executável em vez da semeada acima — e o resultado
+		// dependeria da plataforma DETECTADA das texturas da árvore
+		// (não-hermético). O padrão é o dos testes de imagem: fixar a raiz.
+		prevGameFilesRoot = common.GameFilesRoot
+		common.SetGameFilesRoot(gameLocation)
 	})
 
 	AfterAll(func() {
+		if prevGameFilesRoot != "" {
+			common.SetGameFilesRoot(prevGameFilesRoot)
+		}
 		if tmpRoot != "" {
 			_ = os.RemoveAll(tmpRoot)
 		}

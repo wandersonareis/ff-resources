@@ -1,9 +1,9 @@
 package services
 
-// Teste de integraÃ§Ã£o do navegador contra os .vbf REAIS do jogo (pulado
-// quando a mÃ¡quina nÃ£o tem a instalaÃ§Ã£o): cobre o caminho completo
-// descoberta â†’ abertura â†’ listagem â†’ matcher, sem decodificar conteÃºdo
-// (isso exige a Ã¡rvore data/ extraÃ­da, que Ã© justamente o que pode faltar).
+// Teste de integração do navegador contra os .vbf REAIS do jogo (pulado
+// quando a máquina não tem a instalação): cobre o caminho completo
+// descoberta → abertura → listagem → matcher, sem decodificar conteúdo
+// (isso exige a árvore data/ extraída, que é justamente o que pode faltar).
 
 import (
 	"os"
@@ -24,7 +24,7 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 		t.Skipf("container do jogo ausente: %s", vbfFile)
 	}
 
-	// O acesso ao config Ã© um singleton que tambÃ©m reassigna GameFilesRoot
+	// O acesso ao config é um singleton que também reassigna GameFilesRoot
 	// na primeira chamada: guarda e devolve tudo no fim.
 	prevRoot := common.GameFilesRoot
 	prevPlatform := common.CurrentPlatform()
@@ -48,13 +48,13 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 		t.Fatalf("ListVbfRoots: %v", err)
 	}
 	// A pasta do jogo tem os dois containers principais (e pode ter mais,
-	// ex.: metamenu.vbf) â€” o que importa Ã© que sejam todos legÃ­veis.
+	// ex.: metamenu.vbf) — o que importa é que sejam todos legíveis.
 	if len(roots) < 2 {
-		t.Fatalf("achou sÃ³ %d raÃ­zes, esperava ao menos 2: %+v", len(roots), roots)
+		t.Fatalf("achou só %d raízes, esperava ao menos 2: %+v", len(roots), roots)
 	}
 	for _, r := range roots {
 		if r.Entries <= 0 || r.Size <= 0 {
-			t.Errorf("%s: Ã­ndice/tamanho zerado (%d, %d)", r.Name, r.Entries, r.Size)
+			t.Errorf("%s: índice/tamanho zerado (%d, %d)", r.Name, r.Entries, r.Size)
 		}
 	}
 
@@ -65,13 +65,13 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 	ffx, okFfx := byName["FFX_Data.vbf"]
 	ffx2, okFfx2 := byName["FFX2_Data.vbf"]
 	if !okFfx || !okFfx2 {
-		t.Fatalf("raÃ­zes inesperadas: %+v", roots)
+		t.Fatalf("raízes inesperadas: %+v", roots)
 	}
 	if ffx.Version != "ffx" || ffx2.Version != "ffx2" {
-		t.Errorf("versÃµes derivadas erradas: %s / %s", ffx.Version, ffx2.Version)
+		t.Errorf("versões derivadas erradas: %s / %s", ffx.Version, ffx2.Version)
 	}
 
-	// Raiz do container: sÃ³ diretÃ³rios, e os conhecidos estÃ£o lÃ¡.
+	// Raiz do container: só diretórios, e os conhecidos estão lá.
 	rootNodes, err := svc.ListVbfDir(ffx.Path, "")
 	if err != nil {
 		t.Fatalf("ListVbfDir(raiz): %v", err)
@@ -88,11 +88,11 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 	}
 	for _, want := range []string{"ffx_data", "ffx_ps2"} {
 		if !names[want] {
-			t.Errorf("raiz sem o diretÃ³rio %s (tem: %v)", want, names)
+			t.Errorf("raiz sem o diretório %s (tem: %v)", want, names)
 		}
 	}
 
-	// Descida atÃ© um evento conhecido, conferindo o matcher no caminho.
+	// Descida até um evento conhecido, conferindo o matcher no caminho.
 	dir := "ffx_ps2/ffx/master/new_uspc/event/obj_ps3/zn"
 	dirs, err := svc.ListVbfDir(ffx.Path, dir)
 	if err != nil {
@@ -105,7 +105,7 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 		}
 	}
 	if evDir == "" {
-		t.Fatalf("pasta znkd1400 nÃ£o apareceu em %s (%d nÃ³s)", dir, len(dirs))
+		t.Fatalf("pasta znkd1400 não apareceu em %s (%d nós)", dir, len(dirs))
 	}
 
 	files, err := svc.ListVbfDir(ffx.Path, evDir)
@@ -135,11 +135,11 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 		}
 	}
 	if !hit {
-		t.Errorf("znkd1400.bin nÃ£o apareceu em %s", evDir)
+		t.Errorf("znkd1400.bin não apareceu em %s", evDir)
 	}
 
-	// Um arquivo FORA do escopo continua na Ã¡rvore, sem kind â€” Ã© o gatilho
-	// do aviso "nÃ£o suportado" no clique.
+	// Um arquivo FORA do escopo continua na árvore, sem kind — é o gatilho
+	// do aviso "não suportado" no clique.
 	off, err := svc.ListVbfDir(ffx.Path, "version_config")
 	if err != nil {
 		t.Fatalf("ListVbfDir(version_config): %v", err)
@@ -200,9 +200,9 @@ func assertVbfTextAndImage(t *testing.T, svc *MetadataService, vbfPath string, v
 	}
 }
 
-// Fase G: mods/ Ã³rfÃ£o (sem contraparte no container) gera UM alerta por
-// estado; mods/ em dia nÃ£o gera nada; e arquivos de export/traduÃ§Ã£o em
-// mods/ nÃ£o contam como jogo.
+// Fase G: mods/ órfão (sem contraparte no container) gera UM alerta por
+// estado; mods/ em dia não gera nada; e arquivos de export/tradução em
+// mods/ não contam como jogo.
 func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	vbfFile := filepath.Join(realGameDir, "data", "FFX_Data.vbf")
 	if _, err := os.Stat(vbfFile); err != nil {
@@ -241,14 +241,14 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 		}
 	}
 	if ffx.Path == "" {
-		t.Fatal("FFX_Data.vbf nÃ£o apareceu")
+		t.Fatal("FFX_Data.vbf não apareceu")
 	}
 	a, err := vbfArchiveFor(ffx.Path)
 	if err != nil {
 		t.Fatalf("abrir container: %v", err)
 	}
 
-	// Um caminho que JÃ existe no container, para o caso "em dia".
+	// Um caminho que JÁ existe no container, para o caso "em dia".
 	var real string
 	for _, p := range a.Paths() {
 		if strings.HasSuffix(strings.ToLower(p), ".bin") {
@@ -278,27 +278,27 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 		t.Errorf("mensagem sem a frase esperada: %q", fake.warns[0])
 	}
 	if !strings.Contains(fake.warns[0], "nao_existe_no_container.bin") {
-		t.Errorf("mensagem sem o caminho do Ã³rfÃ£o: %q", fake.warns[0])
+		t.Errorf("mensagem sem o caminho do órfão: %q", fake.warns[0])
 	}
 	if strings.Contains(fake.warns[0], "qualquer.json") ||
 		strings.Contains(fake.warns[0], "exports/") {
 		t.Errorf("artefato de export entrou no alerta: %q", fake.warns[0])
 	}
 
-	// Mesmo estado, nova listagem: nÃ£o repete o toast.
+	// Mesmo estado, nova listagem: não repete o toast.
 	svc.checkVbfSync(roots)
 	if len(fake.warns) != 1 {
 		t.Fatalf("toast repetido: %v", fake.warns)
 	}
 
-	// Estado novo (outro Ã³rfÃ£o) â†’ novo alerta.
+	// Estado novo (outro órfão) → novo alerta.
 	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "outro_orfao.bin"), []byte("orfao2"))
 	svc.checkVbfSync(roots)
 	if len(fake.warns) != 2 {
 		t.Fatalf("alerta de estado novo ausente: %v", fake.warns)
 	}
 
-	// Estado limpo â†’ sÃ³ o diagnÃ³stico, sem alerta.
+	// Estado limpo → só o diagnóstico, sem alerta.
 	if err := os.RemoveAll(filepath.Join(common.ModsDirFor(), "nao_existe_no_container.bin")); err != nil {
 		t.Fatal(err)
 	}
@@ -311,7 +311,7 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	}
 }
 
-// writeTreeFile cria o arquivo (e os diretÃ³rios) no caminho dado.
+// writeTreeFile cria o arquivo (e os diretórios) no caminho dado.
 func writeTreeFile(t *testing.T, path string, content []byte) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -335,7 +335,7 @@ func (f *fakeNotifier) NotifyWarn(message string)         { f.warns = append(f.w
 func (f *fakeNotifier) NotifySuccess(message string)      { f.infos = append(f.infos, message) }
 
 // O caminho que o frontend usa ao clicar numa folha: decode SOB DEMANDA de
-// um arquivo de TEXTO e de uma TEXTURA direto do container â€” em memÃ³ria,
+// um arquivo de TEXTO e de uma TEXTURA direto do container — em memória,
 // sem extrair nada para disco e sem escrever no .vbf.
 func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 	vbfFile := filepath.Join(realGameDir, "data", "FFX_Data.vbf")
@@ -370,7 +370,7 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 		}
 	}
 	if ffx.Path == "" {
-		t.Fatal("FFX_Data.vbf nÃ£o apareceu")
+		t.Fatal("FFX_Data.vbf não apareceu")
 	}
 	ffx2 := common.VbfRoot{}
 	for _, r := range roots {
@@ -379,10 +379,10 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 		}
 	}
 	if ffx2.Path == "" {
-		t.Fatal("FFX2_Data.vbf nÃ£o apareceu")
+		t.Fatal("FFX2_Data.vbf não apareceu")
 	}
 
-	// ---- TEXTO: o evento que a navegaÃ§Ã£o do outro teste descobriu ----
+	// ---- TEXTO: o evento que a navegação do outro teste descobriu ----
 	const evDir = "ffx_ps2/ffx/master/new_uspc/event/obj_ps3/zn/znkd1400"
 	entry, err := svc.GetVbfTextEntry(ffx.Path, evDir+"/znkd1400.bin", "znkd1400")
 	if err != nil {
@@ -401,12 +401,12 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 		}
 	}
 	if orig == 0 {
-		t.Fatal("coluna Original vazia: o original nÃ£o veio do container")
+		t.Fatal("coluna Original vazia: o original não veio do container")
 	}
 	if translated == 0 {
-		t.Fatal("nenhuma row com texto: o estado atual nÃ£o veio do container")
+		t.Fatal("nenhuma row com texto: o estado atual não veio do container")
 	}
-	// O app lÃª o container, nÃ£o o escreve: a comparaÃ§Ã£o acima Ã© de leitura.
+	// O app lê o container, não o escreve: a comparação acima é de leitura.
 
 	// ---- IMAGEM: a primeira .dds.phyre que o app sabe servir ----
 	a, err := vbfArchiveFor(ffx.Path)
@@ -431,13 +431,13 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 			continue // nem toda textura do container decoda (formato distinto)
 		}
 		if !strings.HasPrefix(img.PNGData, "data:image/") {
-			t.Errorf("%s: prÃ©-visualizaÃ§Ã£o sem data URL (%q)", p, img.PNGData)
+			t.Errorf("%s: pré-visualização sem data URL (%q)", p, img.PNGData)
 		}
 		if img.Metadata.ID == "" {
 			t.Errorf("%s: metadata.id vazio", p)
 		}
 		if img.Width == 0 || img.Height == 0 {
-			t.Errorf("%s: dimensÃµes zeradas (%dx%d)", p, img.Width, img.Height)
+			t.Errorf("%s: dimensões zeradas (%dx%d)", p, img.Width, img.Height)
 		}
 		decoded++
 		break

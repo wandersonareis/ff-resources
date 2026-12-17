@@ -96,8 +96,23 @@ func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string,
 	config.SetLocation("TranslateLocation", filepath.Join(tmpRoot, "translated"))
 	interactions.NewInteractionServiceWithConfig(config)
 
+	// GameFilesRoot e a raiz de mods são EXPLÍCITOS: na plataforma Steam a
+	// resolução de data/ do app usa sempre <exec>/data/steam (o
+	// GameFilesLocation do config não encurta esse caminho), então sem estas
+	// linhas o teste leria a árvore do executável em vez da de tmp — e o
+	// resultado dependeria do estado salvo em <exec>/config/config.json
+	// (não-hermético: a plataforma detectada da amostra de textura mudava o
+	// ramo de applyConfig). A raiz de mods vai para tmp para o teste não
+	// gravar container nenhum fora dele.
+	prevRoot := common.GameFilesRoot
+	prevMods := common.ModsRoot()
+	common.GameFilesRoot = game
+	common.SetModsRoot(filepath.Join(tmpRoot, "mods"))
+
 	ddsphyre.InvalidateIndexes()
 	t.Cleanup(func() {
+		common.GameFilesRoot = prevRoot
+		common.SetModsRoot(prevMods)
 		ddsphyre.InvalidateIndexes()
 	})
 	return version, filepath.Join(tmpRoot, "translated"), sampleDDS

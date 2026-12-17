@@ -3,6 +3,7 @@ package services
 import (
 	ffxmetadata "ffresources/internal/families/ffx/profile/metadata"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 	"ffresources/testdata/fixtures"
 )
 
-// versionForKey deriva a versÃ£o do prefixo da key ("ffx2/..." â†’ FFX-2).
+// versionForKey deriva a versão do prefixo da key ("ffx2/..." → FFX-2).
 func versionForKey(key string) common.GameVersion {
 	if strings.HasPrefix(strings.ToLower(key), "ffx2/") {
 		return common.GameVersionFFX2
@@ -22,7 +23,7 @@ func versionForKey(key string) common.GameVersion {
 	return common.GameVersionFFX
 }
 
-// kindFromKey detecta help pela key (help/â€¦/*.sps2) e mantÃ©m os outros kinds.
+// kindFromKey detecta help pela key (help/…/*.sps2) e mantém os outros kinds.
 func TestKindFromKeyHelp(t *testing.T) {
 	cases := []struct {
 		key  string
@@ -47,7 +48,7 @@ func TestKindFromKeyHelp(t *testing.T) {
 	}
 }
 
-// detectImportKind valida versÃ£o e kind: artefato help sÃ³ importa na aba ffx.
+// detectImportKind valida versão e kind: artefato help só importa na aba ffx.
 func TestDetectImportKindHelpVersionGuard(t *testing.T) {
 	imported := dto.Collection{
 		"now_help": dto.FileEntry{
@@ -66,15 +67,28 @@ func TestDetectImportKindHelpVersionGuard(t *testing.T) {
 	}
 }
 
-// seedFFXHelpRoot copia os fixtures FFX para um root temporÃ¡rio e aponta o
-// GameFilesRoot para lÃ¡ (espelho do seedTempHelpRoot dos builders).
+// seedFFXHelpRoot copia os fixtures FFX (v1) para um root temporário e
+// aponta o GameFilesRoot para lá (espelho do seedTempHelpRoot dos builders).
+// Os consumidores deste seed (help, objects/w_name, sessão .vbf de
+// help/macro/lockit/events/battletext) só leem a árvore do FFX v1: copiam-se
+// ffx_ps2/ffx + ffx_data (lockit). ffx_ps2/ffx2 e ffx-2_data (conteúdo FFX-2,
+// a maior parte dos arquivos/bytes) ficam de fora — nenhum teste FFX v1 lê.
 func seedFFXHelpRoot(t *testing.T) {
 	t.Helper()
 	fixtureRoot := fixtures.RequireTree(t, "FFX")
 
 	tempRoot := tempdir.TempDir(t)
-	if err := os.CopyFS(tempRoot, os.DirFS(fixtureRoot)); err != nil {
-		t.Fatalf("copy fixture: %v", err)
+	for _, sub := range []string{
+		filepath.Join("ffx_ps2", "ffx"),
+		"ffx_data",
+	} {
+		src := filepath.Join(fixtureRoot, sub)
+		if _, err := os.Stat(src); err != nil {
+			continue
+		}
+		if err := os.CopyFS(filepath.Join(tempRoot, sub), os.DirFS(src)); err != nil {
+			t.Fatalf("copiando %s: %v", sub, err)
+		}
 	}
 	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
 	common.GameFilesRoot = tempRoot
@@ -86,14 +100,14 @@ func seedFFXHelpRoot(t *testing.T) {
 	})
 }
 
-// helpRowIsRef espelha a regra do backend: ref = "$" + hash PRÃ“PRIO da row.
+// helpRowIsRef espelha a regra do backend: ref = "$" + hash PRÓPRIO da row.
 func helpRowIsRef(r dto.TextRow) bool {
 	bare, ok := hash.Strip(r.Text[common.DefaultLocalization])
 	return ok && bare == r.Hash[common.DefaultLocalization]
 }
 
 // GetEntry de help entrega o DTO DEDUPLICADO (refs p/ ocultar na tabela);
-// GetCollection continua RAW (export/preview/validaÃ§Ã£o de import).
+// GetCollection continua RAW (export/preview/validação de import).
 func TestGetEntryHelpDedupsDTO(t *testing.T) {
 	seedFFXHelpRoot(t)
 	svc := NewMetadataService(nil)
@@ -113,7 +127,7 @@ func TestGetEntryHelpDedupsDTO(t *testing.T) {
 	}
 
 	// now_help_page repete textos com now_help (defs em now_help, que vem
-	// antes na ordem de chave) â†’ as cÃ³pias viram refs no DTO entregue.
+	// antes na ordem de chave) → as cópias viram refs no DTO entregue.
 	entry, err := svc.GetEntry(KindHelp, "now_help_page", common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("get entry: %v", err)
@@ -128,7 +142,7 @@ func TestGetEntryHelpDedupsDTO(t *testing.T) {
 		t.Fatal("GetEntry deveria entregar refs de dedup em now_help_page")
 	}
 
-	// Toda ref tem a def literal correspondente em algum dos 6 painÃ©is.
+	// Toda ref tem a def literal correspondente em algum dos 6 painéis.
 	full, err := svc.GetCollection(KindHelp, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("full: %v", err)

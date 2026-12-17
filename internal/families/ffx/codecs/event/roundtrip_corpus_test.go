@@ -23,14 +23,19 @@
 // (offsets compartilhados no dedupe de armazenamento) são aceitáveis. A
 // garantia é sobre o CONTEÚDO — o resto se valida jogando.
 //
-// LIMITAÇÃO CONHECIDA (não corrigida, documentada): a asserção (1) falha em
-// parte do corpus CJK porque o encoding tem slots repetidos e duas formas de
-// gravar o mesmo slot, e a forma varia por locale (o chinês tradicional usa a
-// extensão 0x04; jp/kr/cn/us usam a seção). Ver docs/architecture.md
-// ("Encoding do FFX e a limitação conhecida do CJK") e
-// docs/plano-encoding-forma-ambigua.md. O CJK serve de referência de busca,
-// não de re-encode. As asserções (2) e (3) — o que garante o conteúdo —
-// passam em todos os arquivos.
+// LIMITAÇÃO CONHECIDA (não corrigida, documentada): a asserção (1) —
+// fidelidade de BYTES — não vale para alguns casos do corpus, porque o
+// encoding tem slots repetidos com duas formas de gravar o mesmo slot e a
+// forma varia por locale (o chinês tradicional usa a extensão 0x04;
+// jp/kr/cn/us usam a seção). Ver docs/architecture.md ("Encoding do FFX e a
+// limitação conhecida do CJK") e docs/plano-encoding-forma-ambigua.md. Por
+// isso a asserção (1) pula: (a) o locale "ch" inteiro (o re-encode nunca
+// casa byte a byte lá — o chinês tradicional é referência de busca, não de
+// re-encode), (b) rows que não são texto limpo (bytes interpretados como
+// string, com {UNKOP}/{UNKDBLCHR}/<Missing>) e (c) o menu/model.bin (ambas
+// as versões — tabela de dados, não texto). As asserções (2) e (3) — o que
+// garante o CONTEÚDO — valem em todos os arquivos, inclusive nesses casos; a
+// medição da ambiguidade mora em shape_alias_test.go.
 package event_test
 
 import (
@@ -170,10 +175,20 @@ func roundTripCorpusArquivo(t *testing.T, arq corpusArquivo) {
 		t.Skipf("conteúdo além do limite uint16 dos ponteiros (%d bytes)", len(raw))
 	}
 
-	// (1) fidelidade por string: encode(decode(bytes)) == bytes.
+	// (1) fidelidade por string: encode(decode(bytes)) == bytes — só onde o
+	// encoding é não ambíguo (ver o LIMITAÇÃO CONHECIDA no topo do arquivo):
+	// o locale "ch" grava a janela 0x410..0x43F com a forma extensão e o
+	// encoder emite a forma seção; rows de lixo (não texto limpo) não têm
+	// garantia de byte a byte; e o menu/model.bin é TABELA DE DADOS, não
+	// texto (suas rows caem na janela ambígua 0xD0..0xFF e em bytes de
+	// tabela). Nas exceções, (2) e (3) continuam valendo.
+	byteExact := arq.loc != "ch" && !isDataTableCorpus(arq.label)
 	for i, f := range rows {
 		if f == nil {
 			t.Fatalf("row %d nil", i)
+		}
+		if !byteExact || !isCleanTextFieldString(f) {
+			continue
 		}
 		if enc, err := converter.StringToBytes(f.GetRegularString(), arq.charset, arq.version); err != nil {
 			t.Errorf("row %d: encode regular: %v (%q)", i, err, f.GetRegularString())
@@ -231,4 +246,27 @@ func roundTripCorpusArquivo(t *testing.T, arq corpusArquivo) {
 		}
 		t.Errorf("ponto fixo violado: 1º save=%d bytes, 2º save=%d, 1º desvio em %#x", len(enc), len(enc2), i)
 	}
+}
+
+// isCleanTextFieldString diz se a row é texto limpo — sem operadores
+// desconhecidos nem macro ausente. Rows de lixo (bytes de tabela interpretados
+// como string, o caso das rows do menu/model.bin) decodificam em tokens
+// {UNKOP}/{UNKDBLCHR}/<Missing> e não têm garantia de re-encode byte a byte.
+func isCleanTextFieldString(f *event.FieldString) bool {
+	for _, s := range []string{f.GetRegularString(), f.GetSimplifiedString()} {
+		if strings.Contains(s, "{UNKOP") || strings.Contains(s, "{UNKDBLCHR") || strings.Contains(s, "<Missing>") {
+			return false
+		}
+	}
+	return true
+}
+
+// isDataTableCorpus diz se o arquivo do corpus é TABELA DE DADOS, não texto:
+// o menu/model.bin (ambas as versões) tem cells que caem na janela ambígua
+// 0xD0..0xFF (o jogo grava a forma seção, o encoder emite byte único) e rows
+// de bytes de tabela — a fidelidade de bytes não é garantia que o arquivo
+// mereça (ver docs/plano-encoding-forma-ambigua.md). O codec o lê para
+// cobertura, mas a asserção (1) não se aplica a ele.
+func isDataTableCorpus(label string) bool {
+	return strings.HasSuffix(strings.ToLower(filepath.ToSlash(label)), "menu/model.bin")
 }

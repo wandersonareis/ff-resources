@@ -20,16 +20,16 @@ import (
 	"ffresources/testdata/fixtures"
 )
 
-// Copia a árvore help/ dos fixtures para um GameFilesRoot temporário: o e2e
-// edita e regrava os binários sem tocar nos fixtures.
+// Copia as subárvores help/ dos fixtures para um GameFilesRoot temporário: o
+// e2e edita e regrava os binários sem tocar nos fixtures. Só o que os testes
+// de help leem — copiar a árvore inteira (dezenas de milhares de arquivos)
+// tornava a suíte lenta sem ganho.
 func seedTempHelpRoot(t *testing.T) string {
 	t.Helper()
 	fixtureRoot := fixtures.RequireTree(t, "FFX")
 
 	tempRoot := tempdir.TempDir(t)
-	if err := os.CopyFS(tempRoot, os.DirFS(fixtureRoot)); err != nil {
-		t.Fatalf("copy fixture: %v", err)
-	}
+	copyHelpTrees(t, fixtureRoot, tempRoot)
 	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
 	common.GameFilesRoot = tempRoot
 	common.DisableMods = true
@@ -39,6 +39,22 @@ func seedTempHelpRoot(t *testing.T) string {
 		helpfile.ClearHelp(common.GameVersionFFX)
 	})
 	return tempRoot
+}
+
+// copyHelpTrees copia ffx_ps2/ffx/master/new_<loc>pc/help de cada localização
+// presente em srcRoot para o mesmo caminho em dstRoot.
+func copyHelpTrees(t *testing.T, srcRoot, dstRoot string) {
+	t.Helper()
+	for _, loc := range common.SupportedLanguageCodes() {
+		rel := filepath.Join("ffx_ps2", "ffx", "master", "new_"+loc+"pc", "help")
+		src := filepath.Join(srcRoot, filepath.FromSlash(rel))
+		if _, err := os.Stat(src); err != nil {
+			continue // localização sem painéis de ajuda
+		}
+		if err := os.CopyFS(filepath.Join(dstRoot, filepath.FromSlash(rel)), os.DirFS(src)); err != nil {
+			t.Fatalf("copiando %s: %v", rel, err)
+		}
+	}
 }
 
 func helpFilePathIn(root, dir, name string) string {

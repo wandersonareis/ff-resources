@@ -590,10 +590,16 @@ func TestVbfExportSelecaoCaminhoDeTexto(t *testing.T) {
 	// (não de data/) para o mesmo mods/exports dos exports normais.
 	fixtureRoot := fixtures.RequireTree(t, "FFX")
 
-	gameRoot := tempdir.TempDir(t)
-	if err := os.CopyFS(gameRoot, os.DirFS(fixtureRoot)); err != nil {
-		t.Fatalf("copiando fixtures: %v", err)
+	// O export lê do container (o vbf semeado abaixo) e grava em mods/ sob o
+	// GameFilesRoot: a cópia da árvore inteira não era necessária — basta ler
+	// o arquivo de fixture direto e manter um root temporário para os destinos.
+	inner := "ffx_ps2/ffx/master/new_uspc/event/obj_ps3/az/azit0000/azit0000.bin"
+	eventBytes, err := os.ReadFile(filepath.Join(fixtureRoot, filepath.FromSlash(inner)))
+	if err != nil {
+		t.Fatalf("lendo fixture de evento: %v", err)
 	}
+
+	gameRoot := tempdir.TempDir(t)
 	prevRoot, prevDisable := common.GameFilesRoot, common.DisableMods
 	common.GameFilesRoot = gameRoot
 	common.DisableMods = true
@@ -603,11 +609,6 @@ func TestVbfExportSelecaoCaminhoDeTexto(t *testing.T) {
 		vbfSessionResetAll()
 	})
 
-	inner := "ffx_ps2/ffx/master/new_uspc/event/obj_ps3/az/azit0000/azit0000.bin"
-	eventBytes, err := os.ReadFile(filepath.Join(gameRoot, filepath.FromSlash(inner)))
-	if err != nil {
-		t.Fatalf("lendo fixture de evento: %v", err)
-	}
 	vbfPath := seedVbfExtractRoot(t, map[string][]byte{inner: eventBytes})
 	svc := NewMetadataService(nil)
 
