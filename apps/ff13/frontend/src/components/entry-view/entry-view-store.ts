@@ -32,6 +32,7 @@ import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import { loggedToast } from '@/lib/ffx/toast-logged';
 import {
+  applyYkdResourceSource as applyYkdResourceSourceApi,
   applyYkdText as applyYkdTextApi,
   type EntryRow,
   imageExists,
@@ -173,6 +174,11 @@ export interface EntryActions {
   selectEntry(entry: EntryRow, searchMatch?: services.TextSearchMatch): Promise<void>;
   /** Edita a caixa de um texto .ykd e grava o container em mods/. */
   applyYkdText(blockIndex: number, values: Omit<dto.YkdTextPatch, 'blockIndex'>): Promise<void>;
+  /** Edita o retângulo de corte de um sprite .ykd e grava o container em mods/. */
+  applyYkdResourceSource(
+    resourceIndex: number,
+    values: Omit<dto.YkdResourcePatch, 'resourceIndex'>,
+  ): Promise<void>;
   /** Clique/Enter num nó da árvore: folha abre; grupo/raiz expande e raiz
    * de kind também troca o kind ativo. */
   selectNode(node: SideNode): Promise<void>;
@@ -1164,6 +1170,15 @@ export function createEntryView(version: GameVersionId): EntryView {
       const entry = store.state.selectedEntry;
       if (!entry || entry.kind !== 'ykd') return;
       const screen = await applyYkdTextApi(entry.id, version, { blockIndex, ...values });
+      patch({ ykd: screen });
+    },
+    applyYkdResourceSource: async (resourceIndex, values) => {
+      const entry = store.state.selectedEntry;
+      if (!entry || entry.kind !== 'ykd') return;
+      const screen = await applyYkdResourceSourceApi(entry.id, version, {
+        resourceIndex,
+        ...values,
+      });
       patch({ ykd: screen });
     },
     selectNode: async (node) => {

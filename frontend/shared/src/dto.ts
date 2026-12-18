@@ -481,6 +481,14 @@ export interface YkdTextPatch {
   width: number;
 }
 
+export interface YkdResourcePatch {
+  resourceIndex: number;
+  sourceX: number;
+  sourceY: number;
+  sourceWidth: number;
+  sourceHeight: number;
+}
+
 export interface YkdBlock {
   type: number;
   index: number;

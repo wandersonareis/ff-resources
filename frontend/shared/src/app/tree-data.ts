@@ -195,6 +195,19 @@ export async function applyYkdText(
   return api.applyYkdText('ykd', id, version, patch);
 }
 
+/** Edita o retângulo de corte de um sprite .ykd e devolve a tela recarregada. */
+export async function applyYkdResourceSource(
+  id: string,
+  version: GameVersionId,
+  patch: dto.YkdResourcePatch,
+): Promise<dto.YkdScreen> {
+  const api = getCurrentApi();
+  if (!api.applyYkdResourceSource) {
+    throw new Error('Este jogo não oferece edição de retângulos .ykd.');
+  }
+  return api.applyYkdResourceSource('ykd', id, version, patch);
+}
+
 /**
  * Reempacota um .dds sobre o container pristine e entrega nos destinos
  * escolhidos (mods/ e/ou filelist).

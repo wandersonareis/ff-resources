@@ -36,8 +36,9 @@ func TestImageFilelistAndYkdOperationsEmitSafeUsageEvents(t *testing.T) {
 	_, _ = svc.ExtractFilelistEntries("part1", "missing", nil, false)
 	_, _ = svc.ExtractFilelistToData("part1", "missing", nil, false)
 	_, _ = svc.ApplyYkdText("part1", "invalid", common.YkdTextPatch{})
+	_, _ = svc.ApplyYkdResourceSource("part1", "invalid", common.YkdResourcePatch{})
 
-	for _, operation := range []string{"image.extract", "image.delete", "image.import", "filelist.extract", "image.quads.apply"} {
+	for _, operation := range []string{"image.extract", "image.delete", "image.import", "filelist.extract", "image.quads.apply", "image.ykd.apply"} {
 		found := false
 		for _, candidate := range operations {
 			if candidate == operation {

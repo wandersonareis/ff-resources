@@ -636,6 +636,8 @@ export interface GameApi {
   getYkdScreen?(kind: string, id: string, version: string): Promise<any>;
   /** FF13: edita a caixa de um texto .ykd e grava em mods/. */
   applyYkdText?(kind: string, id: string, version: string, patch: any): Promise<any>;
+  /** FF13: edita o retângulo de corte de um sprite .ykd e grava em mods/. */
+  applyYkdResourceSource?(kind: string, id: string, version: string, patch: any): Promise<any>;
   imageExists(kind: string, id: string, version: string): Promise<boolean>;
   imageDuplicates(kind: string, id: string, version: string): Promise<any>;
   imageSelectionCopies(kind: string, ids: string[], version: string): Promise<string[]>;

@@ -163,6 +163,9 @@ type Resource struct {
 	Tail [4]int32
 
 	End int
+	// Offset é o offset absoluto do recurso no segmento (para edição in-place
+	// do retângulo de corte).
+	Offset int
 }
 
 // File é o conteúdo lógico de um .ykd.
@@ -539,7 +542,7 @@ func (p *parser) readRef(pos int) (*ResourceRef, error) {
 
 func (p *parser) resource(pos int) (*Resource, error) {
 	var err error
-	resource := &Resource{}
+	resource := &Resource{Offset: pos}
 	resource.Type, _ = p.i32(pos)
 	resource.Index, _ = p.i32(pos + 4)
 	resource.Dummy2, _ = p.i32(pos + 8)
@@ -606,4 +609,25 @@ func (p *parser) resource(pos int) (*Resource, error) {
 	}
 	resource.End = end
 	return resource, nil
+}
+
+// WriteSourceRect sobrescreve o retângulo de corte (SourceX/Y/W/H) de um
+// recurso in-place. Só Fragment (0) e Extra (5) têm retângulo no arquivo;
+// os campos ficam em +32/+36/+40/+44 do recurso e o tamanho é fixo, então
+// offsets e sizes do WPD não mudam.
+func WriteSourceRect(data []byte, r *Resource, x, y, w, h int32) error {
+	if r.Type != 0 && r.Type != 5 {
+		return fmt.Errorf("ykd: recurso tipo %d não tem retângulo de corte", r.Type)
+	}
+	if r.Offset < 0 || r.Offset+52 > len(data) {
+		return fmt.Errorf("ykd: recurso fora do segmento")
+	}
+	put := func(off int, value int32) {
+		binary.LittleEndian.PutUint32(data[r.Offset+off:], uint32(value))
+	}
+	put(32, x)
+	put(36, y)
+	put(40, w)
+	put(44, h)
+	return nil
 }

@@ -23,6 +23,10 @@ export function ApplyYkdText(version: unknown, ref: string, patch: any): Promise
   return svc.ApplyYkdText(partOf(version), ref, patch);
 }
 
+export function ApplyYkdResourceSource(version: unknown, ref: string, patch: any): Promise<any> {
+  return svc.ApplyYkdResourceSource(partOf(version), ref, patch);
+}
+
 export function ImageExists(version: unknown, ref: string): Promise<boolean> {
   return svc.ImageExists(partOf(version), ref);
 }

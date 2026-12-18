@@ -147,6 +147,18 @@ type YkdTextPatch struct {
 	Width      int32 `json:"width"`
 }
 
+// YkdResourcePatch é a edição do retângulo de corte de um recurso de sprite.
+// ResourceIndex é o `Index` do recurso (o mesmo que os blocos referenciam);
+// só Fragment (0) e Extra (5) têm retângulo no arquivo. O retângulo é o que o
+// jogo recorta da textura atlas — equivalente 2D dos quads UV de XFV/vanm.
+type YkdResourcePatch struct {
+	ResourceIndex int32 `json:"resourceIndex"`
+	SourceX       int32 `json:"sourceX"`
+	SourceY       int32 `json:"sourceY"`
+	SourceWidth   int32 `json:"sourceWidth"`
+	SourceHeight  int32 `json:"sourceHeight"`
+}
+
 // YkdTexture é uma textura decodificada para o preview.
 type YkdTexture struct {
 	PNGData string `json:"pngData"`

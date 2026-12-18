@@ -32,3 +32,11 @@ export function bgraToCss(value: number | undefined): string | null {
   if (a === 0) return null;
   return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
 }
+
+/** Rascunho do retângulo de corte (SourceX/Y/W/H) de um sprite .ykd. */
+export interface YkdSourceRectDraft {
+  sourceX: number;
+  sourceY: number;
+  sourceWidth: number;
+  sourceHeight: number;
+}

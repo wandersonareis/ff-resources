@@ -313,43 +313,11 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
-	if strings.TrimSpace(r.Entry) == "" {
-		return common.YkdScreen{}, fmt.Errorf("ykd: a referência não aponta para um registro")
-	}
-
-	_, table, err := ImageSection(part, r)
+	ctx, err := loadYkdRecord(part, r)
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
-	raw, err := table.Read()
-	if err != nil {
-		return common.YkdScreen{}, err
-	}
-	container, err := wpd.Read(raw)
-	if err != nil {
-		return common.YkdScreen{}, err
-	}
-
-	name, ext := core.SplitImageRecordKey(r.Entry)
-	recordIndex := -1
-	for i := range container.Header.Records {
-		record := container.Header.Records[i]
-		if strings.EqualFold(record.Name, name) && strings.EqualFold(record.Extension, ext) {
-			recordIndex = i
-			break
-		}
-	}
-	if recordIndex < 0 {
-		return common.YkdScreen{}, fmt.Errorf("ykd: registro %s não encontrado", r.Entry)
-	}
-
-	record := container.Header.Records[recordIndex]
-	start := int(record.Offset)
-	end := start + int(record.Size)
-	if start < 0 || end > len(raw) {
-		return common.YkdScreen{}, fmt.Errorf("ykd: registro fora do container")
-	}
-	data := raw[start:end]
+	data := ctx.Data
 
 	file, err := ykd.Parse(data)
 	if err != nil {
@@ -374,7 +342,7 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 	}
 	world := ykdWorldOf(block, byIndex)
 	recordName, recordExt := core.SplitImageRecordKey(r.Entry)
-	pristineWidths := ykdPristineTextWidths(part, table.Rel, recordName, recordExt)
+	pristineWidths := ykdPristineTextWidths(part, ctx.Rel, recordName, recordExt)
 	originalWidth := text.Width
 	if width, ok := pristineWidths[patch.BlockIndex]; ok {
 		originalWidth = width
@@ -391,20 +359,151 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
 
-	modsRoot, err := config.PartRoot("mods", part)
-	if err != nil {
-		return common.YkdScreen{}, err
-	}
-	target := filepath.Join(modsRoot, filepath.FromSlash(table.Rel))
-	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-		return common.YkdScreen{}, err
-	}
-	if err := os.WriteFile(target, raw, 0o644); err != nil {
+	if err := writeYkdMods(part, ctx.Rel, ctx.Raw); err != nil {
 		return common.YkdScreen{}, err
 	}
 
 	// A prévia recarrega do container recém-gravado (mods-first).
 	return (ImageService{}).GetYkdScreen(part, ref)
+}
+
+// ApplyYkdResourceSource edita o retângulo de corte (SourceX/Y/W/H) de um
+// recurso de sprite e grava o container em mods/partN. A edição é in-place:
+// os campos têm tamanho fixo, então offsets e tamanhos do WPD não mudam.
+//
+// É o contraponto, no YKD, do editor de quads XFV/vanm: ajusta o retângulo
+// que o jogo recorta da textura atlas (ex.: para acomodar texto traduzido com
+// cedilha/acentos que extrapola a célula original).
+func (ImageService) ApplyYkdResourceSource(part, ref string, patch common.YkdResourcePatch) (screen common.YkdScreen, retErr error) {
+	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("image.ykd.apply", core.TextOperationFields(part, "ykd", "ykd", "source", nil))
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
+	r, err := core.DecodeImageRef(ref)
+	if err != nil {
+		return common.YkdScreen{}, err
+	}
+	ctx, err := loadYkdRecord(part, r)
+	if err != nil {
+		return common.YkdScreen{}, err
+	}
+	data := ctx.Data
+
+	file, err := ykd.Parse(data)
+	if err != nil {
+		return common.YkdScreen{}, fmt.Errorf("ykd: %w", err)
+	}
+	resourceIndex := -1
+	for i := range file.Resources {
+		if file.Resources[i].Index == patch.ResourceIndex {
+			resourceIndex = i
+			break
+		}
+	}
+	if resourceIndex < 0 {
+		return common.YkdScreen{}, fmt.Errorf("ykd: recurso %d não existe", patch.ResourceIndex)
+	}
+	resource := &file.Resources[resourceIndex]
+
+	// O retângulo tem de caber na textura resolvida (quando existe): o jogo
+	// recorta da atlas, então um corte fora dela leria pixels indevidos.
+	localTextures := make(map[string]wpd.Record)
+	for _, record := range ctx.Container.Header.Records {
+		if core.IsImageRecordExt(record.Extension) {
+			key := strings.ToLower(record.Name)
+			if _, exists := localTextures[key]; !exists {
+				localTextures[key] = record
+			}
+		}
+	}
+	if texture, ok := resolveYkdTexture(part, r, resource.Name, localTextures, textureIndexFor(part)); ok {
+		if patch.SourceX < 0 || patch.SourceY < 0 || patch.SourceWidth < 1 || patch.SourceHeight < 1 ||
+			int(patch.SourceX)+int(patch.SourceWidth) > texture.Width ||
+			int(patch.SourceY)+int(patch.SourceHeight) > texture.Height {
+			return common.YkdScreen{}, fmt.Errorf(
+				"ykd: retângulo %d,%d %dx%d fora da textura %dx%d",
+				patch.SourceX, patch.SourceY, patch.SourceWidth, patch.SourceHeight,
+				texture.Width, texture.Height)
+		}
+	}
+
+	if err := ykd.WriteSourceRect(data, resource, patch.SourceX, patch.SourceY, patch.SourceWidth, patch.SourceHeight); err != nil {
+		return common.YkdScreen{}, err
+	}
+
+	// Revalida o registro antes de gravar.
+	if _, err := ykd.Parse(data); err != nil {
+		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
+	}
+	if err := writeYkdMods(part, ctx.Rel, ctx.Raw); err != nil {
+		return common.YkdScreen{}, err
+	}
+	return (ImageService{}).GetYkdScreen(part, ref)
+}
+
+// ykdRecordContext é o registro .ykd carregado junto do container que o
+// envolve, para edição in-place e gravação em mods/.
+type ykdRecordContext struct {
+	Data      []byte // o segmento .ykd (editado in-place)
+	Raw       []byte // o container completo
+	Container *wpd.File
+	Rel       string // caminho relativo do container
+}
+
+// loadYkdRecord resolve a ref e isola o dado do registro .ykd no container.
+func loadYkdRecord(part string, r core.ImageRef) (ykdRecordContext, error) {
+	var ctx ykdRecordContext
+	if strings.TrimSpace(r.Entry) == "" {
+		return ctx, fmt.Errorf("ykd: a referência não aponta para um registro")
+	}
+	_, table, err := ImageSection(part, r)
+	if err != nil {
+		return ctx, err
+	}
+	raw, err := table.Read()
+	if err != nil {
+		return ctx, err
+	}
+	container, err := wpd.Read(raw)
+	if err != nil {
+		return ctx, err
+	}
+	name, ext := core.SplitImageRecordKey(r.Entry)
+	for _, record := range container.Header.Records {
+		if !strings.EqualFold(record.Name, name) || !strings.EqualFold(record.Extension, ext) {
+			continue
+		}
+		start := int(record.Offset)
+		end := start + int(record.Size)
+		if start < 0 || end > len(raw) {
+			return ctx, fmt.Errorf("ykd: registro fora do container")
+		}
+		ctx.Data = raw[start:end]
+		ctx.Raw = raw
+		ctx.Container = container
+		ctx.Rel = table.Rel
+		return ctx, nil
+	}
+	return ctx, fmt.Errorf("ykd: registro %s não encontrado", r.Entry)
+}
+
+// writeYkdMods grava o container completo em mods/<part> (o overlay lê com
+// prioridade sobre data/).
+func writeYkdMods(part, rel string, raw []byte) error {
+	modsRoot, err := config.PartRoot("mods", part)
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(modsRoot, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(target, raw, 0o644)
 }
 
 func putI32(data []byte, offset int, value int32) {

@@ -5,6 +5,7 @@ import { useYkdPanel } from './use-ykd-panel';
 import { YkdBlocksList } from './ykd-blocks-list';
 import { YkdDrawItem } from './ykd-draw-item';
 import { YkdMissingTextures } from './ykd-missing-textures';
+import { YkdSpriteBox } from './ykd-sprite-box';
 import { YkdTextBox } from './ykd-text-box';
 import { YkdToolbar } from './ykd-toolbar';
 
@@ -93,6 +94,14 @@ export function YkdPanel({ view }: { view: EntryView }) {
             setDraftWidth={panel.setDraftWidth}
             applying={panel.applying}
             applyWidth={panel.applyWidth}
+          />
+          <YkdSpriteBox
+            item={panel.selectedSpriteItem}
+            texture={panel.spriteTexture}
+            draft={panel.draftRect}
+            setDraft={panel.setDraftRect}
+            applying={panel.applying}
+            applySourceRect={panel.applySourceRect}
           />
           <YkdMissingTextures missing={missing} />
           <YkdBlocksList
