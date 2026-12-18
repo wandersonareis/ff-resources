@@ -2,6 +2,7 @@ package converter_test
 
 import (
 	"errors"
+	"sort"
 	"testing"
 
 	"ffresources/internal/families/ffx/codecs/converter"
@@ -95,4 +96,152 @@ func TestDeadSlotCharsUnencodable(t *testing.T) {
 			t.Errorf("rune %q round-trip corrompeu → %q", string(r), got)
 		}
 	}
+}
+
+// TestTextoInteiroDoCharsetRoundTrip: a garantia de NÍVEL DE TEXTO do encode
+// CJK — a tabela inteira de um charset como UM texto só round-tripia por
+// encode→decode→mesmo texto. Não exige fidelidade de byte (a forma ambígua do
+// ch na janela 0x410..0x43F muda bytes, não glifo): exige que a ÚNICA perda de
+// texto seja os slots mortos conhecidos (ErrSlotUnencodable). Nos charsets sem
+// slot morto (ch/cn/jp/kr do FFX e jp/kr/cn do FFX-2) a asserção é round-trip
+// perfeito.
+//
+// Runas de sintaxe de tag ('{', '}' e '\n') ficam de fora: a sintaxe de tags é
+// coberta pelos testes do converter/macrodic, não pelo round-trip de glifo.
+func TestTextoInteiroDoCharsetRoundTrip(t *testing.T) {
+	charsets := []string{"ch", "cn", "jp", "kr"}
+	versions := []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2}
+
+	for _, version := range versions {
+		if err := ffxencoding.PrepareVersionCharsets(version); err != nil {
+			t.Fatalf("PrepareVersionCharsets(%v): %v", version, err)
+		}
+		for _, charset := range charsets {
+			c2b := ffxencoding.GetCharToByteMap(version, charset)
+			if len(c2b) == 0 {
+				t.Fatalf("charset vazio: version=%v charset=%s", version, charset)
+			}
+
+			var texto []rune
+			esperados := map[rune]bool{} // perdas esperadas: slots mortos
+			for r := range c2b {
+				if r == '\n' || r == '{' || r == '}' {
+					continue
+				}
+				texto = append(texto, r)
+				if _, err := converter.CharToBytes(r, charset, version); err != nil {
+					// Slot morto (ErrSlotUnencodable): o encode de texto inteiro
+					// também o pula — perda esperada, não corrupção.
+					esperados[r] = true
+				}
+			}
+			sort.Slice(texto, func(i, j int) bool { return texto[i] < texto[j] })
+
+			bs, err := converter.StringToBytes(string(texto), charset, version)
+			if err != nil {
+				t.Fatalf("version=%v charset=%s: StringToBytes: %v", version, charset, err)
+			}
+			got := converter.BytesToString(bs, charset, version)
+
+			// Perdas reais: runas do texto ausentes no round-trip (por contagem).
+			restam := map[rune]int{}
+			for _, r := range got {
+				restam[r]++
+			}
+			perdidos := map[rune]bool{}
+			for _, r := range texto {
+				if restam[r] > 0 {
+					restam[r]--
+				} else {
+					perdidos[r] = true
+				}
+			}
+
+			if !runasSetIguais(perdidos, esperados) {
+				t.Errorf("version=%v charset=%s: perdas de texto %v != slots mortos esperados %v",
+					version, charset, runasOrdenadas(perdidos), runasOrdenadas(esperados))
+				continue
+			}
+			t.Logf("version=%v charset=%s: %d runas, %d perda(s) esperada(s) — round-trip de texto OK",
+				version, charset, len(texto), len(esperados))
+		}
+	}
+}
+
+// TestForaDoCharsetCaiSemCorromperOTexto: runa fora da tabela (ErrCharNotFound)
+// é PULO com log — o texto perde só o runa desconhecido e o resto round-tripia
+// intacto. É o limite real do encode CJK: o font do jogo não tem glifo para
+// runa fora da tabela, então não existe codificação válida (não é falha de
+// round-trip nem corrupção silenciosa).
+func TestForaDoCharsetCaiSemCorromperOTexto(t *testing.T) {
+	charset := "ch"
+	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
+		if err := ffxencoding.PrepareVersionCharsets(version); err != nil {
+			t.Fatalf("PrepareVersionCharsets(%v): %v", version, err)
+		}
+		c2b := ffxencoding.GetCharToByteMap(version, charset)
+
+		// Um runa vivo que ESTÁ no charset.
+		var dentro rune
+		for r := range c2b {
+			if r == '\n' || r == '{' || r == '}' {
+				continue
+			}
+			if _, err := converter.CharToBytes(r, charset, version); err == nil {
+				dentro = r
+				break
+			}
+		}
+		if dentro == 0 {
+			t.Skipf("version=%v charset=%s: sem runa vivo — cenário impossível", version, charset)
+		}
+
+		// Um runa que NÃO está no charset (fora da tabela).
+		var fora rune
+		for _, cand := range []rune{'€', '㐀', '🀄'} {
+			if _, err := ffxencoding.CharToByte(cand, charset, version); err != nil {
+				fora = cand
+				break
+			}
+		}
+		if fora == 0 {
+			t.Skipf("version=%v charset=%s: nenhum candidato fora da tabela", version, charset)
+		}
+
+		texto := string([]rune{dentro, fora, dentro})
+		bs, err := converter.StringToBytes(texto, charset, version)
+		if err != nil {
+			t.Fatalf("version=%v charset=%s: StringToBytes: %v", version, charset, err)
+		}
+		got := converter.BytesToString(bs, charset, version)
+		esperado := string([]rune{dentro, dentro})
+		if got != esperado {
+			t.Errorf("version=%v charset=%s: %q round-tripou %q, esperado %q (runa fora %q cairia, o resto sobrevive)",
+				version, charset, texto, got, esperado, string(fora))
+			continue
+		}
+		t.Logf("version=%v charset=%s: %q (com %q fora) -> %q — só o runa fora caiu",
+			version, charset, texto, string(fora), got)
+	}
+}
+
+func runasSetIguais(a, b map[rune]bool) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for r := range a {
+		if !b[r] {
+			return false
+		}
+	}
+	return true
+}
+
+func runasOrdenadas(m map[rune]bool) []rune {
+	out := make([]rune, 0, len(m))
+	for r := range m {
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
