@@ -616,11 +616,17 @@ suíte de 497 para 2.457 falhas, quebrando jp/kr). Por isso a correção não
 é um ajuste local: exigiria preservar os bytes originais no writer quando
 o texto não muda (ver `docs/plano-encoding-forma-ambigua.md`, solução C).
 
-**Impacto aceito:** o CJK **não é aproveitado no encoding** — serve apenas
-como referência de busca no texto (o texto extraído continua legível e
-pesquisável, e o round-trip semântico preserva o conteúdo). O encoding
-não precisa ser perfeito. A correção fica em aberto para quem tiver
-conhecimento do idioma e do formato; os testes de medição
+**Impacto:** o encode CJK é **funcional** — ch/jp/kr codificam todos os
+runas vivos das tabelas (round-trip provado por tabela em
+`codecs/converter/encoding_roundtrip_test.go`), e o writer
+(`EncodeLocalizedStrings` → `FillByteList` → `CharToBytes`) grava pelo
+charset do idioma, sem restrição de idioma. O que fica em aberto é mais
+estreito do que "decode apenas": a fidelidade de **bytes** do locale ch
+(a forma ambígua acima — solução C do plano, adiada por decisão) e os 37
+runas de slot morto do FFX2_ch, que falham com `ErrSlotUnencodable`
+(logados e pulados) em vez de corromper (auditoria abaixo). O encoding não
+precisa ser byte-perfeito; a correção da fidelidade fica em aberto para
+quem tiver conhecimento do idioma e do formato. Os testes de medição
 (`internal/families/ffx/codecs/event/shape_alias_test.go`) registram o
 comportamento e abortam sem fixture.
 

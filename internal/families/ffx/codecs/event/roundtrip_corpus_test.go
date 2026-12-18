@@ -30,8 +30,8 @@
 // jp/kr/cn/us usam a seção). Ver docs/architecture.md ("Encoding do FFX e a
 // limitação conhecida do CJK") e docs/plano-encoding-forma-ambigua.md. Por
 // isso a asserção (1) pula: (a) o locale "ch" inteiro (o re-encode nunca
-// casa byte a byte lá — o chinês tradicional é referência de busca, não de
-// re-encode), (b) rows que não são texto limpo (bytes interpretados como
+// casa byte a byte lá — a forma ambígua dos slots diverge os bytes, mas o
+// texto é preservado), (b) rows que não são texto limpo (bytes interpretados como
 // string, com {UNKOP}/{UNKDBLCHR}/<Missing>) e (c) o menu/model.bin (ambas
 // as versões — tabela de dados, não texto). As asserções (2) e (3) — o que
 // garante o CONTEÚDO — valem em todos os arquivos, inclusive nesses casos; a

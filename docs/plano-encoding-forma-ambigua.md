@@ -2,9 +2,11 @@
 
 **Estado:** investigado e medido; **correção adiada por decisão** — a
 limitação está documentada em `docs/architecture.md` ("Encoding do FFX e a
-limitação conhecida do CJK"). O CJK não é aproveitado no encoding (só
-referência de busca) e o encoding não precisa ser perfeito. A correção
-fica em aberto para quem tiver conhecimento do idioma.
+limitação conhecida do CJK"). O encode CJK é funcional (o round-trip
+semântico passa em todas as tabelas); o que falta é fidelidade de
+**bytes** no locale ch (forma ambígua), e o encoding não precisa ser
+byte-perfeito. A correção fica em aberto para quem tiver conhecimento do
+idioma.
 **Origem:** avaliação da suíte de testes do FFX. Das falhas reais encontradas,
 esta é a única de código.
 
