@@ -77,10 +77,8 @@ export function YkdPanel({ view }: { view: EntryView }) {
                 showId={panel.showIds}
                 wireframe={panel.wireframe}
                 selected={panel.selectedBlock !== null && item.blockIndex === panel.selectedBlock}
-                hidden={panel.effectiveHidden.has(item.blockIndex)}
-                onSelect={(blockIndex) =>
-                  panel.setSelectedBlock((current) => (current === blockIndex ? null : blockIndex))
-                }
+                hidden={panel.hiddenBlocks.has(item.blockIndex)}
+                onSelect={(blockIndex) => panel.selectBlock(blockIndex)}
               />
             ))}
           </div>
@@ -107,12 +105,11 @@ export function YkdPanel({ view }: { view: EntryView }) {
           <YkdBlocksList
             blocks={blocks}
             resources={panel.resources}
+            positions={panel.blockPositions}
             selectedBlock={panel.selectedBlock}
-            hiddenBlocks={panel.effectiveHidden}
-            isolated={panel.isolated}
-            onToggleSelect={(index) =>
-              panel.setSelectedBlock((current) => (current === index ? null : index))
-            }
+            hiddenBlocks={panel.hiddenBlocks}
+            isolateMode={panel.isolateMode}
+            onToggleSelect={(index) => panel.selectBlock(index)}
             onToggleHidden={panel.toggleHidden}
             onShowAll={panel.showAllHidden}
             onIsolate={panel.toggleIsolate}

@@ -56,7 +56,7 @@ export function YkdDrawItem({
         className={`absolute flex cursor-pointer items-center justify-center overflow-hidden rounded-sm border border-dashed border-amber-500/70 bg-amber-500/10 p-0 text-[9px] text-amber-400 ${
           selected ? 'ring-1 ring-primary' : ''
         }`}
-        title={`${label} (bloco ${item.blockIndex})`}
+        title={`${label} (bloco ${item.blockIndex} @ ${Math.round(item.x)},${Math.round(item.y)})`}
         onClick={() => onSelect(item.blockIndex)}
       >
         <span className="truncate px-1">{label}</span>

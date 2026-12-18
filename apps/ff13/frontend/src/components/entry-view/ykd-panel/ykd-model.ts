@@ -44,6 +44,13 @@ export interface YkdSourceRectDraft {
 }
 
 /**
+ * Modo do "isolar": off (nada), subtree (esconde tudo fora da subárvore da
+ * seleção) e only (esconde tudo menos a própria seleção). Ação em lote sobre
+ * o mesmo conjunto dos checkboxes por item (marcado exibe, desmarcado some).
+ */
+export type YkdIsolateMode = 'off' | 'subtree' | 'only';
+
+/**
  * Rótulo estável de um recorte, derivado dos dados: nome (textura) + retângulo
  * + dimensões — ex.: `title_sel01us · (0,0) 314×24`. O .ykd não traz o
  * conteúdo dos textos nem nomes semânticos, então este é o identificador
@@ -59,15 +66,24 @@ export function ykdResourceLabel(
 }
 
 /** Rótulo legível de um bloco na sidebar (sprite usa o recorte; texto, a caixa). */
-export function ykdBlockLabel(block: YkdBlock, resources: Map<number, YkdResource>): string {
+export function ykdBlockLabel(
+  block: YkdBlock,
+  resources: Map<number, YkdResource>,
+  pos?: { x: number; y: number } | null,
+): string {
+  let base: string;
   if (block.text) {
-    return `texto ${block.text.width}×${block.text.height > 0 ? block.text.height : 'auto'} · ${block.text.fontSize}px`;
+    base = `texto ${block.text.width}×${block.text.height > 0 ? block.text.height : 'auto'} · ${block.text.fontSize}px`;
+  } else {
+    const indexes = block.resourceIndexes ?? [];
+    if (indexes.length > 0) {
+      base = indexes.map((index) => ykdResourceLabel(resources.get(index), index)).join(' + ');
+    } else {
+      base = ykdTypeLabel(block.type);
+    }
   }
-  const indexes = block.resourceIndexes ?? [];
-  if (indexes.length > 0) {
-    return indexes.map((index) => ykdResourceLabel(resources.get(index), index)).join(' + ');
-  }
-  return ykdTypeLabel(block.type);
+  if (pos) base += ` · @ (${Math.round(pos.x)},${Math.round(pos.y)})`;
+  return base;
 }
 
 /** Nó da sidebar: bloco + filhos pela cadeia parent (Index do nó). */

@@ -50,7 +50,7 @@ export function YkdSpriteItem({
         className={`flex cursor-pointer flex-col justify-center overflow-hidden rounded-sm border border-dashed border-sky-500/60 bg-sky-500/5 px-1 text-left text-[9px] leading-3 text-sky-300 ${
           selected ? 'ring-1 ring-primary' : ''
         }`}
-        title={`${label} (bloco ${item.blockIndex}, ${viewWidth}×${viewHeight})`}
+        title={`${label} (bloco ${item.blockIndex}, ${viewWidth}×${viewHeight} @ ${Math.round(item.x)},${Math.round(item.y)})`}
         onClick={onSelect}
       >
         <span className="truncate">{label}</span>
@@ -77,7 +77,7 @@ export function YkdSpriteItem({
         outline: selected ? '1px solid var(--primary)' : undefined,
         imageRendering: 'pixelated',
       }}
-      title={`${label} (bloco ${item.blockIndex}, recurso ${item.resourceIndex})`}
+      title={`${label} (bloco ${item.blockIndex}, recurso ${item.resourceIndex} @ ${Math.round(item.x)},${Math.round(item.y)})`}
       onClick={onSelect}
     >
       {/* biome-ignore lint/performance/noImgElement: data URL gerado pelo Go */}

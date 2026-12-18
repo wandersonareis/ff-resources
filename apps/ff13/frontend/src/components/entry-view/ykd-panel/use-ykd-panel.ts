@@ -3,7 +3,7 @@ import { useSelector } from '@tanstack/react-store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
-import { type YkdSourceRectDraft, ykdSubtreeOrdinals } from './ykd-model';
+import { type YkdIsolateMode, type YkdSourceRectDraft, ykdSubtreeOrdinals } from './ykd-model';
 
 /**
  * Estado e efeitos do preview .ykd: zoom/encaixe, seleção de bloco, largura da
@@ -22,7 +22,7 @@ export function useYkdPanel(view: EntryView) {
   const [hiddenBlocks, setHiddenBlocks] = useState<Set<number>>(() => new Set());
   const [draftWidth, setDraftWidth] = useState(0);
   const [draftRect, setDraftRect] = useState<YkdSourceRectDraft | null>(null);
-  const [isolated, setIsolated] = useState<number | null>(null);
+  const [isolateMode, setIsolateMode] = useState<YkdIsolateMode>('off');
   const [applying, setApplying] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -49,28 +49,52 @@ export function useYkdPanel(view: EntryView) {
     return map;
   }, [screen]);
 
-  // "Isolar" esconde tudo fora da subárvore da seleção: o preview estático
-  // desenha todos os estados do mesmo elemento (ativo/inativo/sombra) ao mesmo
-  // tempo, e sem isolar a tela vira um amontoado sobreposto.
-  const isolatedSubtree = useMemo(() => {
+  // Os checkboxes por item são a fonte da verdade (marcado exibe, desmarcado
+  // some). "Isolar" é uma ação em lote sobre esse conjunto: esconde tudo fora
+  // da subárvore da seleção (subtree) ou tudo menos a própria seleção (only).
+  // Mexer num checkbox qualquer derruba o modo (o usuário volta a mandar).
+  const toggleIsolate = (): void => {
     const blocks = screen?.blocks ?? [];
-    if (isolated === null || isolated >= blocks.length) return null;
-    return ykdSubtreeOrdinals(blocks, isolated);
-  }, [isolated, screen]);
-
-  const effectiveHidden = useMemo(() => {
-    if (!isolatedSubtree) return hiddenBlocks;
-    const out = new Set<number>();
-    for (let index = 0; index < (screen?.blocks?.length ?? 0); index += 1) {
-      if (!isolatedSubtree.has(index)) out.add(index);
+    if (selectedBlock === null || selectedBlock >= blocks.length) return;
+    if (isolateMode === 'off') {
+      const subtree = ykdSubtreeOrdinals(blocks, selectedBlock);
+      const hidden = new Set<number>();
+      for (let index = 0; index < blocks.length; index += 1) {
+        if (!subtree.has(index)) hidden.add(index);
+      }
+      setHiddenBlocks(hidden);
+      setIsolateMode('subtree');
+      return;
     }
-    return out;
-  }, [isolatedSubtree, hiddenBlocks, screen]);
+    if (isolateMode === 'subtree') {
+      const hidden = new Set<number>();
+      for (let index = 0; index < blocks.length; index += 1) {
+        if (index !== selectedBlock) hidden.add(index);
+      }
+      setHiddenBlocks(hidden);
+      setIsolateMode('only');
+      return;
+    }
+    setHiddenBlocks(new Set());
+    setIsolateMode('off');
+  };
 
-  // Trocar de tela (ou limpar a seleção) derruba o isolamento.
-  useEffect(() => {
-    if (isolated !== null && selectedBlock === null) setIsolated(null);
-  }, [isolated, selectedBlock]);
+  // Selecionar (ou desselecionar) um bloco derruba o modo de isolamento: o
+  // isolamento pertence à seleção atual.
+  const selectBlock = (index: number): void => {
+    setSelectedBlock((current) => (current === index ? null : index));
+    setIsolateMode('off');
+  };
+
+  // Posição na tela do primeiro item de cada bloco: rótulo da sidebar para
+  // distinguir o que empilha sobre o quê ("onde tenho que mexer").
+  const blockPositions = useMemo(() => {
+    const map = new Map<number, { x: number; y: number }>();
+    for (const item of screen?.items ?? []) {
+      if (!map.has(item.blockIndex)) map.set(item.blockIndex, { x: item.x, y: item.y });
+    }
+    return map;
+  }, [screen]);
 
   const textItems = useMemo(
     () => (screen?.items ?? []).filter((item) => item.kind === 'text' && item.text),
@@ -175,6 +199,7 @@ export function useYkdPanel(view: EntryView) {
   };
 
   const toggleHidden = (index: number): void => {
+    setIsolateMode('off');
     setHiddenBlocks((current) => {
       const next = new Set(current);
       if (next.has(index)) next.delete(index);
@@ -196,16 +221,16 @@ export function useYkdPanel(view: EntryView) {
     setWireframe,
     selectedBlock,
     setSelectedBlock,
+    selectBlock,
     hiddenBlocks,
     toggleHidden,
     showAllHidden: () => {
       setHiddenBlocks(new Set());
-      setIsolated(null);
+      setIsolateMode('off');
     },
-    isolated,
-    effectiveHidden,
-    toggleIsolate: () =>
-      setIsolated((current) => (current === selectedBlock ? null : selectedBlock)),
+    isolateMode,
+    toggleIsolate,
+    blockPositions,
     draftWidth,
     setDraftWidth,
     applying,

@@ -27,6 +27,22 @@ o layout sem as texturas. O checkbox **pivô** alterna o uso do pivô no
 posicionamento dos sprites (as caixas de texto sempre usam o pivô como
 alinhamento).
 
+A sidebar de blocos é uma árvore agrupada pela cadeia `parent`, com rótulo
+derivado dos dados (nome da textura + retângulo + dimensões, e a posição na
+tela) — o `.ykd` não traz nomes semânticos nem o conteúdo dos textos. Os
+checkboxes por item são a visibilidade (marcado exibe, desmarcado some) e o
+checkbox **isolar** (3 estados) esconde tudo fora da subárvore da seleção,
+depois tudo menos a seleção: o preview estático desenha todos os estados do
+mesmo elemento (ativo/inativo/sombra) ao mesmo tempo.
+
+### Recorte de sprites
+
+Para sprites selecionados o card **Recorte do sprite** edita o retângulo
+(`SourceX/Y/W/H`) que o jogo recorta da atlas — o equivalente 2D dos quads UV
+de XFV/vanm, e a alavanca para texto traduzido que extrapola a célula
+(original). O retângulo é validado contra a dimensão da textura resolvida e a
+edição é in-place (campos de tamanho fixo).
+
 ## Formato (o que o parser lê)
 
 Tudo no `ykd` é **little endian** (o WPD que o contém é big endian).
@@ -115,11 +131,17 @@ mostra o retângulo e o painel, então dá para conferir antes de injetar.
 
 ## Gravação e integridade
 
-- Só o campo de **largura** é alterado (4 bytes, tamanho fixo).
+- Só o campo de **largura** (texto) e o **retângulo de corte** (sprite) são
+  alterados — campos de tamanho fixo, 4 bytes cada.
 - Offsets e tamanhos do WPD **não mudam**; o container inteiro é regravado em
   `mods/partN/<caminho>` e o registro é reparseado antes da gravação.
 - O `data/` original permanece intacto. O `.imgb` pareado continua vindo de
-  `data/`; só o `.xgr` é sobrescrito em `mods/`.
+  `data/`; só o `.xgr` é sobrescrito em `mods/`. O `.imgb` guarda os pixels das
+  texturas e o `.ykd` mora no `.xgr` — editar recorte/caixa não toca pixels,
+  então o imgb não é regravado (e não precisa estar em mods).
+- O formato não permite **apagar** recursos do `.ykd`: a tabela de recursos usa
+  offsets absolutos e os blocos referenciam por `Index`; só edição in-place é
+  segura.
 - Reverter: apague o `.xgr` do container em `bin/data/mods/...` ou use
   **restaurar** + **Aplicar** para voltar à largura original.
 
@@ -128,8 +150,8 @@ mostra o retângulo e o painel, então dá para conferir antes de injetar.
 - O **conteúdo** dos textos e a **rolagem automática** não estão no `.ykd`; o
   texto em si vem do sistema de mensagens do jogo. O painel desenha
   placeholders.
-- Só a **largura** é editável; altura, fonte, flags, posição e pivô ficam como
-  no arquivo.
+- Para texto, só a **largura** é editável; altura, fonte, flags, posição e
+  pivô ficam como no arquivo. Para sprite, o retângulo de corte é editável.
 - As animações `in/loop/out` são lidas pelo parser, mas o preview é estático
   (transform base).
 - O fundo 3D/cena externo ao YKD não é renderizado; só a camada 2D.
