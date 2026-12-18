@@ -14,8 +14,9 @@ import (
 )
 
 // Build monta a árvore do menu e devolve o menu pronto para
-// app.Menu.Set(...). A ordem dos itens é a régua combinada: Texto por
-// kind (árvore de data), Imagem, Dedupe, Importar por kind e Ajuda.
+// app.Menu.Set(...). A ordem dos itens é a régua combinada: Arquivo,
+// Imagens (telas apontadas), Texto (Exportar/Importar por kind + ferramentas
+// de artefato) e Ajuda.
 func Build(a *application.App, c *Controller) *application.Menu {
 	menu := a.NewMenu()
 
@@ -35,42 +36,29 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		SetAccelerator("Ctrl+Q").
 		OnClick(func(*application.Context) { a.Quit() })
 
-	// ---- Imagem --------------------------------------------------------
-	imageMenu := menu.AddSubmenu("Imagem")
-	// Extrair imagens apontadas: só abre a janela filha compartilhada
-	// (/w/#image-extract) — os phyres são escolhidos, vistos e extraídos
-	// dentro da tela, sem depender de aba ativa nem de versão selecionada.
+	// ---- Imagens ---------------------------------------------------------
+	// Extrair/Importar imagens apontadas: só abrem as janelas filhas
+	// compartilhadas (/w/#image-extract, /w/#image-import) — os arquivos são
+	// escolhidos, vistos e validados dentro da tela, sem depender de aba
+	// ativa nem de versão selecionada (import: saída em imported/ ao lado
+	// do binário).
+	imageMenu := menu.AddSubmenu("Imagens")
 	imageMenu.Add("Extrair imagens…").
 		OnClick(func(*application.Context) { c.onExtractImages() })
-	// Importar imagens apontadas: espelho apontado da extração — abre a
-	// janela filha compartilhada (/w/#image-import); os .dds são escolhidos e
-	// validados dentro da tela, com saída em imported/ ao lado do binário.
 	imageMenu.Add("Importar imagens…").
 		OnClick(func(*application.Context) { c.onImportImages() })
-	imageMenu.AddSeparator()
-	imageMenu.Add("Importar .dds").
-		OnClick(func(*application.Context) { c.onImportImage() })
 
-	// ---- Texto (artefato avulso: agrupamento + $hash) -------------------
-	// Separar/Unir abrem a janela filha compartilhada já no modo
-	// (/w/#separate, /w/#join); Dedupe/Resolver são os atalhos nativos
-	// de um arquivo (a mesma engine do checkbox sem-dedup das telas).
+	// ---- Texto (export/import por kind + artefato avulso: $hash) ---------
+	// Exportar/Importar são por kind da árvore de data; Separar/Unir abrem a
+	// janela filha compartilhada já no modo (/w/#separate, /w/#join);
+	// Dedupe/Resolver são os atalhos nativos de um arquivo (a mesma engine
+	// do checkbox sem-dedup das telas).
 	artifactMenu := menu.AddSubmenu("Texto")
-	artifactMenu.Add("Separar artefato…").
-		OnClick(func(*application.Context) { c.onSeparate() })
-	artifactMenu.Add("Unir artefatos…").
-		OnClick(func(*application.Context) { c.onJoin() })
-	artifactMenu.AddSeparator()
-	dedupeMenu := artifactMenu.AddSubmenu("Dedupe")
-	dedupeMenu.Add("Substituir repetidos por hash").
-		OnClick(func(*application.Context) { c.onDedupe() })
-	dedupeMenu.Add("Resolver hashes").
-		OnClick(func(*application.Context) { c.onDupe() })
 
 	// ---- Exportar (export por kind da árvore de data) ---------------------
-	textMenu := menu.AddSubmenu("Exportar")
+	exportMenu := artifactMenu.AddSubmenu("Exportar")
 	for _, k := range textKinds {
-		kindMenu := textMenu.AddSubmenu(k.label)
+		kindMenu := exportMenu.AddSubmenu(k.label)
 		kindMenu.Add("Exportar JSON").
 			OnClick(func(*application.Context) { c.onExportText(k.kind, appcore.FormatJSON) })
 		kindMenu.Add("Exportar Strings").
@@ -83,8 +71,8 @@ func Build(a *application.App, c *Controller) *application.Menu {
 			OnClick(func(*application.Context) { c.onExportText(k.kind, appcore.FormatPO) })
 	}
 
-	// ---- Importar (mesmos kinds do Texto) -------------------------------
-	importMenu := menu.AddSubmenu("Importar")
+	// ---- Importar (mesmos kinds de Exportar) ----------------------------
+	importMenu := artifactMenu.AddSubmenu("Importar")
 	for _, k := range textKinds {
 		kindMenu := importMenu.AddSubmenu(k.label)
 		kindMenu.Add("Importar JSON").
@@ -98,6 +86,18 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		kindMenu.Add("Importar PO (gettext)").
 			OnClick(func(*application.Context) { c.onImportText(k.kind, appcore.FormatPO) })
 	}
+
+	artifactMenu.AddSeparator()
+	artifactMenu.Add("Separar artefato…").
+		OnClick(func(*application.Context) { c.onSeparate() })
+	artifactMenu.Add("Unir artefatos…").
+		OnClick(func(*application.Context) { c.onJoin() })
+	artifactMenu.AddSeparator()
+	dedupeMenu := artifactMenu.AddSubmenu("Dedupe")
+	dedupeMenu.Add("Substituir repetidos por hash").
+		OnClick(func(*application.Context) { c.onDedupe() })
+	dedupeMenu.Add("Resolver hashes").
+		OnClick(func(*application.Context) { c.onDupe() })
 
 	// ---- Ajuda ----------------------------------------------------------
 	// "Código-fonte" saiu do menu: os links de código-fonte E releases

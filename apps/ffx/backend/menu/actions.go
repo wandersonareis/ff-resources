@@ -26,8 +26,6 @@ import (
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/logging"
 	"ffresources/internal/shared/opresult"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 // ctxOp é o contexto das operações de menu (sem cancelamento externo hoje;
@@ -58,7 +56,7 @@ func (c *Controller) onJoin() {
 	}
 }
 
-// onExportText é Texto ▸ <kind> ▸ Exportar JSON|Strings|CSV|XLSX|PO.
+// onExportText é Texto ▸ Exportar ▸ <kind> ▸ Exportar JSON|Strings|CSV|XLSX|PO.
 func (c *Controller) onExportText(kind string, format appcore.ArtifactFormat) {
 	label := kindLabel(kind)
 
@@ -272,12 +270,12 @@ func chooseDedupeVersion(op string, fromVersion int) (int, bool) {
 	}
 }
 
-// onDedupe é Dedupe ▸ Substituir repetidos por hash.
+// onDedupe é Texto ▸ Dedupe ▸ Substituir repetidos por hash.
 func (c *Controller) onDedupe() {
 	c.artifactOp("Dedupe", "Substituir repetidos por hash", appcore.DedupeArtifact)
 }
 
-// onDupe é Dedupe ▸ Resolver hashes.
+// onDupe é Texto ▸ Dedupe ▸ Resolver hashes.
 func (c *Controller) onDupe() {
 	c.artifactOp("Dupe", "Resolver hashes (texto completo)", appcore.DupeArtifact)
 }
@@ -334,7 +332,7 @@ func (c *Controller) artifactOp(op, what string, run func(context.Context, appco
 	}
 }
 
-// onExtractImages é Imagem ▸ Extrair imagens…: só abre a janela filha
+// onExtractImages é Imagens ▸ Extrair imagens…: só abre a janela filha
 // compartilhada (/w/#image-extract) — nenhuma coleta de argumento aqui.
 func (c *Controller) onExtractImages() {
 	if err := appwindows.Open("image-extract"); err != nil {
@@ -342,7 +340,7 @@ func (c *Controller) onExtractImages() {
 	}
 }
 
-// onImportImages é Imagem ▸ Importar imagens…: só abre a janela filha
+// onImportImages é Imagens ▸ Importar imagens…: só abre a janela filha
 // compartilhada (/w/#image-import) — nenhuma coleta de argumento aqui (o
 // binário, o .dds e a validação acontecem dentro da tela).
 func (c *Controller) onImportImages() {
@@ -351,75 +349,7 @@ func (c *Controller) onImportImages() {
 	}
 }
 
-// onImportImage é Imagem ▸ Importar .dds.
-func (c *Controller) onImportImage() {
-	dds, ok := c.pickOpenSingle("Importar .dds — selecione a imagem", []application.FileFilter{
-		{DisplayName: "DirectDraw Surface (*.dds)", Pattern: "*.dds"},
-		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
-	})
-	if !ok {
-		return
-	}
-	phyres, ok := c.pickOpenMulti("Importar .dds — selecione os .dds.phyre", []application.FileFilter{
-		{DisplayName: "Texturas (*.dds.phyre)", Pattern: "*.dds.phyre"},
-		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
-	})
-	if !ok {
-		return
-	}
-
-	res, err := appcore.ImportImageFile(ctxOp(), appcore.ImportImageRequest{
-		DDS:       dds,
-		Phyres:    phyres,
-		Collision: appcore.CollisionFail,
-	})
-	if err != nil {
-		c.failure("Importar imagem", err)
-		return
-	}
-
-	// Colisão: sobrescrever ou cancelar (binário com prefixo não faz
-	// sentido — o nome é o real do container).
-	outcomes := make([]appcore.FileOutcome, 0, len(res.Outcomes))
-	for _, o := range res.Outcomes {
-		if o.Status != appcore.StatusCollision {
-			outcomes = append(outcomes, o)
-			continue
-		}
-		if c.confirmOverwrite(o.Reason) {
-			again, err := appcore.ImportImageFile(ctxOp(), appcore.ImportImageRequest{
-				DDS:       dds,
-				Phyres:    []string{o.Input},
-				Collision: appcore.CollisionOverwrite,
-			})
-			if err != nil {
-				c.failure("Importar imagem", err)
-				continue
-			}
-			if len(again.Outcomes) > 0 {
-				outcomes = append(outcomes, again.Outcomes[0])
-			}
-		}
-	}
-
-	// Log para janela de logs: ação + arquivo por container
-	uilog.Info("Import", "%s: importando", filepath.Base(dds))
-	for _, o := range outcomes {
-		dest := o.Output
-		if dest == "" {
-			dest = o.Input
-		}
-		if o.Status == appcore.StatusFailed || o.Status == appcore.StatusMismatch {
-			uilog.File("Import", dest, uilog.StatusFailed, o.Reason)
-		} else {
-			uilog.File("Import", dest, uilog.StatusOk, "importado de "+dds)
-		}
-	}
-
-	c.reportImport("Importar imagem", outcomes)
-}
-
-// onImportText é Importar ▸ <kind> ▸ Importar JSON|Strings|CSV|XLSX|PO.
+// onImportText é Texto ▸ Importar ▸ <kind> ▸ Importar JSON|Strings|CSV|XLSX|PO.
 func (c *Controller) onImportText(kind string, format appcore.ArtifactFormat) {
 	label := kindLabel(kind)
 
