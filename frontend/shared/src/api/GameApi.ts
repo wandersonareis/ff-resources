@@ -371,6 +371,26 @@ export interface PointedImportPair {
   ddsPath: string;
 }
 
+/**
+ * Item da lista de arquivos de TEXTO apontados da tela "Exportar texto"
+ * (/w/#text-export): um binário de texto selecionado ou encontrado na busca
+ * em pasta. `path` é o caminho absoluto; `kind` é informativo (detectado).
+ */
+export interface PointedTextFile {
+  path: string;
+  name: string;
+  size: number;
+  kind?: string;
+}
+
+/** Resultado do export apontado de texto (espelha o dto.BatchResult). */
+export interface PointedTextExportResult {
+  done: string[];
+  failed: string[];
+  skipped: string[];
+  total: number;
+}
+
 export interface GameApi {
   /* ---- texto ---- */
   getTagCatalog(version: string, lang?: string): Promise<TagCatalog | null>;
@@ -560,6 +580,26 @@ export interface GameApi {
   pointedImageIdentical?(itemId: string, ddsPath: string): Promise<boolean>;
   /** Importa os pares para a pasta `imported/` ao lado de cada binário. */
   importPointedImages?(pairs: PointedImportPair[]): Promise<PointedExtractResult>;
+  /**
+   * Exportar texto do appmenu (janela /w/#text-export): fluxo APONTADO avulso
+   * — seleção one-shot de binários de texto OU busca recursiva em uma pasta.
+   * Independente de aba ativa/part/caminhos canônicos do app. Com dedupe
+   * OFF (padrão do avulso) a saída é UM artefato por binário, ao lado de cada
+   * um, com o nome do próprio binário + extensão do formato. Sem seletor de
+   * versão: cada app detecta do arquivo (FFX) ou ignora (FF13).
+   */
+  /** Seleção multi one-shot de binários de texto (vazio = cancelou). */
+  selectPointedTextFiles?(): Promise<PointedTextFile[]>;
+  /** Abre o seletor nativo de pasta para a busca ("" = cancelou). */
+  selectPointedTextFolder?(): Promise<string>;
+  /** Busca recursiva de binários de texto em pasta e subpastas (qualquer nível). */
+  searchPointedTextFolder?(dir: string): Promise<PointedTextFile[]>;
+  /** Exporta cada binário ao lado dele, no formato pedido (dedupe OFF). */
+  exportPointedText?(
+    paths: string[],
+    format: string,
+    overwrite: boolean,
+  ): Promise<PointedTextExportResult>;
   /** FF13/FFX: cria as pastas de tradução no clique de import. */
   ensureTranslatedDirs?(version?: string): Promise<void>;
   /** FF13: import por nó do filelist. */

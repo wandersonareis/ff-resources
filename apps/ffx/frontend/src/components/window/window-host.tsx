@@ -51,6 +51,21 @@ function ImageImportWindowContent() {
   );
 }
 
+/** O corpo do exportar texto só carrega quando esta janela abre. */
+const LazyTextExportWindowContent = lazy(() =>
+  import('@/components/appmenu/text-export-window').then((module) => ({
+    default: module.TextExportWindowContent,
+  })),
+);
+
+function TextExportWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyTextExportWindowContent />
+    </Suspense>
+  );
+}
+
 /** O corpo do popular dados só carrega quando esta janela abre. */
 const LazyPopulateWindowContent = lazy(() =>
   import('@/components/window/populate-window').then((module) => ({
@@ -108,6 +123,7 @@ const WINDOWS: Record<
   populate: { title: 'Popular dados', Content: PopulateWindowContent },
   'image-extract': { title: 'Extrair imagens', Content: ImageExtractWindowContent },
   'image-import': { title: 'Importar imagens', Content: ImageImportWindowContent },
+  'text-export': { title: 'Exportar texto', Content: TextExportWindowContent },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,

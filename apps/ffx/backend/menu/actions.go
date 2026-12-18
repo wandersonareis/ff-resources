@@ -349,6 +349,16 @@ func (c *Controller) onImportImages() {
 	}
 }
 
+// onExportTextScreen é Texto ▸ Exportar texto…: só abre a janela filha
+// compartilhada (/w/#text-export) — o fluxo AVULSO apontado (binários de
+// texto ou busca em pasta) acontece dentro da tela, sem coleta de argumento
+// aqui.
+func (c *Controller) onExportTextScreen() {
+	if err := appwindows.Open("text-export"); err != nil {
+		c.errBox("Exportar texto", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
+
 // onImportText é Texto ▸ Importar ▸ <kind> ▸ Importar JSON|Strings|CSV|XLSX|PO.
 func (c *Controller) onImportText(kind string, format appcore.ArtifactFormat) {
 	label := kindLabel(kind)

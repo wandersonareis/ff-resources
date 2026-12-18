@@ -44,6 +44,11 @@ type ExportRequest struct {
 	Collision CollisionPolicy
 	// MacrodicPath aponta o dicionário sob demanda (ErrMacrodicUnavailable).
 	MacrodicPath string
+	// NameByBinaryBase grava com o nome do PRÓPRIO binário (<stem>.<ext> do
+	// formato) em vez do nome canônico — a régua do export AVULSO da tela
+	// "Exportar texto" (dedupe OFF): "txtres_us.ztr" → "txtres_us.strings",
+	// "event.bin" → "event.json". Padrão false = nome canônico (menu/CLI).
+	NameByBinaryBase bool
 }
 
 // ExportText decodifica cada input e grava o artefato. Erros individuais
@@ -149,11 +154,18 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 		return outcome
 	}
 
-	key := artifactKeyOf(c)
-	baseName, err := ExportBaseName(d.Kind, version, key, req.Format)
-	if err != nil {
-		outcome.Reason = err.Error()
-		return outcome
+	var baseName string
+	if req.NameByBinaryBase {
+		// Régua da tela "Exportar texto": o nome do próprio binário.
+		baseName = PointedTextBaseName(input, req.Format)
+	} else {
+		key := artifactKeyOf(c)
+		var err error
+		baseName, err = ExportBaseName(d.Kind, version, key, req.Format)
+		if err != nil {
+			outcome.Reason = err.Error()
+			return outcome
+		}
 	}
 	target, existed := ExportOutputPath(input, baseName, req.Collision)
 	if req.OutDir != "" {

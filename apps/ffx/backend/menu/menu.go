@@ -54,6 +54,13 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	// Dedupe/Resolver são os atalhos nativos de um arquivo (a mesma engine
 	// do checkbox sem-dedup das telas).
 	artifactMenu := menu.AddSubmenu("Texto")
+	// Exportar texto…: janela filha compartilhada (/w/#text-export) — o fluxo
+	// AVULSO apontado (binários de texto ou busca em pasta), um artefato por
+	// binário ao lado de cada um. O submenu por kind abaixo é legado (saire
+	// quando a tela estiver completa — ver docs/plano-export-texto.md).
+	artifactMenu.Add("Exportar texto…").
+		OnClick(func(*application.Context) { c.onExportTextScreen() })
+	artifactMenu.AddSeparator()
 
 	// ---- Exportar (export por kind da árvore de data) ---------------------
 	exportMenu := artifactMenu.AddSubmenu("Exportar")

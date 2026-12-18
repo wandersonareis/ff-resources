@@ -8,6 +8,7 @@ import * as content from '@/bindings/ffresources/apps/ffx/backend/service/gameco
 import * as image from '@/bindings/ffresources/apps/ffx/backend/service/imageservice';
 import * as log from '@/bindings/ffresources/apps/ffx/backend/service/logservice';
 import * as populateSvc from '@/bindings/ffresources/apps/ffx/backend/service/populateservice';
+import * as textExport from '@/bindings/ffresources/apps/ffx/backend/service/textexportservice';
 import * as text from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
 import * as win from '@/bindings/ffresources/apps/ffx/backend/service/windowservice';
 import * as convert from '@/bindings/ffresources/internal/platform/artifactconvert/service';
@@ -167,6 +168,12 @@ export const ffxApi: GameApi = {
   previewImageFile: (path) => (image as any).PreviewPointedDDS(path),
   pointedImageIdentical: (itemId, ddsPath) => (image as any).PointedImageIdentical(itemId, ddsPath),
   importPointedImages: (pairs) => (image as any).ImportPointedImages(pairs),
+  /* ---- exportação apontada de texto do appmenu (/w/#text-export) ---- */
+  selectPointedTextFiles: () => textExport.SelectPointedTextFiles() as never,
+  selectPointedTextFolder: () => textExport.SelectPointedTextFolder() as never,
+  searchPointedTextFolder: (dir) => textExport.SearchPointedTextFolder(dir) as never,
+  exportPointedText: (paths, format, overwrite) =>
+    textExport.ExportPointedText(paths, format, overwrite) as never,
   ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 

@@ -155,7 +155,11 @@ var specs = map[string]spec{
 	// de frontend, montado pelo host de cada app). Mais alta que a extração:
 	// dois boxes de prévia (50% cada) + lista de imagens.
 	"image-import": {title: "Importar imagens", width: 980, height: 760, minWidth: 720, minHght: 540, modal: true},
-	"about":        {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
+	// text-export: janela do "Exportar texto" do appmenu (fluxo APONTADO avulso:
+	// binários de texto apontados ou busca em pasta; um artefato por binário ao
+	// lado de cada um). Larga como a extração: lista de arquivos com seleção.
+	"text-export": {title: "Exportar texto", width: 860, height: 640, minWidth: 640, minHght: 460, modal: true},
+	"about":       {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas
 	// (reuso) a geometria persiste e restoreSidebar só valida se ela ainda

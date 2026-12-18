@@ -73,6 +73,16 @@ func ExportBaseName(kind string, version common.GameVersion, key string, format 
 	return spec.FileName(format.Ext())
 }
 
+// PointedTextBaseName é a régua de nome do export AVULSO da tela "Exportar
+// texto" (dedupe OFF): o nome do PRÓPRIO binário (sem extensão) + a extensão
+// do formato escolhido — "txtres_us.ztr" → "txtres_us.strings",
+// "event.bin" → "event.json". É o "mesmo nome do binário no formato
+// escolhido" pedido para o fluxo apontado.
+func PointedTextBaseName(input string, format ArtifactFormat) string {
+	stem := strings.TrimSuffix(filepath.Base(input), filepath.Ext(input))
+	return stem + "." + format.Ext()
+}
+
 // ExportOutputPath resolve o destino do export ao lado da entrada, com a
 // política de colisão aplicada. existed devolve se o destino escolhido já
 // existia ANTES da gravação (o chamador marca StatusOverwritten).
