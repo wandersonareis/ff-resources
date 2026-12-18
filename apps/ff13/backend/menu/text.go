@@ -14,14 +14,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// onExportText é Exportar ▸ <part> ▸ <kind> ▸ <formato>.
+// onExportText é Texto ▸ Exportar ▸ <part> ▸ <kind> ▸ <formato>.
 func (c *Controller) onExportText(part, kind, format string) {
 	items := []whiteservice.ExportPlanItem{{Kind: kind, Source: "data"}}
 	c.exportItems(part, kindLabel(kind), items, format)
 }
 
-// onExportAllKinds é Exportar ▸ <part> ▸ Todos os tipos ▸ <formato>: um
-// arquivo por kind, como o "Exportar todos os tipos" do header.
+// onExportAllKinds é Texto ▸ Exportar ▸ <part> ▸ Todos os tipos ▸ <formato>:
+// um arquivo por kind, como o "Exportar todos os tipos" do header.
 func (c *Controller) onExportAllKinds(part, format string) {
 	kinds := parts.Kinds(part)
 	items := make([]whiteservice.ExportPlanItem, 0, len(kinds))
@@ -68,8 +68,8 @@ func (c *Controller) exportItems(part, what string, items []whiteservice.ExportP
 	})
 }
 
-// onImportText é Importar ▸ <part> ▸ <kind> ▸ <formato>. O artefato é
-// filtrado pelo kind escolhido (TextImportOptions.Kinds).
+// onImportText é Texto ▸ Importar ▸ <part> ▸ <kind> ▸ <formato>. O artefato
+// é filtrado pelo kind escolhido (TextImportOptions.Kinds).
 func (c *Controller) onImportText(part, kind, format string) {
 	title := "Importar " + kindLabel(kind) + " (" + partLabel(part) + ") — " + formatLabel(format)
 	path, ok := nativedialog.PickOpenSingle(title+" — selecione o artefato", textImportFilters(format))
@@ -136,7 +136,7 @@ func (c *Controller) onImportText(part, kind, format string) {
 	})
 }
 
-// onImportTranslatedBatch é Importar ▸ <part> ▸ Lote de translated/text.
+// onImportTranslatedBatch é Texto ▸ Importar ▸ <part> ▸ Lote de translated/text.
 func (c *Controller) onImportTranslatedBatch(part string) {
 	title := "Importar lote de translated/text (" + partLabel(part) + ")"
 	kinds := parts.Kinds(part)
@@ -208,7 +208,7 @@ func (c *Controller) onImportTranslatedBatch(part string) {
 	})
 }
 
-// addTextExportMenu preenche Exportar ▸ <part>.
+// addTextExportMenu preenche Texto ▸ Exportar ▸ <part>.
 func (c *Controller) addTextExportMenu(part string, exportMenu *application.Menu) {
 	partMenu := exportMenu.AddSubmenu(partLabel(part))
 	for _, kind := range parts.Kinds(part) {
@@ -227,7 +227,7 @@ func (c *Controller) addTextExportMenu(part string, exportMenu *application.Menu
 	}
 }
 
-// addTextImportMenu preenche Importar ▸ <part>.
+// addTextImportMenu preenche Texto ▸ Importar ▸ <part>.
 func (c *Controller) addTextImportMenu(part string, importMenu *application.Menu) {
 	partMenu := importMenu.AddSubmenu(partLabel(part))
 	for _, kind := range parts.Kinds(part) {

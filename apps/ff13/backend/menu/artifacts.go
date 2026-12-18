@@ -135,11 +135,13 @@ func chooseDedupeVersion(title string, fromVersion int) (int, bool) {
 	}
 }
 
-// addTextMenu monta o grupo Texto (global, sem part): agrupamento de
-// artefato avulso (janelas compartilhadas #separate/#join) e os atalhos
-// nativos de $hash.
-func (c *Controller) addTextMenu(menu *application.Menu) {
-	textMenu := menu.AddSubmenu("Texto")
+// addTextToolsMenu acrescenta ao menu Texto (global, sem part) o
+// agrupamento de artefato avulso (janelas compartilhadas #separate/#join) e
+// os atalhos nativos de $hash. O chamador já criou o menu Texto (com os
+// submenus Exportar/Importar) — aqui só entram as ferramentas, após um
+// separador.
+func (c *Controller) addTextToolsMenu(textMenu *application.Menu) {
+	textMenu.AddSeparator()
 	textMenu.Add("Separar artefato…").OnClick(func(*application.Context) {
 		c.onSeparate()
 	})

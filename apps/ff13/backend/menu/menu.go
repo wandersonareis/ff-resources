@@ -6,6 +6,8 @@ import (
 
 // Build monta a árvore do menu nativo do FF13. A part é explícita em cada
 // grupo (FFXIII/FFXIII-2/LRFFXIII); nenhuma ação depende da aba visível.
+// Ordem: Arquivo, Imagens (telas apontadas), Texto (export/import por part +
+// ferramentas de artefato) e Ajuda.
 func Build(a *application.App, c *Controller) *application.Menu {
 	menu := a.NewMenu()
 
@@ -21,30 +23,26 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		SetAccelerator("Ctrl+Q").
 		OnClick(func(*application.Context) { c.onQuit(a) })
 
-	exportMenu := menu.AddSubmenu("Exportar")
-	for _, p := range menuParts {
-		c.addTextExportMenu(p.id, exportMenu)
-	}
-
-	importMenu := menu.AddSubmenu("Importar")
-	for _, p := range menuParts {
-		c.addTextImportMenu(p.id, importMenu)
-	}
-
-	imageMenu := menu.AddSubmenu("Imagens")
-	for _, p := range menuParts {
-		c.addImageMenu(p.id, imageMenu)
-	}
 	// Extrair/Importar imagens apontadas: itens únicos, sem part — as telas
 	// escolhem o arquivo, as imagens e o formato/DDS, e gravam ao lado do
 	// binário (import: pasta imported/ reaproveitável da mesma origem).
-	imageMenu.AddSeparator()
+	imageMenu := menu.AddSubmenu("Imagens")
 	imageMenu.Add("Extrair imagens…").
 		OnClick(func(*application.Context) { c.onExtractImages() })
 	imageMenu.Add("Importar imagens…").
 		OnClick(func(*application.Context) { c.onImportImages() })
 
-	c.addTextMenu(menu)
+	textoMenu := menu.AddSubmenu("Texto")
+	exportMenu := textoMenu.AddSubmenu("Exportar")
+	for _, p := range menuParts {
+		c.addTextExportMenu(p.id, exportMenu)
+	}
+	importMenu := textoMenu.AddSubmenu("Importar")
+	for _, p := range menuParts {
+		c.addTextImportMenu(p.id, importMenu)
+	}
+	c.addTextToolsMenu(textoMenu)
+
 	c.addHelpMenu(menu)
 
 	return menu

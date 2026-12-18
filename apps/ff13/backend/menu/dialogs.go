@@ -146,31 +146,3 @@ func batchSummaryMessage(b dto.ImportBatch) string {
 	}
 	return strings.TrimSpace(out.String())
 }
-
-func imagePairMessage(s dto.ImageImportFileSummary) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Arquivo: %s\n", filepath.Base(s.Path))
-	fmt.Fprintf(&b, "Formato esperado: %s\n", s.FormatExpected)
-	fmt.Fprintf(&b, "Formato do DDS: %s\n", s.FormatActual)
-	fmt.Fprintf(&b, "Dimensões: %dx%d (esperado %dx%d)\n", s.WidthActual, s.HeightActual, s.WidthExpected, s.HeightExpected)
-	fmt.Fprintf(&b, "Mipmaps: %d (esperado %d)\n", s.MipsActual, s.MipsExpected)
-	if len(s.Warnings) > 0 {
-		fmt.Fprintf(&b, "\nAvisos:\n%s\n", joinCapped(s.Warnings, 6))
-	}
-	if len(s.Errors) > 0 {
-		fmt.Fprintf(&b, "\nErros:\n%s\n", joinCapped(s.Errors, 6))
-	}
-	return strings.TrimSpace(b.String())
-}
-
-func imagePreviewMessage(p dto.ImageImportPreview) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "Raiz: %s\n", p.Root)
-	fmt.Fprintf(&b, "Candidatos: %d\n", p.Max)
-	fmt.Fprintf(&b, "Novos/diferentes: %d\n", p.NewCount)
-	fmt.Fprintf(&b, "Idênticos: %d\n", p.IdenticalCount)
-	if len(p.Errors) > 0 {
-		fmt.Fprintf(&b, "\nErros (%d):\n%s\n", len(p.Errors), joinCapped(p.Errors, 6))
-	}
-	return strings.TrimSpace(b.String())
-}

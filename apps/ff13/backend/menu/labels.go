@@ -85,24 +85,3 @@ func textImportFilters(format string) []application.FileFilter {
 		{DisplayName: label + " (" + pattern + ")", Pattern: pattern},
 	}
 }
-
-func imageContainerFilters() []application.FileFilter {
-	return []application.FileFilter{
-		{DisplayName: "Containers de imagem (*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp)", Pattern: "*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp"},
-		{DisplayName: "Imagens diretas (*.dds;*.png)", Pattern: "*.dds;*.png"},
-		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
-	}
-}
-
-func imageImportContainerFilters() []application.FileFilter {
-	return []application.FileFilter{
-		{DisplayName: "Containers de imagem (*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp)", Pattern: "*.xgr;*.xfv;*.trb;*.wpd;*.bin;*.grs;*.wdb;*.xwb;*.xwp"},
-		{DisplayName: "Todos os arquivos (*.*)", Pattern: "*.*"},
-	}
-}
-
-func ddsFilter() []application.FileFilter {
-	return []application.FileFilter{
-		{DisplayName: "DirectDraw Surface (*.dds)", Pattern: "*.dds"},
-	}
-}
