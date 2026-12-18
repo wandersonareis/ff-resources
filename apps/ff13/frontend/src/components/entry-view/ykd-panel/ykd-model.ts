@@ -1,3 +1,5 @@
+import type { YkdBlock, YkdResource } from '@ff-resources/ui/dto';
+
 export function ykdTypeLabel(type: number): string {
   switch (type) {
     case 0:
@@ -39,4 +41,80 @@ export interface YkdSourceRectDraft {
   sourceY: number;
   sourceWidth: number;
   sourceHeight: number;
+}
+
+/**
+ * Rótulo estável de um recorte, derivado dos dados: nome (textura) + retângulo
+ * + dimensões — ex.: `title_sel01us · (0,0) 314×24`. O .ykd não traz o
+ * conteúdo dos textos nem nomes semânticos, então este é o identificador
+ * legível que o arquivo oferece.
+ */
+export function ykdResourceLabel(
+  resource: YkdResource | null | undefined,
+  fallbackIndex: number,
+): string {
+  if (!resource) return `recurso ${fallbackIndex}`;
+  const name = resource.name || resource.texture || `recurso ${resource.index}`;
+  return `${name} · (${resource.sourceX},${resource.sourceY}) ${resource.sourceWidth}×${resource.sourceHeight}`;
+}
+
+/** Rótulo legível de um bloco na sidebar (sprite usa o recorte; texto, a caixa). */
+export function ykdBlockLabel(block: YkdBlock, resources: Map<number, YkdResource>): string {
+  if (block.text) {
+    return `texto ${block.text.width}×${block.text.height > 0 ? block.text.height : 'auto'} · ${block.text.fontSize}px`;
+  }
+  const indexes = block.resourceIndexes ?? [];
+  if (indexes.length > 0) {
+    return indexes.map((index) => ykdResourceLabel(resources.get(index), index)).join(' + ');
+  }
+  return ykdTypeLabel(block.type);
+}
+
+/** Nó da sidebar: bloco + filhos pela cadeia parent (Index do nó). */
+export interface YkdBlockNode {
+  ordinal: number;
+  block: YkdBlock;
+  children: YkdBlockNode[];
+}
+
+/** Agrupa os blocos por ancestral; raiz = pai ausente ou 0xFFFFFFFF. */
+export function ykdBlockTree(blocks: YkdBlock[]): YkdBlockNode[] {
+  const nodes: YkdBlockNode[] = blocks.map((block, ordinal) => ({
+    ordinal,
+    block,
+    children: [],
+  }));
+  const byIndex = new Map<number, YkdBlockNode>();
+  for (const node of nodes) byIndex.set(node.block.index, node);
+  const roots: YkdBlockNode[] = [];
+  for (const node of nodes) {
+    const parent =
+      node.block.parentIndex === 0xffffffff ? undefined : byIndex.get(node.block.parentIndex);
+    if (parent) parent.children.push(node);
+    else roots.push(node);
+  }
+  return roots;
+}
+
+/** O próprio bloco + todos os descendentes (usado pelo "isolar seleção"). */
+export function ykdSubtreeOrdinals(blocks: YkdBlock[], ordinal: number): Set<number> {
+  const childrenOf = new Map<number, number[]>();
+  blocks.forEach((block, index) => {
+    const list = childrenOf.get(block.parentIndex) ?? [];
+    list.push(index);
+    childrenOf.set(block.parentIndex, list);
+  });
+  const out = new Set<number>([ordinal]);
+  const stack = [ordinal];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) continue;
+    for (const child of childrenOf.get(blocks[current].index) ?? []) {
+      if (!out.has(child)) {
+        out.add(child);
+        stack.push(child);
+      }
+    }
+  }
+  return out;
 }

@@ -3,7 +3,7 @@ import { useSelector } from '@tanstack/react-store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
-import type { YkdSourceRectDraft } from './ykd-model';
+import { type YkdSourceRectDraft, ykdSubtreeOrdinals } from './ykd-model';
 
 /**
  * Estado e efeitos do preview .ykd: zoom/encaixe, seleção de bloco, largura da
@@ -22,6 +22,7 @@ export function useYkdPanel(view: EntryView) {
   const [hiddenBlocks, setHiddenBlocks] = useState<Set<number>>(() => new Set());
   const [draftWidth, setDraftWidth] = useState(0);
   const [draftRect, setDraftRect] = useState<YkdSourceRectDraft | null>(null);
+  const [isolated, setIsolated] = useState<number | null>(null);
   const [applying, setApplying] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -47,6 +48,29 @@ export function useYkdPanel(view: EntryView) {
     for (const resource of screen?.resources ?? []) map.set(resource.index, resource);
     return map;
   }, [screen]);
+
+  // "Isolar" esconde tudo fora da subárvore da seleção: o preview estático
+  // desenha todos os estados do mesmo elemento (ativo/inativo/sombra) ao mesmo
+  // tempo, e sem isolar a tela vira um amontoado sobreposto.
+  const isolatedSubtree = useMemo(() => {
+    const blocks = screen?.blocks ?? [];
+    if (isolated === null || isolated >= blocks.length) return null;
+    return ykdSubtreeOrdinals(blocks, isolated);
+  }, [isolated, screen]);
+
+  const effectiveHidden = useMemo(() => {
+    if (!isolatedSubtree) return hiddenBlocks;
+    const out = new Set<number>();
+    for (let index = 0; index < (screen?.blocks?.length ?? 0); index += 1) {
+      if (!isolatedSubtree.has(index)) out.add(index);
+    }
+    return out;
+  }, [isolatedSubtree, hiddenBlocks, screen]);
+
+  // Trocar de tela (ou limpar a seleção) derruba o isolamento.
+  useEffect(() => {
+    if (isolated !== null && selectedBlock === null) setIsolated(null);
+  }, [isolated, selectedBlock]);
 
   const textItems = useMemo(
     () => (screen?.items ?? []).filter((item) => item.kind === 'text' && item.text),
@@ -174,7 +198,14 @@ export function useYkdPanel(view: EntryView) {
     setSelectedBlock,
     hiddenBlocks,
     toggleHidden,
-    showAllHidden: () => setHiddenBlocks(new Set()),
+    showAllHidden: () => {
+      setHiddenBlocks(new Set());
+      setIsolated(null);
+    },
+    isolated,
+    effectiveHidden,
+    toggleIsolate: () =>
+      setIsolated((current) => (current === selectedBlock ? null : selectedBlock)),
     draftWidth,
     setDraftWidth,
     applying,

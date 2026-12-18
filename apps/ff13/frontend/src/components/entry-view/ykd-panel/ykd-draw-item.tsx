@@ -1,4 +1,5 @@
 import type { YkdItem, YkdResource, YkdScreen } from '@ff-resources/ui/dto';
+import { ykdResourceLabel } from './ykd-model';
 import { YkdSpriteItem } from './ykd-sprite-item';
 import { YkdTextItem } from './ykd-text-item';
 
@@ -39,7 +40,7 @@ export function YkdDrawItem({
 
   const resource = resources.get(item.resourceIndex);
   const texture = item.texture ? screen.textures?.[item.texture] : undefined;
-  const label = item.texture ?? resource?.name ?? `recurso ${item.resourceIndex}`;
+  const label = ykdResourceLabel(resource, item.resourceIndex);
 
   if (!texture) {
     // Placeholder do recurso sem textura: mantém o tamanho nominal para o
