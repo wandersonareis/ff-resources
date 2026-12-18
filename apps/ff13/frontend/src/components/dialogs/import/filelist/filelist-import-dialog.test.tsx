@@ -12,6 +12,12 @@ const mocks = vi.hoisted(() => ({
   selectImportNodeFile: vi.fn(),
   previewImportNode: vi.fn(),
   importNode: vi.fn(),
+  selectImageFile: vi.fn(),
+  selectImageNodeFile: vi.fn(),
+  previewImportImageFile: vi.fn(),
+  previewImportImageNodeBinary: vi.fn(),
+  importImageFile: vi.fn(),
+  importImageNodeBinary: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
   toastWarning: vi.fn(),
@@ -21,12 +27,12 @@ vi.mock('@/lib/ffx/tree-data', () => ({
   selectImportNodeFile: mocks.selectImportNodeFile,
   previewImportNode: mocks.previewImportNode,
   importNode: mocks.importNode,
-  selectImageFile: vi.fn(),
-  selectImageNodeFile: vi.fn(),
-  previewImportImageFile: vi.fn(),
-  previewImportImageNodeBinary: vi.fn(),
-  importImageFile: vi.fn(),
-  importImageNodeBinary: vi.fn(),
+  selectImageFile: mocks.selectImageFile,
+  selectImageNodeFile: mocks.selectImageNodeFile,
+  previewImportImageFile: mocks.previewImportImageFile,
+  previewImportImageNodeBinary: mocks.previewImportImageNodeBinary,
+  importImageFile: mocks.importImageFile,
+  importImageNodeBinary: mocks.importImageNodeBinary,
 }));
 
 vi.mock('@/lib/ffx/use-insert-availability', () => ({
@@ -78,6 +84,12 @@ beforeEach(() => {
   mocks.selectImportNodeFile.mockReset();
   mocks.previewImportNode.mockReset();
   mocks.importNode.mockReset();
+  mocks.selectImageFile.mockReset();
+  mocks.selectImageNodeFile.mockReset();
+  mocks.previewImportImageFile.mockReset();
+  mocks.previewImportImageNodeBinary.mockReset();
+  mocks.importImageFile.mockReset();
+  mocks.importImageNodeBinary.mockReset();
   mocks.toastSuccess.mockReset();
   mocks.toastError.mockReset();
   mocks.toastWarning.mockReset();
@@ -179,5 +191,118 @@ describe('FilelistImportDialog — confirmação manual', () => {
     expect(await screen.findByText('Erro(s) (1)')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Incompatível' })).toBeDisabled();
     expect(mocks.importNode).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * O import de IMAGEM tem duas abas: "Imagem (DDS)" e "Binário pronto". A aba
+ * binária não tem conversão (o arquivo já é o binário do jogo): o checkbox
+ * Converter fica desmarcado e desabilitado e o destino é só Inserir.
+ */
+const imageTarget = {
+  id: 'imgref-title0',
+  label: 'title0.win32.xgr',
+  image: true,
+  variant: 'a',
+};
+
+function renderImageDialog() {
+  const onOpenChange = vi.fn();
+  const onDone = vi.fn();
+  render(
+    <FilelistImportDialog
+      open
+      target={imageTarget}
+      version={version}
+      onOpenChange={onOpenChange}
+      onDone={onDone}
+    />,
+  );
+  return { onOpenChange, onDone };
+}
+
+const converterCheckbox = () => screen.getByRole('checkbox', { name: /Converter/ });
+const inserirCheckbox = () => screen.getByRole('checkbox', { name: /Inserir/ });
+
+describe('FilelistImportDialog — destino do import de imagem', () => {
+  it('aba DDS: Converter e Inserir disponíveis (Converter marcado por padrão)', () => {
+    renderImageDialog();
+
+    expect(converterCheckbox()).toBeEnabled();
+    expect(converterCheckbox()).toBeChecked();
+    expect(inserirCheckbox()).toBeEnabled();
+    expect(inserirCheckbox()).not.toBeChecked();
+  });
+
+  it('aba binário: Converter desmarcado/desabilitado e Inserir marcado automaticamente', () => {
+    renderImageDialog();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Binário pronto' }));
+
+    expect(converterCheckbox()).toBeDisabled();
+    expect(converterCheckbox()).not.toBeChecked();
+    expect(inserirCheckbox()).toBeEnabled();
+    expect(inserirCheckbox()).toBeChecked();
+    expect(screen.queryByText('Marque Inserir.')).toBeNull();
+    // Inserir já marcado -> há destino, o seletor fica habilitado.
+    expect(screen.getByRole('button', { name: 'Escolher arquivo…' })).toBeEnabled();
+  });
+
+  it('aba binário: preview e import vão com write_mods=false', async () => {
+    mocks.previewImportImageNodeBinary.mockResolvedValue({
+      compatible: true,
+      binary: true,
+      warnings: [],
+      errors: [],
+    });
+    mocks.importImageNodeBinary.mockResolvedValue({ compatible: true, binary: true });
+    mocks.selectImageNodeFile.mockResolvedValue('C:\\par\\title0.win32.xgr');
+    renderImageDialog();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Binário pronto' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher arquivo…' }));
+
+    await waitFor(() => expect(mocks.previewImportImageNodeBinary).toHaveBeenCalledTimes(1));
+    expect(mocks.previewImportImageNodeBinary).toHaveBeenCalledWith(
+      version,
+      imageTarget.id,
+      'C:\\par\\title0.win32.xgr',
+      { write_mods: false, insert_filelist: true, variant: 'a' },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Importar' }));
+    await waitFor(() => expect(mocks.importImageNodeBinary).toHaveBeenCalledTimes(1));
+    expect(mocks.importImageNodeBinary).toHaveBeenCalledWith(
+      version,
+      imageTarget.id,
+      'C:\\par\\title0.win32.xgr',
+      { write_mods: false, insert_filelist: true, variant: 'a' },
+    );
+  });
+
+  it('aba DDS: seletor e import de DDS com write_mods=true', async () => {
+    mocks.previewImportImageFile.mockResolvedValue({ compatible: true, warnings: [], errors: [] });
+    mocks.importImageFile.mockResolvedValue({ compatible: true });
+    mocks.selectImageFile.mockResolvedValue('C:\\img\\title0.dds');
+    renderImageDialog();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Escolher arquivo…' }));
+
+    await waitFor(() => expect(mocks.previewImportImageFile).toHaveBeenCalledTimes(1));
+    expect(mocks.previewImportImageFile).toHaveBeenCalledWith(
+      version,
+      imageTarget.id,
+      'C:\\img\\title0.dds',
+      { write_mods: true, insert_filelist: false, variant: 'a' },
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Importar' }));
+    await waitFor(() => expect(mocks.importImageFile).toHaveBeenCalledTimes(1));
+    expect(mocks.importImageFile).toHaveBeenCalledWith(
+      version,
+      imageTarget.id,
+      'C:\\img\\title0.dds',
+      { write_mods: true, insert_filelist: false, variant: 'a' },
+    );
   });
 });

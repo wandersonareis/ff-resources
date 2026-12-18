@@ -363,8 +363,13 @@ func (s *ImageService) PreviewImportImageFile(part, ref, path string, opts dto.I
 }
 
 // PreviewImportImageNodeBinary é o import do CONTEXTO DA ÁRVORE de um nó de
-// imagem: aceita DDS (nome não importa) ou um binário pronto (.imgb ou
-// container). O view da imagem continua usando PreviewImportImageFile.
+// imagem: aceita DDS (nome não importa) ou o PAR de binário pronto (tabela +
+// payload .imgb). O binário é sempre o par completo e o NOME do par apontado
+// define as entradas alvo dentro da pasta do nó (mesmo nome, extensão
+// trocada): o usuário aponta uma metade, a irmã é resolvida ao lado dela e o
+// alvo é o par homônimo no índice do nó. Falta qualquer metade ou entrada =>
+// erro nomeando o caminho esperado. O view da imagem continua usando
+// PreviewImportImageFile.
 func (s *ImageService) PreviewImportImageNodeBinary(part, ref, path string, opts dto.ImageImportOptions) (dto.ImageImportFileSummary, error) {
 	opts = normalizeImageImportOptions(opts)
 	refDecoded, err := core.DecodeImageRef(ref)
@@ -377,55 +382,76 @@ func (s *ImageService) PreviewImportImageNodeBinary(part, ref, path string, opts
 		return s.PreviewImportImageFile(part, ref, path, opts)
 	}
 
-	tableFile, err := filelist.ResolveImageFile(part, refDecoded)
-	if err != nil {
-		return dto.ImageImportFileSummary{}, err
-	}
-	tableRaw, err := tableFile.Read()
-	if err != nil {
-		return dto.ImageImportFileSummary{}, err
-	}
-	candidate, err := os.ReadFile(path)
-	if err != nil {
-		return dto.ImageImportFileSummary{}, err
-	}
 	out := dto.ImageImportFileSummary{
 		Path: path, Ref: ref, Binary: true, SavesBinary: opts.WriteMods,
 		Errors: []string{}, Warnings: []string{}, Compatible: true,
 	}
-
-	if ext == ".imgb" {
-		target, terr := imageImportTargetFromRef(part, refDecoded)
-		if terr != nil {
-			out.Compatible = false
-			out.Errors = append(out.Errors, terr.Error())
-			return out, nil
-		}
-		report, verr := core.ValidateImagePayload(part, target.containerRel, tableRaw, target.payload, candidate)
-		if verr != nil {
-			out.Compatible = false
-			out.Errors = append(out.Errors, verr.Error())
-			return out, nil
-		}
-		if !report.Compatible {
-			out.Compatible = false
-			out.Errors = append(out.Errors, fmt.Sprintf(
-				"payload incompatível (esperado %d bytes, importado %d)", report.Expected, report.Actual))
-		}
-		return out, nil
-	}
-
-	if !core.IsContainerExt(path) {
-		return out, fmt.Errorf("extensão não suportada: %s", ext)
-	}
-	targetRel := canonicalImageRel(part, refDecoded)
-	report, verr := core.ValidateImageContainer(part, targetRel, tableRaw, candidate)
-	if verr != nil {
+	fail := func(msg string) (dto.ImageImportFileSummary, error) {
 		out.Compatible = false
-		out.Errors = append(out.Errors, verr.Error())
+		out.Errors = append(out.Errors, msg)
 		return out, nil
+	}
+
+	// O par completo no disco (mesmo nome, extensão trocada) e as entradas
+	// alvo pelo nome do par na pasta do nó.
+	tablePath, payloadPath, tableRel, payloadRel, perr := importPairForNode(part, refDecoded, path)
+	if perr != nil {
+		return fail(perr.Error())
+	}
+	if refDecoded.Source == "filelist" && strings.TrimSpace(refDecoded.Root) != "" {
+		if !filelistIndexHasRel(part, refDecoded, tableRel) {
+			return fail(fmt.Sprintf("%s: entrada do par não existe no filelist desta pasta (o nome do arquivo apontado define o alvo)", tableRel))
+		}
+		if !filelistIndexHasRel(part, refDecoded, payloadRel) {
+			return fail(fmt.Sprintf("%s: entrada do payload não existe no filelist desta pasta (o nome do arquivo apontado define o alvo)", payloadRel))
+		}
+	}
+	tableCandidate, terr := os.ReadFile(tablePath)
+	if terr != nil {
+		return fail(terr.Error())
+	}
+	payloadCandidate, perr2 := os.ReadFile(payloadPath)
+	if perr2 != nil {
+		return fail(perr2.Error())
+	}
+
+	// O alvo é o par homônimo na pasta do nó (o nó pode ser um placeholder
+	// vazio da árvore: quem manda é o nome do par apontado).
+	targetRef := refDecoded
+	targetRef.Path = tableRel
+	targetRef.Payload = payloadRel
+	targetRef.Entry = ""
+	targetRef.Disk = ""
+	tableFile, terr := filelist.ResolveImageFile(part, targetRef)
+	if terr != nil {
+		return fail(fmt.Sprintf("%s: %v", tableRel, terr))
+	}
+	targetRaw, terr := tableFile.Read()
+	if terr != nil {
+		return fail(fmt.Sprintf("%s: %v", tableRel, terr))
+	}
+
+	// 1) registros do container (nome + GTEX) contra o alvo.
+	report, verr := core.ValidateImageContainer(part, tableRel, targetRaw, tableCandidate)
+	if verr != nil {
+		return fail(verr.Error())
 	}
 	out.Warnings, out.Errors = core.ImageSetIssues(report)
 	out.Compatible = len(out.Errors) == 0
+
+	// 2) tamanho do payload .imgb contra o do alvo (fallback: a tabela de
+	// mips do container).
+	var targetPayload []byte
+	if pf, pferr := filelist.ResolveImagePayload(part, targetRef, tableRel); pferr == nil {
+		targetPayload, _ = pf.Read()
+	}
+	preport, pverr := core.ValidateImagePayload(part, tableRel, targetRaw, targetPayload, payloadCandidate)
+	if pverr != nil {
+		return fail(pverr.Error())
+	}
+	if !preport.Compatible {
+		return fail(fmt.Sprintf(
+			"payload incompatível (esperado %d bytes, importado %d)", preport.Expected, preport.Actual))
+	}
 	return out, nil
 }

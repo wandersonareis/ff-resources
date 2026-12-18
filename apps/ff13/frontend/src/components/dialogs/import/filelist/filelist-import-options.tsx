@@ -61,7 +61,12 @@ export function FilelistImportOptions({
         </div>
       ) : null}
 
-      <ImportDestinationOptions options={options} onChange={onOptionsChange} disabled={busy} />
+      <ImportDestinationOptions
+        options={options}
+        onChange={onOptionsChange}
+        disabled={busy}
+        convertDisabled={isImage && imageMode === 'binary'}
+      />
 
       {!isImage ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">

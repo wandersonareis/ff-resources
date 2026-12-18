@@ -62,12 +62,14 @@ func TestImageImportFilters(t *testing.T) {
 		t.Fatalf("filtro DDS ausente: %+v", single)
 	}
 
+	// O seletor da aba "Binário pronto" é só de binário (a aba DDS tem o
+	// seletor próprio): aceita o par tabela + .imgb, nunca .dds.
 	node := imageNodeImportFilters()
 	assertNoWildcard(t, node)
-	if len(node) == 0 || !strings.Contains(node[0].DisplayName, "Todos os formatos") {
-		t.Fatalf("primeiro filtro de imagem não é 'todos os formatos': %+v", node)
+	if len(node) == 0 || !strings.Contains(node[0].DisplayName, "Binários de imagem") {
+		t.Fatalf("primeiro filtro deveria ser 'Binários de imagem': %+v", node)
 	}
-	for _, ext := range []string{"dds", "imgb", "xgr", "xfv", "bin"} {
+	for _, ext := range []string{"imgb", "xgr", "xfv", "bin"} {
 		found := false
 		for _, f := range node {
 			if strings.Contains(f.Pattern, "*."+ext) {
@@ -76,7 +78,12 @@ func TestImageImportFilters(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Fatalf("extensão .%s ausente nos filtros de imagem: %+v", ext, node)
+			t.Fatalf("extensão .%s ausente nos filtros de binário: %+v", ext, node)
+		}
+	}
+	for _, f := range node {
+		if strings.Contains(f.Pattern, "dds") {
+			t.Fatalf("filtro de binário não pode oferecer .dds: %q (%s)", f.DisplayName, f.Pattern)
 		}
 	}
 }

@@ -125,8 +125,10 @@ func imageImportFilters() []application.FileFilter {
 }
 
 // SelectImageNodeFile abre o seletor do import pelo CONTEXTO DA ÁRVORE de um
-// nó de imagem: DDS ou binário pronto (.imgb/container). O primeiro filtro é
-// "todos os formatos de imagem"; não existe coringa *.*.
+// nó de imagem: binário pronto do PAR (tabela + .imgb). A aba "Binário
+// pronto" é só de binário (a aba DDS tem o seletor próprio); o usuário aponta
+// uma metade do par e a outra é resolvida ao lado dela. O primeiro filtro é
+// "todos os formatos"; não existe coringa *.*.
 func (FF13Service) SelectImageNodeFile(part, id string) string {
 	part = config.NormalizePart(part)
 	_ = whiteservice.Service{}.EnsureTranslatedDirs(part)
@@ -134,13 +136,12 @@ func (FF13Service) SelectImageNodeFile(part, id string) string {
 	if !dirExists(dir) {
 		dir = imageExportRoot(part)
 	}
-	return dialog.PickFile("Importar imagem ou binário pronto", dir, imageNodeImportFilters()...)
+	return dialog.PickFile("Importar binário pronto (par tabela + .imgb)", dir, imageNodeImportFilters()...)
 }
 
 func imageNodeImportFilters() []application.FileFilter {
 	return []application.FileFilter{
-		{DisplayName: "Todos os formatos de imagem (*.dds;*.imgb;*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs)", Pattern: "*.dds;*.imgb;*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs"},
-		{DisplayName: "DDS (*.dds)", Pattern: "*.dds"},
+		{DisplayName: "Binários de imagem (*.imgb;*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs)", Pattern: "*.imgb;*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs"},
 		{DisplayName: "IMGB (*.imgb)", Pattern: "*.imgb"},
 		{DisplayName: "Container (*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs)", Pattern: "*.xgr;*.xfv;*.trb;*.bin;*.wpd;*.wdb;*.xwb;*.xwp;*.grs"},
 	}

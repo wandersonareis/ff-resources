@@ -127,11 +127,20 @@ export function useFilelistImport({
     setImageMode(next);
     setPath('');
     setSummary(null);
+    // Binário pronto não tem conversão (o arquivo já é o binário do jogo): o
+    // destino é só Inserir — Converter desmarca/desabilita e Inserir nasce
+    // marcado (não faria sentido abrir a aba sem destino).
+    if (next === 'binary') {
+      setOptions((o) => ({ ...o, write_mods: false, insert_filelist: true }));
+    }
   };
 
   const pick = async (): Promise<void> => {
     if (!hasDestination) {
-      toast.info('Marque Converter ou Inserir.');
+      // No modo binário o único destino é Inserir (não há conversão).
+      toast.info(
+        isImage && imageMode === 'binary' ? 'Marque Inserir.' : 'Marque Converter ou Inserir.',
+      );
       return;
     }
     if (insertBlocked) {

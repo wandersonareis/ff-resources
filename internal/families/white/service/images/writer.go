@@ -387,7 +387,11 @@ func (s *ImageService) ImportImageGroup(part, ref, ddsPath string, targets []str
 	return s.importImageRefs(part, all, ddsPath, opts)
 }
 
-// ImportImageNodeBinary aplica o DDS ou o binário pronto no alvo da ref.
+// ImportImageNodeBinary aplica o DDS ou o PAR de binário pronto (tabela +
+// payload .imgb) no alvo da ref. O binário é sempre o par completo: o par é
+// revalidado na gravação (o disco pode ter mudado desde o preview) e os dois
+// arquivos seguem para os destinos — a inserção no filelist passa pelo
+// InsertBlobs, que não reanexa bytes idênticos aos que o white bin já tem.
 func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.ImageImportOptions) (dto.ImageImportFileSummary, error) {
 	opts = normalizeImageImportOptions(opts)
 	summary, err := s.PreviewImportImageNodeBinary(part, ref, path, opts)
@@ -411,35 +415,48 @@ func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.Im
 			variant = v
 		}
 	}
-	candidate, err := os.ReadFile(path)
-	if err != nil {
-		return summary, err
+	// PAR completo: as duas metades são lidas no disco e gravadas juntas nas
+	// entradas homônimas da pasta do nó (o nome do par apontado define o
+	// alvo; o nó dá o índice e a pasta).
+	tablePath, payloadPath, tableRel, payloadRel, perr := importPairForNode(part, refDecoded, path)
+	if perr != nil {
+		return summary, perr
 	}
-	var rel string
-	if ext == ".imgb" {
-		target, terr := imageImportTargetFromRef(part, refDecoded)
-		if terr != nil {
-			return summary, terr
-		}
-		rel = target.payloadRel
-	} else {
-		rel = canonicalImageRel(part, refDecoded)
+	tableRaw, terr := os.ReadFile(tablePath)
+	if terr != nil {
+		return summary, terr
 	}
-	if rel == "" {
+	payloadRaw, perr2 := os.ReadFile(payloadPath)
+	if perr2 != nil {
+		return summary, perr2
+	}
+	if tableRel == "" || payloadRel == "" {
 		return summary, fmt.Errorf("caminho do alvo vazio")
 	}
 	if opts.WriteMods {
-		if err := WriteModsFileVariant(part, variant, rel, candidate); err != nil {
+		if err := WriteModsFileVariant(part, variant, tableRel, tableRaw); err != nil {
+			return summary, err
+		}
+		if err := WriteModsFileVariant(part, variant, payloadRel, payloadRaw); err != nil {
 			return summary, err
 		}
 	}
 	if opts.InsertFilelist {
-		out, ierr := (&filelist.FilelistService{}).InsertBlobs(part, []filelist.InsertItem{{RelPath: rel, Data: candidate, Variant: variant}}, opts.FilelistConflictResolution)
+		out, ierr := (&filelist.FilelistService{}).InsertBlobs(part, []filelist.InsertItem{
+			{RelPath: tableRel, Data: tableRaw, Variant: variant},
+			{RelPath: payloadRel, Data: payloadRaw, Variant: variant},
+		}, opts.FilelistConflictResolution)
 		if ierr != nil {
 			return summary, ierr
 		}
-		if len(out) == 0 || !out[0].Inserted {
-			return summary, fmt.Errorf("não indexado no filelist: %s", rel)
+		for _, o := range out {
+			if !o.Inserted {
+				reason := strings.TrimSpace(o.Reason)
+				if reason == "" {
+					reason = "não indexado no filelist"
+				}
+				return summary, fmt.Errorf("%s: %s", o.RelPath, reason)
+			}
 		}
 	}
 	core.InvalidateCollection(part)

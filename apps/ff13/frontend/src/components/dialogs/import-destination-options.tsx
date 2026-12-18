@@ -15,6 +15,10 @@ import { Label } from '@/components/ui/label';
  * Sozinho, Inserir converte em memória e insere (nada vai para mods/).
  * Sozinho, Converter só grava em mods/. Os dois juntos fazem as duas coisas.
  *
+ * `convertDisabled` (import de binário pronto): não há conversão — o arquivo
+ * já é o binário do jogo — então o checkbox Converter fica desabilitado e o
+ * destino é só Inserir. Quem usa força `write_mods: false` nas opções.
+ *
  * Layout: os checkboxes ficam na HORIZONTAL e a descrição de cada um é um
  * tooltip (`title`) — a legenda longa fica no popover do ícone de ajuda.
  */
@@ -22,12 +26,15 @@ export function ImportDestinationOptions({
   options,
   onChange,
   disabled,
+  /** Binário pronto não tem conversão: desabilita o checkbox Converter. */
+  convertDisabled = false,
   compact = false,
   idPrefix = 'import-dest',
 }: {
   options: dto.ImportDestination;
   onChange: (next: dto.ImportDestination) => void;
   disabled?: boolean;
+  convertDisabled?: boolean;
   /** Versão curta para o dropdown do menu. */
   compact?: boolean;
   /** Prefixo dos ids dos checkboxes (menu e modal podem coexistir). */
@@ -53,6 +60,12 @@ export function ImportDestinationOptions({
         Os dois são independentes: Converter + Inserir grava em <code>mods/</code> e insere no
         filelist. Sem nenhum marcado não há destino.
       </p>
+      {convertDisabled ? (
+        <p className="mt-1 text-muted-foreground">
+          No import de <b>binário pronto</b> não há conversão (o arquivo já é o binário do jogo): só{' '}
+          <b>Inserir</b> está disponível.
+        </p>
+      ) : null}
     </>
   );
 
@@ -66,11 +79,18 @@ export function ImportDestinationOptions({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <div className="flex items-center gap-1.5" title="converte e grava os binários em mods/">
+        <div
+          className="flex items-center gap-1.5"
+          title={
+            convertDisabled
+              ? 'binário pronto não tem conversão — só Inserir'
+              : 'converte e grava os binários em mods/'
+          }
+        >
           <Checkbox
             id={modsId}
-            checked={options.write_mods}
-            disabled={disabled}
+            checked={convertDisabled ? false : options.write_mods}
+            disabled={disabled || convertDisabled}
             onCheckedChange={(checked) => onChange({ ...options, write_mods: checked === true })}
             aria-label="Converter: gravar os binários em mods"
           />
@@ -102,7 +122,11 @@ export function ImportDestinationOptions({
         ) : null}
       </div>
 
-      {none ? <p className="text-xs text-destructive">Marque Converter ou Inserir.</p> : null}
+      {none ? (
+        <p className="text-xs text-destructive">
+          {convertDisabled ? 'Marque Inserir.' : 'Marque Converter ou Inserir.'}
+        </p>
+      ) : null}
     </div>
   );
 }
