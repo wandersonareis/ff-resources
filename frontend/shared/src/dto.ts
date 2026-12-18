@@ -473,12 +473,18 @@ export interface YkdText {
   color3: number;
   mode: number;
   originalWidth: number;
+  originalHeight: number;
+  originalFontSize: number;
   maxWidth: number;
 }
 
 export interface YkdTextPatch {
   blockIndex: number;
   width: number;
+  /** 0 = altura automática; ausente = mantém a atual. */
+  height?: number;
+  /** Só em blocos tipo 5 (px); ausente = mantém a atual. */
+  fontSize?: number;
 }
 
 export interface YkdResourcePatch {

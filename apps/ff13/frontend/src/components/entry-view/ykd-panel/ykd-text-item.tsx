@@ -18,11 +18,13 @@ export function YkdTextItem({
   // A posição vem do BLOCO; a cauda só define a CAIXA (largura/altura/fonte).
   // O pivô é o alinhamento da caixa em relação à posição do bloco.
   const width = Math.max(1, text.width) * zoom;
-  const rawHeight = text.height > 0 ? text.height : Math.max(text.fontSize, 18);
+  const rawHeight =
+    text.height > 0 ? text.height : Math.max(item.blockType === 6 ? 16 : text.fontSize, 18);
   const height = Math.max(8, rawHeight * zoom);
   const left = (item.x - item.pivotX) * zoom;
   const top = (item.y - item.pivotY) * zoom;
-  const fontSize = Math.max(8, Math.min(52, text.fontSize * zoom));
+  const fontPx = item.blockType === 6 ? 16 : text.fontSize;
+  const fontSize = Math.max(8, Math.min(52, fontPx * zoom));
 
   return (
     <button

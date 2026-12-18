@@ -3,7 +3,12 @@ import { useSelector } from '@tanstack/react-store';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
-import { type YkdIsolateMode, type YkdSourceRectDraft, ykdSubtreeOrdinals } from './ykd-model';
+import {
+  type YkdIsolateMode,
+  type YkdSourceRectDraft,
+  type YkdTextDraft,
+  ykdSubtreeOrdinals,
+} from './ykd-model';
 
 /**
  * Estado e efeitos do preview .ykd: zoom/encaixe, seleção de bloco, largura da
@@ -20,7 +25,7 @@ export function useYkdPanel(view: EntryView) {
   const [wireframe, setWireframe] = useState(false);
   const [selectedBlock, setSelectedBlock] = useState<number | null>(null);
   const [hiddenBlocks, setHiddenBlocks] = useState<Set<number>>(() => new Set());
-  const [draftWidth, setDraftWidth] = useState(0);
+  const [textDraft, setTextDraft] = useState<YkdTextDraft | null>(null);
   const [draftRect, setDraftRect] = useState<YkdSourceRectDraft | null>(null);
   const [isolateMode, setIsolateMode] = useState<YkdIsolateMode>('off');
   const [applying, setApplying] = useState(false);
@@ -105,13 +110,28 @@ export function useYkdPanel(view: EntryView) {
       ? null
       : (textItems.find((item) => item.blockIndex === selectedBlock) ?? null);
   const selectedText = selectedTextItem?.text ?? null;
-  const selectedTextWidth = selectedText?.width;
+  const editableFontSize = selectedTextItem?.blockType === 5;
 
-  // Sincroniza o rascunho da largura ao trocar de caixa ou após aplicar.
+  // Sincroniza o rascunho (largura/altura/fonte) ao trocar de caixa ou após aplicar.
   useEffect(() => {
-    if (selectedBlock === null) return;
-    if (selectedTextWidth !== undefined) setDraftWidth(selectedTextWidth);
-  }, [selectedBlock, selectedTextWidth]);
+    if (!selectedText) {
+      setTextDraft(null);
+      return;
+    }
+    setTextDraft({
+      width: selectedText.width,
+      height: Math.max(selectedText.height, 0),
+      fontSize: selectedText.fontSize,
+    });
+  }, [selectedText]);
+
+  const textDirty = Boolean(
+    selectedText &&
+      textDraft &&
+      (textDraft.width !== selectedText.width ||
+        textDraft.height !== Math.max(selectedText.height, 0) ||
+        (editableFontSize && textDraft.fontSize !== selectedText.fontSize)),
+  );
 
   const spriteItems = useMemo(
     () => (screen?.items ?? []).filter((item) => item.kind === 'sprite'),
@@ -168,22 +188,55 @@ export function useYkdPanel(view: EntryView) {
   const zoomBy = (delta: number) =>
     setZoom((current) => Math.max(0.15, Math.min(2, Number((current + delta).toFixed(2)))));
 
-  const applyWidth = async (): Promise<void> => {
-    if (selectedBlock === null || !selectedText) return;
-    const width = Math.round(draftWidth);
+  const applyText = async (): Promise<void> => {
+    if (selectedBlock === null || !selectedText || !textDraft) return;
+    const width = Math.round(textDraft.width);
+    const height = Math.round(textDraft.height);
+    const fontSize = Math.round(textDraft.fontSize);
     if (!Number.isFinite(width) || width < 1 || width > selectedText.maxWidth) {
       toast.error(`A largura deve ficar entre 1 e ${selectedText.maxWidth}px.`);
       return;
     }
+    if (!Number.isFinite(height) || height < 0 || height > 720) {
+      toast.error('A altura deve ficar entre 0 (auto) e 720px.');
+      return;
+    }
+    const heightChanged = height !== Math.max(selectedText.height, 0);
+    const fontChanged = editableFontSize && fontSize !== selectedText.fontSize;
+    if (fontChanged && (!Number.isFinite(fontSize) || fontSize < 4 || fontSize > 128)) {
+      toast.error('O tamanho da fonte deve ficar entre 4 e 128px.');
+      return;
+    }
+    const values: { width: number; height?: number; fontSize?: number } = { width };
+    if (heightChanged) values.height = height;
+    if (fontChanged) values.fontSize = fontSize;
     setApplying(true);
     try {
-      await view.actions.applyYkdText(selectedBlock, { width });
-      toast.success(`Largura da caixa atualizada para ${width}px (gravado em mods/).`);
+      await view.actions.applyYkdText(selectedBlock, values);
+      toast.success('Caixa de texto atualizada (gravado em mods/).');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     } finally {
       setApplying(false);
     }
+  };
+
+  const discardText = (): void => {
+    if (!selectedText) return;
+    setTextDraft({
+      width: selectedText.width,
+      height: Math.max(selectedText.height, 0),
+      fontSize: selectedText.fontSize,
+    });
+  };
+
+  const restoreTextOriginal = (): void => {
+    if (!selectedText) return;
+    setTextDraft({
+      width: selectedText.originalWidth,
+      height: Math.max(selectedText.originalHeight, 0),
+      fontSize: selectedText.originalFontSize,
+    });
   };
 
   const selectSibling = (ref: string): void => {
@@ -231,8 +284,10 @@ export function useYkdPanel(view: EntryView) {
     isolateMode,
     toggleIsolate,
     blockPositions,
-    draftWidth,
-    setDraftWidth,
+    textDraft,
+    setTextDraft,
+    editableFontSize,
+    textDirty,
     applying,
     wrapRef,
     fit: fitCanvas,
@@ -245,7 +300,9 @@ export function useYkdPanel(view: EntryView) {
     setDraftRect,
     applySourceRect,
     zoomBy,
-    applyWidth,
+    applyText,
+    discardText,
+    restoreTextOriginal,
     selectSibling,
   };
 }

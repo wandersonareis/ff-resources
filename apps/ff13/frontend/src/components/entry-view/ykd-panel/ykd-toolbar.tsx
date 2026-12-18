@@ -17,7 +17,11 @@ export function YkdToolbar({
   onZoomBy,
   onFit,
   onSelectSibling,
+  mode,
+  onModeChange,
 }: {
+  mode: 'screen' | 'atlas';
+  onModeChange: (mode: 'screen' | 'atlas') => void;
   entryLabel: string;
   entryId: string;
   screen: YkdScreen;
@@ -48,6 +52,25 @@ export function YkdToolbar({
         </span>
       </div>
 
+      <div className="flex items-center gap-1 rounded-md border border-border p-0.5">
+        <Button
+          size="sm"
+          variant={mode === 'screen' ? 'default' : 'ghost'}
+          className="h-7 px-2 text-xs"
+          onClick={() => onModeChange('screen')}
+        >
+          Tela
+        </Button>
+        <Button
+          size="sm"
+          variant={mode === 'atlas' ? 'default' : 'ghost'}
+          className="h-7 px-2 text-xs"
+          onClick={() => onModeChange('atlas')}
+        >
+          Atlas
+        </Button>
+      </div>
+
       {screen.siblings && screen.siblings.length > 1 ? (
         <select
           value={entryId}
@@ -63,62 +86,66 @@ export function YkdToolbar({
         </select>
       ) : null}
 
-      <label className="flex cursor-pointer items-center gap-1 text-xs">
-        <input
-          type="checkbox"
-          checked={wireframe}
-          onChange={(event) => onWireframeChange(event.target.checked)}
-        />
-        wireframe
-      </label>
-      <label className="flex cursor-pointer items-center gap-1 text-xs">
-        <input
-          type="checkbox"
-          checked={usePivot}
-          onChange={(event) => onUsePivotChange(event.target.checked)}
-        />
-        pivô
-      </label>
-      <label className="flex cursor-pointer items-center gap-1 text-xs">
-        <input
-          type="checkbox"
-          checked={showIds}
-          onChange={(event) => onShowIdsChange(event.target.checked)}
-        />
-        IDs
-      </label>
+      {mode === 'screen' ? (
+        <>
+          <label className="flex cursor-pointer items-center gap-1 text-xs">
+            <input
+              type="checkbox"
+              checked={wireframe}
+              onChange={(event) => onWireframeChange(event.target.checked)}
+            />
+            wireframe
+          </label>
+          <label className="flex cursor-pointer items-center gap-1 text-xs">
+            <input
+              type="checkbox"
+              checked={usePivot}
+              onChange={(event) => onUsePivotChange(event.target.checked)}
+            />
+            pivô
+          </label>
+          <label className="flex cursor-pointer items-center gap-1 text-xs">
+            <input
+              type="checkbox"
+              checked={showIds}
+              onChange={(event) => onShowIdsChange(event.target.checked)}
+            />
+            IDs
+          </label>
 
-      <div className="flex items-center gap-1">
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-7"
-          title="Diminuir zoom"
-          onClick={() => onZoomBy(-0.1)}
-        >
-          <Minus size={16} />
-        </Button>
-        <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="size-7"
-          title="Aumentar zoom"
-          onClick={() => onZoomBy(0.1)}
-        >
-          <Plus size={16} />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7 gap-1 px-2 text-xs"
-          title="Encaixar a tela no painel"
-          onClick={onFit}
-        >
-          <Maximize2 size={14} />
-          Encaixar
-        </Button>
-      </div>
+          <div className="flex items-center gap-1">
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7"
+              title="Diminuir zoom"
+              onClick={() => onZoomBy(-0.1)}
+            >
+              <Minus size={16} />
+            </Button>
+            <span className="w-12 text-center text-xs tabular-nums">{Math.round(zoom * 100)}%</span>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="size-7"
+              title="Aumentar zoom"
+              onClick={() => onZoomBy(0.1)}
+            >
+              <Plus size={16} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 gap-1 px-2 text-xs"
+              title="Encaixar a tela no painel"
+              onClick={onFit}
+            >
+              <Maximize2 size={14} />
+              Encaixar
+            </Button>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

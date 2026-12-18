@@ -35,6 +35,13 @@ export function bgraToCss(value: number | undefined): string | null {
   return `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
 }
 
+/** Rascunho da caixa de texto: Width/Height (0=auto) e FontSize (type 5). */
+export interface YkdTextDraft {
+  width: number;
+  height: number;
+  fontSize: number;
+}
+
 /** Rascunho do retângulo de corte (SourceX/Y/W/H) de um sprite .ykd. */
 export interface YkdSourceRectDraft {
   sourceX: number;
@@ -73,7 +80,8 @@ export function ykdBlockLabel(
 ): string {
   let base: string;
   if (block.text) {
-    base = `texto ${block.text.width}×${block.text.height > 0 ? block.text.height : 'auto'} · ${block.text.fontSize}px`;
+    const font = block.type === 6 ? `estilo ${block.text.fontSize}` : `${block.text.fontSize}px`;
+    base = `texto ${block.text.width}×${block.text.height > 0 ? block.text.height : 'auto'} · ${font}`;
   } else {
     const indexes = block.resourceIndexes ?? [];
     if (indexes.length > 0) {

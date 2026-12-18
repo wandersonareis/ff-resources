@@ -27,6 +27,19 @@ o layout sem as texturas. O checkbox **pivô** alterna o uso do pivô no
 posicionamento dos sprites (as caixas de texto sempre usam o pivô como
 alinhamento).
 
+A aba **Atlas** (ao lado de **Tela**) mostra cada atlas resolvido (agrupado por
+textura) com todos os recortes editáveis `Fragment`/`Extra` desenhados nas
+coordenadas reais, uma lista ordenada por Y→X e o editor do retângulo
+selecionado (arrastar/alças/campos X/Y/L/A com clamp dentro da textura, zoom
+até 500%). Aplicar em lote grava cada recurso alterado em `mods/` via
+`ApplyYkdResourceSource` e recarrega. A área do retângulo é o recorte da área
+útil do fragmento na textura; alterar X/Y/L/A não altera o tamanho/posição
+exibidos.
+
+O card **Caixa de texto** edita Largura, Altura (0 = automática) e, em blocos
+tipo 5, o Tamanho da fonte em px (tipo 6 guarda um ID/estilo nesse campo, que
+fica fixo). Tudo in-place no mesmo endpoint `ApplyYkdText`.
+
 A sidebar de blocos é uma árvore agrupada pela cadeia `parent`, com rótulo
 derivado dos dados (nome da textura + retângulo + dimensões, e a posição na
 tela) — o `.ykd` não traz nomes semânticos nem o conteúdo dos textos. Os

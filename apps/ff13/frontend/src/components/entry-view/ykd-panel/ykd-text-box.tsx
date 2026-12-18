@@ -1,77 +1,126 @@
 import type { YkdText } from '@ff-resources/ui/dto';
+import type { ChangeEvent } from 'react';
 import { Button } from '@/components/ui/button';
+import type { YkdTextDraft } from './ykd-model';
 
 export function YkdTextBox({
   selectedBlock,
   selectedText,
-  draftWidth,
-  setDraftWidth,
+  editableFontSize,
+  draft,
+  setDraft,
+  dirty,
   applying,
-  applyWidth,
+  applyText,
+  discardText,
+  restoreOriginal,
 }: {
   selectedBlock: number | null;
   selectedText: YkdText | null;
-  draftWidth: number;
-  setDraftWidth: (value: number) => void;
+  editableFontSize: boolean;
+  draft: YkdTextDraft | null;
+  setDraft: (draft: YkdTextDraft) => void;
+  dirty: boolean;
   applying: boolean;
-  applyWidth: () => Promise<void>;
+  applyText: () => Promise<void>;
+  discardText: () => void;
+  restoreOriginal: () => void;
 }) {
-  if (!selectedText) {
+  if (!selectedText || !draft) {
     return (
       <p className="text-muted-foreground text-[11px]">
-        Clique numa caixa de texto (tracejada) para ajustar a largura.
+        Clique numa caixa de texto (tracejada) para ajustar largura, altura e fonte.
       </p>
     );
   }
 
+  const field = (key: keyof YkdTextDraft) => ({
+    value: draft[key],
+    onChange: (event: ChangeEvent<HTMLInputElement>) =>
+      setDraft({ ...draft, [key]: Number(event.target.value) }),
+  });
+
   return (
     <section className="rounded-md border p-2">
-      <h3 className="mb-1 font-medium">Caixa de texto</h3>
+      <h3 className="mb-1 font-medium">Caixa de texto — exibição</h3>
       <p className="text-muted-foreground mb-2 leading-4">
-        bloco #{selectedBlock} · {selectedText.fontSize}px · altura{' '}
-        {selectedText.height > 0 ? `${selectedText.height}px` : 'auto'} · flags {selectedText.flags}
+        bloco #{selectedBlock} · flags {selectedText.flags} ·{' '}
+        {editableFontSize ? `${selectedText.fontSize}px` : `estilo ${selectedText.fontSize}`}
       </p>
-      <label className="flex items-center gap-2">
-        <span className="w-14">Largura</span>
-        <input
-          type="number"
-          min={1}
-          max={selectedText.maxWidth}
-          value={draftWidth}
-          aria-label="Largura da caixa de texto"
-          onChange={(event) => setDraftWidth(Number(event.target.value))}
-          className="w-20 rounded border bg-background px-1 py-0.5 text-xs tabular-nums"
-        />
-        <span className="opacity-60">máx. {selectedText.maxWidth}</span>
-      </label>
-      <input
-        type="range"
-        min={1}
-        max={selectedText.maxWidth}
-        value={Math.min(Math.max(draftWidth, 1), selectedText.maxWidth)}
-        onChange={(event) => setDraftWidth(Number(event.target.value))}
-        className="mt-1 w-full"
-      />
-      <div className="mt-1 flex items-center gap-2">
+      <div className="grid grid-cols-3 gap-1">
+        <label className="flex flex-col gap-0.5">
+          <span>Largura</span>
+          <input
+            type="number"
+            min={1}
+            max={selectedText.maxWidth}
+            aria-label="Largura da caixa de texto"
+            {...field('width')}
+            className="w-full rounded border bg-background px-1 py-0.5 text-xs tabular-nums"
+          />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span>Altura (0=auto)</span>
+          <input
+            type="number"
+            min={0}
+            max={720}
+            aria-label="Altura da caixa de texto"
+            {...field('height')}
+            className="w-full rounded border bg-background px-1 py-0.5 text-xs tabular-nums"
+          />
+        </label>
+        {editableFontSize ? (
+          <label className="flex flex-col gap-0.5">
+            <span>Fonte px</span>
+            <input
+              type="number"
+              min={4}
+              max={128}
+              aria-label="Tamanho da fonte"
+              {...field('fontSize')}
+              className="w-full rounded border bg-background px-1 py-0.5 text-xs tabular-nums"
+            />
+          </label>
+        ) : (
+          <label className="flex flex-col gap-0.5">
+            <span>Estilo</span>
+            <input
+              type="text"
+              readOnly
+              value={selectedText.fontSize}
+              aria-label="Estilo da fonte (fixo)"
+              className="w-full rounded border bg-muted px-1 py-0.5 text-xs opacity-70"
+            />
+          </label>
+        )}
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <Button
           size="sm"
           className="h-7 px-2 text-xs"
-          disabled={applying || Math.round(draftWidth) === selectedText.width}
-          onClick={() => void applyWidth()}
+          disabled={applying || !dirty}
+          onClick={() => void applyText()}
         >
           {applying ? 'Gravando…' : 'Aplicar'}
         </Button>
+        <button type="button" className="text-[11px] underline opacity-70" onClick={discardText}>
+          descartar
+        </button>
         <button
           type="button"
           className="text-[11px] underline opacity-70"
-          onClick={() => setDraftWidth(selectedText.originalWidth)}
+          onClick={restoreOriginal}
         >
-          restaurar
+          restaurar original
         </button>
       </div>
       <p className="mt-1 text-[10px] leading-3 opacity-60">
-        original {selectedText.originalWidth}px · atual {selectedText.width}px · teto 2× (ou +64 px)
-        e borda direita da tela
+        Largura/altura mudam a caixa exibida; fonte (tipo 5) muda os glifos. O recorte de imagem é
+        na aba Atlas. Original {selectedText.originalWidth}×
+        {selectedText.originalHeight > 0 ? selectedText.originalHeight : 'auto'} ·{' '}
+        {selectedText.originalFontSize}
+        {editableFontSize ? 'px' : ' (estilo)'} · largura máx. {selectedText.maxWidth}px.
       </p>
     </section>
   );

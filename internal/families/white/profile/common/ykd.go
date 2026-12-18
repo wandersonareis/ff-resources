@@ -130,21 +130,28 @@ type YkdText struct {
 	Color2   int32 `json:"color2"`
 	Color3   int32 `json:"color3"`
 	Mode     int32 `json:"mode"`
-	// OriginalWidth é a largura PRISTINE (data/), base do teto e do botão
-	// "restaurar". Pode diferir de Width quando já existe mod salvo.
-	OriginalWidth int32 `json:"originalWidth"`
+	// OriginalWidth/OriginalHeight/OriginalFontSize são os valores PRISTINE
+	// (data/, sem mods) da caixa. O botão "restaurar" volta a eles. Podem
+	// diferir dos atuais quando já existe mod salvo.
+	OriginalWidth    int32 `json:"originalWidth"`
+	OriginalHeight   int32 `json:"originalHeight"`
+	OriginalFontSize int32 `json:"originalFontSize"`
 	// MaxWidth é o teto seguro para esta caixa: 2× a largura ORIGINAL (ou
 	// original+64 em caixas pequenas), nunca além da borda direita da tela.
 	MaxWidth int32 `json:"maxWidth"`
 }
 
-// YkdTextPatch é a edição da LARGURA de uma caixa de texto. Só a largura é
-// alterada: altura/fonte/flags/posição ficam como no arquivo original.
+// YkdTextPatch é a edição de uma caixa de texto. Width é sempre enviado;
+// Height e FontSize são opcionais (0/ausente = não altera). Height 0 = altura
+// automática pela fonte; FontSize só se aplica a blocos tipo 5 (tamanho em px)
+// — em tipo 6 o campo é o ID/estilo da fonte, não pixels.
 // BlockIndex é o ORDINAL do bloco no arquivo (o índice da lista de blocos,
 // não o `Index` do nó).
 type YkdTextPatch struct {
-	BlockIndex int   `json:"blockIndex"`
-	Width      int32 `json:"width"`
+	BlockIndex int    `json:"blockIndex"`
+	Width      int32  `json:"width"`
+	Height     *int32 `json:"height,omitempty"`
+	FontSize   *int32 `json:"fontSize,omitempty"`
 }
 
 // YkdResourcePatch é a edição do retângulo de corte de um recurso de sprite.

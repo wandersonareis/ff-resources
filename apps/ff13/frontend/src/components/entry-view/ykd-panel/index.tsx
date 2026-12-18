@@ -1,6 +1,8 @@
 'use client';
 
+import { useState } from 'react';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
+import { YkdAtlasView } from './atlas/ykd-atlas-view';
 import { useYkdPanel } from './use-ykd-panel';
 import { YkdBlocksList } from './ykd-blocks-list';
 import { YkdDrawItem } from './ykd-draw-item';
@@ -20,6 +22,7 @@ import { YkdToolbar } from './ykd-toolbar';
  */
 export function YkdPanel({ view }: { view: EntryView }) {
   const panel = useYkdPanel(view);
+  const [mode, setMode] = useState<'screen' | 'atlas'>('screen');
   const { entry, screen } = panel;
 
   if (!entry) return null;
@@ -49,73 +52,83 @@ export function YkdPanel({ view }: { view: EntryView }) {
         onZoomBy={panel.zoomBy}
         onFit={panel.fit}
         onSelectSibling={panel.selectSibling}
+        mode={mode}
+        onModeChange={setMode}
       />
 
-      <div className="flex min-h-0 flex-1 gap-3">
-        <div
-          ref={panel.wrapRef}
-          className="relative min-w-0 flex-1 overflow-auto rounded-md border bg-muted/40 p-4"
-        >
+      {mode === 'atlas' ? (
+        <YkdAtlasView view={view} screen={screen} />
+      ) : (
+        <div className="flex min-h-0 flex-1 gap-3">
           <div
-            style={{
-              width: canvasWidth,
-              height: canvasHeight,
-              position: 'relative',
-              overflow: 'hidden',
-              background:
-                'repeating-conic-gradient(#17171d 0% 25%, #101015 0% 50%) 50% / 24px 24px',
-            }}
+            ref={panel.wrapRef}
+            className="relative min-w-0 flex-1 overflow-auto rounded-md border bg-muted/40 p-4"
           >
-            {items.map((item) => (
-              <YkdDrawItem
-                key={`${item.blockIndex}:${item.resourceIndex}:${item.texture ?? ''}:${item.rotation}`}
-                item={item}
-                screen={screen}
-                resources={panel.resources}
-                zoom={panel.zoom}
-                usePivot={panel.usePivot}
-                showId={panel.showIds}
-                wireframe={panel.wireframe}
-                selected={panel.selectedBlock !== null && item.blockIndex === panel.selectedBlock}
-                hidden={panel.hiddenBlocks.has(item.blockIndex)}
-                onSelect={(blockIndex) => panel.selectBlock(blockIndex)}
-              />
-            ))}
+            <div
+              style={{
+                width: canvasWidth,
+                height: canvasHeight,
+                position: 'relative',
+                overflow: 'hidden',
+                background:
+                  'repeating-conic-gradient(#17171d 0% 25%, #101015 0% 50%) 50% / 24px 24px',
+              }}
+            >
+              {items.map((item) => (
+                <YkdDrawItem
+                  key={`${item.blockIndex}:${item.resourceIndex}:${item.texture ?? ''}:${item.rotation}`}
+                  item={item}
+                  screen={screen}
+                  resources={panel.resources}
+                  zoom={panel.zoom}
+                  usePivot={panel.usePivot}
+                  showId={panel.showIds}
+                  wireframe={panel.wireframe}
+                  selected={panel.selectedBlock !== null && item.blockIndex === panel.selectedBlock}
+                  hidden={panel.hiddenBlocks.has(item.blockIndex)}
+                  onSelect={(blockIndex) => panel.selectBlock(blockIndex)}
+                />
+              ))}
+            </div>
           </div>
-        </div>
 
-        <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto border-l pl-3 text-xs">
-          <YkdTextBox
-            selectedBlock={panel.selectedBlock}
-            selectedText={panel.selectedText}
-            draftWidth={panel.draftWidth}
-            setDraftWidth={panel.setDraftWidth}
-            applying={panel.applying}
-            applyWidth={panel.applyWidth}
-          />
-          <YkdSpriteBox
-            item={panel.selectedSpriteItem}
-            texture={panel.spriteTexture}
-            draft={panel.draftRect}
-            setDraft={panel.setDraftRect}
-            applying={panel.applying}
-            applySourceRect={panel.applySourceRect}
-          />
-          <YkdMissingTextures missing={missing} />
-          <YkdBlocksList
-            blocks={blocks}
-            resources={panel.resources}
-            positions={panel.blockPositions}
-            selectedBlock={panel.selectedBlock}
-            hiddenBlocks={panel.hiddenBlocks}
-            isolateMode={panel.isolateMode}
-            onToggleSelect={(index) => panel.selectBlock(index)}
-            onToggleHidden={panel.toggleHidden}
-            onShowAll={panel.showAllHidden}
-            onIsolate={panel.toggleIsolate}
-          />
-        </aside>
-      </div>
+          <aside className="flex w-72 shrink-0 flex-col gap-3 overflow-auto border-l pl-3 text-xs">
+            <YkdTextBox
+              selectedBlock={panel.selectedBlock}
+              selectedText={panel.selectedText}
+              editableFontSize={panel.editableFontSize}
+              draft={panel.textDraft}
+              setDraft={panel.setTextDraft}
+              dirty={panel.textDirty}
+              applying={panel.applying}
+              applyText={panel.applyText}
+              discardText={panel.discardText}
+              restoreOriginal={panel.restoreTextOriginal}
+            />
+            <YkdSpriteBox
+              item={panel.selectedSpriteItem}
+              texture={panel.spriteTexture}
+              draft={panel.draftRect}
+              setDraft={panel.setDraftRect}
+              applying={panel.applying}
+              applySourceRect={panel.applySourceRect}
+            />
+            <YkdMissingTextures missing={missing} />
+            <YkdBlocksList
+              blocks={blocks}
+              resources={panel.resources}
+              positions={panel.blockPositions}
+              selectedBlock={panel.selectedBlock}
+              hiddenBlocks={panel.hiddenBlocks}
+              isolateMode={panel.isolateMode}
+              onToggleSelect={(index) => panel.selectBlock(index)}
+              onToggleHidden={panel.toggleHidden}
+              onShowAll={panel.showAllHidden}
+              onIsolate={panel.toggleIsolate}
+            />
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

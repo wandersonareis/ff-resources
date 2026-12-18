@@ -30,6 +30,11 @@ import (
 const (
 	ykdCanvasWidth  = 1280
 	ykdCanvasHeight = 720
+
+	// Faixa aceita para o tamanho de fonte (px) de blocos tipo 5. Blocos
+	// tipo 6 guardam ID/estilo nesse campo, não pixels (ver ApplyYkdText).
+	ykdMinFontSize = 4
+	ykdMaxFontSize = 128
 )
 
 type ykdTextureLocation struct {
@@ -84,7 +89,7 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 	}
 
 	recordName, recordExt := core.SplitImageRecordKey(r.Entry)
-	pristineWidths := ykdPristineTextWidths(part, table.Rel, recordName, recordExt)
+	pristine := ykdPristineTextParams(part, table.Rel, recordName, recordExt)
 
 	screen := common.YkdScreen{
 		CanvasWidth:  ykdCanvasWidth,
@@ -238,9 +243,12 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 				continue
 			}
 			text := block.Tail.Text
-			originalWidth := text.Width
-			if width, ok := pristineWidths[i]; ok {
-				originalWidth = width
+			originalWidth, originalHeight, originalFontSize :=
+				text.Width, text.Height, text.FontSize
+			if params, ok := pristine[i]; ok {
+				originalWidth = params.Width
+				originalHeight = params.Height
+				originalFontSize = params.FontSize
 			}
 			maxWidth := ykdMaxTextWidth(originalWidth, text.Width, world.X-block.Pivot[0])
 			screen.Items = append(screen.Items, common.YkdItem{
@@ -256,16 +264,18 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 				PivotX:     block.Pivot[0],
 				PivotY:     block.Pivot[1],
 				Text: &common.YkdText{
-					Width:         text.Width,
-					Height:        text.Height,
-					FontSize:      text.FontSize,
-					Flags:         text.Flags,
-					Color1:        text.Color1,
-					Color2:        text.Color2,
-					Color3:        text.Color3,
-					Mode:          text.Mode,
-					OriginalWidth: originalWidth,
-					MaxWidth:      maxWidth,
+					Width:            text.Width,
+					Height:           text.Height,
+					FontSize:         text.FontSize,
+					Flags:            text.Flags,
+					Color1:           text.Color1,
+					Color2:           text.Color2,
+					Color3:           text.Color3,
+					Mode:             text.Mode,
+					OriginalWidth:    originalWidth,
+					OriginalHeight:   originalHeight,
+					OriginalFontSize: originalFontSize,
+					MaxWidth:         maxWidth,
 				},
 			})
 			screen.Stats.TextNodes++
@@ -293,12 +303,14 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 	return screen, nil
 }
 
-// ApplyYkdText edita uma caixa de texto (largura, altura, fonte, flags,
-// posição e pivô) e grava o container em mods/partN. A edição é in-place:
-// os campos têm tamanho fixo, então offsets e tamanhos do WPD não mudam.
+// ApplyYkdText edita uma caixa de texto (Width, Height e FontSize de bloco
+// tipo 5) e grava o container em mods/partN. A edição é in-place: os campos
+// têm tamanho fixo, então offsets e tamanhos do WPD não mudam.
 //
-// Este é o ajuste "de tamanho onde o texto vai": aumentar Width permite mais
-// caracteres; Height/FontSize/Flags controlam a caixa e o modo de exibição.
+// Width/Height controlam a caixa exibida; em blocos tipo 5 FontSize é o
+// tamanho do glifo em px. Em blocos tipo 6 o campo equivalente é um ID/estilo
+// de fonte (não pixels), então FontSize é recusado para eles. Flags, cores e
+// posição/pivô não são editados aqui.
 func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (screen common.YkdScreen, retErr error) {
 	part = config.NormalizePart(part)
 	op := logging.StartLongOperation("image.quads.apply", core.TextOperationFields(part, "ykd", "ykd", "text", nil))
@@ -332,7 +344,7 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 	}
 	text := block.Tail.Text
 
-	if text.ByteOffset+16+4 > len(data) {
+	if text.ByteOffset+16+12 > len(data) {
 		return common.YkdScreen{}, fmt.Errorf("ykd: campos fora do registro")
 	}
 
@@ -342,17 +354,41 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 	}
 	world := ykdWorldOf(block, byIndex)
 	recordName, recordExt := core.SplitImageRecordKey(r.Entry)
-	pristineWidths := ykdPristineTextWidths(part, ctx.Rel, recordName, recordExt)
+	pristine := ykdPristineTextParams(part, ctx.Rel, recordName, recordExt)
 	originalWidth := text.Width
-	if width, ok := pristineWidths[patch.BlockIndex]; ok {
-		originalWidth = width
+	if params, ok := pristine[patch.BlockIndex]; ok {
+		originalWidth = params.Width
 	}
 	maxWidth := ykdMaxTextWidth(originalWidth, text.Width, world.X-block.Pivot[0])
 	if patch.Width < 1 || patch.Width > maxWidth {
 		return common.YkdScreen{}, fmt.Errorf("ykd: largura %d fora do limite seguro (1..%d)", patch.Width, maxWidth)
 	}
+	if patch.Height != nil {
+		if *patch.Height < 0 || *patch.Height > ykdCanvasHeight {
+			return common.YkdScreen{}, fmt.Errorf(
+				"ykd: altura %d fora do intervalo permitido (0..%d)", *patch.Height, ykdCanvasHeight)
+		}
+	}
+	if patch.FontSize != nil {
+		if block.Type != 5 {
+			return common.YkdScreen{}, fmt.Errorf(
+				"ykd: o bloco %d é tipo %d (o campo de fonte é um ID/estilo, não px)",
+				patch.BlockIndex, block.Type)
+		}
+		if *patch.FontSize < ykdMinFontSize || *patch.FontSize > ykdMaxFontSize {
+			return common.YkdScreen{}, fmt.Errorf(
+				"ykd: fonte %d fora do intervalo permitido (%d..%d px)",
+				*patch.FontSize, ykdMinFontSize, ykdMaxFontSize)
+		}
+	}
 
 	putI32(data, text.ByteOffset+16, patch.Width)
+	if patch.Height != nil {
+		putI32(data, text.ByteOffset+20, *patch.Height)
+	}
+	if patch.FontSize != nil {
+		putI32(data, text.ByteOffset+24, *patch.FontSize)
+	}
 
 	// Revalida o registro antes de gravar.
 	if _, err := ykd.Parse(data); err != nil {
@@ -510,10 +546,18 @@ func putI32(data []byte, offset int, value int32) {
 	binary.LittleEndian.PutUint32(data[offset:offset+4], uint32(value))
 }
 
-// ykdPristineTextWidths lê as larguras ORIGINAIS (data/, sem mods) das caixas
-// de texto do mesmo registro. É a base estável do limite de crescimento: um
-// mod salvo não aumenta o teto, então não dá para crescer indefinidamente.
-func ykdPristineTextWidths(part, tableRel, recordName, recordExt string) map[int]int32 {
+// ykdPristineText são os parâmetros ORIGINAIS (data/, sem mods) de uma caixa
+// de texto do mesmo registro. É a base estável do limite de crescimento (um
+// mod salvo não aumenta o teto) e do botão "restaurar".
+type ykdPristineText struct {
+	Width    int32
+	Height   int32
+	FontSize int32
+}
+
+// ykdPristineTextParams lê os valores originais das caixas de texto do mesmo
+// registro no container pristine (data/, sem mods).
+func ykdPristineTextParams(part, tableRel, recordName, recordExt string) map[int]ykdPristineText {
 	if tableRel == "" || recordName == "" {
 		return nil
 	}
@@ -542,13 +586,17 @@ func ykdPristineTextWidths(part, tableRel, recordName, recordExt string) map[int
 		if perr != nil {
 			return nil
 		}
-		widths := make(map[int]int32)
+		params := make(map[int]ykdPristineText)
 		for i := range file.Blocks {
 			if text := file.Blocks[i].Tail.Text; text != nil {
-				widths[i] = text.Width
+				params[i] = ykdPristineText{
+					Width:    text.Width,
+					Height:   text.Height,
+					FontSize: text.FontSize,
+				}
 			}
 		}
-		return widths
+		return params
 	}
 	return nil
 }
