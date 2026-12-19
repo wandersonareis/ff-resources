@@ -100,3 +100,26 @@ export function filelistLeafLabel(node: FilelistNode): string {
 export function filelistOpaqueLabel(node: FilelistNode): string {
   return lowerName(node.name);
 }
+
+/**
+ * XGR placeholder do jogo: `title0`/`title1` COM sufixo de idioma
+ * (`title0_us.win32.xgr`, `title1_jp.win32.xgr`…). O jogo guarda o conteúdo no
+ * arquivo SEM idioma; as variantes por idioma são WPDs válidos sem registros
+ * (confirmado em gui/resident das três parts: as variantes voltam 0 nodes sem
+ * erro, o neutro lista os registros).
+ *
+ * A listagem do filelist não lê container (decisão de design do backend), então
+ * a linha inerte é identificada pelo NOME — o mesmo contrato vale para a árvore
+ * /data, onde o placeholder do idioma padrão também aparece. Sufixos parecidos
+ * que NÃO são placeholder (`system_ch.win32.xgr`, conteudista) ficam de fora.
+ */
+const PLACEHOLDER_XGR_PATTERN =
+  /^title[01]_(us|en|jp|ja|gr|fr|de|it|sp|ru|kr|ck|ch|cn|uk)\.[a-z0-9]+\.xgr$/i;
+
+export function isPlaceholderXgrName(name: string): boolean {
+  return PLACEHOLDER_XGR_PATTERN.test(name);
+}
+
+/** Tooltip (e aviso de clique) da linha placeholder. */
+export const PLACEHOLDER_HINT =
+  'Container vazio (placeholder do jogo) — o conteúdo real está no arquivo sem sufixo de idioma.';

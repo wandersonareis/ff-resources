@@ -60,6 +60,14 @@ export interface SideNode {
   imageRef?: string;
   /** Nó expansível de container de imagem. */
   imageContainer?: boolean;
+  /**
+   * Placeholder vazio do jogo (FF13: `title0_us.win32.xgr` e as variantes por
+   * idioma — WPDs válidos SEM registros; o conteúdo real está no arquivo sem
+   * sufixo de idioma). A linha fica inerte: sem chevron (não é container com
+   * registros) e sem checkbox (nada a extrair); o clique explica em vez de
+   * colapsar em silêncio. O menu de contexto (imageRef) continua valendo.
+   */
+  placeholder?: boolean;
   /** Nó de imagem (ícone e painel). */
   image?: boolean;
   /** Operação destrutiva (delete) indisponível nesta fonte somente leitura. */

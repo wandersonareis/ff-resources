@@ -17,6 +17,8 @@ import {
   isFilelistImageContainer,
   isFilelistImageLeaf,
   isFilelistTextLeaf,
+  isPlaceholderXgrName,
+  PLACEHOLDER_HINT,
 } from './filelist-entry';
 
 /**
@@ -134,7 +136,10 @@ export function buildFilelistRoots(roots: FilelistRoot[], part: PartUi): SideNod
  *   abre a unidade de texto (o rótulo é o nome do arquivo, com a extensão);
  * - arquivo fora do escopo → folha "fora do escopo" (nada é decodificado);
  * - índice embutido (kind "index") → folha expansível, com o rótulo de
- *   filelist (nome sem extensão + idioma).
+ *   filelist (nome sem extensão + idioma);
+ * - XGR placeholder por idioma (title0_us.win32.xgr…) → container INERTE: sem
+ *   chevron/checkbox (WPD sem registros; a regra é pelo nome — a listagem não
+ *   lê container), com tooltip e aviso no clique.
  *
  * A folha de texto (que entry ela abre, com que idioma e como se chama) é do
  * `filelist-entry` — aqui só mora a MONTAGEM da árvore.
@@ -186,6 +191,12 @@ export function buildFilelistChildren(
     // Container de IMAGEM (sem unidade de texto): id de container, que é o
     // que o menu de contexto usa para extrair/deletar a tabela.
     const isImageContainerNode = imageContainer && !entry;
+    // Placeholder vazio do jogo (title0_us.win32.xgr e variantes por idioma):
+    // WPD válido SEM registros — a linha fica inerte (sem chevron/checkbox,
+    // pois não é container com registros). A listagem não lê container, então
+    // a regra é pelo NOME (isPlaceholderXgrName); imageRef/imagem continuam no
+    // nó para o menu de contexto (extrair/deletar/importar).
+    const placeholder = imageContainer && !nested && !entry && isPlaceholderXgrName(node.name);
     out.push({
       id: isImageContainerNode
         ? `imagecontainer:${node.imageRef ?? node.path}`
@@ -198,6 +209,8 @@ export function buildFilelistChildren(
       type: isImageContainerNode ? 'folder' : 'file',
       // Só formatos CONHECIDOS têm seleção: texto (kind da unidade), imagem
       // e container de imagem. Arquivo fora do escopo não tem kind/entry.
+      // O placeholder fica de fora da SELEÇÃO (não há registros a extrair),
+      // mas mantém o kind para o menu de contexto.
       kind: entry?.kind ?? (imageContainer || imageLeaf ? 'images' : undefined),
       filelist: true,
       filelistRoot: root,
@@ -206,7 +219,9 @@ export function buildFilelistChildren(
       entry,
       unsupported: !nested && !entry && !imageContainer,
       nestedFilelist: nested,
-      expandable: nested || imageContainer,
+      expandable: nested || (imageContainer && !placeholder),
+      placeholder: placeholder || undefined,
+      hint: placeholder ? PLACEHOLDER_HINT : undefined,
       // Mantém o container expansível mesmo quando o nó é primariamente
       // TEXTO: o chevron lista os registros internos do WPD.
       imageContainer: imageContainer || undefined,

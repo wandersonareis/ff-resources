@@ -25,6 +25,7 @@ import {
   zoneRoot,
 } from '@/lib/ffx/filelist';
 import type { FilelistNode } from '@/lib/ffx/filelist-common';
+import { isPlaceholderXgrName, PLACEHOLDER_HINT } from '@/lib/ffx/filelist-entry';
 import { buildFilelistChildren, buildFilelistRoots } from '@/lib/ffx/filelist-tree';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { allKindsFor } from '@/lib/ffx/kinds';
@@ -481,6 +482,10 @@ function buildDataRoot(
   const render = (dir: ImageDirNode): SideNode[] => {
     const nodes: SideNode[] = dir.entries.map((entry) => {
       if (entry.kind === 'images' && entry.imageContainer) {
+        // Placeholder por idioma (title0_us.win32.xgr): WPD sem registros —
+        // linha inerte (sem chevron/checkbox); o clique explica em vez de
+        // colapsar em silêncio. Mesma regra de nome do filelist.
+        const placeholder = isPlaceholderXgrName(entry.label);
         return {
           id: `imagecontainer:${entry.id}`,
           label: entry.label,
@@ -488,7 +493,9 @@ function buildDataRoot(
           type: 'folder',
           imageContainer: true,
           imageRef: entry.imageRef ?? entry.id,
-          expandable: true,
+          expandable: !placeholder,
+          placeholder: placeholder || undefined,
+          hint: placeholder ? PLACEHOLDER_HINT : undefined,
         } satisfies SideNode;
       }
       if (entry.kind === 'images') {
@@ -923,7 +930,9 @@ export function createEntryView(version: GameVersionId): EntryView {
     const requests: ImageLoadRequest[] = [];
     for (const node of nodes) {
       const ref = imageRefOf(node);
-      if (!ref || (node.children?.length ?? 0) > 0) continue;
+      // Placeholder vazio: sem registros — o lote do checkbox não gasta IPC
+      // em container que sempre volta vazio.
+      if (!ref || node.placeholder === true || (node.children?.length ?? 0) > 0) continue;
       requests.push({ node, ref, expand: false });
     }
     if (requests.length === 0) return;
@@ -1182,6 +1191,14 @@ export function createEntryView(version: GameVersionId): EntryView {
       patch({ ykd: screen });
     },
     selectNode: async (node) => {
+      if (node.placeholder) {
+        // Placeholder vazio do jogo: nada a abrir/expandir — o clique explica
+        // em vez de colapsar em silêncio (o tooltip da linha é o mesmo aviso).
+        loggedToast.info(
+          `«${node.label}» está vazio — placeholder do jogo; o conteúdo real está no arquivo sem sufixo de idioma.`,
+        );
+        return;
+      }
       if (node.imageContainer && !node.entry) {
         toggleNode(node);
         return;

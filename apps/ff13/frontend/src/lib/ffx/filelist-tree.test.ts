@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { hasSelectableContent } from '@/lib/ffx/content-tree/model';
 import { part1 } from '@/lib/parts/part1';
 import { part2 } from '@/lib/parts/part2';
 import type { FilelistNode, FilelistRoot } from './filelist-common';
+import { PLACEHOLDER_HINT } from './filelist-entry';
 import { buildFilelistChildren, buildFilelistRoots } from './filelist-tree';
 
 function root(over: Partial<FilelistRoot> = {}): FilelistRoot {
@@ -393,5 +395,90 @@ describe('filelist-tree — seleção por formato conhecido', () => {
     expect(opaque.kind).toBeUndefined();
     expect(opaque.entry).toBeUndefined();
     expect(opaque.expandable).toBe(false);
+  });
+});
+
+describe('filelist-tree — placeholder vazio por idioma', () => {
+  const FL_ROOT = 'C:/game/white_data/sys/filelistc.win32.bin';
+  const XGR = {
+    name: 'title0_us.win32.xgr',
+    path: 'gui/resident/title0_us.win32.xgr',
+    image: true,
+    imageContainer: true,
+    imageRef: 'ref-placeholder',
+    container: 'wpd',
+  };
+
+  it('title0_us.win32.xgr fica inerte: sem chevron, sem seleção, imageRef preservado', () => {
+    const [leaf] = buildFilelistChildren(FL_ROOT, [node(XGR)], part1, 'part1');
+    // Continua sendo o container para o menu de contexto (extrair/deletar/importar).
+    expect(leaf.id).toBe('imagecontainer:ref-placeholder');
+    expect(leaf.imageContainer).toBe(true);
+    expect(leaf.imageRef).toBe('ref-placeholder');
+    expect(leaf.kind).toBe('images');
+    // Inerte: sem chevron (não é container com registros) e sem checkbox.
+    expect(leaf.expandable).toBe(false);
+    expect(leaf.placeholder).toBe(true);
+    expect(leaf.hint).toBe(PLACEHOLDER_HINT);
+    expect(hasSelectableContent(leaf)).toBe(false);
+    expect(leaf.unsupported).toBe(false);
+  });
+
+  it('title1_jp.win32.xgr (outra variante por idioma) também é placeholder', () => {
+    const [leaf] = buildFilelistChildren(
+      FL_ROOT,
+      [
+        node({
+          ...XGR,
+          name: 'title1_jp.win32.xgr',
+          path: 'gui/resident/title1_jp.win32.xgr',
+          imageRef: 'ref-jp',
+        }),
+      ],
+      part1,
+      'part1',
+    );
+    expect(leaf.placeholder).toBe(true);
+    expect(leaf.expandable).toBe(false);
+    expect(leaf.id).toBe('imagecontainer:ref-jp');
+  });
+
+  it('o arquivo SEM idioma (title0.win32.xgr) continua container expansível', () => {
+    const [leaf] = buildFilelistChildren(
+      FL_ROOT,
+      [
+        node({
+          ...XGR,
+          name: 'title0.win32.xgr',
+          path: 'gui/resident/title0.win32.xgr',
+          imageRef: 'ref-real',
+        }),
+      ],
+      part1,
+      'part1',
+    );
+    expect(leaf.placeholder).toBeUndefined();
+    expect(leaf.expandable).toBe(true);
+    expect(leaf.hint).toBeUndefined();
+    expect(leaf.id).toBe('imagecontainer:ref-real');
+    expect(hasSelectableContent(leaf)).toBe(true);
+  });
+
+  it('sufixo parecido que NÃO é placeholder (system_ch.win32.xgr) permanece expansível', () => {
+    const [leaf] = buildFilelistChildren(
+      FL_ROOT,
+      [
+        node({
+          ...XGR,
+          name: 'system_ch.win32.xgr',
+          path: 'gui/resident/system_ch.win32.xgr',
+          imageRef: 'ref-ch',
+        }),
+      ],
+      part1,
+      'part1',
+    );
+    expect(leaf.placeholder).toBeUndefined();
+    expect(leaf.expandable).toBe(true);
   });
 });
