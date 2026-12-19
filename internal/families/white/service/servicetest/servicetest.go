@@ -188,13 +188,17 @@ func PartModsRoot(t *testing.T, part string) string {
 // TestGameRoot devolve a raiz de instalação da part lida do ARQUIVO DE CONFIG
 // de teste (roots copiados do config do app pelo Main). Skippa o teste quando
 // o caminho não está configurado ou o jogo não está instalado.
+//
+// A chave da root é a da plataforma do config ("part1|steam"): a chave antiga
+// sem plataforma ("part1") não é mais escrita pelo app (SetGameRoot usa
+// RootFor), então Root(part) sempre devolveria vazio.
 func TestGameRoot(t *testing.T, part string) string {
 	t.Helper()
 	cfg, path, err := appconfig.Load()
 	if err != nil {
 		t.Skipf("config invalida (%s): %v", path, err)
 	}
-	root := cfg.Root(part)
+	root := cfg.RootFor(part, cfg.Platform)
 	if root == "" {
 		t.Skipf("config sem raiz para %s (%s)", part, path)
 	}
