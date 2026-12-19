@@ -28,6 +28,10 @@ const ddsHeaderSize = 128
 type imageImportTarget struct {
 	ref          core.ImageRef
 	containerRel string
+	// containerRaw são os bytes da tabela lida na resolução. O import não a
+	// modifica, mas a entrega em mods/ leva o PAR inteiro (tabela + .imgb)
+	// para o destino ficar auto contido sem presumir um container pristine.
+	containerRaw []byte
 	payloadRel   string
 	payload      []byte
 	gtex         *imgbcore.GTEX
@@ -142,6 +146,7 @@ func resolveImageImportTargetBaseline(part, containerDir, recordName string, var
 		return nil, err
 	}
 	target.containerRel = containerRel
+	target.containerRaw = raw
 	target.payloadRel = found.Pair
 	if found.Pair != "" {
 		payload, perr := filelist.ReadBaselineFilelistBytes(part, found.Pair)
@@ -191,6 +196,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 		return nil, err
 	}
 	target.containerRel = containerRel
+	target.containerRaw = raw
 	target.payloadRel = found.Pair
 	if strings.TrimSpace(found.Pair) != "" {
 		payload, perr := core.ReadDataOnlyFile(part, found.Pair)
@@ -207,7 +213,7 @@ func resolveImageImportTargetData(part, containerDir, recordName string) (*image
 // aponta para o registro (usado pelo import avulso, onde a imagem aberta é o
 // alvo e o nome do arquivo escolhido não importa).
 func imageImportTargetFromRef(part string, ref core.ImageRef) (*imageImportTarget, error) {
-	sec, table, err := ImageSection(part, ref)
+	sec, table, raw, err := ImageSectionRaw(part, ref)
 	if err != nil {
 		return nil, err
 	}
@@ -224,6 +230,7 @@ func imageImportTargetFromRef(part string, ref core.ImageRef) (*imageImportTarge
 		return nil, err
 	}
 	target.containerRel = canonicalImageRel(part, ref)
+	target.containerRaw = raw
 	target.payloadRel = payloadFile.Rel
 	target.payload = payload
 	return target, nil
@@ -418,14 +425,22 @@ type pendingImage struct {
 }
 
 // imageImportBatch acumula o que será entregue (mods e/ou filelist) no fim
-// do lote.
+// do lote. O par de cada imagem importada entra completo: o payload .imgb e a
+// tabela/container, para mods/ ficar auto contido.
 type imageImportBatch struct {
 	order []string
 	byRel map[string]*pendingImage
+	// Tabelas dos registros importados, por variant|rel. Várias imagens do
+	// MESMO container repetem a mesma tabela: fica uma entrega só.
+	tableOrder []string
+	tables     map[string]*pendingImage
 }
 
 func NewImageImportBatch() *imageImportBatch {
-	return &imageImportBatch{byRel: map[string]*pendingImage{}}
+	return &imageImportBatch{
+		byRel:  map[string]*pendingImage{},
+		tables: map[string]*pendingImage{},
+	}
 }
 
 func imageBatchKey(variant, rel string) string {
@@ -474,6 +489,25 @@ func (b *imageImportBatch) put(variant, rel string, data []byte, display string)
 	}
 }
 
+// addTable acumula a tabela/container do registro importado. Ela não é
+// modificada pelo import, mas é entregue junto do payload (par completo) para
+// mods/ ficar auto contido; o dedupe fica no InsertBlobs, quando há insert.
+func (b *imageImportBatch) addTable(variant, rel string, raw []byte) {
+	if rel == "" || len(raw) == 0 {
+		return
+	}
+	key := imageBatchKey(variant, rel)
+	if _, ok := b.tables[key]; ok {
+		return
+	}
+	b.tables[key] = &pendingImage{
+		rel:     rel,
+		variant: strings.ToLower(strings.TrimSpace(variant)),
+		data:    raw,
+	}
+	b.tableOrder = append(b.tableOrder, key)
+}
+
 func containsString(list []string, s string) bool {
 	return slices.Contains(list, s)
 }
@@ -482,6 +516,11 @@ func containsString(list []string, s string) bool {
 // destinos são independentes; um item que não existe no filelist vira aviso
 // quando o mods também foi gravado (a importação não ficou sem destino) e
 // erro quando "Inserir" era o único destino.
+//
+// Em mods/ o par vai completo e sem dedupe: a tabela do container também é
+// entregue (uma vez por arquivo), para o destino ficar auto contido sem
+// presumir um xfv pristine. A deduplicação é serviço do InsertBlobs no
+// filelist.
 func (b *imageImportBatch) deliver(part string, opts dto.ImageImportOptions) (updated, failed, warnings []string) {
 	updated = []string{}
 	failed = []string{}
@@ -508,6 +547,26 @@ func (b *imageImportBatch) deliver(part string, opts dto.ImageImportOptions) (up
 		}
 		if opts.InsertFilelist {
 			insertItems = append(insertItems, filelist.InsertItem{RelPath: rel, Data: p.data, Variant: p.variant})
+		}
+	}
+
+	// A tabela do par: não é modificada pelo import, mas acompanha o payload
+	// em mods/ (auto contido) e no insert, onde o InsertBlobs deduplica o que
+	// já está no white bin.
+	if opts.WriteMods {
+		for _, key := range b.tableOrder {
+			p := b.tables[key]
+			if err := WriteModsFileVariant(part, p.variant, p.rel, p.data); err != nil {
+				failed = append(failed, p.rel+": "+err.Error())
+			} else {
+				wroteMods[core.VariantRelKey(p.variant, p.rel)] = true
+			}
+		}
+	}
+	if opts.InsertFilelist {
+		for _, key := range b.tableOrder {
+			p := b.tables[key]
+			insertItems = append(insertItems, filelist.InsertItem{RelPath: p.rel, Data: p.data, Variant: p.variant})
 		}
 	}
 
@@ -685,6 +744,8 @@ func (s *ImageService) importImageRefs(part string, refs []string, ddsPath strin
 		}
 		if aerr := acc.addPatch(variant, target.payloadRel, target.payload, target.mips, chunks, ref); aerr != nil {
 			res.Failed = append(res.Failed, ref+": "+aerr.Error())
+		} else {
+			acc.addTable(variant, target.containerRel, target.containerRaw)
 		}
 	}
 

@@ -336,6 +336,9 @@ func (s *ImageService) ImportImages(part string, selection dto.ImageImportSelect
 			fail(err.Error())
 			continue
 		}
+		// O par vai junto: a tabela não muda, mas acompanha o payload em mods/
+		// (auto contido) e no insert (o InsertBlobs deduplica).
+		acc.addTable(targetVariant, target.containerRel, target.containerRaw)
 		step.Step(display)
 	}
 

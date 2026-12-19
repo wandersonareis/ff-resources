@@ -11,23 +11,31 @@ import (
 
 // ImageSection resolve a seção da imagem e o arquivo de conteúdo.
 func ImageSection(part string, r core.ImageRef) ([]byte, core.ImageFile, error) {
+	sec, table, _, err := ImageSectionRaw(part, r)
+	return sec, table, err
+}
+
+// ImageSectionRaw é o ImageSection que também devolve os bytes do container
+// lido: o import entrega o PAR (tabela + payload) em mods/ e precisa da
+// tabela crua.
+func ImageSectionRaw(part string, r core.ImageRef) ([]byte, core.ImageFile, []byte, error) {
 	table, err := filelist.ResolveImageFile(part, r)
 	if err != nil {
-		return nil, core.ImageFile{}, err
+		return nil, core.ImageFile{}, nil, err
 	}
 	raw, err := table.Read()
 	if err != nil {
-		return nil, core.ImageFile{}, err
+		return nil, core.ImageFile{}, nil, err
 	}
 	kind := core.ContainerKind(r.Path, raw)
 	if kind == "" {
-		return nil, core.ImageFile{}, fmt.Errorf("imagem: container desconhecido (%s)", r.Path)
+		return nil, core.ImageFile{}, nil, fmt.Errorf("imagem: container desconhecido (%s)", r.Path)
 	}
 	sec, err := core.ImageRecordSection(kind, raw, r.Entry)
 	if err != nil {
-		return nil, core.ImageFile{}, err
+		return nil, core.ImageFile{}, nil, err
 	}
-	return sec, table, nil
+	return sec, table, raw, nil
 }
 
 // Diagnostics devolve formato/dimensões sem decodificar a imagem. É usado

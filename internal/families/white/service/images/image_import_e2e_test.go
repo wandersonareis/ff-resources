@@ -114,15 +114,16 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 		t.Fatalf("import: %+v", res)
 	}
 
-	// Só o .imgb deve ter ido para mods/ — nunca o container.
+	// O PAR vai para mods/: o .imgb com o patch e a tabela junto, para o
+	// destino ficar auto contido (não presume o xfv pristine).
 	payloadRel := core.ImagePairPath(containerRel)
 	modsPayload := filepath.Join(mods, "steam", part, filepath.FromSlash(payloadRel))
 	if _, err := os.Stat(modsPayload); err != nil {
 		t.Fatalf("payload importado ausente em mods: %v", err)
 	}
-	modsContainer := filepath.Join(mods, part, filepath.FromSlash(containerRel))
-	if _, err := os.Stat(modsContainer); !os.IsNotExist(err) {
-		t.Fatalf("container não deveria ser copiado para mods (err=%v)", err)
+	modsContainer := filepath.Join(mods, "steam", part, filepath.FromSlash(containerRel))
+	if _, err := os.Stat(modsContainer); err != nil {
+		t.Fatalf("tabela do par ausente em mods: %v", err)
 	}
 
 	img, err := svc.GetImageEntry(part, imageRef)

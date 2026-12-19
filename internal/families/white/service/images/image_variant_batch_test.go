@@ -32,6 +32,8 @@ func TestImageImportBatchWritesVariantDirectories(t *testing.T) {
 	if err := acc.addDirect("c", "gui/a.dds.phyre", []byte("c"), "c"); err != nil {
 		t.Fatal(err)
 	}
+	acc.addTable("u", "gui/a.win32.xfv", []byte("tabela"))
+	acc.addTable("c", "gui/a.win32.xfv", []byte("tabela"))
 	updated, failed, warnings := acc.deliver("part1", dto.ImageImportOptions{WriteMods: true})
 	if len(failed) != 0 || len(warnings) != 0 {
 		t.Fatalf("deliver falhou: %v / %v", failed, warnings)
@@ -47,6 +49,17 @@ func TestImageImportBatchWritesVariantDirectories(t *testing.T) {
 		}
 		if string(raw) != want {
 			t.Fatalf("%s = %q, quer %q", path, raw, want)
+		}
+	}
+	// A tabela do par acompanha o payload em cada variante.
+	for _, dir := range []string{"part1_u", "part1_c"} {
+		path := filepath.Join(mods, "steam", dir, "gui", "a.win32.xfv")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatalf("tabela ausente em %s: %v", dir, err)
+		}
+		if string(raw) != "tabela" {
+			t.Fatalf("%s = %q, quer %q", path, raw, "tabela")
 		}
 	}
 }
