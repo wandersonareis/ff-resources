@@ -79,6 +79,8 @@ type ResourceRef struct {
 	Variant       int32
 	Flags         int32
 	Extra         int32
+	// Offset é o offset absoluto da ref no segmento (para edição in-place).
+	Offset int
 }
 
 // TextTail são os parâmetros de um nó de texto (types 5 e 6).
@@ -532,7 +534,7 @@ func (p *parser) readRef(pos int) (*ResourceRef, error) {
 	if _, err := p.bytes(pos, 16); err != nil {
 		return nil, err
 	}
-	ref := &ResourceRef{}
+	ref := &ResourceRef{Offset: pos}
 	ref.ResourceIndex, _ = p.i32(pos)
 	ref.Variant, _ = p.i32(pos + 4)
 	ref.Flags, _ = p.i32(pos + 8)
@@ -629,5 +631,44 @@ func WriteSourceRect(data []byte, r *Resource, x, y, w, h int32) error {
 	put(36, y)
 	put(40, w)
 	put(44, h)
+	return nil
+}
+
+// WriteResourceView sobrescreve o tamanho de exibição (ViewWidth/Height) de
+// um recurso Fragment/Extra in-place. Campos fixos em +48/+52.
+func WriteResourceView(data []byte, r *Resource, viewWidth, viewHeight int32) error {
+	if r.Type != 0 && r.Type != 5 {
+		return fmt.Errorf("ykd: recurso tipo %d não tem viewport editável", r.Type)
+	}
+	if r.Offset < 0 || r.Offset+56 > len(data) {
+		return fmt.Errorf("ykd: recurso fora do segmento")
+	}
+	binary.LittleEndian.PutUint32(data[r.Offset+48:], uint32(viewWidth))
+	binary.LittleEndian.PutUint32(data[r.Offset+52:], uint32(viewHeight))
+	return nil
+}
+
+// WriteResourceRef troca o ResourceIndex de uma ref de sprite in-place
+// (4 bytes no início da ref). Não cria nem apaga recursos: o índice precisa
+// apontar para um recurso já existente.
+func WriteResourceRef(data []byte, ref *ResourceRef, resourceIndex int32) error {
+	if ref.Offset < 0 || ref.Offset+4 > len(data) {
+		return fmt.Errorf("ykd: referência fora do segmento")
+	}
+	binary.LittleEndian.PutUint32(data[ref.Offset:], uint32(resourceIndex))
+	ref.ResourceIndex = resourceIndex
+	return nil
+}
+
+// WriteBlockPosition sobrescreve X/Y de Position (Vec4 está em bloco+48/+52).
+// São floats de tamanho fixo; útil para redistribuir espaçamento de UI.
+func WriteBlockPosition(data []byte, b *Block, x, y float32) error {
+	if b.Offset < 0 || b.Offset+56 > len(data) {
+		return fmt.Errorf("ykd: bloco fora do segmento")
+	}
+	binary.LittleEndian.PutUint32(data[b.Offset+48:], math.Float32bits(x))
+	binary.LittleEndian.PutUint32(data[b.Offset+52:], math.Float32bits(y))
+	b.Position[0] = x
+	b.Position[1] = y
 	return nil
 }

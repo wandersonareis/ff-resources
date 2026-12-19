@@ -23,7 +23,32 @@ type YkdScreen struct {
 	// Siblings são as outras telas .ykd do MESMO container (seletor rápido).
 	Siblings []YkdScreenRef `json:"siblings"`
 
+	// NowLoading só é preenchido no gr_now_loading.ykd conhecido
+	// (gui/resident/system*.win32.xgr do part1/part2) depois de validar a
+	// assinatura de blocos/recursos. A detecção barata é feita por caminho +
+	// nome; a validação estrutural evita abrir o editor dedicado em variantes.
+	NowLoading *YkdNowLoadingInfo `json:"nowLoading,omitempty"`
+
 	Stats YkdStats `json:"stats"`
+}
+
+// YkdNowLoadingInfo descreve a grade de letras do gr_now_loading conhecido.
+type YkdNowLoadingInfo struct {
+	Layers               []YkdNowLoadingLayer `json:"layers"`
+	PreRenderedResources []int32              `json:"preRenderedResources"`
+	PreRenderedHidden    bool                 `json:"preRenderedHidden"`
+	MaxGlyphs            int                  `json:"maxGlyphs"`
+	CurrentText          string               `json:"currentText"`
+}
+
+// YkdNowLoadingLayer é uma das duas camadas de letras (btl_number02).
+type YkdNowLoadingLayer struct {
+	Key             string  `json:"key"`
+	Label           string  `json:"label"`
+	Style           string  `json:"style"` // "large" | "small"
+	FontTexture     string  `json:"fontTexture"`
+	SlotBlocks      []int   `json:"slotBlocks"`
+	ResourceIndexes []int32 `json:"resourceIndexes"`
 }
 
 // YkdScreenRef identifica outra tela .ykd do mesmo container.
@@ -86,6 +111,7 @@ type YkdResource struct {
 type YkdItem struct {
 	Kind       string `json:"kind"` // "sprite" | "text"
 	BlockIndex int    `json:"blockIndex"`
+	RefIndex   int    `json:"refIndex"`
 	BlockType  uint32 `json:"blockType"`
 	NodeIndex  uint32 `json:"nodeIndex"`
 
@@ -164,6 +190,23 @@ type YkdResourcePatch struct {
 	SourceY       int32 `json:"sourceY"`
 	SourceWidth   int32 `json:"sourceWidth"`
 	SourceHeight  int32 `json:"sourceHeight"`
+}
+
+// YkdResourceRefPatch reordena o vínculo de uma ocorrência de sprite para
+// outro recurso JÁ EXISTENTE do mesmo YKD (edição in-place de 4 bytes).
+// Não cria nem apaga recursos.
+type YkdResourceRefPatch struct {
+	BlockIndex    int   `json:"blockIndex"`
+	RefIndex      int   `json:"refIndex"`
+	ResourceIndex int32 `json:"resourceIndex"`
+}
+
+// YkdNowLoadingPatch aplica uma palavra ao gr_now_loading conhecido.
+// Texto vazio é recusado. HidePreRendered controla os recortes pré-renderizados
+// da textura nlfont (nil = mantém o estado atual).
+type YkdNowLoadingPatch struct {
+	Text            string `json:"text"`
+	HidePreRendered *bool  `json:"hidePreRendered,omitempty"`
 }
 
 // YkdTexture é uma textura decodificada para o preview.

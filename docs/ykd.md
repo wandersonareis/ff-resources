@@ -40,6 +40,36 @@ O card **Caixa de texto** edita Largura, Altura (0 = automática) e, em blocos
 tipo 5, o Tamanho da fonte em px (tipo 6 guarda um ID/estilo nesse campo, que
 fica fixo). Tudo in-place no mesmo endpoint `ApplyYkdText`.
 
+### Aba Animações
+
+Ao lado de **Tela** e **Atlas**, a aba **Animações** lista os clipes lidos dos
+blocos (`in`, `loop`, `loop_seek`, `out`, etc.) com os blocos que participam de
+cada um. A edição segura mostra, por atlas, os **N recortes existentes** e as
+**M ocorrências** de sprite, com as repetições (`#24 ×2`, `#25 ×2`, `#40 ×3`),
+e permite trocar o `ResourceIndex` de uma ocorrência apenas para outro recurso
+já existente da mesma atlas (`ApplyYkdResourceRef`, in-place). Não há criação
+nem remoção de recursos; a reprodução dos keyframes ainda não é feita aqui.
+
+### Tela Now Loading (part1/part2)
+
+O `gr_now_loading.ykd` conhecido das parts 1 e 2 (`gui/resident/system*.win32.xgr`)
+abre direto na aba **Now Loading**. A detecção é barata: primeiro confere
+**caminho + nome do registro**; só então valida a assinatura estrutural
+(58 blocos/33 recursos, duas camadas `btl_number02` com refs em `#24–#32/#40` e
+`#52–#60`, recursos `nlfont` `#33–#38`). A versão do part3 (55/30, com blocos
+de texto tipo 6 e sprites `loading`) não casa com a assinatura e continua no
+editor genérico.
+
+A tela dedicada aplica uma palavra às duas camadas de uma vez
+(`ApplyYkdNowLoading`), usando os 9 recortes e as 13 posições existentes por
+camada, recalcula X/Y dos blocos para o novo espaçamento (espaços não consomem
+bloco), aceita somente glifos presentes na `btl_number02` (`A-Z 0-9 . % ! ? +`)
+e recusa texto acima de 13 glifos ou que precise de mais recortes do que os 9
+existentes (contando 1 transparente quando sobram posições). As camadas
+pré-renderizadas em `nlfont` podem ser ocultadas/reexibidas pelo checkbox. Tudo
+continua in-place, sem mudar offsets/tamanho do WPD, gravando só em `mods/`
+(o `.xgr` editado e o `.imgb` pareado, copiado se ainda não existir em mods).
+
 A sidebar de blocos é uma árvore agrupada pela cadeia `parent`, com rótulo
 derivado dos dados (nome da textura + retângulo + dimensões, e a posição na
 tela) — o `.ykd` não traz nomes semânticos nem o conteúdo dos textos. Os
@@ -55,6 +85,39 @@ Para sprites selecionados o card **Recorte do sprite** edita o retângulo
 de XFV/vanm, e a alavanca para texto traduzido que extrapola a célula
 (original). O retângulo é validado contra a dimensão da textura resolvida e a
 edição é in-place (campos de tamanho fixo).
+
+### Limites da edição segura (in-place)
+
+A edição segura do `.ykd` altera só bytes de tamanho fixo; não cria nem apaga
+recursos e não muda o tamanho do registro no WPD (o `.xgr` alinha os registros
+de 128 em 128 bytes):
+
+- **retângulo**: `SourceX/Y/W/H` de um recurso `Fragment`/`Extra` existente;
+- **vínculo**: `ResourceRef.ResourceIndex` de um bloco (4 bytes na cauda), que
+  pode apontar para outro recurso **já existente** do arquivo — é o que
+  permite redistribuir/“reordenar” os IDs entre posições que repetem letra.
+
+O que a UI deve deixar explícito ao editar sprites/letras:
+
+- **N recortes**: só existem N recursos editáveis na atlas/camada. Em
+  `gr_now_loading.ykd` do part2, a `btl_number02` tem 18 = 2 camadas × 9
+  recortes (8 letras + ponto);
+- **M posições**: os blocos podem ter M ocorrências apontando para esses N
+  recursos (no exemplo, 26 = 2 camadas × 13 posições);
+- **repetições**: cada recurso aparece `×k` vezes conforme quantos blocos o
+  referenciam (no exemplo, por camada: `#24 ×2`, `#25 ×2`, `#40 ×3`; na outra
+  camada `#52 ×2`, `#53 ×2`, `#60 ×3`). Realocar `ResourceIndex` redistribui
+  essas contagens entre as M posições, mas não cria um N+1º recorte: o total
+  de recortes distintos continua limitado a N e a soma das ocorrências é M;
+- **camadas**: `gr_now_loading` usa duas camadas da mesma palavra em
+  `btl_number02` (blocos 23–35 e 37–49) e mais duas pré-renderizadas em
+  `nlfont` (blocos 50–57, recursos `#33–#38` + fundo `#13`); as camadas
+  precisam ser editadas em conjunto ou os recortes de `nlfont` levados para
+  uma área transparente.
+
+Criar/duplicar recursos (para ter retângulos independentes por ocorrência)
+exigiria reescrever a cauda do YKD e reconstruir o container WPD com o
+alinhamento de 128 bytes; fica fora do modo seguro in-place.
 
 ## Formato (o que o parser lê)
 
@@ -148,10 +211,11 @@ mostra o retângulo e o painel, então dá para conferir antes de injetar.
   alterados — campos de tamanho fixo, 4 bytes cada.
 - Offsets e tamanhos do WPD **não mudam**; o container inteiro é regravado em
   `mods/partN/<caminho>` e o registro é reparseado antes da gravação.
-- O `data/` original permanece intacto. O `.imgb` pareado continua vindo de
-  `data/`; só o `.xgr` é sobrescrito em `mods/`. O `.imgb` guarda os pixels das
-  texturas e o `.ykd` mora no `.xgr` — editar recorte/caixa não toca pixels,
-  então o imgb não é regravado (e não precisa estar em mods).
+- O `data/` original permanece intacto. Ao salvar o `.xgr` editado em `mods/`,
+  o `.imgb` pareado também é copiado para `mods/` no mesmo caminho, mesmo sem
+  alteração de pixels: o jogo lê o container pela dupla `xgr+imgb` e precisa
+  do par presente. Se já existir um `.imgb` em `mods/` (ex.: textura editada
+  pelo usuário), ele é preservado.
 - O formato não permite **apagar** recursos do `.ykd`: a tabela de recursos usa
   offsets absolutos e os blocos referenciam por `Index`; só edição in-place é
   segura.
@@ -165,8 +229,9 @@ mostra o retângulo e o painel, então dá para conferir antes de injetar.
   placeholders.
 - Para texto, só a **largura** é editável; altura, fonte, flags, posição e
   pivô ficam como no arquivo. Para sprite, o retângulo de corte é editável.
-- As animações `in/loop/out` são lidas pelo parser, mas o preview é estático
-  (transform base).
+- As animações `in/loop/out` são lidas pelo parser; a aba Animações lista os
+  clipes e permite edição segura de ocorrências, mas o preview ainda é estático
+  (transform base, sem reproduzir keyframes).
 - O fundo 3D/cena externo ao YKD não é renderizado; só a camada 2D.
 - O preview foca no conjunto `.win32.xgr` + texturas `txbh/vtex`. `.grs`/DDS
   ainda não entram no pipeline de imagem.
@@ -182,6 +247,8 @@ mostra o retângulo e o painel, então dá para conferir antes de injetar.
 | Serviço (preview, texturas, edição, teto) | `internal/families/white/service/images/ykd.go` |
 | Marcação do registro na árvore | `internal/families/white/service/core/image_core.go` |
 | Painel | `apps/ff13/frontend/src/components/entry-view/ykd-panel/index.tsx` |
+| Aba Animações | `apps/ff13/frontend/src/components/entry-view/ykd-panel/ykd-animations-view.tsx` |
+| Tela Now Loading | `apps/ff13/frontend/src/components/entry-view/ykd-panel/now-loading-panel.tsx` |
 | Store/kind/tree | `apps/ff13/frontend/src/components/entry-view/entry-view-store.ts` |
 | Contrato compartilhado | `frontend/shared/src/dto.ts`, `api/GameApi.ts`, `app/tree-data.ts` |
 

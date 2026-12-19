@@ -33,6 +33,8 @@ import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import { loggedToast } from '@/lib/ffx/toast-logged';
 import {
+  applyYkdNowLoading as applyYkdNowLoadingApi,
+  applyYkdResourceRef as applyYkdResourceRefApi,
   applyYkdResourceSource as applyYkdResourceSourceApi,
   applyYkdText as applyYkdTextApi,
   type EntryRow,
@@ -180,6 +182,10 @@ export interface EntryActions {
     resourceIndex: number,
     values: Omit<dto.YkdResourcePatch, 'resourceIndex'>,
   ): Promise<void>;
+  /** Reordena a ref de uma ocorrência para outro recurso existente do YKD. */
+  applyYkdResourceRef(patch: dto.YkdResourceRefPatch): Promise<void>;
+  /** Aplica uma palavra ao gr_now_loading conhecido (part1/part2). */
+  applyYkdNowLoading(patch: dto.YkdNowLoadingPatch): Promise<void>;
   /** Clique/Enter num nó da árvore: folha abre; grupo/raiz expande e raiz
    * de kind também troca o kind ativo. */
   selectNode(node: SideNode): Promise<void>;
@@ -1188,6 +1194,18 @@ export function createEntryView(version: GameVersionId): EntryView {
         resourceIndex,
         ...values,
       });
+      patch({ ykd: screen });
+    },
+    applyYkdResourceRef: async (values) => {
+      const entry = store.state.selectedEntry;
+      if (!entry || entry.kind !== 'ykd') return;
+      const screen = await applyYkdResourceRefApi(entry.id, version, values);
+      patch({ ykd: screen });
+    },
+    applyYkdNowLoading: async (values) => {
+      const entry = store.state.selectedEntry;
+      if (!entry || entry.kind !== 'ykd') return;
+      const screen = await applyYkdNowLoadingApi(entry.id, version, values);
       patch({ ykd: screen });
     },
     selectNode: async (node) => {

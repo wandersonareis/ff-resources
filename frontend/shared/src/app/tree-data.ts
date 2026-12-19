@@ -208,6 +208,32 @@ export async function applyYkdResourceSource(
   return api.applyYkdResourceSource('ykd', id, version, patch);
 }
 
+/** Reordena a ref de uma ocorrência para outro recurso já existente do YKD. */
+export async function applyYkdResourceRef(
+  id: string,
+  version: GameVersionId,
+  patch: dto.YkdResourceRefPatch,
+): Promise<dto.YkdScreen> {
+  const api = getCurrentApi();
+  if (!api.applyYkdResourceRef) {
+    throw new Error('Este jogo não oferece reordenação de refs .ykd.');
+  }
+  return api.applyYkdResourceRef('ykd', id, version, patch);
+}
+
+/** Traduz o gr_now_loading conhecido (part1/part2) de forma direta. */
+export async function applyYkdNowLoading(
+  id: string,
+  version: GameVersionId,
+  patch: dto.YkdNowLoadingPatch,
+): Promise<dto.YkdScreen> {
+  const api = getCurrentApi();
+  if (!api.applyYkdNowLoading) {
+    throw new Error('Este jogo não oferece a edição direta do gr_now_loading.');
+  }
+  return api.applyYkdNowLoading('ykd', id, version, patch);
+}
+
 /**
  * Reempacota um .dds sobre o container pristine e entrega nos destinos
  * escolhidos (mods/ e/ou filelist).

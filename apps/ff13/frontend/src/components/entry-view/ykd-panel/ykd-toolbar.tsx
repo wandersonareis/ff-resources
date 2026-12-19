@@ -20,8 +20,8 @@ export function YkdToolbar({
   mode,
   onModeChange,
 }: {
-  mode: 'screen' | 'atlas';
-  onModeChange: (mode: 'screen' | 'atlas') => void;
+  mode: 'screen' | 'atlas' | 'animations' | 'nowloading';
+  onModeChange: (mode: 'screen' | 'atlas' | 'animations' | 'nowloading') => void;
   entryLabel: string;
   entryId: string;
   screen: YkdScreen;
@@ -69,6 +69,24 @@ export function YkdToolbar({
         >
           Atlas
         </Button>
+        <Button
+          size="sm"
+          variant={mode === 'animations' ? 'default' : 'ghost'}
+          className="h-7 px-2 text-xs"
+          onClick={() => onModeChange('animations')}
+        >
+          Animações
+        </Button>
+        {screen.nowLoading ? (
+          <Button
+            size="sm"
+            variant={mode === 'nowloading' ? 'default' : 'ghost'}
+            className="h-7 px-2 text-xs"
+            onClick={() => onModeChange('nowloading')}
+          >
+            Now Loading
+          </Button>
+        ) : null}
       </div>
 
       {screen.siblings && screen.siblings.length > 1 ? (

@@ -195,6 +195,8 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 		byIndex[file.Background.Index] = &file.Background
 	}
 
+	screen.NowLoading = detectYkdNowLoading(r, file)
+
 	for i := range file.Blocks {
 		screen.Blocks = append(screen.Blocks, ykdBlockDTO(&file.Blocks[i]))
 	}
@@ -205,7 +207,7 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 
 		switch block.Type {
 		case 0, 4:
-			for _, ref := range block.Tail.ResourceRefs {
+			for refIndex, ref := range block.Tail.ResourceRefs {
 				resource := resources[ref.ResourceIndex]
 				if resource == nil || resource.Type == 1 {
 					continue
@@ -213,6 +215,7 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 				item := common.YkdItem{
 					Kind:          "sprite",
 					BlockIndex:    i,
+					RefIndex:      refIndex,
 					BlockType:     block.Type,
 					NodeIndex:     block.Index,
 					X:             world.X,
@@ -395,7 +398,7 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
 
-	if err := writeYkdMods(part, ctx.Rel, ctx.Raw); err != nil {
+	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
 		return common.YkdScreen{}, err
 	}
 
@@ -476,7 +479,127 @@ func (ImageService) ApplyYkdResourceSource(part, ref string, patch common.YkdRes
 	if _, err := ykd.Parse(data); err != nil {
 		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
-	if err := writeYkdMods(part, ctx.Rel, ctx.Raw); err != nil {
+	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
+		return common.YkdScreen{}, err
+	}
+	return (ImageService{}).GetYkdScreen(part, ref)
+}
+
+// ApplyYkdResourceRef reordena o vínculo de uma ocorrência de sprite para
+// outro recurso JÁ EXISTENTE do mesmo YKD, in-place (4 bytes na cauda do
+// bloco). É o que permite mudar quais posições repetem recurso sem criar nem
+// apagar recursos.
+func (ImageService) ApplyYkdResourceRef(part, ref string, patch common.YkdResourceRefPatch) (screen common.YkdScreen, retErr error) {
+	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("image.ykd.apply", core.TextOperationFields(part, "ykd", "ykd", "ref", nil))
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
+	r, err := core.DecodeImageRef(ref)
+	if err != nil {
+		return common.YkdScreen{}, err
+	}
+	ctx, err := loadYkdRecord(part, r)
+	if err != nil {
+		return common.YkdScreen{}, err
+	}
+	data := ctx.Data
+	file, err := ykd.Parse(data)
+	if err != nil {
+		return common.YkdScreen{}, fmt.Errorf("ykd: %w", err)
+	}
+	if patch.BlockIndex < 0 || patch.BlockIndex >= len(file.Blocks) {
+		return common.YkdScreen{}, fmt.Errorf("ykd: bloco %d inválido", patch.BlockIndex)
+	}
+	block := &file.Blocks[patch.BlockIndex]
+	if block.Type != 0 && block.Type != 4 {
+		return common.YkdScreen{}, fmt.Errorf("ykd: o bloco %d não é um nó de sprite", patch.BlockIndex)
+	}
+	if patch.RefIndex < 0 || patch.RefIndex >= len(block.Tail.ResourceRefs) {
+		return common.YkdScreen{}, fmt.Errorf("ykd: ref %d inválida no bloco %d", patch.RefIndex, patch.BlockIndex)
+	}
+	found := false
+	for i := range file.Resources {
+		if file.Resources[i].Index == patch.ResourceIndex {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return common.YkdScreen{}, fmt.Errorf("ykd: recurso %d não existe", patch.ResourceIndex)
+	}
+	if err := ykd.WriteResourceRef(data, &block.Tail.ResourceRefs[patch.RefIndex], patch.ResourceIndex); err != nil {
+		return common.YkdScreen{}, err
+	}
+	if _, err := ykd.Parse(data); err != nil {
+		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
+	}
+	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
+		return common.YkdScreen{}, err
+	}
+	return (ImageService{}).GetYkdScreen(part, ref)
+}
+
+// ApplyYkdNowLoading traduz o gr_now_loading conhecido (part1/part2):
+// redesenha as duas camadas de letras em btl_number02 com a palavra pedida,
+// usando os 9 recortes e as 13 posições existentes (sem criar recursos nem
+// mudar tamanho do arquivo), redistribui X/Y dos blocos para o novo
+// espaçamento e opcionalmente oculta as camadas pré-renderizadas em nlfont.
+func (ImageService) ApplyYkdNowLoading(part, ref string, patch common.YkdNowLoadingPatch) (screen common.YkdScreen, retErr error) {
+	part = config.NormalizePart(part)
+	op := logging.StartLongOperation("image.ykd.apply", core.TextOperationFields(part, "ykd", "ykd", "nowloading", nil))
+	defer func() {
+		written := 0
+		if retErr == nil {
+			written = 1
+		}
+		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written})
+	}()
+	r, err := core.DecodeImageRef(ref)
+	if err != nil {
+		return common.YkdScreen{}, err
+	}
+	ctx, err := loadYkdRecord(part, r)
+	if err != nil {
+		return common.YkdScreen{}, err
+	}
+	data := ctx.Data
+	file, err := ykd.Parse(data)
+	if err != nil {
+		return common.YkdScreen{}, fmt.Errorf("ykd: %w", err)
+	}
+	info := detectYkdNowLoading(r, file)
+	if info == nil {
+		return common.YkdScreen{}, fmt.Errorf("ykd: este gr_now_loading não tem o layout conhecido (grade de letras part1/part2)")
+	}
+	text, err := normalizeYkdNowLoadingText(patch.Text)
+	if err != nil {
+		return common.YkdScreen{}, err
+	}
+	for _, layer := range info.Layers {
+		plan, perr := planYkdNowLoadingLayer(file, layer, text)
+		if perr != nil {
+			return common.YkdScreen{}, perr
+		}
+		if aerr := applyYkdNowLoadingLayerPlan(data, file, plan); aerr != nil {
+			return common.YkdScreen{}, aerr
+		}
+	}
+	hide := info.PreRenderedHidden
+	if patch.HidePreRendered != nil {
+		hide = *patch.HidePreRendered
+	}
+	if err := applyYkdNowLoadingNlFont(data, file, hide); err != nil {
+		return common.YkdScreen{}, err
+	}
+	if _, err := ykd.Parse(data); err != nil {
+		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
+	}
+	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
 		return common.YkdScreen{}, err
 	}
 	return (ImageService{}).GetYkdScreen(part, ref)
@@ -526,6 +649,51 @@ func loadYkdRecord(part string, r core.ImageRef) (ykdRecordContext, error) {
 		return ctx, nil
 	}
 	return ctx, fmt.Errorf("ykd: registro %s não encontrado", r.Entry)
+}
+
+// writeYkdModsWithPair garante o par .imgb em mods/ antes de gravar o .xgr
+// editado. O jogo lê o container pela dupla xgr+imgb; mesmo quando os pixels
+// não foram tocados, o imgb precisa existir em mods/ junto do xgr. Um imgb já
+// existente em mods/ é preservado (pode conter edições de textura do usuário).
+func writeYkdModsWithPair(part string, r core.ImageRef, ctx ykdRecordContext) error {
+	if err := ensureYkdPayloadMods(part, r, ctx.Rel); err != nil {
+		return err
+	}
+	return writeYkdMods(part, ctx.Rel, ctx.Raw)
+}
+
+func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel string) error {
+	pairRel := strings.TrimSpace(r.Payload)
+	if pairRel == "" {
+		pairRel = core.ImagePairPath(tableRel)
+	}
+	pairRel = core.NormalizeImageRel(pairRel)
+	if pairRel == "" {
+		return fmt.Errorf("ykd: container sem .imgb pareado")
+	}
+	modsRoot, err := config.PartRoot("mods", part)
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(modsRoot, filepath.FromSlash(pairRel))
+	if st, serr := os.Stat(target); serr == nil && !st.IsDir() {
+		return nil
+	}
+	payload, err := filelist.ResolveImagePayload(part, r, tableRel)
+	if err != nil {
+		return fmt.Errorf("ykd: par .imgb do container não encontrado: %w", err)
+	}
+	raw, err := payload.Read()
+	if err != nil {
+		return fmt.Errorf("ykd: lendo par .imgb: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return err
+	}
+	if err := os.WriteFile(target, raw, 0o644); err != nil {
+		return err
+	}
+	return nil
 }
 
 // writeYkdMods grava o container completo em mods/<part> (o overlay lê com
@@ -866,6 +1034,423 @@ func ykdResourceTypeName(value int32) string {
 	default:
 		return "Unknown"
 	}
+}
+
+// ---------------------------------------------------------------------------
+// gr_now_loading conhecido (part1/part2): detecção barata por caminho+nome e
+// validação estrutural; edição direta de palavra respeitando os 9 recortes e
+// as 13 posições existentes por camada.
+
+var ykdNowLoadingRefsA = []int32{24, 25, 26, 27, 25, 28, 29, 30, 24, 32, 40, 40, 40}
+var ykdNowLoadingRefsB = []int32{52, 53, 54, 55, 53, 56, 57, 58, 52, 59, 60, 60, 60}
+var ykdNowLoadingResA = []int32{24, 25, 26, 27, 28, 29, 30, 32, 40}
+var ykdNowLoadingResB = []int32{52, 53, 54, 55, 56, 57, 58, 59, 60}
+var ykdNowLoadingSlotsA = []int{23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35}
+var ykdNowLoadingSlotsB = []int{37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49}
+var ykdNowLoadingNlFont = []int32{33, 34, 35, 36, 37, 38}
+
+const (
+	ykdNowLoadingMaxGlyphs = 13
+	ykdTransparentX        = 0
+	ykdTransparentY        = 0
+	ykdNlFontTransparentX  = 4
+	ykdNlFontTransparentY  = 0
+)
+
+type ykdGlyphRect struct {
+	X, Y, W, H int32
+}
+
+var ykdNlFontDefaultRects = map[int32]ykdGlyphRect{
+	33: {1, 1, 60, 16},
+	34: {1, 18, 126, 17},
+	35: {1, 36, 58, 12},
+	36: {61, 44, 18, 4},
+	37: {1, 50, 123, 12},
+	38: {62, 10, 21, 7},
+}
+
+var ykdGlyphsLarge = map[rune]ykdGlyphRect{
+	'0': {1, 26, 24, 18}, '1': {27, 26, 12, 17}, '2': {43, 26, 22, 18},
+	'3': {69, 26, 22, 18}, '4': {94, 26, 23, 17}, '5': {120, 26, 23, 18},
+	'6': {146, 26, 23, 18}, '7': {173, 26, 22, 17}, '8': {199, 26, 22, 18},
+	'9': {225, 26, 23, 18},
+	'A': {251, 26, 24, 17}, 'B': {279, 26, 23, 18}, 'C': {305, 26, 23, 18},
+	'D': {331, 26, 23, 18}, 'E': {357, 26, 23, 18}, 'F': {383, 26, 23, 18},
+	'G': {409, 26, 23, 18}, 'H': {435, 26, 24, 18}, 'I': {461, 26, 10, 18},
+	'J': {474, 26, 23, 18},
+	'K': {1, 44, 21, 17}, 'L': {27, 44, 22, 18}, 'M': {53, 44, 24, 18},
+	'N': {80, 44, 23, 17}, 'O': {106, 44, 23, 18}, 'P': {132, 44, 22, 17},
+	'Q': {158, 44, 23, 18}, 'R': {183, 44, 24, 17}, 'S': {209, 44, 22, 18},
+	'T': {234, 44, 23, 17}, 'U': {261, 44, 23, 18}, 'V': {288, 44, 21, 17},
+	'W': {313, 44, 24, 17}, 'X': {341, 44, 20, 17}, 'Y': {367, 44, 20, 17},
+	'Z': {393, 44, 22, 18},
+	'%': {418, 44, 23, 18}, '!': {444, 44, 9, 18}, '?': {457, 44, 23, 18},
+	'+': {482, 45, 20, 17}, '.': {64, 72, 7, 7},
+}
+
+var ykdGlyphsSmall = map[rune]ykdGlyphRect{
+	'0': {4, 82, 18, 12}, '1': {29, 82, 8, 12}, '2': {45, 82, 18, 12},
+	'3': {71, 82, 18, 12}, '4': {97, 82, 18, 12}, '5': {123, 82, 18, 12},
+	'6': {149, 82, 18, 12}, '7': {175, 82, 18, 12}, '8': {201, 82, 18, 12},
+	'9': {227, 82, 18, 12},
+	'A': {253, 82, 21, 12}, 'B': {282, 82, 18, 12}, 'C': {308, 82, 18, 12},
+	'D': {334, 82, 18, 12}, 'E': {360, 82, 18, 12}, 'F': {386, 82, 18, 12},
+	'G': {412, 82, 18, 12}, 'H': {438, 82, 18, 12}, 'I': {464, 82, 4, 12},
+	'J': {476, 82, 18, 12},
+	'K': {4, 98, 16, 12}, 'L': {29, 98, 18, 12}, 'M': {55, 98, 19, 12},
+	'N': {82, 98, 18, 12}, 'O': {108, 98, 18, 12}, 'P': {134, 98, 18, 12},
+	'Q': {160, 98, 18, 12}, 'R': {186, 98, 18, 12}, 'S': {212, 98, 17, 12},
+	'T': {237, 98, 17, 12}, 'U': {263, 98, 18, 12}, 'V': {290, 98, 18, 12},
+	'W': {316, 98, 18, 12}, 'X': {342, 98, 18, 12}, 'Y': {368, 98, 18, 12},
+	'Z': {395, 98, 17, 12},
+	'%': {420, 98, 18, 12}, '!': {447, 98, 4, 12}, '?': {459, 98, 18, 12},
+	'+': {485, 98, 14, 12}, '.': {66, 123, 3, 3},
+}
+
+var ykdGlyphReverseLarge = reverseYkdGlyphs(ykdGlyphsLarge)
+var ykdGlyphReverseSmall = reverseYkdGlyphs(ykdGlyphsSmall)
+
+func reverseYkdGlyphs(src map[rune]ykdGlyphRect) map[ykdGlyphRect]rune {
+	out := make(map[ykdGlyphRect]rune, len(src))
+	for ch, rect := range src {
+		out[rect] = ch
+	}
+	return out
+}
+
+func ykdGlyphTable(style string) map[rune]ykdGlyphRect {
+	if style == "small" {
+		return ykdGlyphsSmall
+	}
+	return ykdGlyphsLarge
+}
+
+func isYkdNowLoadingPath(path string) bool {
+	p := strings.ToLower(filepath.ToSlash(strings.TrimSpace(path)))
+	if !strings.HasPrefix(p, "gui/resident/system") || !strings.HasSuffix(p, ".win32.xgr") {
+		return false
+	}
+	stem := strings.TrimSuffix(strings.TrimPrefix(p, "gui/resident/"), ".win32.xgr")
+	return stem == "system" || strings.HasPrefix(stem, "system_")
+}
+
+func findYkdResource(file *ykd.File, index int32) *ykd.Resource {
+	for i := range file.Resources {
+		if file.Resources[i].Index == index {
+			return &file.Resources[i]
+		}
+	}
+	return nil
+}
+
+func detectYkdNowLoading(r core.ImageRef, file *ykd.File) *common.YkdNowLoadingInfo {
+	if !isYkdNowLoadingPath(r.Path) {
+		return nil
+	}
+	name, ext := core.SplitImageRecordKey(r.Entry)
+	if !strings.EqualFold(name, "gr_now_loading") || !strings.EqualFold(strings.TrimPrefix(ext, "."), "ykd") {
+		return nil
+	}
+	if len(file.Blocks) != 58 || len(file.Resources) != 33 {
+		return nil
+	}
+	validateLayer := func(slots []int) bool {
+		for _, ordinal := range slots {
+			b := &file.Blocks[ordinal]
+			if b.Type != 0 || len(b.Tail.ResourceRefs) != 1 {
+				return false
+			}
+			res := findYkdResource(file, b.Tail.ResourceRefs[0].ResourceIndex)
+			if res == nil || res.Type != 0 || !strings.EqualFold(res.Name, "btl_number02") {
+				return false
+			}
+		}
+		return true
+	}
+	validateLayerResources := func(resIndexes []int32) bool {
+		for _, idx := range resIndexes {
+			res := findYkdResource(file, idx)
+			if res == nil || res.Type != 0 || !strings.EqualFold(res.Name, "btl_number02") {
+				return false
+			}
+		}
+		return true
+	}
+	if !validateLayer(ykdNowLoadingSlotsA) || !validateLayer(ykdNowLoadingSlotsB) ||
+		!validateLayerResources(ykdNowLoadingResA) || !validateLayerResources(ykdNowLoadingResB) {
+		return nil
+	}
+	for _, idx := range ykdNowLoadingNlFont {
+		res := findYkdResource(file, idx)
+		if res == nil || res.Type != 0 || !strings.EqualFold(res.Name, "nlfont") {
+			return nil
+		}
+	}
+	preHidden := true
+	for _, idx := range ykdNowLoadingNlFont {
+		res := findYkdResource(file, idx)
+		if res.SourceX != ykdNlFontTransparentX || res.SourceY != ykdNlFontTransparentY ||
+			res.SourceWidth != 1 || res.SourceHeight != 1 {
+			preHidden = false
+			break
+		}
+	}
+	layers := []common.YkdNowLoadingLayer{
+		{
+			Key:             "large",
+			Label:           "Camada A (fonte grande)",
+			Style:           "large",
+			FontTexture:     "btl_number02",
+			SlotBlocks:      append([]int(nil), ykdNowLoadingSlotsA...),
+			ResourceIndexes: append([]int32(nil), ykdNowLoadingResA...),
+		},
+		{
+			Key:             "small",
+			Label:           "Camada B (fonte pequena)",
+			Style:           "small",
+			FontTexture:     "btl_number02",
+			SlotBlocks:      append([]int(nil), ykdNowLoadingSlotsB...),
+			ResourceIndexes: append([]int32(nil), ykdNowLoadingResB...),
+		},
+	}
+	return &common.YkdNowLoadingInfo{
+		Layers:               layers,
+		PreRenderedResources: append([]int32(nil), ykdNowLoadingNlFont...),
+		PreRenderedHidden:    preHidden,
+		MaxGlyphs:            ykdNowLoadingMaxGlyphs,
+		CurrentText:          decodeYkdNowLoadingText(file),
+	}
+}
+
+func normalizeYkdNowLoadingText(raw string) (string, error) {
+	text := strings.ToUpper(strings.TrimSpace(raw))
+	var b strings.Builder
+	lastSpace := false
+	for _, r := range text {
+		if r == ' ' || r == '\t' || r == '\n' || r == '\r' {
+			if b.Len() > 0 && !lastSpace {
+				b.WriteByte(' ')
+				lastSpace = true
+			}
+			continue
+		}
+		b.WriteRune(r)
+		lastSpace = false
+	}
+	out := strings.TrimSpace(b.String())
+	if out == "" {
+		return "", fmt.Errorf("ykd: texto vazio")
+	}
+	return out, nil
+}
+
+type ykdNowLoadingLayerPlan struct {
+	resourceRects map[int32]ykdGlyphRect
+	blockRefs     map[int]int32
+	blockPos      map[int][2]float32
+}
+
+func planYkdNowLoadingLayer(file *ykd.File, layer common.YkdNowLoadingLayer, text string) (ykdNowLoadingLayerPlan, error) {
+	plan := ykdNowLoadingLayerPlan{
+		resourceRects: map[int32]ykdGlyphRect{},
+		blockRefs:     map[int]int32{},
+		blockPos:      map[int][2]float32{},
+	}
+	glyphs := ykdGlyphTable(layer.Style)
+	type token struct {
+		space bool
+		ch    rune
+		rect  ykdGlyphRect
+	}
+	var tokens []token
+	var distinct []rune
+	seen := map[rune]bool{}
+	glyphCount := 0
+	for _, r := range text {
+		if r == ' ' {
+			tokens = append(tokens, token{space: true})
+			continue
+		}
+		rect, ok := glyphs[r]
+		if !ok {
+			return plan, fmt.Errorf("ykd: o caractere %q não existe na atlas btl_number02", string(r))
+		}
+		tokens = append(tokens, token{ch: r, rect: rect})
+		glyphCount++
+		if !seen[r] {
+			seen[r] = true
+			distinct = append(distinct, r)
+		}
+	}
+	if glyphCount == 0 {
+		return plan, fmt.Errorf("ykd: o texto precisa de ao menos um glifo")
+	}
+	if glyphCount > ykdNowLoadingMaxGlyphs {
+		return plan, fmt.Errorf("ykd: o texto tem %d glifos; o limite é %d posições", glyphCount, ykdNowLoadingMaxGlyphs)
+	}
+	needBlank := glyphCount < len(layer.SlotBlocks)
+	if len(distinct)+boolInt(needBlank) > len(layer.ResourceIndexes) {
+		extra := ""
+		if needBlank {
+			extra = " (+1 recurso transparente para as posições que sobram)"
+		}
+		return plan, fmt.Errorf(
+			"ykd: o texto usa %d glifos diferentes%s, mas a camada tem só %d recortes",
+			len(distinct), extra, len(layer.ResourceIndexes))
+	}
+	charRes := make(map[rune]int32, len(distinct))
+	for i, ch := range distinct {
+		resIdx := layer.ResourceIndexes[i]
+		charRes[ch] = resIdx
+		plan.resourceRects[resIdx] = glyphs[ch]
+	}
+	var blankRes int32
+	if needBlank {
+		blankRes = layer.ResourceIndexes[len(distinct)]
+		plan.resourceRects[blankRes] = ykdGlyphRect{ykdTransparentX, ykdTransparentY, 1, 1}
+	}
+	startX := float32(0)
+	if len(layer.SlotBlocks) > 0 {
+		startX = file.Blocks[layer.SlotBlocks[0]].Position[0]
+	}
+	tracking := float32(1)
+	spaceAdvance := float32(10)
+	baseline := int32(18)
+	if layer.Style == "small" {
+		spaceAdvance = 7
+		baseline = 12
+	}
+	cursor := startX
+	slot := 0
+	for _, tk := range tokens {
+		if tk.space {
+			cursor += spaceAdvance
+			continue
+		}
+		if slot >= len(layer.SlotBlocks) {
+			return plan, fmt.Errorf("ykd: texto excede as posições da camada")
+		}
+		ordinal := layer.SlotBlocks[slot]
+		plan.blockRefs[ordinal] = charRes[tk.ch]
+		plan.blockPos[ordinal] = [2]float32{cursor, float32(baseline - tk.rect.H)}
+		cursor += float32(tk.rect.W) + tracking
+		slot++
+	}
+	for ; slot < len(layer.SlotBlocks); slot++ {
+		ordinal := layer.SlotBlocks[slot]
+		plan.blockRefs[ordinal] = blankRes
+	}
+	return plan, nil
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}
+
+func applyYkdNowLoadingLayerPlan(data []byte, file *ykd.File, plan ykdNowLoadingLayerPlan) error {
+	for resIdx, rect := range plan.resourceRects {
+		res := findYkdResource(file, resIdx)
+		if res == nil {
+			return fmt.Errorf("ykd: recurso %d não existe", resIdx)
+		}
+		if err := ykd.WriteSourceRect(data, res, rect.X, rect.Y, rect.W, rect.H); err != nil {
+			return err
+		}
+		if err := ykd.WriteResourceView(data, res, rect.W, rect.H); err != nil {
+			return err
+		}
+	}
+	for ordinal, resIdx := range plan.blockRefs {
+		if ordinal < 0 || ordinal >= len(file.Blocks) {
+			return fmt.Errorf("ykd: bloco %d inválido", ordinal)
+		}
+		block := &file.Blocks[ordinal]
+		if len(block.Tail.ResourceRefs) == 0 {
+			return fmt.Errorf("ykd: bloco %d sem recursos", ordinal)
+		}
+		if err := ykd.WriteResourceRef(data, &block.Tail.ResourceRefs[0], resIdx); err != nil {
+			return err
+		}
+		if pos, ok := plan.blockPos[ordinal]; ok {
+			if err := ykd.WriteBlockPosition(data, block, pos[0], pos[1]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func applyYkdNowLoadingNlFont(data []byte, file *ykd.File, hide bool) error {
+	for _, idx := range ykdNowLoadingNlFont {
+		res := findYkdResource(file, idx)
+		if res == nil {
+			return fmt.Errorf("ykd: recurso %d não existe", idx)
+		}
+		var rect ykdGlyphRect
+		if hide {
+			rect = ykdGlyphRect{ykdNlFontTransparentX, ykdNlFontTransparentY, 1, 1}
+		} else {
+			var ok bool
+			rect, ok = ykdNlFontDefaultRects[idx]
+			if !ok {
+				return fmt.Errorf("ykd: recurso nlfont %d desconhecido", idx)
+			}
+		}
+		if err := ykd.WriteSourceRect(data, res, rect.X, rect.Y, rect.W, rect.H); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func decodeYkdNowLoadingText(file *ykd.File) string {
+	if len(file.Blocks) <= 35 || len(file.Resources) == 0 {
+		return ""
+	}
+	matchesOriginal := true
+	for j, want := range ykdNowLoadingRefsA {
+		if file.Blocks[ykdNowLoadingSlotsA[j]].Tail.ResourceRefs[0].ResourceIndex != want {
+			matchesOriginal = false
+			break
+		}
+	}
+	if matchesOriginal {
+		return "NOW LOADING..."
+	}
+	var b strings.Builder
+	var lastX, lastW float32
+	had := false
+	for _, ordinal := range ykdNowLoadingSlotsA {
+		block := &file.Blocks[ordinal]
+		if len(block.Tail.ResourceRefs) == 0 {
+			continue
+		}
+		res := findYkdResource(file, block.Tail.ResourceRefs[0].ResourceIndex)
+		if res == nil {
+			continue
+		}
+		rect := ykdGlyphRect{res.SourceX, res.SourceY, res.SourceWidth, res.SourceHeight}
+		ch, ok := ykdGlyphReverseLarge[rect]
+		if !ok {
+			continue
+		}
+		if had {
+			extra := block.Position[0] - lastX - lastW - 1
+			for extra >= 6 {
+				b.WriteByte(' ')
+				extra -= 10
+			}
+		}
+		b.WriteRune(ch)
+		lastX = block.Position[0]
+		lastW = float32(rect.W)
+		had = true
+	}
+	return strings.TrimSpace(b.String())
 }
 
 func appendMissing(list []string, name string) []string {

@@ -638,6 +638,10 @@ export interface GameApi {
   applyYkdText?(kind: string, id: string, version: string, patch: any): Promise<any>;
   /** FF13: edita o retângulo de corte de um sprite .ykd e grava em mods/. */
   applyYkdResourceSource?(kind: string, id: string, version: string, patch: any): Promise<any>;
+  /** FF13: reordena a ref de uma ocorrência para recurso existente (in-place). */
+  applyYkdResourceRef?(kind: string, id: string, version: string, patch: any): Promise<any>;
+  /** FF13: tradução direta do gr_now_loading conhecido (part1/part2). */
+  applyYkdNowLoading?(kind: string, id: string, version: string, patch: any): Promise<any>;
   imageExists(kind: string, id: string, version: string): Promise<boolean>;
   imageDuplicates(kind: string, id: string, version: string): Promise<any>;
   imageSelectionCopies(kind: string, ids: string[], version: string): Promise<string[]>;

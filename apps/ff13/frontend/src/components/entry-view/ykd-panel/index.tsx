@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { EntryView } from '@/components/entry-view/entry-view-store';
 import { YkdAtlasView } from './atlas/ykd-atlas-view';
+import { YkdNowLoadingPanel } from './now-loading-panel';
 import { useYkdPanel } from './use-ykd-panel';
+import { YkdAnimationsView } from './ykd-animations-view';
 import { YkdBlocksList } from './ykd-blocks-list';
 import { YkdDrawItem } from './ykd-draw-item';
 import { YkdMissingTextures } from './ykd-missing-textures';
@@ -22,8 +24,16 @@ import { YkdToolbar } from './ykd-toolbar';
  */
 export function YkdPanel({ view }: { view: EntryView }) {
   const panel = useYkdPanel(view);
-  const [mode, setMode] = useState<'screen' | 'atlas'>('screen');
+  const [mode, setMode] = useState<'screen' | 'atlas' | 'animations' | 'nowloading'>('screen');
   const { entry, screen } = panel;
+  const openedEntryRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!entry || !screen) return;
+    if (openedEntryRef.current === entry.id) return;
+    openedEntryRef.current = entry.id;
+    setMode(screen.nowLoading ? 'nowloading' : 'screen');
+  }, [entry, screen]);
 
   if (!entry) return null;
   if (panel.loading && !screen) return <p className="mt-8 opacity-70">Carregando tela…</p>;
@@ -58,6 +68,10 @@ export function YkdPanel({ view }: { view: EntryView }) {
 
       {mode === 'atlas' ? (
         <YkdAtlasView view={view} screen={screen} />
+      ) : mode === 'animations' ? (
+        <YkdAnimationsView view={view} screen={screen} />
+      ) : mode === 'nowloading' && screen.nowLoading ? (
+        <YkdNowLoadingPanel view={view} screen={screen} />
       ) : (
         <div className="flex min-h-0 flex-1 gap-3">
           <div

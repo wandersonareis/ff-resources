@@ -187,6 +187,10 @@ export const ff13Api: GameApi = {
     image.ApplyYkdText(version, id, patch) as Promise<any>,
   applyYkdResourceSource: (_kind, id, version, patch) =>
     image.ApplyYkdResourceSource(version, id, patch) as Promise<any>,
+  applyYkdResourceRef: (_kind, id, version, patch) =>
+    image.ApplyYkdResourceRef(version, id, patch) as Promise<any>,
+  applyYkdNowLoading: (_kind, id, version, patch) =>
+    image.ApplyYkdNowLoading(version, id, patch) as Promise<any>,
   imageExists: (_kind, id, version) => image.ImageExists(version, id),
   imageDuplicates: async () => ({ duplicates: [], dupPayload: 0 }),
   imageSelectionCopies: async () => [],

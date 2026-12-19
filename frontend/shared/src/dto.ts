@@ -495,6 +495,17 @@ export interface YkdResourcePatch {
   sourceHeight: number;
 }
 
+export interface YkdResourceRefPatch {
+  blockIndex: number;
+  refIndex: number;
+  resourceIndex: number;
+}
+
+export interface YkdNowLoadingPatch {
+  text: string;
+  hidePreRendered?: boolean;
+}
+
 export interface YkdBlock {
   type: number;
   index: number;
@@ -530,6 +541,7 @@ export interface YkdResource {
 export interface YkdItem {
   kind: 'sprite' | 'text';
   blockIndex: number;
+  refIndex: number;
   blockType: number;
   nodeIndex: number;
   x: number;
@@ -576,6 +588,23 @@ export interface YkdScreenRef {
   ref: string;
 }
 
+export interface YkdNowLoadingLayer {
+  key: string;
+  label: string;
+  style: 'large' | 'small' | string;
+  fontTexture: string;
+  slotBlocks: number[];
+  resourceIndexes: number[];
+}
+
+export interface YkdNowLoadingInfo {
+  layers: YkdNowLoadingLayer[];
+  preRenderedResources: number[];
+  preRenderedHidden: boolean;
+  maxGlyphs: number;
+  currentText: string;
+}
+
 export interface YkdScreen {
   canvasWidth: number;
   canvasHeight: number;
@@ -586,5 +615,6 @@ export interface YkdScreen {
   textures: Record<string, YkdTexture>;
   missingTextures?: string[] | null;
   siblings?: YkdScreenRef[] | null;
+  nowLoading?: YkdNowLoadingInfo | null;
   stats: YkdStats;
 }
