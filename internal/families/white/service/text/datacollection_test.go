@@ -191,21 +191,44 @@ func TestCollectionContentCache(t *testing.T) {
 }
 
 // TestListDataEntriesAfterSave confere o caminho completo: o save grava em
-// mods/ e a coleção é invalidada (a próxima leitura devolve a tradução).
+// mods/<part>_<sigla> e a coleção é invalidada (a próxima leitura devolve a
+// tradução). A listagem neutra continua válida; a GRAVAÇÃO exige uma variante
+// real, então a unidade é servida pelo filelist de áudio na hora de salvar.
 func TestListDataEntriesAfterSave(t *testing.T) {
-	root := servicetest.TempDir(t)
-	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
-	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
-	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "ff13.config.json"))
+	servicetest.EnableMods(t)
+	gameRoot, _ := setupInsertEnv(t)
 
 	ids := []string{"id1"}
-	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
-		testZtrBlob(t, ids, []string{"Hello"}))
+	blob := testZtrBlob(t, ids, []string{"Hello"})
+	unitPath := filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")
+	servicetest.WriteFile(t, unitPath, blob)
 
 	var svc TextService
-	if _, err := svc.ListDataEntries("part1"); err != nil {
+	entries, err := svc.ListDataEntries("part1")
+	if err != nil {
 		t.Fatalf("ListDataEntries: %v", err)
 	}
+	found := false
+	for _, e := range entries {
+		if e.ID == "txtres/resident/book/txtres" {
+			found = true
+			if e.Modded {
+				t.Error("unidade pristine não deveria estar modded")
+			}
+		}
+	}
+	if !found {
+		t.Fatal("unidade neutra ausente da coleção")
+	}
+
+	// Para gravar, a unidade precisa vir de uma variante: a cópia neutra sai e
+	// o mesmo conteúdo passa a ser servido pelo filelist de áudio.
+	if err := os.Remove(unitPath); err != nil {
+		t.Fatal(err)
+	}
+	installTextUnitInTextAsset(t, gameRoot, "part1", "txtres/resident/book/txtres_us.ztr", blob)
+	invalidateCollection("part1")
+
 	c := dto.Collection{
 		"txtres/resident/book/txtres": {
 			Metadata: dto.Metadata{Key: "part1/txtres/resident/book/txtres", ID: "txtres/resident/book/txtres"},
@@ -217,15 +240,26 @@ func TestListDataEntriesAfterSave(t *testing.T) {
 	if err := svc.ApplyTextCollection("part1", c); err != nil {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "mods", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")); err != nil {
+	if _, err := os.Stat(filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part1_u", "txtres", "resident", "book", "txtres_us.ztr")); err != nil {
 		t.Fatalf("tradução ausente em mods: %v", err)
 	}
-	// A coleção invalidada é reconstruída e a unidade agora está `modded`.
-	entries, err := svc.ListDataEntries("part1")
+	entry, err := svc.GetTextEntry("part1", "txtres/resident/book/txtres", "", "", "")
+	if err != nil {
+		t.Fatalf("GetTextEntry: %v", err)
+	}
+	if got := entry.Rows[0].Text["us"]; got != "Ola" {
+		t.Errorf("text[us]: %q, quer %q (a tradução recém-salva)", got, "Ola")
+	}
+
+	// Com a árvore neutra de volta, a coleção reconstruída marca a unidade
+	// como `modded` ao ver o espelho gravado na variante.
+	servicetest.WriteFile(t, unitPath, blob)
+	invalidateCollection("part1")
+	entries, err = svc.ListDataEntries("part1")
 	if err != nil {
 		t.Fatalf("ListDataEntries (após salvar): %v", err)
 	}
-	found := false
+	found = false
 	for _, e := range entries {
 		if e.ID != "txtres/resident/book/txtres" {
 			continue
@@ -237,12 +271,5 @@ func TestListDataEntriesAfterSave(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("unidade ausente após o save")
-	}
-	entry, err := svc.GetTextEntry("part1", "txtres/resident/book/txtres", "", "", "")
-	if err != nil {
-		t.Fatalf("GetTextEntry: %v", err)
-	}
-	if got := entry.Rows[0].Text["us"]; got != "Ola" {
-		t.Errorf("text[us]: %q, quer %q (a tradução recém-salva)", got, "Ola")
 	}
 }

@@ -42,7 +42,7 @@ func hasImportWarning(warnings []string, substr string) bool {
 }
 
 func modsTextPath(root, unitID string) string {
-	return filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
+	return filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr")
 }
 
 // TestImportNodeTextUntranslatedTargetDoesNotWrite cobre o .po errado
@@ -59,7 +59,7 @@ func TestImportNodeTextUntranslatedTargetDoesNotWrite(t *testing.T) {
 
 	for _, skip := range []bool{false, true} {
 		got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{
-			WriteMods: true, SkipIdentical: skip,
+			WriteMods: true, Variant: "u", SkipIdentical: skip,
 		})
 		if err != nil {
 			t.Fatalf("skip=%v: ImportNode: %v", skip, err)
@@ -98,7 +98,7 @@ func TestImportNodeTextUntranslatedTargetWithTranslation(t *testing.T) {
 	servicetest.WriteFile(t, mods, translated)
 
 	got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{
-		WriteMods: true, SkipIdentical: false,
+		WriteMods: true, Variant: "u", SkipIdentical: false,
 	})
 	if err != nil {
 		t.Fatalf("skip=false: ImportNode: %v", err)
@@ -116,7 +116,7 @@ func TestImportNodeTextUntranslatedTargetWithTranslation(t *testing.T) {
 	// Restaura a tradução e repete com o skip ligado: precisa preservar.
 	servicetest.WriteFile(t, mods, translated)
 	got, err = (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{
-		WriteMods: true, SkipIdentical: true,
+		WriteMods: true, Variant: "u", SkipIdentical: true,
 	})
 	if err != nil {
 		t.Fatalf("skip=true: ImportNode: %v", err)
@@ -142,7 +142,7 @@ func TestImportNodeTextCorrectPoApplies(t *testing.T) {
 
 	for _, skip := range []bool{false, true} {
 		got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{
-			WriteMods: true, SkipIdentical: skip,
+			WriteMods: true, Variant: "u", SkipIdentical: skip,
 		})
 		if err != nil {
 			t.Fatalf("skip=%v: ImportNode: %v", skip, err)
@@ -177,7 +177,7 @@ func TestImportNodeTextSkipIdenticalOnlySkipsIdenticalRows(t *testing.T) {
 	)
 
 	got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{
-		WriteMods: true, SkipIdentical: true,
+		WriteMods: true, Variant: "u", SkipIdentical: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +201,7 @@ func TestPreviewImportNodeBinaryIgnoresSkipIdentical(t *testing.T) {
 	servicetest.WriteFile(t, bin, testZtrBlob(t, []string{"id1", "id2"}, []string{"Ola", "Mundo"}))
 
 	got, err := (&TextService{}).PreviewImportNode("part1", unitID, bin, common.TextImportOptions{
-		WriteMods: true, SkipIdentical: true,
+		WriteMods: true, Variant: "u", SkipIdentical: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -262,8 +262,8 @@ func TestPreviewImportTranslatedMergesIdenticalWarnings(t *testing.T) {
 			t.Fatalf("aviso por unidade não deveria existir quando o _all é 100%%: %q", w)
 		}
 	}
-	if identicalWarnings != 1 {
-		t.Fatalf("esperava 1 aviso 100%% do artefato, veio %d: %v", identicalWarnings, preview.Warnings)
+	if identicalWarnings != 2 {
+		t.Fatalf("esperava 2 avisos 100%% do artefato (um por áudio), veio %d: %v", identicalWarnings, preview.Warnings)
 	}
 }
 

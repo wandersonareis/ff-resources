@@ -2,6 +2,7 @@ package text
 
 import (
 	"encoding/binary"
+	"errors"
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
@@ -91,8 +92,8 @@ func TestBulkPreviewImageNotFoundIsError(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.Images != 1 || got.SelectedImages != 0 {
-		t.Fatalf("imagens = %+v, esperado 1 encontrada / 0 aplicável", got)
+	if got.Images != 2 || got.SelectedImages != 0 {
+		t.Fatalf("imagens = %+v, esperado 2 encontradas / 0 aplicável", got)
 	}
 	if len(got.Errors) == 0 {
 		t.Fatalf("esperado erro de container não encontrado")
@@ -201,7 +202,7 @@ func TestBulkTextFromEdits(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.SelectedTexts != 1 || len(got.Errors) != 0 {
+	if got.SelectedTexts != 2 || len(got.Errors) != 0 {
 		t.Fatalf("texto de edits não validado: %+v", got)
 	}
 }
@@ -221,7 +222,7 @@ func TestBulkPreviewBinaryImagePayload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.SelectedBinaries != 1 || len(got.Errors) != 0 {
+	if got.SelectedBinaries != 2 || len(got.Errors) != 0 {
 		t.Fatalf("payload compatível deveria ser selecionado: %+v", got)
 	}
 
@@ -271,8 +272,8 @@ func TestBulkPreviewBinaryTextPartialIsWarning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.SelectedBinaries != 1 || len(got.Errors) != 0 || len(got.Warnings) == 0 {
-		t.Fatalf("esperado warning e 1 selecionado: %+v", got)
+	if got.SelectedBinaries != 2 || len(got.Errors) != 0 || len(got.Warnings) == 0 {
+		t.Fatalf("esperado warning e 2 selecionados: %+v", got)
 	}
 }
 
@@ -310,7 +311,7 @@ func TestBulkInvalidBinaryDoesNotSuppressText(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.SelectedBinaries != 0 || got.SelectedTexts != 1 {
+	if got.SelectedBinaries != 0 || got.SelectedTexts != 2 {
 		t.Fatalf("binário inválido não pode suprimir o texto: %+v", got)
 	}
 }
@@ -334,21 +335,21 @@ func TestBulkImportPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.Binaries != 1 || got.Texts != 1 {
-		t.Fatalf("contagens = %+v, esperado 1 binário / 1 texto", got)
+	if got.Binaries != 2 || got.Texts != 2 {
+		t.Fatalf("contagens = %+v, esperado 2 binários / 2 textos (uma execução por áudio)", got)
 	}
-	if got.SelectedTexts != 0 || got.IgnoredTexts != 1 {
+	if got.SelectedTexts != 0 || got.IgnoredTexts != 2 {
 		t.Fatalf("precedência = %+v, esperado texto ignorado", got)
 	}
-	if got.SelectedBinaries != 1 {
-		t.Fatalf("selected_binaries = %d, esperado 1", got.SelectedBinaries)
+	if got.SelectedBinaries != 2 {
+		t.Fatalf("selected_binaries = %d, esperado 2", got.SelectedBinaries)
 	}
 
 	textOnly, err := svc.PreviewBulkImport("part1", BulkModeTextImage, "json")
 	if err != nil {
 		t.Fatalf("PreviewBulkImport(text_image): %v", err)
 	}
-	if textOnly.SelectedTexts != 1 || textOnly.SelectedBinaries != 0 {
+	if textOnly.SelectedTexts != 2 || textOnly.SelectedBinaries != 0 {
 		t.Fatalf("modo texto/imagem = %+v", textOnly)
 	}
 
@@ -356,7 +357,7 @@ func TestBulkImportPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport(binary): %v", err)
 	}
-	if binOnly.SelectedBinaries != 1 || binOnly.SelectedTexts != 0 {
+	if binOnly.SelectedBinaries != 2 || binOnly.SelectedTexts != 0 {
 		t.Fatalf("modo binário = %+v", binOnly)
 	}
 }
@@ -378,7 +379,7 @@ func TestBulkPreviewNoopTextIsUnchangedNotSelected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.Texts != 1 || got.SelectedTexts != 0 || got.UnchangedTexts != 1 || got.IgnoredTexts != 0 {
+	if got.Texts != 2 || got.SelectedTexts != 0 || got.UnchangedTexts != 2 || got.IgnoredTexts != 0 {
 		t.Fatalf("texto sem mudança não pode ser selecionado: %+v", got)
 	}
 	for _, warning := range got.Warnings {
@@ -391,7 +392,7 @@ func TestBulkPreviewNoopTextIsUnchangedNotSelected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport(text_image): %v", err)
 	}
-	if textOnly.SelectedTexts != 0 || textOnly.UnchangedTexts != 1 {
+	if textOnly.SelectedTexts != 0 || textOnly.UnchangedTexts != 2 {
 		t.Fatalf("modo texto/imagem = %+v", textOnly)
 	}
 }
@@ -421,15 +422,16 @@ func TestBulkPreviewArtifactsAndChangedTexts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.Texts != 2 || got.SelectedTexts != 1 || got.UnchangedTexts != 1 || got.ChangedTexts != 2 {
-		t.Fatalf("contagens = %+v, esperado 2 textos / 1 aplicado / 1 sem mudança / 2 linhas", got)
+	if got.Texts != 4 || got.SelectedTexts != 2 || got.UnchangedTexts != 2 || got.ChangedTexts != 4 {
+		t.Fatalf("contagens = %+v, esperado 4 textos / 2 aplicados / 2 sem mudança / 4 linhas", got)
 	}
-	if len(got.Artifacts) != 1 {
-		t.Fatalf("artefatos = %+v, esperado 1 (_all)", got.Artifacts)
+	if len(got.Artifacts) != 2 {
+		t.Fatalf("artefatos = %+v, esperado 2 (_all por áudio)", got.Artifacts)
 	}
-	art := got.Artifacts[0]
-	if art.Units != 2 || art.Rows != 4 || art.Changed != 2 || art.State != "partial" {
-		t.Fatalf("artefato = %+v, esperado 2 unidades / 4 linhas / 2 modificadas / partial", art)
+	for _, art := range got.Artifacts {
+		if art.Units != 2 || art.Rows != 4 || art.Changed != 2 || art.State != "partial" {
+			t.Fatalf("artefato = %+v, esperado 2 unidades / 4 linhas / 2 modificadas / partial", art)
+		}
 	}
 }
 
@@ -470,8 +472,8 @@ func TestBulkImportTextFormat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport(json): %v", err)
 	}
-	if jsonPreview.Texts != 1 {
-		t.Fatalf("textos(json) = %d, esperado 1", jsonPreview.Texts)
+	if jsonPreview.Texts != 2 {
+		t.Fatalf("textos(json) = %d, esperado 2 (uma execução por áudio)", jsonPreview.Texts)
 	}
 
 	csvPreview, err := svc.PreviewBulkImport("part1", BulkModeTextImage, "csv")
@@ -506,7 +508,7 @@ func TestBulkPreviewFiltersOtherLanguagePair(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if got.Texts != 1 || got.SelectedTexts != 1 {
+	if got.Texts != 2 || got.SelectedTexts != 2 {
 		t.Fatalf("bulk = %+v, esperado apenas o par atual", got)
 	}
 	if !strings.Contains(strings.Join(got.Warnings, "\n"), "US→SP") {
@@ -555,10 +557,10 @@ func TestBulkImportTextApplies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
-	if res.Applied != 1 || res.TextsApplied != 1 || res.ChangedTexts != 1 {
-		t.Fatalf("resultado = %+v, esperado 1 texto/1 linha aplicada", res)
+	if res.Applied != 2 || res.TextsApplied != 2 || res.ChangedTexts != 2 {
+		t.Fatalf("resultado = %+v, esperado 2 textos/2 linhas aplicadas", res)
 	}
-	blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
+	blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("lendo binário em mods: %v", err)
 	}
@@ -585,8 +587,8 @@ func TestBulkImportResultSeparatesUnitsAndLines(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
-	if res.Applied != 1 || res.TextsApplied != 1 || res.ChangedTexts != 2 {
-		t.Fatalf("resultado = %+v, esperado 1 unidade / 2 linhas", res)
+	if res.Applied != 2 || res.TextsApplied != 2 || res.ChangedTexts != 4 {
+		t.Fatalf("resultado = %+v, esperado 2 unidades / 4 linhas", res)
 	}
 }
 
@@ -654,7 +656,7 @@ func TestBulkDetectsFormatsAndRequiresSelection(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport json: %v", err)
 	}
-	if preview.Texts != 1 || preview.SelectedTexts != 1 {
+	if preview.Texts != 2 || preview.SelectedTexts != 2 {
 		t.Fatalf("preview json = %+v, esperado só a unidade do part1", preview)
 	}
 }
@@ -685,15 +687,15 @@ func TestBulkSelectedFormatIgnoresOthers(t *testing.T) {
 			if err != nil {
 				t.Fatalf("ImportBulk(%s): %v", tc.format, err)
 			}
-			if res.TextsApplied != 1 {
-				t.Fatalf("ImportBulk(%s) = %+v, esperado 1 texto", tc.format, res)
+			if res.TextsApplied != 2 {
+				t.Fatalf("ImportBulk(%s) = %+v, esperado 2 textos", tc.format, res)
 			}
 			for _, w := range res.Warnings {
 				if strings.Contains(w, "divergentes entre artefatos") {
 					t.Fatalf("conflito entre formatos não escolhidos: %v", w)
 				}
 			}
-			blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
+			blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr"))
 			if err != nil {
 				t.Fatalf("lendo mods: %v", err)
 			}
@@ -731,14 +733,14 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if preview.Texts != 1 || preview.SelectedTexts != 1 {
+	if preview.Texts != 2 || preview.SelectedTexts != 2 {
 		t.Fatalf("preview = %+v, esperado só a unidade do part1", preview)
 	}
 	if _, err := (&TextService{}).ImportBulk("part1", BulkModeTextImage, "json",
 		common.TextImportOptions{WriteMods: true}); err != nil {
 		t.Fatalf("ImportBulk: %v", err)
 	}
-	blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
+	blob, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("lendo mods: %v", err)
 	}
@@ -752,8 +754,13 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewImportTranslated: %v", err)
 	}
-	if batch.EntryCount != 1 || len(batch.Files) != 1 || batch.Files[0] != "ac.json" {
+	if batch.EntryCount != 2 || len(batch.Files) != 2 {
 		t.Fatalf("batch = %+v, esperado só ac.json do part1", batch)
+	}
+	for _, f := range batch.Files {
+		if f != "ac.json" {
+			t.Fatalf("batch = %+v, esperado só ac.json do part1", batch)
+		}
 	}
 }
 
@@ -776,7 +783,7 @@ func TestBulkPreviewImageFromEditsOptIn(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewBulkImport com edits: %v", err)
 	}
-	if on.Images != 1 {
+	if on.Images != 2 {
 		t.Fatalf("edits/images não detectada com opt-in: %+v", on)
 	}
 }
@@ -796,34 +803,42 @@ func TestBulkNoTextFormatsDoesNotRequireSelection(t *testing.T) {
 }
 
 // TestEnsureTranslatedDirsCreatesOnlyOnClick: a criação de
-// translated/text/<part> e translated/images/<part> só acontece no clique de
-// import (EnsureTranslatedDirs), e só para a part ativa.
+// translated/text/<part>_<sigla> e translated/images/<part>_<sigla> só acontece
+// no clique de import (EnsureTranslatedDirs), só para a part ativa e só numa
+// variante real: o neutro é somente leitura de legado.
 func TestEnsureTranslatedDirsCreatesOnlyOnClick(t *testing.T) {
 	setupBulkRoot(t)
-	textDir := TranslatedTextRoot("part1")
-	imageDir := core.TranslatedImagesRoot("part1")
+	textDir := core.TranslatedTextRootVariant("part1", "u")
+	imageDir := core.TranslatedImagesRootVariant("part1", "u")
 	if _, err := os.Stat(textDir); !os.IsNotExist(err) {
-		t.Fatalf("translated/text/part1 já existia: %v", err)
+		t.Fatalf("translated/text/part1_u já existia: %v", err)
 	}
 	if _, err := os.Stat(imageDir); !os.IsNotExist(err) {
-		t.Fatalf("translated/images/part1 já existia: %v", err)
+		t.Fatalf("translated/images/part1_u já existia: %v", err)
 	}
 
-	if err := (&TextService{}).EnsureTranslatedDirs("part1"); err != nil {
+	if err := (&TextService{}).EnsureTranslatedDirs("part1", "u"); err != nil {
 		t.Fatalf("EnsureTranslatedDirs: %v", err)
 	}
 	// Segunda chamada reaproveita as pastas existentes.
-	if err := (&TextService{}).EnsureTranslatedDirs("part1"); err != nil {
+	if err := (&TextService{}).EnsureTranslatedDirs("part1", "u"); err != nil {
 		t.Fatalf("EnsureTranslatedDirs (idempotente): %v", err)
 	}
 	if st, err := os.Stat(textDir); err != nil || !st.IsDir() {
-		t.Fatalf("translated/text/part1 não criado: %v", err)
+		t.Fatalf("translated/text/part1_u não criado: %v", err)
 	}
 	if st, err := os.Stat(imageDir); err != nil || !st.IsDir() {
-		t.Fatalf("translated/images/part1 não criado: %v", err)
+		t.Fatalf("translated/images/part1_u não criado: %v", err)
 	}
-	if _, err := os.Stat(TranslatedTextRoot("part2")); !os.IsNotExist(err) {
+	if _, err := os.Stat(core.TranslatedTextRootVariant("part2", "u")); !os.IsNotExist(err) {
 		t.Fatalf("EnsureTranslatedDirs criou a part2: %v", err)
+	}
+	// O neutro é somente leitura de legado: nem cria pasta, nem aceita gravar.
+	if err := (&TextService{}).EnsureTranslatedDirs("part1", ""); !errors.Is(err, core.ErrNeutralReadOnly) {
+		t.Fatalf("EnsureTranslatedDirs neutro = %v, esperado ErrNeutralReadOnly", err)
+	}
+	if _, err := os.Stat(TranslatedTextRoot("part1")); !os.IsNotExist(err) {
+		t.Fatalf("EnsureTranslatedDirs criou a raiz neutra: %v", err)
 	}
 }
 

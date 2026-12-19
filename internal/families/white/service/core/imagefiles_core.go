@@ -62,7 +62,8 @@ func DecodeImageRef(s string) (ImageRef, error) {
 }
 
 // NormalizeImageVariant valida a sigla de áudio de uma imagem. Vazio/neutro é
-// o caminho legado; u/c (part1/2) e a/v (part3) são as siglas reais.
+// o caminho LEGADO (somente leitura); u/c (part1/2) e a/v (part3) são as siglas
+// reais. Para gravar use RequireImageVariant.
 func NormalizeImageVariant(part, variant string) (string, error) {
 	part = config.NormalizePart(part)
 	v := strings.ToLower(strings.TrimSpace(variant))
@@ -73,6 +74,19 @@ func NormalizeImageVariant(part, variant string) (string, error) {
 		return v, nil
 	}
 	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
+}
+
+// RequireImageVariant é o NormalizeImageVariant de GRAVAÇÃO: o neutro é
+// recusado (ErrNeutralReadOnly).
+func RequireImageVariant(part, variant string) (string, error) {
+	v, err := NormalizeImageVariant(part, variant)
+	if err != nil {
+		return "", err
+	}
+	if v == "" {
+		return "", ErrNeutralReadOnly
+	}
+	return v, nil
 }
 
 // ImageVariantOfRef devolve a variante válida da ref ("" = neutro). Refs
@@ -121,11 +135,22 @@ func imageExportRootVariant(part, variant string, legacy bool) (string, error) {
 		}
 		return filepath.Join(base, "edits", "images", name), nil
 	}
+	base, err := ImageExportBaseRoot()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, name), nil
+}
+
+// ImageExportBaseRoot devolve <mods>/exports/images, o pai das raízes por
+// variante de áudio. Não inclui a part: é o destino base quando a variante é
+// desconhecida (o neutro <part> é somente leitura de legado).
+func ImageExportBaseRoot() (string, error) {
 	base, err := config.ExportsRoot()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(base, "images", name), nil
+	return filepath.Join(base, "images"), nil
 }
 
 // ResolveDiskRelVariant resolve um caminho interno dentro da raiz da variante.

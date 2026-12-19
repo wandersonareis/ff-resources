@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,11 @@ import (
 	"ffresources/internal/families/white/profile/parts"
 )
 
+// ErrNeutralReadOnly marca a raiz NEUTRA (sem sigla de áudio) como somente
+// leitura de legado: nenhum fluxo novo cria nem grava nela. A leitura de
+// artefatos antigos continua permitida.
+var ErrNeutralReadOnly = errors.New("raiz neutra é somente leitura de legado")
+
 // SourceNeutral é a fonte sem sigla (caminho atual). Ela pode preencher os
 // dois áudios, mas perde para a sigla do alvo quando esta existe.
 const SourceNeutral = "neutral"
@@ -20,6 +26,30 @@ const SourceNeutral = "neutral"
 func IsNeutralSource(v string) bool {
 	v = strings.ToLower(strings.TrimSpace(v))
 	return v == "" || v == SourceNeutral
+}
+
+// UnitVariant devolve a sigla de áudio da UNIDADE (a primeira fonte que a
+// declara). "" quando nenhuma fonte do filelist a informa.
+func UnitVariant(unit *TextUnit) string {
+	if unit == nil {
+		return ""
+	}
+	for _, lang := range unit.Langs {
+		if src, ok := unit.Sources[lang]; ok && src.Source.Variant != "" {
+			return src.Source.Variant
+		}
+	}
+	return ""
+}
+
+// VariantReadCandidates devolve as raízes de leitura em ordem: a variante
+// pedida (quando real) e o neutro como LEGADO. Nunca duplica e nunca cria.
+func VariantReadCandidates(part, variant string) []string {
+	out := []string{}
+	if v, err := NormalizeSourceVariant(part, variant); err == nil && v != SourceNeutral {
+		out = append(out, v)
+	}
+	return append(out, SourceNeutral)
 }
 
 // NormalizeSourceVariant valida uma fonte (neutral ou sigla real da part).
@@ -35,25 +65,36 @@ func NormalizeSourceVariant(part, variant string) (string, error) {
 	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
 }
 
-// TargetRunVariants é o alvo de execução para um arquivo único. Fonte neutra
-// mantém o comportamento legado de um plano que insere nos dois filelists
-// (InsertBlobs sem variante); fonte com sigla roda só naquele alvo.
+// RequireSourceVariant normaliza uma fonte para GRAVAÇÃO: o neutro é
+// recusado (ErrNeutralReadOnly), porque só existe como leitura de legado.
+func RequireSourceVariant(part, variant string) (string, error) {
+	source, err := NormalizeSourceVariant(part, variant)
+	if err != nil {
+		return "", err
+	}
+	if IsNeutralSource(source) {
+		return "", ErrNeutralReadOnly
+	}
+	return source, nil
+}
+
+// TargetRunVariants é o alvo de execução para um arquivo único. Fonte neutra é
+// LEGADO de leitura: o plano roda uma vez por sigla alvo da part, nunca no
+// neutro. Fonte com sigla roda só naquele alvo.
 func TargetRunVariants(part, path string) []string {
 	source := SourceVariantForPath(part, path)
 	if IsNeutralSource(source) {
-		return []string{""}
+		return append([]string(nil), parts.Get(part).Siglas()...)
 	}
 	return []string{source}
 }
 
-// NodeTargetVariant resolve o alvo explícito de um import por nó. Chamadas
-// antigas sem variante usam a primeira sigla da part (u/a), preservando o
-// comportamento dos fixtures de filelistu/filelista.
+// NodeTargetVariant resolve o alvo explícito de um import por nó. A sigla é
+// OBRIGATÓRIA: não existe gravação neutra (o neutro é só leitura de legado).
 func NodeTargetVariant(part, variant string) (string, error) {
 	v := strings.ToLower(strings.TrimSpace(variant))
 	if v == "" {
-		// Chamada antiga/sem seletor: mantém o comportamento neutro legado.
-		return "", nil
+		return "", fmt.Errorf("variante de áudio obrigatória para o nó: %w", ErrNeutralReadOnly)
 	}
 	if parts.Get(part).SiglaLanguage(v) == "" {
 		return "", fmt.Errorf("variante de áudio inválida para o nó: %q", variant)
@@ -164,11 +205,17 @@ func IndexVariant(p parts.Part, idx *FilelistIndex) string {
 	return p.SiglaOf(filepath.Base(idx.Path))
 }
 
-// PartRootVariant devolve a raiz de uma fonte:
-//   - neutro -> PartRoot(kind, part) (caminho atual);
-//   - sigla  -> irmão <base>/<part>_<sigla>, criado sob demanda.
+// PartRootVariant devolve a raiz de uma fonte para GRAVAÇÃO:
+//   - sigla  -> irmão <base>/<part>_<sigla>, criado sob demanda;
+//   - neutro -> ErrNeutralReadOnly (o neutro é só leitura de legado).
+//
+// Para LER o neutro legado use PartRootVariantPath.
 func PartRootVariant(kind, part, variant string) (string, error) {
-	dir, err := PartRootVariantPath(kind, part, variant)
+	source, err := RequireSourceVariant(part, variant)
+	if err != nil {
+		return "", err
+	}
+	dir, err := PartRootVariantPath(kind, part, source)
 	if err != nil {
 		return "", err
 	}
@@ -178,7 +225,8 @@ func PartRootVariant(kind, part, variant string) (string, error) {
 	return dir, nil
 }
 
-// PartRootVariantPath calcula sem criar diretório.
+// PartRootVariantPath calcula sem criar diretório. Aceita o neutro porque é a
+// via de LEITURA do legado; quem grava usa PartRootVariant.
 func PartRootVariantPath(kind, part, variant string) (string, error) {
 	part = config.NormalizePart(part)
 	source, err := NormalizeSourceVariant(part, variant)
@@ -196,7 +244,8 @@ func PartRootVariantPath(kind, part, variant string) (string, error) {
 }
 
 // TranslatedTextRootVariant devolve <mods>/translated/text/<part> para neutro
-// e <mods>/translated/text/<part>_<sigla> para uma fonte com sigla.
+// (LEITURA de legado) e <mods>/translated/text/<part>_<sigla> para uma fonte
+// com sigla.
 func TranslatedTextRootVariant(part, variant string) string {
 	part = config.NormalizePart(part)
 	source, err := NormalizeSourceVariant(part, variant)
@@ -214,7 +263,8 @@ func TranslatedTextRootVariant(part, variant string) string {
 	return filepath.Join(base, name)
 }
 
-// TranslatedImagesRootVariant fica preparado para a etapa de imagens.
+// TranslatedImagesRootVariant devolve a raiz de imagens de uma fonte: neutro
+// é LEITURA de legado; sigla devolve <mods>/translated/images/<part>_<sigla>.
 func TranslatedImagesRootVariant(part, variant string) string {
 	part = config.NormalizePart(part)
 	source, err := NormalizeSourceVariant(part, variant)

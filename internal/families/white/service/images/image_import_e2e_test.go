@@ -39,6 +39,7 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 		Source:   "data",
 		Path:     containerRel,
 		Platform: core.ImagePlatformOf(containerRel),
+		Variant:  "u",
 	})
 	nodes, err := svc.ListImageContainer(part, containerRef)
 	if err != nil {
@@ -55,12 +56,12 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 		t.Skipf("registro %s ausente no container", recordName)
 	}
 
-	// Export: o caminho tem que ser <part>/<container-rel>/<registro>.dds.
+	// Export: com variante, o caminho é <part>_<sigla>/<container-rel>/<registro>.dds.
 	ddsPath, err := svc.ImageExportPath(part, imageRef, "dds")
 	if err != nil {
 		t.Fatalf("ImageExportPath: %v", err)
 	}
-	wantSuffix := filepath.Join(part, filepath.FromSlash(containerRel), recordName+".dds")
+	wantSuffix := filepath.Join(part+"_u", filepath.FromSlash(containerRel), recordName+".dds")
 	if !strings.HasSuffix(ddsPath, wantSuffix) {
 		t.Fatalf("export fora do layout novo:\n got %s\nwant sufixo %s", ddsPath, wantSuffix)
 	}
@@ -78,7 +79,7 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 	// produzir um payload diferente do pristine.
 	dds[200] ^= 0xFF
 
-	translated := filepath.Join(core.TranslatedImagesRoot(part), filepath.FromSlash(containerRel), recordName+".dds")
+	translated := filepath.Join(core.TranslatedImagesRootVariant(part, "u"), filepath.FromSlash(containerRel), recordName+".dds")
 	if err := os.MkdirAll(filepath.Dir(translated), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	preview, err := svc.PreviewImportImages(part)
+	preview, err := svc.PreviewImportImagesVariant(part, "u")
 	if err != nil {
 		t.Fatalf("PreviewImportImages: %v", err)
 	}
@@ -105,6 +106,7 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 	}
 
 	res, err := svc.ImportImages(part, dto.ImageImportSelection{
+		Variant: "u",
 		Entries: []dto.ImageImportSelectionEntry{{ID: entry.ID, Image: true}},
 	})
 	if err != nil {
@@ -117,11 +119,11 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 	// O PAR vai para mods/: o .imgb com o patch e a tabela junto, para o
 	// destino ficar auto contido (não presume o xfv pristine).
 	payloadRel := core.ImagePairPath(containerRel)
-	modsPayload := filepath.Join(mods, "steam", part, filepath.FromSlash(payloadRel))
+	modsPayload := filepath.Join(mods, "steam", part+"_u", filepath.FromSlash(payloadRel))
 	if _, err := os.Stat(modsPayload); err != nil {
 		t.Fatalf("payload importado ausente em mods: %v", err)
 	}
-	modsContainer := filepath.Join(mods, "steam", part, filepath.FromSlash(containerRel))
+	modsContainer := filepath.Join(mods, "steam", part+"_u", filepath.FromSlash(containerRel))
 	if _, err := os.Stat(modsContainer); err != nil {
 		t.Fatalf("tabela do par ausente em mods: %v", err)
 	}
@@ -154,7 +156,7 @@ func TestImportImageStandaloneEndToEnd(t *testing.T) {
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
 
 	var svc ImageService
-	containerRef := core.EncodeImageRef(core.ImageRef{Source: "data", Path: containerRel, Platform: core.ImagePlatformOf(containerRel)})
+	containerRef := core.EncodeImageRef(core.ImageRef{Source: "data", Path: containerRel, Platform: core.ImagePlatformOf(containerRel), Variant: "u"})
 	nodes, err := svc.ListImageContainer(part, containerRef)
 	if err != nil {
 		t.Fatalf("ListImageContainer: %v", err)
@@ -196,7 +198,7 @@ func TestImportImageStandaloneEndToEnd(t *testing.T) {
 		t.Fatalf("ImportImage: %v", err)
 	}
 	payloadRel := core.ImagePairPath(containerRel)
-	if _, err := os.Stat(filepath.Join(mods, "steam", part, filepath.FromSlash(payloadRel))); err != nil {
+	if _, err := os.Stat(filepath.Join(mods, "steam", part+"_u", filepath.FromSlash(payloadRel))); err != nil {
 		t.Fatalf("payload não gravado em mods: %v", err)
 	}
 	img, err := svc.GetImageEntry(part, imageRef)
@@ -220,7 +222,7 @@ func TestImportImageStandaloneEndToEnd(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "dimensões") {
 		t.Fatalf("esperava erro de dimensões, veio %v", err)
 	}
-	if _, serr := os.Stat(filepath.Join(mods2, part, filepath.FromSlash(payloadRel))); !os.IsNotExist(serr) {
+	if _, serr := os.Stat(filepath.Join(mods2, "steam", part+"_u", filepath.FromSlash(payloadRel))); !os.IsNotExist(serr) {
 		t.Fatalf("import incompatível não deveria gravar (err=%v)", serr)
 	}
 }

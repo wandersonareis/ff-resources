@@ -16,14 +16,29 @@ import (
 // fim, no white bin. A preferência MODS/DATA segue a flag enableMods (ligada =
 // tradução primeiro): é ela que faz uma imagem importada em mods/ ser servida.
 func ResolveRelFile(part, rel string) (core.ImageFile, bool) {
+	return ResolveRelFileVariant(part, rel, "")
+}
+
+// ResolveRelFileVariant é o ResolveRelFile com a variante de áudio da ref: a
+// raiz da variante vence e o neutro entra só como LEITURA de legado.
+func ResolveRelFileVariant(part, rel, variant string) (core.ImageFile, bool) {
 	part = config.NormalizePart(part)
 	rel = core.NormalizeImageRel(rel)
 	if rel == "" {
 		return core.ImageFile{}, false
 	}
 	modsFirst := config.EnableModsEnabled()
+	resolveMods := func() (core.ImageFile, bool) {
+		if f, ok := core.ResolveDiskRelVariant(part, "mods", rel, variant); ok {
+			return f, true
+		}
+		if variant != "" {
+			return core.ResolveDiskRelVariant(part, "mods", rel, core.SourceNeutral)
+		}
+		return core.ImageFile{}, false
+	}
 	if modsFirst {
-		if f, ok := ResolveDiskRel(part, "mods", rel); ok {
+		if f, ok := resolveMods(); ok {
 			return f, true
 		}
 	}
@@ -31,7 +46,7 @@ func ResolveRelFile(part, rel string) (core.ImageFile, bool) {
 		return f, true
 	}
 	if !modsFirst {
-		if f, ok := ResolveDiskRel(part, "mods", rel); ok {
+		if f, ok := resolveMods(); ok {
 			return f, true
 		}
 	}
@@ -59,9 +74,10 @@ func ResolveRelFilePristine(part, rel string) (core.ImageFile, bool) {
 }
 
 // ResolveDiskRel resolve um caminho interno dentro de um escopo (data/mods).
+// Não cria diretório: é caminho de leitura.
 func ResolveDiskRel(part, scope, rel string) (core.ImageFile, bool) {
-	dir, err := config.PartRoot(scope, part)
-	if err != nil {
+	dir := config.PlatformPartRoot(config.Platform().String(), scope, part)
+	if dir == "" {
 		return core.ImageFile{}, false
 	}
 	disk := filepath.Join(dir, filepath.FromSlash(rel))
@@ -119,7 +135,7 @@ func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
 			return core.ImageFile{}, fmt.Errorf("imagem: arquivo não encontrado no índice (%s)", r.Path)
 		}
 	}
-	if f, ok := ResolveRelFile(part, r.Path); ok {
+	if f, ok := ResolveRelFileVariant(part, r.Path, r.Variant); ok {
 		return f, nil
 	}
 	return core.ImageFile{}, fmt.Errorf("imagem: arquivo não encontrado: %s", r.Path)
@@ -172,7 +188,7 @@ func ResolveImagePayload(part string, r core.ImageRef, tableRel string) (core.Im
 			return f, nil
 		}
 	}
-	if f, ok := ResolveRelFile(part, pairRel); ok {
+	if f, ok := ResolveRelFileVariant(part, pairRel, r.Variant); ok {
 		return f, nil
 	}
 	return core.ImageFile{}, fmt.Errorf("imagem: binário .imgb não encontrado (%s)", pairRel)

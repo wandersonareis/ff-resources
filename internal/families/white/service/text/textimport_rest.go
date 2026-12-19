@@ -905,13 +905,15 @@ func (s *TextService) applyTextImportPlan(part string, plan *textImportPlan, opt
 		return nil
 	}
 	// Inserir sozinho não toca em mods/: a raiz só é criada quando há escrita.
-	sourceVariant := opts.SourceVariant
-	if sourceVariant == "" {
-		sourceVariant = core.SourceNeutral
-	}
+	// A gravação usa o ALVO da execução (sigla real): o neutro é somente
+	// leitura de legado e nunca vira destino.
 	var modsDir string
 	if opts.WriteMods {
-		dir, derr := core.PartRootVariant("mods", part, sourceVariant)
+		target, terr := core.RequireSourceVariant(part, opts.Variant)
+		if terr != nil {
+			return terr
+		}
+		dir, derr := core.PartRootVariant("mods", part, target)
 		if derr != nil {
 			return derr
 		}
@@ -989,7 +991,7 @@ func (s *TextService) applyTextImportPlan(part string, plan *textImportPlan, opt
 		}
 		wroteMods := false
 		if opts.WriteMods {
-			if werr := images.WriteModsFileVariant(part, sourceVariant, up.unit.Primary, blob); werr != nil {
+			if werr := images.WriteModsFileVariant(part, opts.Variant, up.unit.Primary, blob); werr != nil {
 				msg := up.unitID + ": " + werr.Error()
 				modsWriteErrors = append(modsWriteErrors, msg)
 				if opts.InsertFilelist {

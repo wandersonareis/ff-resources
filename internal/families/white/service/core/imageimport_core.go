@@ -12,14 +12,24 @@ import (
 const TranslatedImagesSubdir = "translated/images"
 
 // TranslatedImagesRoot devolve a raiz de imagens traduzidas da part:
-// <mods>/translated/images/<part>.
+// <mods>/translated/images/<part> (raiz NEUTRA: somente leitura de legado).
 func TranslatedImagesRoot(part string) string {
 	part = config.NormalizePart(part)
+	base := TranslatedImagesBaseRoot()
+	if base == "" {
+		return ""
+	}
+	return filepath.Join(base, part)
+}
+
+// TranslatedImagesBaseRoot devolve <mods>/translated/images, o pai das raízes
+// por variante de áudio (<part>_<sigla>).
+func TranslatedImagesBaseRoot() string {
 	mods, err := config.DataRoot("mods")
 	if err != nil {
 		return ""
 	}
-	return filepath.Join(mods, filepath.FromSlash(TranslatedImagesSubdir), part)
+	return filepath.Join(mods, filepath.FromSlash(TranslatedImagesSubdir))
 }
 
 // GTEXDDSFormat traduz o formato GTEX para o vocabulário do header DDS.

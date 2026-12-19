@@ -308,7 +308,7 @@ func TestImportImageNodeBinaryPairWritesAndDedups(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(pickDir, "pair.win32.imgb"), candPayload)
 
 	svc := ImageService{}
-	opts := dto.ImageImportOptions{WriteMods: true, InsertFilelist: true}
+	opts := dto.ImageImportOptions{WriteMods: true, InsertFilelist: true, Variant: "u"}
 	picked := filepath.Join(pickDir, "pair.win32.xgr")
 
 	summary, err := svc.ImportImageNodeBinary("part1", ref, picked, opts)
@@ -320,8 +320,8 @@ func TestImportImageNodeBinaryPairWritesAndDedups(t *testing.T) {
 	}
 
 	// Os DOIS arquivos do par foram para mods/.
-	modsTable := filepath.Join(modsRoot, "steam", "part1", "gui", "pair.win32.xgr")
-	modsPayload := filepath.Join(modsRoot, "steam", "part1", "gui", "pair.win32.imgb")
+	modsTable := filepath.Join(modsRoot, "steam", "part1_u", "gui", "pair.win32.xgr")
+	modsPayload := filepath.Join(modsRoot, "steam", "part1_u", "gui", "pair.win32.imgb")
 	gotTable, err := os.ReadFile(modsTable)
 	if err != nil {
 		t.Fatalf("tabela não gravada em mods: %v", err)
@@ -424,7 +424,7 @@ func TestImportImageNodeBinaryTargetsByNameOnStubNode(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(pickDir, "title0.win32.imgb"), candPayload)
 
 	svc := ImageService{}
-	opts := dto.ImageImportOptions{WriteMods: true, InsertFilelist: true}
+	opts := dto.ImageImportOptions{WriteMods: true, InsertFilelist: true, Variant: "u"}
 	picked := filepath.Join(pickDir, "title0.win32.xgr")
 
 	preview, err := svc.PreviewImportImageNodeBinary("part1", nodeRef, picked, opts)
@@ -469,10 +469,10 @@ func TestImportImageNodeBinaryTargetsByNameOnStubNode(t *testing.T) {
 	}
 
 	// Os dois arquivos foram para mods/ (não para os nomes do placeholder).
-	if _, serr := os.Stat(filepath.Join(modsRoot, "steam", "part1", "gui", "resident", "title0.win32.xgr")); serr != nil {
+	if _, serr := os.Stat(filepath.Join(modsRoot, "steam", "part1_u", "gui", "resident", "title0.win32.xgr")); serr != nil {
 		t.Fatalf("tabela não gravada em mods: %v", serr)
 	}
-	if _, serr := os.Stat(filepath.Join(modsRoot, "steam", "part1", "gui", "resident", "title0.win32.imgb")); serr != nil {
+	if _, serr := os.Stat(filepath.Join(modsRoot, "steam", "part1_u", "gui", "resident", "title0.win32.imgb")); serr != nil {
 		t.Fatalf("payload não gravado em mods: %v", serr)
 	}
 }

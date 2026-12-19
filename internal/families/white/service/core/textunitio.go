@@ -66,11 +66,17 @@ func ReadUnitContent(part string, unit *TextUnit) (*UnitContent, error) {
 	}
 
 	// Traducao: o arquivo de mods pode ter as mesmas chaves em outra ordem.
-	modsDir, err := config.PartRoot("mods", part)
-	if err != nil {
-		return nil, err
-	}
-	if b, rerr := os.ReadFile(filepath.Join(modsDir, filepath.FromSlash(unit.Primary))); rerr == nil {
+	// A variante da unidade manda; o neutro é só LEITURA de legado e nada é
+	// criado aqui.
+	for _, v := range VariantReadCandidates(part, UnitVariant(unit)) {
+		modsDir, rerr := PartRootVariantPath("mods", part, v)
+		if rerr != nil {
+			continue
+		}
+		b, rerr := os.ReadFile(filepath.Join(modsDir, filepath.FromSlash(unit.Primary)))
+		if rerr != nil {
+			continue
+		}
 		if raw, ok := UnitTextBytes(b, unit.Container); ok {
 			if mf, zerr := ztr.Read(raw); zerr == nil {
 				if mt, derr := ks.DecodeLines(mf.Lines); derr == nil {
@@ -86,6 +92,7 @@ func ReadUnitContent(part string, unit *TextUnit) (*UnitContent, error) {
 				loggingService.Warn("tradução ilegível (ZTR) no idioma %s", unit.PrimaryLang)
 			}
 		}
+		break
 	}
 
 	// Referencias: os outros idiomas da unidade, lidos de data/ (ou do

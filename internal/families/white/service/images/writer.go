@@ -414,9 +414,12 @@ func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.Im
 	}
 	variant := core.ImageVariantOfRef(part, refDecoded)
 	if variant == "" {
-		if v, verr := core.NormalizeImageVariant(part, opts.Variant); verr == nil {
+		if v, verr := core.RequireImageVariant(part, opts.Variant); verr == nil {
 			variant = v
 		}
+	}
+	if (opts.WriteMods || opts.InsertFilelist) && variant == "" {
+		return summary, core.ErrNeutralReadOnly
 	}
 	// PAR completo: as duas metades são lidas no disco e gravadas juntas nas
 	// entradas homônimas da pasta do nó (o nome do par apontado define o

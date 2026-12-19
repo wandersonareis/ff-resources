@@ -13,13 +13,18 @@ import (
 	logging "ffresources/internal/shared/logging"
 )
 
-// EnsureTranslatedDirs garante <mods>/translated/text/<part> e
-// <mods>/translated/images/<part>. É chamado SOMENTE pelos cliques de import
-// (bulk e seletores de arquivo): o app não cria pastas de tradução no startup
-// nem em outras operações. Se a pasta já existe, é reaproveitada.
-func (TextService) EnsureTranslatedDirs(part string) error {
+// EnsureTranslatedDirs garante as pastas de UMA variante de áudio:
+// <mods>/translated/text/<part>_<sigla> e <mods>/translated/images/<part>_<sigla>.
+// É chamado SOMENTE pelos cliques de import (bulk e seletores de arquivo), com
+// a variante já resolvida: a raiz neutra é leitura de legado e NÃO é criada
+// (ErrNeutralReadOnly). Se a pasta já existe, é reaproveitada.
+func (TextService) EnsureTranslatedDirs(part, variant string) error {
 	part = config.NormalizePart(part)
-	return fsutil.EnsureDirs(TranslatedTextRoot(part), core.TranslatedImagesRoot(part))
+	v, err := core.RequireSourceVariant(part, variant)
+	if err != nil {
+		return err
+	}
+	return fsutil.EnsureDirs(core.TranslatedTextRootVariant(part, v), core.TranslatedImagesRootVariant(part, v))
 }
 
 // ImportTranslated aplica o lote de texto com os destinos escolhidos.
@@ -33,19 +38,34 @@ func (s *TextService) ImportTranslated(part string, kinds []string, opts common.
 		return dto.ImportBatch{}, fmt.Errorf("nenhum tipo de texto selecionado")
 	}
 	if opts.Sources == nil {
+		// Chamada antiga: o neutro é LEGADO de leitura; a gravação roda uma vez
+		// por sigla alvo, nunca no neutro.
 		root, files, err := translatedTextBatchFiles(part)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
 		source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
-		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
-		if err != nil {
-			return dto.ImportBatch{}, err
+		var out dto.ImportBatch
+		first := true
+		for _, target := range parts.Get(part).Siglas() {
+			o := opts
+			o.Variant = target
+			o.SourceVariant = core.SourceNeutral
+			plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+			if err != nil {
+				return dto.ImportBatch{}, err
+			}
+			if err := s.applyTextImportPlan(part, plan, o); err != nil {
+				return plan.batch, err
+			}
+			if first {
+				out = plan.batch
+				first = false
+			} else {
+				mergeImportBatch(&out, plan.batch)
+			}
 		}
-		if err := s.applyTextImportPlan(part, plan, opts); err != nil {
-			return plan.batch, err
-		}
-		return plan.batch, nil
+		return out, nil
 	}
 	targets, err := core.ResolveTargetSources(part, opts.Sources)
 	if err != nil {
@@ -68,7 +88,7 @@ func (s *TextService) ImportTranslated(part string, kinds []string, opts common.
 		}
 		o := opts
 		o.Variant = target
-		o.SourceVariant = target
+		o.SourceVariant = srcVariant
 		if o.SourceVariant == "" {
 			o.SourceVariant = core.SourceNeutral
 		}
@@ -104,13 +124,11 @@ func (s *TextService) ImportFile(part, path string, opts common.TextImportOption
 	source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	wants := textKindSet(opts.Kinds)
 	total := 0
+	sourceVariant := core.SourceVariantForPath(part, path)
 	for _, target := range core.TargetRunVariants(part, path) {
 		o := opts
 		o.Variant = target
-		o.SourceVariant = target
-		if o.SourceVariant == "" {
-			o.SourceVariant = core.SourceNeutral
-		}
+		o.SourceVariant = sourceVariant
 		plan, err := buildTextImportPlan(part, "", []string{path}, wants, true, nil, source, o)
 		if err != nil {
 			return total, err
@@ -154,10 +172,26 @@ func (s *TextService) ImportBulk(part, mode, textFormat string, opts common.Text
 	part = config.NormalizePart(part)
 	opts = normalizedTextImportOptions(opts)
 	if opts.Sources == nil {
-		o := opts
-		o.SourceVariant = core.SourceNeutral
-		o.Variant = ""
-		return s.importBulkOne(part, mode, textFormat, o)
+		// Chamada antiga: a fonte neutra é LEGADO de leitura; a gravação roda
+		// uma vez por sigla alvo, nunca no neutro.
+		var out common.BulkImportResult
+		first := true
+		for _, target := range parts.Get(part).Siglas() {
+			o := opts
+			o.SourceVariant = core.SourceNeutral
+			o.Variant = target
+			one, err := s.importBulkOne(part, mode, textFormat, o)
+			if err != nil {
+				return out, err
+			}
+			if first {
+				out = one
+				first = false
+			} else {
+				mergeBulkResult(&out, one)
+			}
+		}
+		return out, nil
 	}
 	targets, err := core.ResolveTargetSources(part, opts.Sources)
 	if err != nil {

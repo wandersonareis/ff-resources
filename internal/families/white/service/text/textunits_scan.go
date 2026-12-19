@@ -130,6 +130,30 @@ func ScanDataDir(dataDir string, part parts.Part) ([]*core.TextUnit, []string, e
 	return units, others, nil
 }
 
+// FillUnitVariant completa a METADATA das fontes da unidade com a sigla de
+// áudio do índice quando ela veio inteira de data/ (o disco não carrega a
+// variante). Não muda bytes nem cria diretório; o neutro continua legado.
+func FillUnitVariant(part string, unit *core.TextUnit) {
+	if unit == nil || core.UnitVariant(unit) != "" {
+		return
+	}
+	idx := filelist.PartSources(parts.Get(part))
+	if idx == nil {
+		return
+	}
+	if unit.Sources == nil {
+		unit.Sources = map[string]core.UnitFile{}
+	}
+	for lang, src := range idx.UnitsOf(unit.ID) {
+		uf, ok := unit.Sources[lang]
+		if !ok || uf.Source.Variant != "" {
+			continue
+		}
+		uf.Source.Variant = src.Variant
+		unit.Sources[lang] = uf
+	}
+}
+
 // ResolveTextUnit resolve "<dir>/<base>" listando a pasta e casando
 // "<base>_<lang>.ztr|.bin" + "<base>.ztr|.bin" — sem varrer a arvore
 // inteira (e o que GetTextEntry/ApplyTextCollection usam).

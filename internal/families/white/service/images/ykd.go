@@ -656,13 +656,17 @@ func loadYkdRecord(part string, r core.ImageRef) (ykdRecordContext, error) {
 // não foram tocados, o imgb precisa existir em mods/ junto do xgr. Um imgb já
 // existente em mods/ é preservado (pode conter edições de textura do usuário).
 func writeYkdModsWithPair(part string, r core.ImageRef, ctx ykdRecordContext) error {
-	if err := ensureYkdPayloadMods(part, r, ctx.Rel); err != nil {
+	variant := core.ImageVariantOfRef(part, r)
+	if variant == "" {
+		return core.ErrNeutralReadOnly
+	}
+	if err := ensureYkdPayloadMods(part, r, ctx.Rel, variant); err != nil {
 		return err
 	}
-	return writeYkdMods(part, ctx.Rel, ctx.Raw)
+	return writeYkdMods(part, ctx.Rel, ctx.Raw, variant)
 }
 
-func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel string) error {
+func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel, variant string) error {
 	pairRel := strings.TrimSpace(r.Payload)
 	if pairRel == "" {
 		pairRel = core.ImagePairPath(tableRel)
@@ -671,7 +675,7 @@ func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel string) error {
 	if pairRel == "" {
 		return fmt.Errorf("ykd: container sem .imgb pareado")
 	}
-	modsRoot, err := config.PartRoot("mods", part)
+	modsRoot, err := core.PartRootVariant("mods", part, variant)
 	if err != nil {
 		return err
 	}
@@ -696,10 +700,10 @@ func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel string) error {
 	return nil
 }
 
-// writeYkdMods grava o container completo em mods/<part> (o overlay lê com
-// prioridade sobre data/).
-func writeYkdMods(part, rel string, raw []byte) error {
-	modsRoot, err := config.PartRoot("mods", part)
+// writeYkdMods grava o container completo em mods/<part>_<sigla> (o overlay lê
+// com prioridade sobre data/). O neutro é somente leitura de legado.
+func writeYkdMods(part, rel string, raw []byte, variant string) error {
+	modsRoot, err := core.PartRootVariant("mods", part, variant)
 	if err != nil {
 		return err
 	}

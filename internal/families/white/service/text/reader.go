@@ -29,16 +29,31 @@ func (s *TextService) PreviewImportTranslatedWithOptions(part string, kinds []st
 		return dto.ImportBatch{}, fmt.Errorf("nenhum tipo de texto selecionado")
 	}
 	if opts.Sources == nil {
+		// Chamada antiga: o neutro é LEGADO de leitura; o preview roda uma vez
+		// por sigla alvo, nunca no neutro.
 		root, files, err := translatedTextBatchFiles(part)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
 		source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
-		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, opts)
-		if err != nil {
-			return dto.ImportBatch{}, err
+		var out dto.ImportBatch
+		first := true
+		for _, target := range parts.Get(part).Siglas() {
+			o := opts
+			o.Variant = target
+			o.SourceVariant = core.SourceNeutral
+			plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+			if err != nil {
+				return dto.ImportBatch{}, err
+			}
+			if first {
+				out = plan.batch
+				first = false
+			} else {
+				mergeImportBatch(&out, plan.batch)
+			}
 		}
-		return plan.batch, nil
+		return out, nil
 	}
 	targets, err := core.ResolveTargetSources(part, opts.Sources)
 	if err != nil {
@@ -61,7 +76,7 @@ func (s *TextService) PreviewImportTranslatedWithOptions(part string, kinds []st
 		}
 		o := opts
 		o.Variant = target
-		o.SourceVariant = target
+		o.SourceVariant = srcVariant
 		if o.SourceVariant == "" {
 			o.SourceVariant = core.SourceNeutral
 		}
@@ -88,13 +103,11 @@ func (s *TextService) PreviewImport(part, path string, opts common.TextImportOpt
 	source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	wants := textKindSet(opts.Kinds)
 	var out dto.ImportSummary
+	sourceVariant := core.SourceVariantForPath(part, path)
 	for i, target := range core.TargetRunVariants(part, path) {
 		o := opts
 		o.Variant = target
-		o.SourceVariant = target
-		if o.SourceVariant == "" {
-			o.SourceVariant = core.SourceNeutral
-		}
+		o.SourceVariant = sourceVariant
 		plan, err := buildTextImportPlan(part, "", []string{path}, wants, true, nil, source, o)
 		if err != nil {
 			return dto.ImportSummary{}, err
@@ -132,12 +145,24 @@ func (s *TextService) PreviewBulkImportWithOptions(part, mode, textFormat string
 		return common.BulkImportPreview{}, derr
 	}
 	if opts.Sources == nil {
-		o := opts
-		o.SourceVariant = core.SourceNeutral
-		o.Variant = ""
-		out, err := s.previewBulkImportOne(part, mode, textFormat, o)
-		if err != nil {
-			return out, err
+		// Chamada antiga: fonte neutra é LEGADO de leitura; o preview roda por
+		// sigla alvo para refletir a gravação (nunca no neutro).
+		var out common.BulkImportPreview
+		first := true
+		for _, target := range parts.Get(part).Siglas() {
+			o := opts
+			o.SourceVariant = core.SourceNeutral
+			o.Variant = target
+			one, err := s.previewBulkImportOne(part, mode, textFormat, o)
+			if err != nil {
+				return one, err
+			}
+			if first {
+				out = one
+				first = false
+			} else {
+				mergeBulkPreview(&out, one)
+			}
 		}
 		out.DetectedSources = detected
 		return out, nil

@@ -570,10 +570,10 @@ export function importBulk(
  * Garante translated/text/<part> e translated/images/<part> no CLIQUE de
  * import. Fora desse clique o app não cria as pastas de tradução.
  */
-export function ensureTranslatedDirs(version?: GameVersionId): Promise<void> {
+export function ensureTranslatedDirs(version?: GameVersionId, variant?: string): Promise<void> {
   const call = api().ensureTranslatedDirs;
   if (!call) return Promise.resolve();
-  return call(version);
+  return call(version, variant);
 }
 
 /** Import por nó do filelist (texto/binário ou imagem). */

@@ -637,7 +637,7 @@ func TestInsertBlobsDedupAcrossPathsUsesLedger(t *testing.T) {
 		t.Fatalf("b deveria reutilizar o blob no setor 2, veio %+v", loc)
 	}
 
-	path := filepath.Join(modsRoot, "steam", "part1", InsertLedgerName)
+	path := filepath.Join(modsRoot, "steam", "part1_u", InsertLedgerName)
 	led, err := insertledger.Load(path)
 	if err != nil {
 		t.Fatalf("ledger gob: %v", err)
@@ -779,7 +779,7 @@ func TestRestorePatchesSkipsLaterSameLineMod(t *testing.T) {
 	if loc.PosSectors != 3 {
 		t.Fatalf("mod posterior deveria ser preservado, veio %+v", loc)
 	}
-	if _, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1", InsertLedgerName)); err != nil {
+	if _, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1_u", InsertLedgerName)); err != nil {
 		t.Fatalf("ledger deveria permanecer: %v", err)
 	}
 }
@@ -858,7 +858,7 @@ func TestPartialRestoreRetryKeepsExternalMod(t *testing.T) {
 	if aLoc.PosSectors != 4 || bLoc.PosSectors != 1 {
 		t.Fatalf("após retry = a %+v / b %+v; esperado a mod externo no 4 e b original no 1", aLoc, bLoc)
 	}
-	if _, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1", InsertLedgerName)); err != nil {
+	if _, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1_u", InsertLedgerName)); err != nil {
 		t.Fatalf("ledger deveria permanecer com o patch pendente: %v", err)
 	}
 }
@@ -967,7 +967,7 @@ func TestReinsertKeepsOriginalLine(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	led, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1", InsertLedgerName))
+	led, err := insertledger.Load(filepath.Join(modsRoot, "steam", "part1_u", InsertLedgerName))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1015,7 +1015,9 @@ func TestLoadInsertManifestMigratesJSONToGob(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadInsertManifest: %v", err)
 	}
-	if got == nil || path != filepath.Join(modsRoot, "steam", "part1", InsertLedgerName) {
+	// A migração grava o ledger na raiz da VARIANTE dona do manifesto
+	// (filelistu); o backup neutro antigo continua legível como legado.
+	if got == nil || path != filepath.Join(modsRoot, "steam", "part1_u", InsertLedgerName) {
 		t.Fatalf("manifesto/path = %+v / %s", got, path)
 	}
 	if _, err := os.Stat(path); err != nil {

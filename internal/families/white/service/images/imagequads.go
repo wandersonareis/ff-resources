@@ -219,9 +219,10 @@ func buildXfvDocument(part, ref string, raw []byte, modded bool) XfvDocument {
 	}
 }
 
-// xfvModPath devolve o caminho do overlay em mods/<part>/<rel>.
-func xfvModPath(part, rel string) (string, error) {
-	root, err := config.PartRoot("mods", part)
+// xfvModPath devolve o caminho do overlay em mods/<part>_<sigla>/<rel>.
+// O neutro é somente leitura de legado.
+func xfvModPath(part, rel, variant string) (string, error) {
+	root, err := core.PartRootVariant("mods", part, variant)
 	if err != nil {
 		return "", err
 	}
@@ -304,7 +305,7 @@ func (ImageService) ImageQuadsApply(part, ref string, edits []XfvQuadEditDTO) (X
 			return XfvDocument{}, err
 		}
 	}
-	dst, err := xfvModPath(part, f.Rel)
+	dst, err := xfvModPath(part, f.Rel, r.Variant)
 	if err != nil {
 		return XfvDocument{}, err
 	}

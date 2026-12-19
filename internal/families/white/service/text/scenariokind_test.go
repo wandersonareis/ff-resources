@@ -16,18 +16,17 @@ import (
 // (scenario, db/ai/npc/pack) já é reconhecido pelo container do primário, e
 // o save reempacota o WPD preservando o .wdb — igual aos demais kinds.
 func TestApplyTextCollectionScenarioContainer(t *testing.T) {
-	root := servicetest.TempDir(t)
-	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
-	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
-	t.Setenv("FF_RESOURCES_CONFIG", filepath.Join(root, "ff13.config.json"))
+	servicetest.EnableMods(t)
+	gameRoot, _ := setupInsertEnv(t)
 
 	ids := []string{"id1"}
 	// O pristine do scenario é um WPD com o .ztr DENTRO.
-	writeWpd(t, filepath.Join(root, "data", "steam", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin"),
-		[]wpd.Part{
-			{Name: "auto_c01", Extension: "wdb", Data: []byte("WDB-BINARIO")},
-			{Name: "auto_c01_us", Extension: "ztr", Data: testZtrBlob(t, ids, []string{"Cenario"})},
-		})
+	wpdParts := []wpd.Part{
+		{Name: "auto_c01", Extension: "wdb", Data: []byte("WDB-BINARIO")},
+		{Name: "auto_c01_us", Extension: "ztr", Data: testZtrBlob(t, ids, []string{"Cenario"})},
+	}
+	dataPath := filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin")
+	writeWpd(t, dataPath, wpdParts)
 
 	var svc TextService
 	// A árvore enxerga a unidade com o kind `scenario`.
@@ -51,6 +50,19 @@ func TestApplyTextCollectionScenarioContainer(t *testing.T) {
 		t.Errorf("container = %q, quer wpd", found.Container)
 	}
 
+	// Para GRAVAR, a unidade passa a vir do filelist de áudio: o neutro é
+	// somente leitura de legado.
+	if err := os.Remove(dataPath); err != nil {
+		t.Fatal(err)
+	}
+	tmp := filepath.Join(servicetest.TempDir(t), "auto_c01_us.bin")
+	writeWpd(t, tmp, wpdParts)
+	blob, err := os.ReadFile(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installTextUnitInTextAsset(t, gameRoot, "part3", "db/ai/npc/pack/auto_c01_us.bin", blob)
+
 	// O import aplica a tradução pela MESMA rota dos .ztr soltos: a chave é o
 	// id da unidade, e o save reempacota o container.
 	if err := svc.ApplyTextCollection("part3", dto.Collection{
@@ -64,7 +76,7 @@ func TestApplyTextCollectionScenarioContainer(t *testing.T) {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "steam", "part3", "db", "ai", "npc", "pack", "auto_c01_us.bin")
+	dst := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part3_a", "db", "ai", "npc", "pack", "auto_c01_us.bin")
 	raw, rerr := os.ReadFile(dst)
 	if rerr != nil {
 		t.Fatalf("leitura do traduzido: %v", rerr)

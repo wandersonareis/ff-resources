@@ -6,42 +6,50 @@ import (
 	"ffresources/apps/ff13/backend/dialog"
 	"ffresources/internal/families/white/profile/config"
 	whiteservice "ffresources/internal/families/white/service"
+	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/platform/dialogfilters"
 )
 
 // SelectImportFile abre o seletor de UM artefato de texto (JSON/Strings/CSV/
-// XLSX/PO). O diretório inicial é o de trabalho da tradução:
-// translated/text/<part>. Ao clicar em importar, as pastas translated/text e
-// translated/images da part são criadas se ainda não existirem.
+// XLSX/PO). O diretório inicial é o da tradução: a ÚNICA variante de áudio
+// detectada ou a raiz translated/text (que lista as variantes). A raiz neutra
+// nunca é default: é só leitura de legado. Nada é criado pelo clique.
 func (FF13Service) SelectImportFile(part string) string {
-	part = config.NormalizePart(part)
-	_ = whiteservice.Service{}.EnsureTranslatedDirs(part)
-	root, _ := config.DataRoot("mods")
-	dir := whiteservice.TranslatedTextRoot(part)
-	if !dirExists(dir) {
-		dir = whiteservice.TranslatedTextBaseRoot()
-	}
-	if !dirExists(dir) {
-		dir = root
-	}
-	return dialog.PickFile("Importar textos…", dir, textImportFilters()...)
+	return dialog.PickFile("Importar textos…", translatedImportDir(part), textImportFilters()...)
 }
 
 // SelectImportNodeFile abre o seletor do import POR NÓ: o mesmo diálogo
 // aceita os 5 formatos de texto e os binários .ztr/.bin/.wpd. A extensão
 // decide o caminho no backend.
 func (FF13Service) SelectImportNodeFile(part string) string {
+	return dialog.PickFile("Importar no filelist…", translatedImportDir(part), nodeImportFilters()...)
+}
+
+// translatedImportDir escolhe a pasta inicial do import de texto: a ÚNICA
+// variante com artefatos detectados; senão a raiz translated/text. O neutro é
+// ignorado de propósito (legado somente leitura) e nenhuma pasta é criada.
+func translatedImportDir(part string) string {
 	part = config.NormalizePart(part)
-	_ = whiteservice.Service{}.EnsureTranslatedDirs(part)
+	svc := &whiteservice.Service{}
+	if sources, err := svc.ListImportSources(part, "text_image", "", false); err == nil {
+		detected := []string{}
+		for _, src := range sources {
+			if src.Variant == core.SourceNeutral || src.Count == 0 {
+				continue
+			}
+			detected = append(detected, src.Variant)
+		}
+		if len(detected) == 1 {
+			if dir := core.TranslatedTextRootVariant(part, detected[0]); dirExists(dir) {
+				return dir
+			}
+		}
+	}
+	if base := whiteservice.TranslatedTextBaseRoot(); dirExists(base) {
+		return base
+	}
 	root, _ := config.DataRoot("mods")
-	dir := whiteservice.TranslatedTextRoot(part)
-	if !dirExists(dir) {
-		dir = whiteservice.TranslatedTextBaseRoot()
-	}
-	if !dirExists(dir) {
-		dir = root
-	}
-	return dialog.PickFile("Importar no filelist…", dir, nodeImportFilters()...)
+	return root
 }
 
 func textImportFilters() []application.FileFilter {

@@ -26,7 +26,7 @@ export const ARTIFACT_STATE_LABELS: Record<string, string> = {
 };
 
 export function sourceLabel(variant: string): string {
-  if (variant === 'neutral') return 'Neutro';
+  if (variant === 'neutral') return 'Neutro (legado)';
   if (variant === 'u' || variant === 'a') return `Inglês (${variant})`;
   if (variant === 'c' || variant === 'v') return `Japonês (${variant})`;
   return variant;

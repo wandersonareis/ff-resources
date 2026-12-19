@@ -33,6 +33,7 @@ func (s *TextService) ListImportSources(part, mode, format string, includeExport
 				Root:    root,
 				Count:   0,
 				Targets: core.TargetVariantsForSource(part, variant),
+				Legacy:  variant == core.SourceNeutral,
 			}
 			by[variant] = src
 		}

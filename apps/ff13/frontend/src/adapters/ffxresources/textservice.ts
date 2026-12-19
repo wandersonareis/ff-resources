@@ -129,8 +129,10 @@ export async function SelectImportFile(version: unknown, ..._args: any[]): Promi
  * Cria translated/text/<part> e translated/images/<part> no clique de import.
  * O adaptador da UI copiada do FFX recebe a version e traduz para a part.
  */
-export async function EnsureTranslatedDirs(version: unknown, ..._args: any[]): Promise<void> {
-  await ff13.EnsureTranslatedDirs(partOf(version));
+export async function EnsureTranslatedDirs(version: unknown, variant?: string): Promise<void> {
+  // O neutro é somente leitura de legado: sem variante, nada é criado.
+  if (!variant) return;
+  await ff13.EnsureTranslatedDirs(partOf(version), variant);
 }
 
 export async function PreviewImport(

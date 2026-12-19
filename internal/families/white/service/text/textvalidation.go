@@ -146,11 +146,18 @@ func loadTextContentVariant(part string, unit *core.TextUnit, overlayMods bool, 
 	if !overlayMods {
 		return content, nil
 	}
-	modsDir, err := core.PartRootVariant("mods", part, variant)
-	if err != nil {
-		return nil, err
+	if variant == "" {
+		variant = core.UnitVariant(unit)
 	}
-	if b, rerr := os.ReadFile(filepath.Join(modsDir, filepath.FromSlash(unit.Primary))); rerr == nil {
+	for _, v := range core.VariantReadCandidates(part, variant) {
+		modsDir, derr := core.PartRootVariantPath("mods", part, v)
+		if derr != nil {
+			continue
+		}
+		b, rerr := os.ReadFile(filepath.Join(modsDir, filepath.FromSlash(unit.Primary)))
+		if rerr != nil {
+			continue
+		}
 		if raw, ok := core.UnitTextBytes(b, unit.Container); ok {
 			if mf, zerr := ztr.Read(raw); zerr == nil {
 				if mt, derr := ks.DecodeLines(mf.Lines); derr == nil {
@@ -162,6 +169,7 @@ func loadTextContentVariant(part string, unit *core.TextUnit, overlayMods bool, 
 				}
 			}
 		}
+		break
 	}
 	return content, nil
 }

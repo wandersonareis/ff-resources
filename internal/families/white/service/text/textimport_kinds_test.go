@@ -43,19 +43,19 @@ func TestPreviewAndImportFileFilterByKind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
-	if summary.EntryCount != 1 || summary.ChangedTexts != 1 {
-		t.Fatalf("preview = entry %d / changed %d, esperado 1/1", summary.EntryCount, summary.ChangedTexts)
+	if summary.EntryCount != 2 || summary.ChangedTexts != 2 {
+		t.Fatalf("preview = entry %d / changed %d, esperado 2/2 (uma execução por áudio)", summary.EntryCount, summary.ChangedTexts)
 	}
 
 	changed, err := svc.ImportFile("part1", artifact, opts)
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
 	}
-	if changed != 1 {
-		t.Fatalf("changed = %d, esperado 1", changed)
+	if changed != 2 {
+		t.Fatalf("changed = %d, esperado 2", changed)
 	}
 
-	modsResident := filepath.Join(root, "mods", "steam", "part1", resident+"_us.ztr")
+	modsResident := filepath.Join(root, "mods", "steam", "part1_u", resident+"_us.ztr")
 	raw, err := os.ReadFile(modsResident)
 	if err != nil {
 		t.Fatalf("resident não gravado: %v", err)
@@ -63,7 +63,7 @@ func TestPreviewAndImportFileFilterByKind(t *testing.T) {
 	if got := decodeUnitText(t, raw); len(got) != 1 || got[0] != "Ola residente" {
 		t.Fatalf("resident = %v", got)
 	}
-	if _, err := os.Stat(filepath.Join(root, "mods", "steam", "part1", ac+"_us.ztr")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(root, "mods", "steam", "part1_u", ac+"_us.ztr")); !os.IsNotExist(err) {
 		t.Fatalf("kind ac não deveria ter sido gravado (err=%v)", err)
 	}
 }

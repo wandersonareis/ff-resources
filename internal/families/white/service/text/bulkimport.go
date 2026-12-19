@@ -387,7 +387,7 @@ func (s *TextService) previewBulkImportOne(part, mode, textFormat string, opts c
 	}
 	source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	baseMode := core.BaselineModeFor(opts.WriteMods, opts.InsertFilelist)
-	root, _ := config.PartRoot("mods", part)
+	root, _ := core.PartRootVariantPath("mods", part, opts.Variant)
 	out := common.BulkImportPreview{
 		Mode: mode, Format: format, Root: root,
 		AvailableFormats: formats,

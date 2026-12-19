@@ -10,6 +10,7 @@ import (
 
 	"ffresources/internal/families/white/codecs/ztr"
 	ztenc "ffresources/internal/families/white/codecs/ztr/encoding"
+	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -22,6 +23,33 @@ func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 	filelist.InvalidateAfterFilelistWrite("part1")
 	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite("part1") })
 	return gameRoot, modsRoot
+}
+
+// installTextUnitInTextAsset põe a unidade no par filelist/white bin da part
+// (uma fonte de VARIANTE real). O neutro é somente leitura de legado: para
+// gravar, a unidade precisa vir de um índice de áudio. Devolve o caminho do
+// white bin (o "original" que os testes de save conferem intacto).
+func installTextUnitInTextAsset(t *testing.T, gameRoot, part, rel string, blob []byte) string {
+	t.Helper()
+	rel = filepath.ToSlash(rel)
+	asset := parts.TextAssetOf(part)
+	sys := filepath.Join(parts.Get(part).DataDir(gameRoot), "sys")
+	if err := os.MkdirAll(sys, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binPath := filepath.Join(sys, asset.WhiteBin)
+	bin := make([]byte, 4096)
+	copy(bin, blob)
+	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sys, asset.Filelist), testFilelistData(t,
+		testEntry(rel, 0, uint32(len(blob)))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	filelist.InvalidateAfterFilelistWrite(part)
+	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite(part) })
+	return binPath
 }
 
 // accentTrails são os pares 0x85:XX que os binários de data/ usam para os

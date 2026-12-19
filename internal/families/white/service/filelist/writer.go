@@ -1019,25 +1019,45 @@ func writeFileAtomic(path string, data []byte) error {
 }
 
 // filelistBackupPathFor calcula o caminho do .bak sem criar diretórios (usado
-// também na leitura/reconciliação).
+// também na leitura/reconciliação). A variante do filelist manda; o neutro
+// entra só como LEITURA do backup legado quando ele existe.
 func filelistBackupPathFor(part, path string) (string, error) {
-	mods, err := config.PartRoot("mods", part)
+	sum := sha1.Sum([]byte(strings.ToLower(filepath.Clean(path))))
+	name := hex.EncodeToString(sum[:6]) + "-" + filepath.Base(path) + ".bak"
+	variant := parts.Get(part).SiglaOf(filepath.Base(path))
+	neutral := filepath.Join(config.PlatformPartRoot(config.Platform().String(), "mods", part), insertBackupDirName, name)
+	if variant == "" {
+		return neutral, nil
+	}
+	root, err := core.PartRootVariantPath("mods", part, variant)
 	if err != nil {
 		return "", err
 	}
-	dir := filepath.Join(mods, insertBackupDirName)
-	sum := sha1.Sum([]byte(strings.ToLower(filepath.Clean(path))))
-	name := hex.EncodeToString(sum[:6]) + "-" + filepath.Base(path) + ".bak"
-	return filepath.Join(dir, name), nil
+	candidate := filepath.Join(root, insertBackupDirName, name)
+	if _, serr := os.Stat(candidate); serr == nil {
+		return candidate, nil
+	}
+	if _, serr := os.Stat(neutral); serr == nil {
+		return neutral, nil
+	}
+	return candidate, nil
 }
 
 // filelistBackupPath devolve o caminho do .bak de um filelist de disco,
-// criando a pasta de backup quando necessário.
+// criando a pasta de backup NA VARIANTE quando necessário. Sem variante não
+// cria nada (o neutro é somente leitura de legado).
 func filelistBackupPath(part, path string) (string, error) {
-	p, err := filelistBackupPathFor(part, path)
+	variant := parts.Get(part).SiglaOf(filepath.Base(path))
+	if variant == "" {
+		return "", core.ErrNeutralReadOnly
+	}
+	root, err := core.PartRootVariant("mods", part, variant)
 	if err != nil {
 		return "", err
 	}
+	sum := sha1.Sum([]byte(strings.ToLower(filepath.Clean(path))))
+	name := hex.EncodeToString(sum[:6]) + "-" + filepath.Base(path) + ".bak"
+	p := filepath.Join(root, insertBackupDirName, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return "", fmt.Errorf("criando pasta de backup do filelist: %w", err)
 	}
@@ -1074,9 +1094,15 @@ func storeFilelistBackup(part, path string, data []byte) (string, error) {
 	return backup, nil
 }
 
-// saveInsertManifest grava o ledger gob no caminho padrão da part.
+// saveInsertManifest grava o ledger gob na raiz DA VARIANTE dona do manifesto.
+// O neutro é somente leitura de legado: se o manifesto não pertence a nenhum
+// áudio, nada é gravado (não cria estado neutro).
 func saveInsertManifest(part string, man *insertManifest) error {
-	path, err := insertLedgerPath(part)
+	variant := manifestOwnerVariant(part, man)
+	if variant == "" {
+		return nil
+	}
+	path, err := insertLedgerPath(part, variant)
 	if err != nil {
 		return err
 	}
@@ -1084,7 +1110,67 @@ func saveInsertManifest(part string, man *insertManifest) error {
 	if err != nil {
 		return err
 	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
 	return insertledger.Save(path, led)
+}
+
+// manifestOwnerVariant devolve a sigla do primeiro caminho do manifesto (em
+// ordem determinística). O manifesto é ÚNICO por part: ele mora na raiz da
+// variante que governa, e o Load varre todas as variantes.
+func manifestOwnerVariant(part string, man *insertManifest) string {
+	if man == nil {
+		return ""
+	}
+	p := parts.Get(part)
+	paths := make([]string, 0, len(man.Filelists)+len(man.Bins)+len(man.Inserts))
+	for path := range man.Filelists {
+		paths = append(paths, path)
+	}
+	for path := range man.State {
+		paths = append(paths, path)
+	}
+	for path := range man.Bins {
+		paths = append(paths, path)
+	}
+	for path := range man.BinLast {
+		paths = append(paths, path)
+	}
+	for _, rec := range man.Inserts {
+		paths = append(paths, rec.Bin)
+	}
+	for _, rec := range man.Patches {
+		paths = append(paths, rec.Filelist, rec.Bin)
+	}
+	for _, rec := range man.Blobs {
+		paths = append(paths, rec.Bin)
+	}
+	if man.Pending != nil {
+		for path := range man.Pending.Files {
+			paths = append(paths, path)
+		}
+		for path := range man.Pending.Bins {
+			paths = append(paths, path)
+		}
+	}
+	sort.Strings(paths)
+	for _, path := range paths {
+		if v := p.SiglaOf(filepath.Base(path)); v != "" {
+			return v
+		}
+	}
+	for _, rec := range man.Patches {
+		if p.SiglaLanguage(rec.Variant) != "" {
+			return strings.ToLower(strings.TrimSpace(rec.Variant))
+		}
+	}
+	for _, rec := range man.Blobs {
+		if p.SiglaLanguage(rec.Variant) != "" {
+			return strings.ToLower(strings.TrimSpace(rec.Variant))
+		}
+	}
+	return ""
 }
 
 // fileModUnix devolve o mtime em UnixNano (0 se falhar).
@@ -1183,24 +1269,88 @@ type insertRecord struct {
 	At         string `json:"at"`
 }
 
-func insertManifestPath(part string) (string, error) {
-	mods, err := config.PartRoot("mods", part)
+func insertManifestPath(part, variant string) (string, error) {
+	root, err := core.PartRootVariantPath("mods", part, variant)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(mods, insertManifestName), nil
+	return filepath.Join(root, insertManifestName), nil
 }
 
-func insertLedgerPath(part string) (string, error) {
-	mods, err := config.PartRoot("mods", part)
+func insertLedgerPath(part, variant string) (string, error) {
+	root, err := core.PartRootVariantPath("mods", part, variant)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(mods, InsertLedgerName), nil
+	return filepath.Join(root, InsertLedgerName), nil
 }
 
+// mergeInsertManifests junta os manifestos das variantes na visão única que o
+// resto do serviço usa (o manifesto é gravado por variante dona, mas o estado
+// em memória continua completo).
+func mergeInsertManifests(dst, src *insertManifest) *insertManifest {
+	if src == nil {
+		return dst
+	}
+	if dst == nil {
+		return src
+	}
+	maps.Copy(dst.Bins, src.Bins)
+	maps.Copy(dst.BinLast, src.BinLast)
+	maps.Copy(dst.BinMod, src.BinMod)
+	maps.Copy(dst.Filelists, src.Filelists)
+	maps.Copy(dst.State, src.State)
+	dst.Inserts = append(dst.Inserts, src.Inserts...)
+	dst.Blobs = append(dst.Blobs, src.Blobs...)
+	dst.Patches = append(dst.Patches, src.Patches...)
+	if src.Pending != nil {
+		if dst.Pending == nil {
+			dst.Pending = &insertPending{Files: map[string]string{}, Bins: map[string]int64{}}
+		}
+		maps.Copy(dst.Pending.Files, src.Pending.Files)
+		maps.Copy(dst.Pending.Bins, src.Pending.Bins)
+	}
+	if src.UpdatedAt.After(dst.UpdatedAt) {
+		dst.UpdatedAt = src.UpdatedAt
+	}
+	return dst
+}
+
+// LoadInsertManifest lê o manifesto das VARIANTES (o estado novo) e, se não
+// houver nenhum, do neutro como LEGADO de leitura. O retorno é a visão única
+// mesclada + o caminho do primeiro ledger encontrado.
 func LoadInsertManifest(part string) (*insertManifest, string, error) {
-	ledgerPath, err := insertLedgerPath(part)
+	part = config.NormalizePart(part)
+	var man *insertManifest
+	foundPath := ""
+	for _, variant := range parts.Get(part).Siglas() {
+		ledgerPath, err := insertLedgerPath(part, variant)
+		if err != nil {
+			return nil, "", err
+		}
+		led, lerr := insertledger.Load(ledgerPath)
+		if errors.Is(lerr, insertledger.ErrNotFound) {
+			continue
+		}
+		if lerr != nil {
+			return nil, ledgerPath, lerr
+		}
+		one, merr := manifestFromLedger(part, led)
+		if merr != nil {
+			return nil, ledgerPath, merr
+		}
+		reconcilePendingManifest(part, one)
+		man = mergeInsertManifests(man, one)
+		if foundPath == "" {
+			foundPath = ledgerPath
+		}
+	}
+	if man != nil {
+		return man, foundPath, nil
+	}
+
+	// Legado: ledger neutro.
+	ledgerPath, err := insertLedgerPath(part, core.SourceNeutral)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1215,9 +1365,9 @@ func LoadInsertManifest(part string) (*insertManifest, string, error) {
 		return nil, ledgerPath, lerr
 	}
 
-	// Migração somente-leitura do JSON v2 antigo. O formato canônico passa a
-	// ser o gob; o JSON é renomeado para .bak depois da conversão.
-	jsonPath, err := insertManifestPath(part)
+	// Migração somente-leitura do JSON v2 antigo (neutro). O formato canônico
+	// passa a ser o gob na variante; o JSON é renomeado para .bak no fim.
+	jsonPath, err := insertManifestPath(part, core.SourceNeutral)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1228,43 +1378,48 @@ func LoadInsertManifest(part string) (*insertManifest, string, error) {
 		}
 		return nil, jsonPath, err
 	}
-	var man insertManifest
-	if err := json.Unmarshal(data, &man); err != nil {
+	var migrated insertManifest
+	if err := json.Unmarshal(data, &migrated); err != nil {
 		return nil, jsonPath, fmt.Errorf("manifesto de inserções ilegível: %w", err)
 	}
-	if man.Bins == nil {
-		man.Bins = map[string]int64{}
+	if migrated.Bins == nil {
+		migrated.Bins = map[string]int64{}
 	}
-	if man.BinLast == nil {
-		man.BinLast = map[string]int64{}
+	if migrated.BinLast == nil {
+		migrated.BinLast = map[string]int64{}
 	}
-	if man.BinMod == nil {
-		man.BinMod = map[string]int64{}
+	if migrated.BinMod == nil {
+		migrated.BinMod = map[string]int64{}
 	}
-	if man.Filelists == nil {
-		man.Filelists = map[string]string{}
+	if migrated.Filelists == nil {
+		migrated.Filelists = map[string]string{}
 	}
-	if man.State == nil {
-		man.State = map[string]insertFilelistState{}
+	if migrated.State == nil {
+		migrated.State = map[string]insertFilelistState{}
 	}
-	if man.PackageID == "" {
-		man.PackageID = defaultPackageID
+	if migrated.PackageID == "" {
+		migrated.PackageID = defaultPackageID
 	}
-	if man.Status == "" {
-		man.Status = insertledger.StatusInstalled
+	if migrated.Status == "" {
+		migrated.Status = insertledger.StatusInstalled
 	}
-	if man.CreatedAt.IsZero() {
-		man.CreatedAt = time.Now().UTC()
+	if migrated.CreatedAt.IsZero() {
+		migrated.CreatedAt = time.Now().UTC()
 	}
-	if man.UpdatedAt.IsZero() {
-		man.UpdatedAt = man.CreatedAt
+	if migrated.UpdatedAt.IsZero() {
+		migrated.UpdatedAt = migrated.CreatedAt
 	}
-	reconcilePendingManifest(part, &man)
-	if err := saveInsertManifest(part, &man); err != nil {
+	reconcilePendingManifest(part, &migrated)
+	if err := saveInsertManifest(part, &migrated); err != nil {
 		return nil, jsonPath, fmt.Errorf("migrando manifesto para gob: %w", err)
 	}
 	_ = os.Rename(jsonPath, jsonPath+".bak")
-	return &man, ledgerPath, nil
+	if owner := manifestOwnerVariant(part, &migrated); owner != "" {
+		if ownerPath, perr := insertLedgerPath(part, owner); perr == nil {
+			ledgerPath = ownerPath
+		}
+	}
+	return &migrated, ledgerPath, nil
 }
 
 // reconcilePendingManifest resolve um insert interrompido: se os arquivos já

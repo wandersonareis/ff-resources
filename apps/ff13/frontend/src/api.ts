@@ -177,7 +177,8 @@ export const ff13Api: GameApi = {
     return text.PreviewBulkImport(version, mode, format);
   },
   importBulk: (version, mode, format, options) => text.ImportBulk(version, mode, format, options),
-  ensureTranslatedDirs: (version) => text.EnsureTranslatedDirs(version) as Promise<void>,
+  ensureTranslatedDirs: (version, variant?) =>
+    text.EnsureTranslatedDirs(version, variant) as Promise<void>,
   listLanguages: () => text.ListLanguages() as Promise<any>,
 
   /* ---- imagens ---- */
@@ -226,12 +227,14 @@ export const ff13Api: GameApi = {
       await image.SaveImage(version, id, format, path);
       return path;
     }
-    // O export já inclui <part>[_<sigla>]; o destino escolhido é a raiz DA
-    // PART. Removemos "…/exports/images/<part>[_<sigla>]/" e recompomos sob
-    // destRoot; a sigla vira uma subpasta para não colidir com o neutro.
-    const match = path.match(/[\\/]exports[\\/]images[\\/]([^\\/]+)[\\/](.*)$/);
-    const partDir = match?.[1] ?? '';
-    const inside = match?.[2] ?? path.replace(/^.*[\\/]exports[\\/]images[\\/][^\\/]+[\\/]/, '');
+    // O export já inclui <part>[_<sigla>] quando a imagem tem variante; o
+    // destino escolhido é a raiz DA PART. Removemos "…/exports/images/<part>[_<sigla>]/"
+    // e recompomos sob destRoot; a sigla vira uma subpasta para não colidir
+    // com o neutro. Export legado (sem <part>) mantém o caminho interno.
+    const after = path.split(/[\\/]exports[\\/]images[\\/]/)[1] ?? path;
+    const segs = after.split(/[\\/]/);
+    const partDir = /^part\d+(_[a-z])?$/i.test(segs[0] ?? '') ? segs[0] : '';
+    const inside = (partDir ? segs.slice(1) : segs).join('/');
     const variant = /_([a-z])$/.exec(partDir)?.[1] ?? '';
     const sep = destRoot.includes('\\') ? '\\' : '/';
     const rel = variant ? `${variant}${sep}${inside}` : inside;

@@ -7,8 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-
-	"ffresources/internal/families/white/profile/config"
 )
 
 // TestYkdScreenRealTitle0 valida o parser + resolução de texturas contra o
@@ -34,6 +32,7 @@ func TestYkdScreenRealTitle0(t *testing.T) {
 		Entry:    "rec:gr_title_parts.ykd",
 		Payload:  "gui/resident/title0.win32.imgb",
 		Platform: "win32",
+		Variant:  "u",
 	})
 	screen, err := (ImageService{}).GetYkdScreen("part1", ref)
 	if err != nil {
@@ -84,7 +83,10 @@ func TestYkdScreenRealTitle0(t *testing.T) {
 	if got := updated.Blocks[textIndex].Text.Width; got != patch.Width {
 		t.Fatalf("largura não atualizada: got=%d want=%d", got, patch.Width)
 	}
-	modsRoot, _ := config.PartRoot("mods", "part1")
+	modsRoot, err := core.PartRootVariantPath("mods", "part1", "u")
+	if err != nil {
+		t.Fatal(err)
+	}
 	modsFile := filepath.Join(modsRoot, "gui", "resident", "title0.win32.xgr")
 	if _, serr := os.Stat(modsFile); serr != nil {
 		t.Fatalf("container não gravado em mods: %v", serr)
@@ -122,6 +124,7 @@ func TestYkdResourceSourceRealTitle0(t *testing.T) {
 		Entry:    "rec:gr_title_parts.ykd",
 		Payload:  "gui/resident/title0.win32.imgb",
 		Platform: "win32",
+		Variant:  "u",
 	})
 	screen, err := (ImageService{}).GetYkdScreen("part1", ref)
 	if err != nil {
@@ -163,7 +166,10 @@ func TestYkdResourceSourceRealTitle0(t *testing.T) {
 	if found == nil || found.SourceWidth != patch.SourceWidth {
 		t.Fatalf("retângulo não atualizado: got=%+v want width=%d", found, patch.SourceWidth)
 	}
-	modsRoot, _ := config.PartRoot("mods", "part1")
+	modsRoot, err := core.PartRootVariantPath("mods", "part1", "u")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, serr := os.Stat(filepath.Join(modsRoot, "gui", "resident", "title0.win32.xgr")); serr != nil {
 		t.Fatalf("container não gravado em mods: %v", serr)
 	}

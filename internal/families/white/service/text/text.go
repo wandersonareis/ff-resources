@@ -104,6 +104,7 @@ func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.Fil
 	// A flag de mods decide o que a TABELA mostra: ligada = a traducao de
 	// mods/, desligada = o pristine. Source/Target (o par de export) nao
 	// mudam com ela.
+	FillUnitVariant(part, unit)
 	modsOn := config.EnableModsEnabled()
 	primary := unit.PrimaryLang
 	if primary == "" {
@@ -178,10 +179,6 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 	if err != nil {
 		return err
 	}
-	modsDir, err := config.PartRoot("mods", part)
-	if err != nil {
-		return err
-	}
 	for id, entry := range c {
 		id = config.NormalizeInternalPath(id)
 		if id == "" {
@@ -190,6 +187,23 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 		unit, err := ResolveUnit(dataDir, parts.Get(part), id)
 		if err != nil {
 			return err
+		}
+		// A unidade pode vir inteira de data/ (sem passar pelo índice) e então
+		// não carrega a sigla de áudio: completa só a METADATA das fontes.
+		FillUnitVariant(part, unit)
+		// O destino é a raiz da VARIANTE de áudio da unidade (a mesma do
+		// filelist que a indexa). A chave do artefato manda; o índice completa.
+		// O neutro é somente leitura de legado.
+		variant := ""
+		if _, _, keyVariant := dto.VariantOfKey(entry.Metadata.Key); keyVariant != "" {
+			variant = keyVariant
+		}
+		if variant == "" {
+			variant = core.UnitVariant(unit)
+		}
+		modsDir, err := core.PartRootVariant("mods", part, variant)
+		if err != nil {
+			return fmt.Errorf("%s: %w", id, err)
 		}
 		// O codec e por ARQUIVO (o primario pode ser jp/ch/kr), nao um
 		// "slot us" global: ler/gravar com o codec errado corrompe o texto.

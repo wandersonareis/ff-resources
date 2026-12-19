@@ -282,7 +282,10 @@ func (ImageService) saveImage(part, ref, format, destPath string) error {
 // e separa a variante em <destRoot>/<sigla>/ para não colidir.
 func ImageExtractTarget(part string, r core.ImageRef, destRoot string) (string, error) {
 	if strings.TrimSpace(destRoot) == "" {
-		return core.ImageExportRootVariant(part, core.ImageVariantOfRef(part, r))
+		if v := core.ImageVariantOfRef(part, r); v != "" {
+			return core.ImageExportRootVariant(part, v)
+		}
+		return core.ImageExportBaseRoot()
 	}
 	target := destRoot
 	if v := core.ImageVariantOfRef(part, r); v != "" {

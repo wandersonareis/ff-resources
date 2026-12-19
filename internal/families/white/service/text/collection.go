@@ -142,10 +142,16 @@ func buildDataCollection(part string) (*DataCollection, error) {
 		units:   make(map[string]*core.TextUnit, len(units)),
 		content: map[string]*core.UnitContent{},
 	}
-	// mods/partN é o espelho do data/partN: a unidade cujo primário já
-	// existe lá está traduzida. A árvore usa isso para preferir a cópia
-	// certa quando o mesmo caminho visual aparece no global e na zona.
-	modsDir, _ := config.PartRoot("mods", part)
+	// mods/<part>[_<sigla>] é o espelho do data/partN: a unidade cujo primário
+	// já existe lá está traduzida. A árvore usa isso para preferir a cópia
+	// certa quando o mesmo caminho visual aparece no global e na zona. O neutro
+	// entra como LEITURA de legado, ao lado das variantes reais.
+	modsRoots := []string{}
+	for _, v := range append(append([]string{}, parts.Get(part).Siglas()...), core.SourceNeutral) {
+		if root, err := core.PartRootVariantPath("mods", part, v); err == nil && root != "" {
+			modsRoots = append(modsRoots, root)
+		}
+	}
 	for _, u := range units {
 		coll.units[u.ID] = u
 		entry := core.DataEntry{
@@ -159,9 +165,12 @@ func buildDataCollection(part string) (*DataCollection, error) {
 			Files:     u.Files,
 			Container: u.Container,
 		}
-		if modsDir != "" && u.Primary != "" {
-			if _, serr := os.Stat(filepath.Join(modsDir, filepath.FromSlash(u.Primary))); serr == nil {
-				entry.Modded = true
+		if u.Primary != "" {
+			for _, modsDir := range modsRoots {
+				if _, serr := os.Stat(filepath.Join(modsDir, filepath.FromSlash(u.Primary))); serr == nil {
+					entry.Modded = true
+					break
+				}
 			}
 		}
 		coll.entries = append(coll.entries, entry)
@@ -289,6 +298,7 @@ func unitContentOf(coll *DataCollection, part string, unit *core.TextUnit) (*cor
 	if ok {
 		return content, nil
 	}
+	FillUnitVariant(part, unit)
 	content, err := core.ReadUnitContent(part, unit)
 	if err != nil {
 		return nil, err

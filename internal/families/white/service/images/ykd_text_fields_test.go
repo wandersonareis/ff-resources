@@ -29,6 +29,7 @@ func setupYkdTitle0(t *testing.T) (string, func()) {
 		Entry:    "rec:gr_title_parts.ykd",
 		Payload:  "gui/resident/title0.win32.imgb",
 		Platform: "win32",
+		Variant:  "u",
 	})
 	return ref, func() {}
 }

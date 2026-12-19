@@ -3,7 +3,6 @@ package images
 import (
 	"bytes"
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -31,6 +30,7 @@ func TestYkdNowLoadingRealPart2(t *testing.T) {
 		Entry:    "rec:gr_now_loading.ykd",
 		Payload:  "gui/resident/system.win32.imgb",
 		Platform: "win32",
+		Variant:  "u",
 	})
 	screen, err := (ImageService{}).GetYkdScreen("part2", ref)
 	if err != nil {
@@ -101,7 +101,7 @@ func TestYkdNowLoadingRealPart2(t *testing.T) {
 		t.Fatalf("pontos deveriam compartilhar ref: %v", refs)
 	}
 	// O arquivo em mods tem o mesmo tamanho do container original (in-place).
-	modsRoot, err := config.PartRoot("mods", "part2")
+	modsRoot, err := core.PartRootVariantPath("mods", "part2", "u")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -25,10 +25,14 @@ func ledgerFromManifest(part string, man *insertManifest) (*insertledger.Ledger,
 	if gameRoot == "" {
 		return nil, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
 	}
-	modsRoot, err := config.PartRoot("mods", part)
-	if err != nil {
-		return nil, err
+	// Base NEUTRA só para converter caminhos do ledger: não cria diretório.
+	// O backup mora em <part>_<sigla>/, irmão de <part>, então a conversão é
+	// feita a partir do pai (o diretório de mods da plataforma).
+	neutralRoot := config.PlatformPartRoot(config.Platform().String(), "mods", part)
+	if neutralRoot == "" {
+		return nil, fmt.Errorf("filelist: raiz de mods indisponível para %s", part)
 	}
+	modsBase := filepath.Dir(neutralRoot)
 
 	led := &insertledger.Ledger{
 		SchemaVersion: insertledger.SchemaVersion,
@@ -74,7 +78,7 @@ func ledgerFromManifest(part string, man *insertManifest) (*insertledger.Ledger,
 		if rerr != nil {
 			return nil, fmt.Errorf("filelist %s: %w", abs, rerr)
 		}
-		brel, rerr := relTo(modsRoot, backup)
+		brel, rerr := relTo(modsBase, backup)
 		if rerr != nil {
 			return nil, fmt.Errorf("backup de %s: %w", abs, rerr)
 		}
@@ -125,10 +129,14 @@ func manifestFromLedger(part string, led *insertledger.Ledger) (*insertManifest,
 	if gameRoot == "" {
 		return nil, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
 	}
-	modsRoot, err := config.PartRoot("mods", part)
-	if err != nil {
-		return nil, err
+	// Base NEUTRA só para converter caminhos do ledger: não cria diretório.
+	// O backup mora em <part>_<sigla>/, irmão de <part>, então a conversão é
+	// feita a partir do pai (o diretório de mods da plataforma).
+	neutralRoot := config.PlatformPartRoot(config.Platform().String(), "mods", part)
+	if neutralRoot == "" {
+		return nil, fmt.Errorf("filelist: raiz de mods indisponível para %s", part)
 	}
+	modsBase := filepath.Dir(neutralRoot)
 
 	man := &insertManifest{
 		Version:   3,
@@ -158,7 +166,16 @@ func manifestFromLedger(part string, led *insertledger.Ledger) (*insertManifest,
 	}
 	for rel, rec := range led.Filelists {
 		abs := filepath.Join(gameRoot, filepath.FromSlash(rel))
-		backup := filepath.Join(modsRoot, filepath.FromSlash(rec.BackupPath))
+		// BackupPath novo é relativo ao diretório de mods da plataforma
+		// ("part1_u/.filelist-backup/x"); o antigo era relativo a partN
+		// (".filelist-backup/x") e continua lido como legado.
+		brel := filepath.ToSlash(rec.BackupPath)
+		var backup string
+		if strings.HasPrefix(brel, part+"/") || strings.HasPrefix(brel, part+"_") {
+			backup = filepath.Join(modsBase, filepath.FromSlash(brel))
+		} else {
+			backup = filepath.Join(neutralRoot, filepath.FromSlash(brel))
+		}
 		man.Filelists[abs] = backup
 		man.State[abs] = insertFilelistState{
 			BackupSHA1:      rec.BackupSHA256,

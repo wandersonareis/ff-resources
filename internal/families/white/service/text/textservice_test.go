@@ -202,15 +202,14 @@ func TestGetTextEntryOtherLanguage(t *testing.T) {
 }
 
 // TestApplyTextCollectionZtr confere que a edicao da unidade de pasta grava
-// o .ztr em mods/ (o original de data/ nao e tocado).
+// o .ztr em mods/<part>_<sigla> (o original de data/ nao e tocado).
 func TestApplyTextCollectionZtr(t *testing.T) {
-	root := servicetest.TempDir(t)
-	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
-	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	gameRoot, _ := setupInsertEnv(t)
 
 	ids := []string{"id1", "id2"}
-	orig := filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")
-	servicetest.WriteFile(t, orig, testZtrBlob(t, ids, []string{"Hello", "World"}))
+	unitID := "txtres/resident/book/txtres"
+	blob := testZtrBlob(t, ids, []string{"Hello", "World"})
+	binPath := installTextUnitInTextAsset(t, gameRoot, "part1", unitID+"_us.ztr", blob)
 
 	var svc TextService
 	c := dto.Collection{
@@ -226,7 +225,7 @@ func TestApplyTextCollectionZtr(t *testing.T) {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")
+	dst := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part1_u", unitID+"_us.ztr")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("le %s: %v", dst, err)
@@ -248,11 +247,11 @@ func TestApplyTextCollectionZtr(t *testing.T) {
 	}
 
 	// O original de data/ continua intacto.
-	before, err := os.ReadFile(orig)
+	before, err := os.ReadFile(binPath)
 	if err != nil {
 		t.Fatalf("le original: %v", err)
 	}
-	origZf, err := ztr.Read(before)
+	origZf, err := ztr.Read(before[:len(blob)])
 	if err != nil {
 		t.Fatalf("ztr.Read original: %v", err)
 	}
@@ -269,17 +268,20 @@ func TestApplyTextCollectionZtr(t *testing.T) {
 // .bin vai para mods/ com o registro .ztr reescrito e os demais registros
 // byte a byte.
 func TestApplyTextCollectionWpd(t *testing.T) {
-	root := servicetest.TempDir(t)
-	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
-	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	gameRoot, _ := setupInsertEnv(t)
 
 	ids := []string{"id1", "id2"}
 	wdb := []byte("WDB-BYTES-ORIGINAIS")
-	container := filepath.Join(root, "data", "steam", "part1", "db", "ai", "npc", "pack", "auto_yus_us.bin")
-	writeWpd(t, container, []wpd.Part{
+	tmp := filepath.Join(servicetest.TempDir(t), "auto_yus_us.bin")
+	writeWpd(t, tmp, []wpd.Part{
 		{Name: "auto_yus", Extension: "wdb", Data: wdb},
 		{Name: "auto_yus_us", Extension: "ztr", Data: testZtrBlob(t, ids, []string{"Hello", "World"})},
 	})
+	blob, err := os.ReadFile(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	installTextUnitInTextAsset(t, gameRoot, "part1", "db/ai/npc/pack/auto_yus_us.bin", blob)
 
 	var svc TextService
 	c := dto.Collection{
@@ -295,7 +297,7 @@ func TestApplyTextCollectionWpd(t *testing.T) {
 		t.Fatalf("ApplyTextCollection: %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "steam", "part1", "db", "ai", "npc", "pack", "auto_yus_us.bin")
+	dst := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part1_u", "db", "ai", "npc", "pack", "auto_yus_us.bin")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("le %s: %v", dst, err)

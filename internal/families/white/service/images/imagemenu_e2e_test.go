@@ -67,7 +67,7 @@ func TestImageImportPairRealData(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	opts := dto.ImageImportOptions{WriteMods: true}
+	opts := dto.ImageImportOptions{WriteMods: true, Variant: "u"}
 	summary, err := svc.PreviewImportImagePair(part, containerPath, ddsPath, opts)
 	if err != nil {
 		t.Fatalf("PreviewImportImagePair: %v", err)
@@ -79,7 +79,7 @@ func TestImageImportPairRealData(t *testing.T) {
 	if _, err := svc.ImportImagePair(part, containerPath, ddsPath, opts); err != nil {
 		t.Fatalf("ImportImagePair: %v", err)
 	}
-	payload := filepath.Join(mods, "steam", part, filepath.FromSlash(core.ImagePairPath(containerRel)))
+	payload := filepath.Join(mods, "steam", part+"_u", filepath.FromSlash(core.ImagePairPath(containerRel)))
 	if _, err := os.Stat(payload); err != nil {
 		t.Fatalf("payload não gravado em %s: %v", payload, err)
 	}

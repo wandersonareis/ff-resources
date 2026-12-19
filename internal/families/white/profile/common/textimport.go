@@ -13,6 +13,9 @@ type ImportSource struct {
 	// fonte só de imagens seja detectada e escolhida no lote.
 	Images  int      `json:"images,omitempty"`
 	Targets []string `json:"targets,omitempty"`
+	// Legacy marca a raiz NEUTRA: ela é somente leitura de legado, nunca
+	// destino de gravação.
+	Legacy bool `json:"legacy,omitempty"`
 }
 
 // TextImportOptions escolhe os DESTINOS da importação de texto. Os dois são

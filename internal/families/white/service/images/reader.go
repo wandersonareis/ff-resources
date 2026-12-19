@@ -178,7 +178,8 @@ func (ImageService) ImageExportPath(part, ref, format string) (string, error) {
 	if variant != "" {
 		return filepath.Join(root, "images", part+parts.Get(part).VariantSuffix(variant), rel+"."+format), nil
 	}
-	return filepath.Join(root, "images", part, rel+"."+format), nil
+	// Sem variante (imagem legada): a base, nunca a pasta neutra <part>.
+	return filepath.Join(root, "images", rel+"."+format), nil
 }
 
 // DeletePlanFor monta a lista de arquivos que o delete apagaria.
@@ -225,8 +226,20 @@ func (ImageService) ImageDeletePlans(part string, refs []string) ([]common.Image
 			if rel == "" {
 				return
 			}
-			for _, scope := range []string{"data", "mods"} {
-				root, rerr := config.PartRoot(scope, part)
+			if dataRoot := config.PlatformPartRoot(config.Platform().String(), "data", part); dataRoot != "" {
+				disk := filepath.Join(dataRoot, filepath.FromSlash(rel))
+				if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
+					plan.Files = append(plan.Files, common.ImageDeleteFile{
+						Path:  disk,
+						Scope: "data",
+						Kind:  kind,
+						Size:  st.Size(),
+					})
+				}
+			}
+			// mods/: cada variante + o neutro legado, SEM criar nenhuma delas.
+			for _, v := range append(append([]string{}, parts.Get(part).Siglas()...), core.SourceNeutral) {
+				root, rerr := core.PartRootVariantPath("mods", part, v)
 				if rerr != nil {
 					continue
 				}
@@ -234,7 +247,7 @@ func (ImageService) ImageDeletePlans(part string, refs []string) ([]common.Image
 				if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
 					plan.Files = append(plan.Files, common.ImageDeleteFile{
 						Path:  disk,
-						Scope: scope,
+						Scope: "mods",
 						Kind:  kind,
 						Size:  st.Size(),
 					})

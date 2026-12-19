@@ -317,7 +317,7 @@ func (s *TextService) applyImportNodeBinary(part, unitID, path, ext string, opts
 		blob = imp
 	}
 	if opts.WriteMods {
-		if err := images.WriteModsFileVariant(part, opts.SourceVariant, unit.Primary, blob); err != nil {
+		if err := images.WriteModsFileVariant(part, opts.Variant, unit.Primary, blob); err != nil {
 			return err
 		}
 	}

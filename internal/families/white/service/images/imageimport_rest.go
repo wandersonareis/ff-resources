@@ -535,18 +535,27 @@ func (b *imageImportBatch) deliver(part string, opts dto.ImageImportOptions) (up
 	for _, key := range b.order {
 		p := b.byRel[key]
 		rel := p.rel
+		variant := p.variant
+		if variant == "" {
+			variant = opts.Variant
+		}
+		v, verr := core.RequireImageVariant(part, variant)
+		if verr != nil {
+			failed = append(failed, rel+": "+verr.Error())
+			continue
+		}
 		if opts.WriteMods {
 			// Falha ao gravar em mods/ não impede o destino independente:
 			// o "Inserir" ainda é tentado para este arquivo.
-			if err := WriteModsFileVariant(part, p.variant, rel, p.data); err != nil {
+			if err := WriteModsFileVariant(part, v, rel, p.data); err != nil {
 				failed = append(failed, rel+": "+err.Error())
 			} else {
-				okRels[core.VariantRelKey(p.variant, rel)] = true
-				wroteMods[core.VariantRelKey(p.variant, rel)] = true
+				okRels[core.VariantRelKey(v, rel)] = true
+				wroteMods[core.VariantRelKey(v, rel)] = true
 			}
 		}
 		if opts.InsertFilelist {
-			insertItems = append(insertItems, filelist.InsertItem{RelPath: rel, Data: p.data, Variant: p.variant})
+			insertItems = append(insertItems, filelist.InsertItem{RelPath: rel, Data: p.data, Variant: v})
 		}
 	}
 
@@ -556,17 +565,32 @@ func (b *imageImportBatch) deliver(part string, opts dto.ImageImportOptions) (up
 	if opts.WriteMods {
 		for _, key := range b.tableOrder {
 			p := b.tables[key]
-			if err := WriteModsFileVariant(part, p.variant, p.rel, p.data); err != nil {
+			variant := p.variant
+			if variant == "" {
+				variant = opts.Variant
+			}
+			v, verr := core.RequireImageVariant(part, variant)
+			if verr != nil {
+				failed = append(failed, p.rel+": "+verr.Error())
+				continue
+			}
+			if err := WriteModsFileVariant(part, v, p.rel, p.data); err != nil {
 				failed = append(failed, p.rel+": "+err.Error())
 			} else {
-				wroteMods[core.VariantRelKey(p.variant, p.rel)] = true
+				wroteMods[core.VariantRelKey(v, p.rel)] = true
 			}
 		}
 	}
 	if opts.InsertFilelist {
 		for _, key := range b.tableOrder {
 			p := b.tables[key]
-			insertItems = append(insertItems, filelist.InsertItem{RelPath: p.rel, Data: p.data, Variant: p.variant})
+			variant := p.variant
+			if variant == "" {
+				variant = opts.Variant
+			}
+			if v, verr := core.RequireImageVariant(part, variant); verr == nil {
+				insertItems = append(insertItems, filelist.InsertItem{RelPath: p.rel, Data: p.data, Variant: v})
+			}
 		}
 	}
 
@@ -717,6 +741,10 @@ func (s *ImageService) importImageRefs(part string, refs []string, ddsPath strin
 		if variant == "" {
 			variant = fallbackVariant
 		}
+		if variant == "" && (opts.WriteMods || opts.InsertFilelist) {
+			res.Failed = append(res.Failed, ref+": "+core.ErrNeutralReadOnly.Error())
+			continue
+		}
 		if r.Entry == "" && !core.IsContainerExt(r.Path) {
 			rel, blob, perr := prepareDirectImage(part, r, dds)
 			if perr != nil {
@@ -863,7 +891,11 @@ func WriteModsFileVariant(part, variant, rel string, raw []byte) error {
 	if rel == "" || strings.Contains(rel, "..") || filepath.IsAbs(filepath.FromSlash(rel)) {
 		return fmt.Errorf("caminho interno inválido: %q", rel)
 	}
-	mods, err := core.PartRootVariant("mods", part, variant)
+	v, err := core.RequireImageVariant(part, variant)
+	if err != nil {
+		return err
+	}
+	mods, err := core.PartRootVariant("mods", part, v)
 	if err != nil {
 		return err
 	}

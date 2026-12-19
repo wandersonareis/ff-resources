@@ -29,7 +29,6 @@ import { compareKindLabels, entryKindsAlpha } from '@/lib/ffx/kinds';
 import { progressWasShown } from '@/lib/ffx/progress-store';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import {
-  ensureTranslatedDirs,
   exportArtifactBatch,
   importFile,
   previewImport,
@@ -184,14 +183,8 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
   // lá. translated/text/<part> e translated/images/<part> nascem AQUI (clique
   // de import), se ainda não existirem.
   const onBulkImportClick = useCallback(async () => {
-    try {
-      await ensureTranslatedDirs(version);
-    } catch (error) {
-      toast.error(parseError(error));
-      return;
-    }
     setBulkOpen(true);
-  }, [version]);
+  }, []);
 
   const onConfirmImport = useCallback(
     async (resolution?: string) => {

@@ -26,7 +26,7 @@ func TestImportNodeTextKeys(t *testing.T) {
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"},
 	))
 	svc := &TextService{}
-	got, err := svc.PreviewImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
+	got, err := svc.PreviewImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true, Variant: "u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +46,7 @@ func TestImportNodeBinaryNoKeysIsIncompatible(t *testing.T) {
 		testZtrBlob(t, []string{"real1"}, []string{"Hello"}))
 	imp := filepath.Join(root, "other.ztr")
 	servicetest.WriteFile(t, imp, testZtrBlob(t, []string{"other"}, []string{"World"}))
-	got, err := (&TextService{}).PreviewImportNode("part1", unitID, imp, common.TextImportOptions{WriteMods: true})
+	got, err := (&TextService{}).PreviewImportNode("part1", unitID, imp, common.TextImportOptions{WriteMods: true, Variant: "u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestImportNodeBinarySizeWarning(t *testing.T) {
 		testZtrBlob(t, keys, texts))
 	small := filepath.Join(root, "tiny.ztr")
 	servicetest.WriteFile(t, small, testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-	got, err := (&TextService{}).PreviewImportNode("part1", unitID, small, common.TextImportOptions{})
+	got, err := (&TextService{}).PreviewImportNode("part1", unitID, small, common.TextImportOptions{Variant: "u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestImportNodeTextWritesModsCreatesDirs(t *testing.T) {
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"},
 	))
 
-	got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
+	got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true, Variant: "u"})
 	if err != nil {
 		t.Fatalf("ImportNode: %v", err)
 	}
@@ -103,7 +103,7 @@ func TestImportNodeTextWritesModsCreatesDirs(t *testing.T) {
 		t.Fatalf("summary = %+v", got)
 	}
 
-	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr")
 	raw, err := os.ReadFile(mods)
 	if err != nil {
 		t.Fatalf("mods não criado em %s: %v", mods, err)
@@ -130,7 +130,7 @@ func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
 			Target: "{CLR:F9:41:IceBlue}Ola"},
 	))
 
-	got, err := (&TextService{}).PreviewImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
+	got, err := (&TextService{}).PreviewImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true, Variant: "u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,10 +143,10 @@ func TestImportNodeTextBlocksInvalidTag(t *testing.T) {
 		t.Fatalf("errors = %v, queria motivo de tag/cor com chave e valor", got.Errors)
 	}
 
-	if _, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true}); err != nil {
+	if _, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true, Variant: "u"}); err != nil {
 		t.Fatal(err)
 	}
-	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr")
 	if _, err := os.Stat(mods); !os.IsNotExist(err) {
 		t.Fatalf("mods não deveria ser criado para row bloqueada: %v", err)
 	}
@@ -169,7 +169,7 @@ func TestImportNodeTextAcceptsTextNormalAlias(t *testing.T) {
 			Target: "{TEXT_ITALIC}Ola{TEXT_NORMAL}"},
 	))
 
-	got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
+	got, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true, Variant: "u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +179,7 @@ func TestImportNodeTextAcceptsTextNormalAlias(t *testing.T) {
 	if len(got.Skipped) != 0 {
 		t.Fatalf("TEXT_NORMAL não deveria bloquear: %+v", got.Skipped)
 	}
-	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr")
 	if _, err := os.Stat(mods); err != nil {
 		t.Fatalf("mods deveria ser criado: %v", err)
 	}
@@ -201,12 +201,12 @@ func TestImportNodeTextModsWriteFailureSurfaces(t *testing.T) {
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
 	))
 
-	target := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
+	target := filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr")
 	if err := os.MkdirAll(target, 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	_, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true})
+	_, err := (&TextService{}).ImportNode("part1", unitID, art, common.TextImportOptions{WriteMods: true, Variant: "u"})
 	if err == nil {
 		t.Fatal("esperava erro de escrita em mods/, veio sucesso")
 	}

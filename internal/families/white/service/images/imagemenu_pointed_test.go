@@ -14,7 +14,8 @@ import (
 // o container está numa árvore de trabalho qualquer (aqui com mods duplicado
 // e sem as raízes canônicas — FF_RESOURCES_DATA aponta para um diretório
 // vazio) e a exportação tem que sair dos bytes do arquivo apontado e do
-// .imgb irmão dele, para o layout canônico mods/exports/images/<part>/<rel>.
+// .imgb irmão dele, para o layout canônico mods/exports/images/<rel> (sem
+// variante de áudio, a raiz é a base).
 func TestExportImagesFromPointedPath(t *testing.T) {
 	steamRoot, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "..", "apps", "ff13", "bin", "data", "steam"))
 	if err != nil {
@@ -70,7 +71,7 @@ func TestExportImagesFromPointedPath(t *testing.T) {
 		t.Fatalf("done = %d, quer %d", len(res.Done), len(refs))
 	}
 	for _, done := range res.Done {
-		if !strings.Contains(filepath.ToSlash(done), "/exports/images/part3/"+rel+"/") {
+		if !strings.Contains(filepath.ToSlash(done), "/exports/images/"+rel+"/") {
 			t.Fatalf("export fora do layout canônico: %s", done)
 		}
 		png, rerr := os.ReadFile(done)

@@ -113,8 +113,8 @@ func TestTextImportModsPartial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewImportTranslated: %v", err)
 	}
-	if preview.EntryCount != 1 || preview.ChangedTexts != 1 {
-		t.Fatalf("preview = %+v, esperado 1 unidade / 1 texto", preview)
+	if preview.EntryCount != 2 || preview.ChangedTexts != 2 {
+		t.Fatalf("preview = %+v, esperado 2 unidades / 2 textos (uma execução por áudio)", preview)
 	}
 
 	batch, err := svc.ImportTranslated("part1", []string{"resident"},
@@ -122,11 +122,11 @@ func TestTextImportModsPartial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportTranslated: %v", err)
 	}
-	if batch.ChangedTexts != 1 {
-		t.Fatalf("changed = %d, esperado 1", batch.ChangedTexts)
+	if batch.ChangedTexts != 2 {
+		t.Fatalf("changed = %d, esperado 2", batch.ChangedTexts)
 	}
 
-	mods := filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr")
+	mods := filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr")
 	raw, err := os.ReadFile(mods)
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
@@ -171,10 +171,10 @@ msgstr "{FOO}Ola"
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
-	if preview.ChangedTexts != 1 || len(preview.Skipped) != 1 {
-		t.Fatalf("preview = %+v, esperado 1 alteração e 1 row inválida", preview)
+	if preview.ChangedTexts != 2 || len(preview.Skipped) != 2 {
+		t.Fatalf("preview = %+v, esperado 2 alterações e 2 rows inválidas", preview)
 	}
-	if len(preview.Skipped) != 1 || !strings.Contains(preview.Skipped[0].Reason, "tag inválida") {
+	if !strings.Contains(preview.Skipped[0].Reason, "tag inválida") {
 		t.Fatalf("skipped = %+v, esperado row inválida com motivo de tag", preview.Skipped)
 	}
 
@@ -182,10 +182,10 @@ msgstr "{FOO}Ola"
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
 	}
-	if changed != 1 {
-		t.Fatalf("changed = %d, esperado 1", changed)
+	if changed != 2 {
+		t.Fatalf("changed = %d, esperado 2", changed)
 	}
-	raw, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
+	raw, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestTextImportInsertOnlyValidatedSource(t *testing.T) {
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Data1", "Data2"}))
 	filelist.InvalidateAfterFilelistWrite("part1")
 
-	artifact := filepath.Join(TranslatedTextRoot("part1"), "resident.json")
+	artifact := filepath.Join(core.TranslatedTextRootVariant("part1", "u"), "resident.json")
 	writeTextArtifact(t, artifact, textUnitCollection(
 		unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "File1", Target: "Novo1"},
@@ -231,14 +231,17 @@ func TestTextImportInsertOnlyValidatedSource(t *testing.T) {
 	if _, err := svc.ImportTranslated("part1", []string{"resident"}, common.TextImportOptions{
 		WriteMods:      false,
 		InsertFilelist: true,
+		Sources:        []string{"u"},
 	}); err != nil {
 		t.Fatalf("ImportTranslated (insert-only): %v", err)
 	}
 
-	// Inserir sem Converter: nada em mods/.
-	mods := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part1", unitID+"_us.ztr")
-	if _, err := os.Stat(mods); !os.IsNotExist(err) {
-		t.Fatalf("mods/ não deveria ter o binário no insert-only (err=%v)", err)
+	// Inserir sem Converter: nada em mods/ (nem no neutro legado, nem na variante).
+	for _, root := range []string{"part1", "part1_u"} {
+		mods := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", root, unitID+"_us.ztr")
+		if _, err := os.Stat(mods); !os.IsNotExist(err) {
+			t.Fatalf("mods/ não deveria ter o binário no insert-only (err=%v)", err)
+		}
 	}
 
 	// A leitura pela ORIGEM filelist devolve o texto inserido.
@@ -357,8 +360,8 @@ func TestTextImportFiltersOtherLanguagePair(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewImportTranslated: %v", err)
 	}
-	if batch.EntryCount != 1 || batch.ChangedTexts != 1 {
-		t.Fatalf("batch = %+v, esperado 1 unidade / 1 texto do par atual", batch)
+	if batch.EntryCount != 2 || batch.ChangedTexts != 2 {
+		t.Fatalf("batch = %+v, esperado 2 unidades / 2 textos do par atual (uma execução por áudio)", batch)
 	}
 	if !strings.Contains(strings.Join(batch.Warnings, "\n"), "US→SP") {
 		t.Fatalf("esperado aviso de par ignorado, veio %+v", batch.Warnings)
@@ -394,15 +397,15 @@ func TestTextImportConflictNewestFileWins(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportTranslated: %v", err)
 	}
-	if batch.ChangedTexts != 1 {
-		t.Fatalf("changed = %d, esperado 1", batch.ChangedTexts)
+	if batch.ChangedTexts != 2 {
+		t.Fatalf("changed = %d, esperado 2 (uma execução por áudio)", batch.ChangedTexts)
 	}
 	if !strings.Contains(strings.Join(batch.Warnings, "\n"), "1 chave(s)") ||
 		!strings.Contains(strings.Join(batch.Warnings, "\n"), "a_new.json") {
 		t.Fatalf("esperado aviso agregado de conflito, veio %+v", batch.Warnings)
 	}
 
-	raw, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"))
+	raw, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
 	}
@@ -430,8 +433,8 @@ func TestTextImportSingleFileWarnsOnOtherLanguagePair(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
-	if summary.ChangedTexts != 1 {
-		t.Fatalf("changed = %d, esperado 1 no import explícito", summary.ChangedTexts)
+	if summary.ChangedTexts != 2 {
+		t.Fatalf("changed = %d, esperado 2 no import explícito (uma execução por áudio)", summary.ChangedTexts)
 	}
 	if !strings.Contains(strings.Join(summary.Warnings, "\n"), "US→SP") {
 		t.Fatalf("esperado aviso de par divergente, veio %+v", summary.Warnings)

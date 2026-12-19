@@ -52,7 +52,7 @@ export function ImportImagesFilters({
             ))}
           </select>
           <span className="text-xs text-muted-foreground">
-            Cada variante lê só a pasta dela; o neutro é o caminho atual.
+            Cada variante lê só a pasta dela; o neutro é legado (somente leitura).
           </span>
         </div>
       ) : null}

@@ -68,31 +68,31 @@ export function FilelistImportOptions({
         convertDisabled={isImage && imageMode === 'binary'}
       />
 
-      {!isImage ? (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-muted-foreground">Áudio:</span>
-          {target.variant ? (
-            <Badge variant="outline">Somente {target.variant}</Badge>
-          ) : (
-            <>
-              {nodeVariants.map((variant) => (
-                <Button
-                  key={variant.code}
-                  size="sm"
-                  variant={nodeVariant === variant.code ? 'default' : 'outline'}
-                  disabled={busy}
-                  onClick={() => onVariantChange(variant.code)}
-                >
-                  {variant.label}
-                </Button>
-              ))}
-              {!nodeVariant ? (
-                <span className="text-muted-foreground">Automático (padrão da part)</span>
-              ) : null}
-            </>
-          )}
-        </div>
-      ) : null}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="text-muted-foreground">Áudio:</span>
+        {target.variant ? (
+          <Badge variant="outline">Somente {target.variant}</Badge>
+        ) : (
+          <>
+            {nodeVariants.map((variant) => (
+              <Button
+                key={variant.code}
+                size="sm"
+                variant={nodeVariant === variant.code ? 'default' : 'outline'}
+                disabled={busy}
+                onClick={() => onVariantChange(variant.code)}
+              >
+                {variant.label}
+              </Button>
+            ))}
+            {!nodeVariant ? (
+              <span className="text-muted-foreground">
+                Obrigatório: escolha o áudio (o neutro é legado)
+              </span>
+            ) : null}
+          </>
+        )}
+      </div>
 
       {insertBlocked ? (
         <p className="rounded-md border border-warning/50 bg-warning/10 p-2 text-xs text-warning">

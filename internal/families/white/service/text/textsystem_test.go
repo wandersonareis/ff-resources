@@ -133,8 +133,8 @@ func TestTextImportSystemUnitWritesMods(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
-	if preview.ChangedTexts != 1 {
-		t.Fatalf("preview.ChangedTexts = %d, esperado 1", preview.ChangedTexts)
+	if preview.ChangedTexts != 2 {
+		t.Fatalf("preview.ChangedTexts = %d, esperado 2 (uma execução por áudio)", preview.ChangedTexts)
 	}
 	for _, w := range preview.Warnings {
 		if strings.Contains(w, "layout system") {
@@ -159,10 +159,10 @@ func TestTextImportSystemUnitWritesMods(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
 	}
-	if changed != 1 {
-		t.Fatalf("changed = %d, esperado 1", changed)
+	if changed != 2 {
+		t.Fatalf("changed = %d, esperado 2", changed)
 	}
-	dst := filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr")
+	dst := filepath.Join(root, "mods", "steam", "part1_u", filepath.FromSlash(unitID)+"_us.ztr")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
@@ -176,13 +176,11 @@ func TestTextImportSystemUnitWritesMods(t *testing.T) {
 // TestApplyTextCollectionSystemUnitWritesMods cobre o mesmo desbloqueio no
 // save do editor: system grava em mods/ e não aborta a coleção.
 func TestApplyTextCollectionSystemUnitWritesMods(t *testing.T) {
-	root := servicetest.TempDir(t)
-	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
-	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+	gameRoot, _ := setupInsertEnv(t)
 
 	unitID := "txtres/resident/system/txtres"
-	orig := filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr")
-	servicetest.WriteFile(t, orig, testZtrBlob(t, []string{"$_Tt_00_00", "$_Tt_00_01"}, []string{"hogehoge", "hogehoge"}))
+	blob := testZtrBlob(t, []string{"$_Tt_00_00", "$_Tt_00_01"}, []string{"hogehoge", "hogehoge"})
+	binPath := installTextUnitInTextAsset(t, gameRoot, "part1", filepath.FromSlash(unitID)+"_us.ztr", blob)
 
 	c := dto.Collection{
 		unitID: {
@@ -198,7 +196,7 @@ func TestApplyTextCollectionSystemUnitWritesMods(t *testing.T) {
 		t.Fatalf("ApplyTextCollection(system): %v", err)
 	}
 
-	dst := filepath.Join(root, "mods", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr")
+	dst := filepath.Join(os.Getenv("FF_RESOURCES_MODS"), "steam", "part1_u", filepath.FromSlash(unitID)+"_us.ztr")
 	raw, err := os.ReadFile(dst)
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
@@ -208,11 +206,11 @@ func TestApplyTextCollectionSystemUnitWritesMods(t *testing.T) {
 		t.Fatalf("textos em mods = %v, esperado [Batalha em tempo real hogehoge]", got)
 	}
 
-	before, err := os.ReadFile(orig)
+	before, err := os.ReadFile(binPath)
 	if err != nil {
 		t.Fatalf("le original: %v", err)
 	}
-	origTexts := decodeUnitText(t, before)
+	origTexts := decodeUnitText(t, before[:len(blob)])
 	if len(origTexts) != 2 || origTexts[0] != "hogehoge" {
 		t.Fatalf("original alterado: %v", origTexts)
 	}
