@@ -482,6 +482,7 @@ func InvalidateFilelistCaches() {
 	filelistMu.Lock()
 	filelistCache = map[string]*fl.Collection{}
 	filelistMu.Unlock()
+	invalidateAudioCaches()
 }
 
 // LoadFilelist lê (com cache por caminho) um índice em disco.

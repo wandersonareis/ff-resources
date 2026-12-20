@@ -38,3 +38,24 @@ export function languageOptionLabel(code: string): string {
   const key = (code ?? '').trim().toLowerCase();
   return `${languageLabel(key)} ${key}`;
 }
+
+/**
+ * Sigla de ÁUDIO do filelist → código de idioma para o rótulo humano. Os
+ * filelists de áudio do FF13 usam u/c (part1/2) e a/v (part3); u/a é o áudio
+ * inglês e c/v o japonês. Siglas fora disso (e/j de versões regionais) caem no
+ * fallback (sigla em caixa alta) — a indicação continua distinta por nó.
+ */
+const AUDIO_SIGLA_LANGUAGE: Record<string, string> = {
+  u: 'us',
+  a: 'us',
+  c: 'jp',
+  v: 'jp',
+};
+
+/** Nome em português da sigla de áudio ("Inglês"/"Japonês"); "" quando ausente. */
+export function audioSiglaLabel(sigla: string): string {
+  const key = (sigla ?? '').trim().toLowerCase();
+  if (!key) return '';
+  const code = AUDIO_SIGLA_LANGUAGE[key];
+  return code ? languageLabel(code) : key.toUpperCase();
+}

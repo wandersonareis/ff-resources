@@ -92,6 +92,12 @@ export interface EntrySummary {
    * zona.
    */
   modded?: boolean;
+  /**
+   * FF13: sigla de áudio da imagem (u/c no part1/2, a/v no part3). A árvore
+   * /data emite um nó por áudio de arquivo; a folha indica Inglês/Japonês a
+   * partir daqui. Ausente = nó neutro (legado).
+   */
+  variant?: string;
 }
 
 export interface FileEntry {

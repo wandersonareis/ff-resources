@@ -29,13 +29,7 @@ func ResolveRelFileVariant(part, rel, variant string) (core.ImageFile, bool) {
 	}
 	modsFirst := config.EnableModsEnabled()
 	resolveMods := func() (core.ImageFile, bool) {
-		if f, ok := core.ResolveDiskRelVariant(part, "mods", rel, variant); ok {
-			return f, true
-		}
-		if variant != "" {
-			return core.ResolveDiskRelVariant(part, "mods", rel, core.SourceNeutral)
-		}
-		return core.ImageFile{}, false
+		return ResolveModsRel(part, rel, variant)
 	}
 	if modsFirst {
 		if f, ok := resolveMods(); ok {
@@ -71,6 +65,61 @@ func ResolveRelFilePristine(part, rel string) (core.ImageFile, bool) {
 		return f, true
 	}
 	return core.ImageFile{}, false
+}
+
+// ResolveModsRel resolve um caminho interno em mods/ pela precedência da ref
+// (modsReadCandidates): a variante dela; para uma ref neutra, todas as siglas
+// de áudio REAIS da part (descobertas) e o neutro como leitura de legado. Não
+// cria diretório.
+func ResolveModsRel(part, rel, variant string) (core.ImageFile, bool) {
+	part = config.NormalizePart(part)
+	rel = core.NormalizeImageRel(rel)
+	if rel == "" {
+		return core.ImageFile{}, false
+	}
+	for _, v := range modsReadCandidates(part, variant) {
+		if f, ok := core.ResolveDiskRelVariant(part, "mods", rel, v); ok {
+			return f, true
+		}
+	}
+	return core.ImageFile{}, false
+}
+
+// modsReadCandidates são as raízes de mods a consultar para uma ref, em ordem
+// de precedência:
+//
+//   - variante explícita: ela e o neutro (LEITURA de legado);
+//   - ref NEUTRA: todas as siglas de áudio reais da part (AudioVariants —
+//     descoberta, não só a convenção) e o neutro por último.
+//
+// A árvore /data não é separada por áudio (a ref dela nasce sem variante), mas
+// o import grava em mods/<part>_<sigla>. Consultar as siglas reais (u antes de
+// c, a antes de v; consoles regionais podem ter um áudio só ou siglas e/j) faz
+// o nó de /data servir a imagem importada em vez do pristine de data/.
+func modsReadCandidates(part, variant string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	add := func(v string) {
+		if seen[v] {
+			return
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	switch v, err := core.NormalizeImageVariant(part, variant); {
+	case err != nil:
+		// Variante inválida: mesmo fallback de antes, só o neutro.
+		add("")
+	case v != "":
+		add(v)
+		add("")
+	default:
+		for _, sigla := range AudioVariants(part) {
+			add(sigla)
+		}
+		add("")
+	}
+	return out
 }
 
 // ResolveDiskRel resolve um caminho interno dentro de um escopo (data/mods).
@@ -111,10 +160,7 @@ func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
 			// Mods continua sendo overlay opcional (a flag da config). A
 			// variante da ref vence; o neutro é fallback para arquivos legados.
 			if config.EnableModsEnabled() {
-				if f, ok := core.ResolveDiskRelVariant(part, "mods", rel, r.Variant); ok {
-					return f, nil
-				}
-				if f, ok := ResolveDiskRel(part, "mods", rel); ok {
+				if f, ok := ResolveModsRel(part, rel, r.Variant); ok {
 					return f, nil
 				}
 			}
@@ -162,10 +208,7 @@ func ResolveImagePayload(part string, r core.ImageRef, tableRel string) (core.Im
 	}
 	if r.Source == "filelist" && r.Root != "" {
 		if config.EnableModsEnabled() {
-			if f, ok := core.ResolveDiskRelVariant(part, "mods", pairRel, r.Variant); ok {
-				return f, nil
-			}
-			if f, ok := ResolveDiskRel(part, "mods", pairRel); ok {
+			if f, ok := ResolveModsRel(part, pairRel, r.Variant); ok {
 				return f, nil
 			}
 		}

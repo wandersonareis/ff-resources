@@ -29,6 +29,7 @@ import { isPlaceholderXgrName, PLACEHOLDER_HINT } from '@/lib/ffx/filelist-entry
 import { buildFilelistChildren, buildFilelistRoots } from '@/lib/ffx/filelist-tree';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { allKindsFor } from '@/lib/ffx/kinds';
+import { audioSiglaLabel } from '@/lib/ffx/language-labels';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import { loggedToast } from '@/lib/ffx/toast-logged';
@@ -456,6 +457,17 @@ function collapseImageDir(dir: ImageDirNode): ImageDirNode {
 }
 
 /**
+ * Rótulo da folha de imagem na árvore /data: o nome do arquivo + a indicação
+ * de áudio (Inglês/Japonês) quando a entrada nasceu de um nó POR ÁUDIO. O
+ * `entry.label` fica LIMPO (o placeholder de XGR casa contra ele); a indicação
+ * é só de apresentação, a partir da sigla (`variant`).
+ */
+function imageNodeLabel(entry: EntryRow): string {
+  const audio = entry.variant ? audioSiglaLabel(entry.variant) : '';
+  return audio ? `${entry.label} · ${audio}` : entry.label;
+}
+
+/**
  * Árvore única do grupo Data (FF13): pastas reais de data/partN com texto e
  * imagem misturados. As unidades de texto mantêm o id de unidade; as imagens
  * usam o `title` (caminho em data/) porque o id delas é a ref opaca.
@@ -494,7 +506,7 @@ function buildDataRoot(
         const placeholder = isPlaceholderXgrName(entry.label);
         return {
           id: `imagecontainer:${entry.id}`,
-          label: entry.label,
+          label: imageNodeLabel(entry),
           kind: 'images',
           type: 'folder',
           imageContainer: true,
@@ -507,7 +519,7 @@ function buildDataRoot(
       if (entry.kind === 'images') {
         return {
           id: `leaf:images:${entry.id}`,
-          label: entry.label,
+          label: imageNodeLabel(entry),
           kind: 'images',
           type: 'image',
           entry,

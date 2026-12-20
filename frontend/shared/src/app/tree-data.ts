@@ -65,6 +65,12 @@ export interface EntryRow {
    * `data/` global e no de zona (as duas são idênticas no original).
    */
   modded?: boolean;
+  /**
+   * FF13: sigla de áudio da imagem (u/c no part1/2, a/v no part3). Um mesmo
+   * arquivo pode gerar um nó por áudio; a folha indica Inglês/Japonês a partir
+   * daqui (camada de apresentação). Ausente = nó neutro (legado).
+   */
+  variant?: string;
 }
 
 // Kinds servidos por versão na sidebar. As expansões não têm dicionário

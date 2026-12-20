@@ -42,15 +42,10 @@ func imageOutputBase(r core.ImageRef) string {
 }
 
 // imageFileInMods diz se o arquivo interno existe em mods/<part>[_<sigla>].
-// A variante vence; o neutro é fallback para arquivos legados.
+// A variante vence; ref neutra consulta as siglas da part e o neutro é
+// fallback para arquivos legados (a mesma ordem da leitura).
 func imageFileInMods(part, rel, variant string) bool {
-	if rel == "" {
-		return false
-	}
-	if _, ok := core.ResolveDiskRelVariant(part, "mods", rel, variant); ok {
-		return true
-	}
-	_, ok := filelist.ResolveDiskRel(part, "mods", rel)
+	_, ok := filelist.ResolveModsRel(part, rel, variant)
 	return ok
 }
 
@@ -71,10 +66,7 @@ func imageRecordInMods(part string, r core.ImageRef) bool {
 	if payloadRel == "" {
 		return false
 	}
-	moddedFile, ok := core.ResolveDiskRelVariant(part, "mods", payloadRel, r.Variant)
-	if !ok {
-		moddedFile, ok = filelist.ResolveDiskRel(part, "mods", payloadRel)
-	}
+	moddedFile, ok := filelist.ResolveModsRel(part, payloadRel, r.Variant)
 	if !ok {
 		return false
 	}

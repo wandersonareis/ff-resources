@@ -38,6 +38,7 @@ export const ff13Api: GameApi = {
       imageContainer?: boolean;
       pair?: string;
       modded?: boolean;
+      variant?: string;
     }>;
     if (kind === 'images') {
       return entries
@@ -49,12 +50,16 @@ export const ff13Api: GameApi = {
           type: e.type,
           text: false,
           title: e.id,
+          // `label` fica LIMPO (o placeholder de XGR casa contra ele); a
+          // indicação de áudio (Inglês/Japonês) é composta na árvore a partir
+          // de `variant`.
           label: e.label ?? e.id,
           image: true,
           imageRef: e.imageRef,
           imageContainer: e.imageContainer === true,
           container: e.container,
           pair: e.pair,
+          variant: e.variant,
           source: 'data' as const,
         }));
     }

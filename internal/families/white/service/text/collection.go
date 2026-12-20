@@ -11,6 +11,7 @@ import (
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
+	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/images"
 	loggingService "ffresources/internal/shared/logging"
 )
@@ -147,7 +148,7 @@ func buildDataCollection(part string) (*DataCollection, error) {
 	// certa quando o mesmo caminho visual aparece no global e na zona. O neutro
 	// entra como LEITURA de legado, ao lado das variantes reais.
 	modsRoots := []string{}
-	for _, v := range append(append([]string{}, parts.Get(part).Siglas()...), core.SourceNeutral) {
+	for _, v := range append(append([]string{}, filelist.AudioVariants(part)...), core.SourceNeutral) {
 		if root, err := core.PartRootVariantPath("mods", part, v); err == nil && root != "" {
 			modsRoots = append(modsRoots, root)
 		}

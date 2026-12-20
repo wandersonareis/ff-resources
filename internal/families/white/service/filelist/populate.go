@@ -16,6 +16,25 @@
 // destino) é o compartilhado; aqui ficam o embutimento das 9 listas, a
 // construção do índice da part (descoberta de filelists → mapa por caminho
 // sem token de plataforma) e as fachadas Preview/PopulateData.
+//
+// PARIDADE DE ÁUDIO (validação 2026-12-19, instalações steam): há UMA lista
+// por (plataforma, part) — ela cobre os DOIS filelists de áudio (u/c no
+// part1/2, a/v no part3), mas o gerador indexa com "primeira ocorrência
+// ganha" (sem noção de áudio). Validação opt-in: FF13_AUDIO_PARITY=1 go test
+// -run TestAudioListParityReal (amostra por hash com FF13_AUDIO_PARITY_LIMIT;
+// extração tolerante a pânico). Achados: os filelists de áudio indexam
+// CONJUNTOS DE RELS DIFERENTES por design — o áudio de idioma (u=en, c=jp)
+// traz conteúdo específico (part1: ~18,7k rels só-em-u e ~18,7k só-em-c;
+// part2: ~24k/~24k; part3 a/v: ~22,5k/~22,6k) — e os rels COMPARTILHADOS
+// (neutros) são idênticos entre os dois áudios (amostra de 300 por part,
+// xxh64, 0 diferenças). A lista única vale para a árvore extraída
+// data/<plataforma>/partN (rels neutros compartilhados); os rels específicos
+// de idioma não são extraídos para data/. PENDENTE DE VALIDAÇÃO FUTURA: a
+// amostra cobre 900 dos ~81k rels compartilhados — se uma amostra maior
+// revelar divergência nos neutros, OU se um dia for preciso extrair arquivo
+// de áudio específico, a lista passa a precisar de versão POR SIGLA. Os
+// discos de console validados (EUA) NÃO têm áudio japonês (só u/a) — a
+// paridade é um fenômeno do steam (dois áudios).
 package filelist
 
 import (

@@ -60,5 +60,6 @@ func InvalidateImageFileIndex(part string) {
 		}
 	}
 	imageFileIndexMu.Unlock()
+	invalidateAudioCaches()
 	core.InvalidateYkd(part)
 }

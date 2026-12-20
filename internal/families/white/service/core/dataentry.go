@@ -39,4 +39,9 @@ type DataEntry struct {
 	// existe no data/ global e no de zona (as duas são idênticas no
 	// original, mas só uma pode estar traduzida).
 	Modded bool `json:"modded,omitempty"`
+	// Variant é a sigla de áudio da entrada (u/c no part1/2, a/v no part3). A
+	// árvore /data emite um nó POR ÁUDIO de arquivo (cada um só quando há data
+	// referente àquele áudio); vazio = nó neutro (legado / fora de índice).
+	// A indicação humana (Inglês/Japonês) é camada do frontend.
+	Variant string `json:"variant,omitempty"`
 }
