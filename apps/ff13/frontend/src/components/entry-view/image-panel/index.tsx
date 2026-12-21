@@ -88,6 +88,7 @@ export function ImagePanel({ view }: { view: EntryView }) {
         <ImagePanelPreview
           image={image}
           entryLabel={entry.label}
+          entryVariant={entry.variant}
           duplicates={duplicates}
           preview={panel.preview}
           infoHidden={panel.infoHidden}

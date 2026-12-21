@@ -149,11 +149,13 @@ func buildDataCollection(part string) (*DataCollection, error) {
 	// certa quando o mesmo caminho visual aparece no global e na zona. O neutro
 	// entra como LEITURA de legado, ao lado das variantes reais.
 	modsRoots := []string{}
-	for _, v := range append(append([]string{}, filelist.AudioVariants(part)...), core.SourceNeutral) {
+	audioOrder := filelist.AudioVariants(part)
+	for _, v := range append(append([]string{}, audioOrder...), core.SourceNeutral) {
 		if root, err := core.PartRootVariantPath("mods", part, v); err == nil && root != "" {
 			modsRoots = append(modsRoots, root)
 		}
 	}
+	membership := filelist.AudioMembershipFor(part)
 	for _, u := range units {
 		coll.units[u.ID] = u
 		entry := core.DataEntry{
@@ -166,6 +168,7 @@ func buildDataCollection(part string) (*DataCollection, error) {
 			Primary:   u.Primary,
 			Files:     u.Files,
 			Container: u.Container,
+			Ztrs:      dataZtrsForUnit(u, membership, audioOrder),
 		}
 		if u.Primary != "" {
 			for _, modsDir := range modsRoots {
@@ -199,6 +202,84 @@ func buildDataCollection(part string) (*DataCollection, error) {
 	coll.entries = append(coll.entries, images.ImageDataEntries(part, all)...)
 	sort.Slice(coll.entries, func(i, j int) bool { return coll.entries[i].ID < coll.entries[j].ID })
 	return coll, nil
+}
+
+// dataZtrsForUnit descreve cada arquivo de texto da unidade para a árvore
+// /data: idioma, caminho relativo, container e as siglas de áudio cujos
+// filelists indexam aquele arquivo. A membership é a mesma das imagens
+// (filelist.AudioMembershipFor); arquivo sem índice fica sem variantes
+// (legado/neutro). A ordem das siglas segue a ordem canônica da part
+// (u antes de c; a antes de v).
+func dataZtrsForUnit(u *core.TextUnit, membership map[string][]string, audioOrder []string) []core.DataZtr {
+	if u == nil || len(u.Files) == 0 {
+		return nil
+	}
+	langs := make([]string, 0, len(u.Files))
+	for lang := range u.Files {
+		langs = append(langs, lang)
+	}
+	sort.Slice(langs, func(i, j int) bool {
+		ri, rj := core.LangRank(langs[i]), core.LangRank(langs[j])
+		if ri != rj {
+			return ri < rj
+		}
+		return langs[i] < langs[j]
+	})
+	out := make([]core.DataZtr, 0, len(langs))
+	for _, lang := range langs {
+		rel := u.Files[lang]
+		if rel == "" {
+			continue
+		}
+		container := ""
+		if src, ok := u.Sources[lang]; ok {
+			container = src.Container
+		}
+		if container == "" {
+			container = core.ContainerOfExt(rel)
+		}
+		key := strings.ToLower(strings.ReplaceAll(rel, "\\", "/"))
+		vs := orderedAudioVariants(membership[key], audioOrder)
+		out = append(out, core.DataZtr{
+			Lang:      lang,
+			Rel:       rel,
+			Container: container,
+			Variants:  vs,
+		})
+	}
+	return out
+}
+
+func orderedAudioVariants(vs []string, order []string) []string {
+	if len(vs) == 0 {
+		return nil
+	}
+	rank := make(map[string]int, len(order))
+	for i, v := range order {
+		rank[strings.ToLower(v)] = i
+	}
+	seen := make(map[string]bool, len(vs))
+	out := make([]string, 0, len(vs))
+	for _, v := range vs {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if v == "" || seen[v] {
+			continue
+		}
+		seen[v] = true
+		out = append(out, v)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, oki := rank[out[i]]
+		rj, okj := rank[out[j]]
+		if oki != okj {
+			return oki
+		}
+		if oki && rj != ri {
+			return ri < rj
+		}
+		return out[i] < out[j]
+	})
+	return out
 }
 
 // ListDataEntries devolve o INVENTÁRIO de data/partN: as unidades de texto e

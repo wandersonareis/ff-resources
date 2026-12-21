@@ -71,6 +71,24 @@ export interface EntryRow {
    * daqui (camada de apresentação). Ausente = nó neutro (legado).
    */
   variant?: string;
+  /**
+   * FF13 /data: arquivos de texto (ztr solto ou registro dentro de WPD) da
+   * unidade, com as siglas de áudio que os indexam. A árvore usa para montar
+   * os atalhos Inglês/Japonês e os ztrs da pasta.
+   */
+  ztrs?: EntryZtr[];
+}
+
+/** Arquivo de texto de uma unidade de /data do FF13. */
+export interface EntryZtr {
+  /** Idioma do arquivo ("us", "jp", …); vazio quando o nome não diz. */
+  lang?: string;
+  /** Caminho relativo em data/partN (.ztr solto ou .bin WPD). */
+  rel?: string;
+  /** "ztr" (texto solto) ou "wpd" (registro .ztr no .bin). */
+  container?: string;
+  /** Siglas de áudio que indexam este ztr (u/c ou a/v), em ordem canônica. */
+  variants?: string[];
 }
 
 // Kinds servidos por versão na sidebar. As expansões não têm dicionário
@@ -140,6 +158,8 @@ export async function loadKindEntries(
       imageContainer: s.imageContainer,
       pair: s.pair,
       modded: s.modded,
+      variant: s.variant,
+      ztrs: s.ztrs,
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
 }

@@ -60,10 +60,13 @@ export function menuTargetOf(node: TreeCtxNode | null): EntryMenuTarget | null {
   // `filelist:<root>|<path>`); the image target comes from
   // `imagecontainer:<ref>`.
   const prefix = node.kind ? `leaf:${node.kind}:` : null;
-  const isLeaf = prefix ? node.id.startsWith(prefix) : false;
   // Filelist leaves have id `filelist:<root>|<path>` and carry the entry in the
   // DOM (`data-node-entry-id`): that is where the unit/ref id comes from.
-  const id = isLeaf ? node.id.slice(prefix!.length) : (node.entryId ?? null);
+  // O DOM entrega o entry.id real (unidade/ref) em data-node-entry-id. Para
+  // ztrs/atalhos o id do nó tem sufixo próprio, então o entryId tem prioridade
+  // sobre o recorte do id.
+  const id =
+    node.entryId ?? (prefix && node.id.startsWith(prefix) ? node.id.slice(prefix.length) : null);
   return {
     kind: node.kind,
     id,

@@ -98,6 +98,16 @@ export interface EntrySummary {
    * partir daqui. Ausente = nó neutro (legado).
    */
   variant?: string;
+  /**
+   * FF13 /data: ztrs (texto solto ou registro dentro de WPD) da unidade, com
+   * idioma, caminho e siglas de áudio que os indexam.
+   */
+  ztrs?: Array<{
+    lang?: string;
+    rel?: string;
+    container?: string;
+    variants?: string[];
+  }>;
 }
 
 export interface FileEntry {

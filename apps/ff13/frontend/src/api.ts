@@ -33,6 +33,12 @@ export const ff13Api: GameApi = {
       primary?: string;
       files?: Record<string, string> | null;
       container?: string;
+      ztrs?: Array<{
+        lang?: string;
+        rel?: string;
+        container?: string;
+        variants?: string[] | null;
+      }> | null;
       image?: boolean;
       imageRef?: string;
       imageContainer?: boolean;
@@ -85,6 +91,14 @@ export const ff13Api: GameApi = {
           primary: e.primary,
           files: e.files ?? undefined,
           container: e.container,
+          // Ztrs da unidade com a membership de áudio (u/c ou a/v): a árvore
+          // monta os atalhos Inglês/Japonês e a lista de ztrs da pasta.
+          ztrs: e.ztrs?.map((z) => ({
+            lang: z.lang,
+            rel: z.rel,
+            container: z.container,
+            variants: z.variants ?? undefined,
+          })),
           // A cópia que já tem tradução em mods/ — a árvore a prefere no dedupe.
           modded: e.modded === true,
         }))

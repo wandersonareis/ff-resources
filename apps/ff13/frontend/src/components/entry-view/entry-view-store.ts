@@ -388,6 +388,7 @@ function imageContainerChildren(
           image: true,
           imageRef,
           pair: child.pair,
+          variant: node.variant,
           source: node.filelist ? 'filelist' : 'data',
         },
       } satisfies SideNode;
@@ -509,6 +510,7 @@ function buildDataRoot(
           label: imageNodeLabel(entry),
           kind: 'images',
           type: 'folder',
+          variant: entry.variant,
           imageContainer: true,
           imageRef: entry.imageRef ?? entry.id,
           expandable: !placeholder,
@@ -522,6 +524,7 @@ function buildDataRoot(
           label: imageNodeLabel(entry),
           kind: 'images',
           type: 'image',
+          variant: entry.variant,
           entry,
         } satisfies SideNode;
       }
@@ -739,7 +742,16 @@ export function createEntryView(version: GameVersionId): EntryView {
     if (current) {
       const found = all.find((e) => e.kind === current.kind && e.id === current.id);
       if (found) {
-        await selectEntry({ ...found, lang: current.lang });
+        // Preserva a identidade visual do nó (ztr/atalho/pasta) para o realce
+        // e o menu continuarem no mesmo item após reload.
+        await selectEntry({
+          ...found,
+          label: current.label || found.label,
+          lang: current.lang,
+          variant: current.variant,
+          sourceKey: current.sourceKey,
+          key: current.key,
+        });
       } else if (current.kind === 'images' && (await imageExists(current.id, version))) {
         await selectEntry(current);
       } else {

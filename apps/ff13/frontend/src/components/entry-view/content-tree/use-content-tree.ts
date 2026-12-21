@@ -116,15 +116,25 @@ export function useContentTree({ view }: { view: EntryView }) {
   });
 
   const onSelect = useCallback((node: SideNode) => void actions.selectNode(node), [actions]);
+  // Atalhos de áudio (Inglês/Japonês) e pasta-atalho de texto não são folhas
+  // de exportação: o checkbox é suprimido nesses nós; os ztrs filhos seguem
+  // marcáveis pela unidade.
+  const treeNodeState = useCallback((node: SideNode) => {
+    if (node.type === 'audio' || (node.type === 'folder' && node.entry)) {
+      return { hasCheckbox: false };
+    }
+    return undefined;
+  }, []);
   // O valor do contexto é MEMOIZADO: sem isso todo item da árvore re-renderiza
   // a cada tecla de estado da view (o provider antigo era remontado a cada
-  // render — known issue registrada no tree-context).
+  // render - known issue registrada no tree-context).
   const treeValue: ContentTreeValue = useMemo(
     () => ({
       expanded,
       selectedId,
       selectedByKind,
       selectedByKindFilelist,
+      nodeState: treeNodeState,
       typeLabels: part.typeLabels,
       onToggle: actions.toggleNode,
       onSelect,
@@ -135,6 +145,7 @@ export function useContentTree({ view }: { view: EntryView }) {
       selectedId,
       selectedByKind,
       selectedByKindFilelist,
+      treeNodeState,
       actions,
       onSelect,
       treeActions.checkNode,

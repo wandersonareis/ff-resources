@@ -12,6 +12,7 @@ import {
   LANGUAGE_LABELS,
   resolveEntryLabel,
 } from '@/lib/ffx/display-names';
+import { audioSiglaLabel } from '@/lib/ffx/language-labels';
 
 /**
  * Coluna de informações da textura aberta: metadados do container, estado
@@ -24,11 +25,14 @@ export function ImageInfoPanel({
   image,
   duplicates,
   onGoToCopy,
+  entryVariant,
 }: {
   image: dto.ImageEntry;
   duplicates: dto.ImageDuplicate[];
   /** Navega para uma cópia (a árvore já tem o entry — é só selecionar). */
   onGoToCopy: (id: string, key: string) => void;
+  /** Sigla de áudio da imagem selecionada (u/c/a/v); vazio = neutro/legado. */
+  entryVariant?: string;
 }) {
   // Linha "Repetidas": o grupo de cópias de mesma imagem (otimização do
   // DVD) com atalho de navegação para cada uma delas.
@@ -90,6 +94,7 @@ export function ImageInfoPanel({
       ]
     : [];
 
+  const audio = entryVariant ? audioSiglaLabel(entryVariant) : '';
   const meta: Array<[label: string, value: ReactNode]> = [
     ['Formato', image.format],
     ['Dimensões', `${image.width}×${image.height}`],
@@ -99,9 +104,14 @@ export function ImageInfoPanel({
     ],
     [
       'Fonte',
-      <Badge key="source" variant="outline">
-        {IMAGE_SOURCE_LABELS[image.source] ?? image.source}
-      </Badge>,
+      <span key="source" className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="outline">{IMAGE_SOURCE_LABELS[image.source] ?? image.source}</Badge>
+        {audio ? (
+          <Badge variant="outline" title={`Áudio ${entryVariant}`}>
+            {audio}
+          </Badge>
+        ) : null}
+      </span>,
     ],
     [
       'Estado',

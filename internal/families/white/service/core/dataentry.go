@@ -44,4 +44,23 @@ type DataEntry struct {
 	// referente àquele áudio); vazio = nó neutro (legado / fora de índice).
 	// A indicação humana (Inglês/Japonês) é camada do frontend.
 	Variant string `json:"variant,omitempty"`
+	// Ztrs lista os ztrs de uma UNIDADE DE TEXTO (arquivo .ztr solto ou
+	// registro dentro de um WPD no part3), cada um com idioma, caminho e as
+	// siglas de áudio cujos filelists o indexam. É o que permite à árvore
+	// /data exibir os atalhos Inglês/Japonês e os ztrs para escolha.
+	Ztrs []DataZtr `json:"ztrs,omitempty"`
+}
+
+// DataZtr descreve UM arquivo de texto de uma unidade de data/partN.
+type DataZtr struct {
+	// Lang é o idioma do arquivo ("us", "jp", ...). Vazio quando o nome não
+	// identifica idioma (unidade legada/fora do catálogo).
+	Lang string `json:"lang,omitempty"`
+	// Rel é o caminho relativo em data/partN (o .ztr solto ou o .bin WPD).
+	Rel string `json:"rel,omitempty"`
+	// Container é "ztr" (texto solto) ou "wpd" (registro .ztr no .bin).
+	Container string `json:"container,omitempty"`
+	// Variants são as siglas de áudio (u/c, a/v) que indexam este ztr, em
+	// ordem canônica. Vazio = sem membership conhecida (legado/neutro).
+	Variants []string `json:"variants,omitempty"`
 }

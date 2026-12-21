@@ -186,3 +186,185 @@ describe('buildUnitTree — devolve os FILHOS do kind (a raiz é do store)', () 
     expect(nodes[0].entry?.langs).toEqual(['us']);
   });
 });
+
+/** Unidade com ztrs reais por áudio (o que o backend manda após a mudança). */
+function unitWithZtrs(
+  id: string,
+  ztrs: Array<{ lang: string; variants: string[]; container?: string }>,
+  extra: Partial<EntryRow> = {},
+): EntryRow {
+  const label = id.slice(id.lastIndexOf('/') + 1);
+  const files: Record<string, string> = {};
+  for (const z of ztrs) {
+    const ext = z.container === 'wpd' ? 'bin' : 'ztr';
+    files[z.lang] = `${id.slice(0, id.lastIndexOf('/'))}/${label}_${z.lang}.${ext}`;
+  }
+  return unit(id, label, {
+    files,
+    langs: ztrs.map((z) => z.lang),
+    ztrs: ztrs.map((z) => ({
+      lang: z.lang,
+      rel: files[z.lang],
+      container: z.container ?? 'ztr',
+      variants: z.variants,
+    })),
+    ...extra,
+  });
+}
+
+describe('buildUnitTree — áudio e ztr no /data', () => {
+  it('1 áudio e 1 ztr: pasta abre direto, sem filhos', () => {
+    const nodes = buildUnitTree(
+      [
+        unitWithZtrs('txtres/event/ev_x/txtres', [{ lang: 'us', variants: ['u'] }], {
+          kind: 'event',
+        }),
+      ],
+      'us',
+    );
+
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].label).toBe('ev_x');
+    expect(nodes[0].children).toBeUndefined();
+    expect(nodes[0].entry?.id).toBe('txtres/event/ev_x/txtres');
+    expect(nodes[0].entry?.lang).toBe('us');
+    expect(nodes[0].entry?.variant).toBe('u');
+  });
+
+  it('1 áudio e vários ztrs: pasta é atalho para o source e lista todos os ztrs', () => {
+    const entry = unitWithZtrs(
+      'txtres/event/ev_x/txtres',
+      [
+        { lang: 'us', variants: ['u'] },
+        { lang: 'jp', variants: ['u'] },
+      ],
+      { kind: 'event' },
+    );
+    const nodes = buildUnitTree([entry], 'us');
+
+    expect(nodes).toHaveLength(1);
+    const folder = nodes[0];
+    expect(folder.label).toBe('ev_x');
+    expect(folder.type).toBe('folder');
+    expect(folder.entry?.lang).toBe('us');
+    expect(folder.entry?.sourceKey).toBe(folder.id);
+    expect(folder.children?.map((n) => n.label)).toEqual(['txtres_jp.ztr', 'txtres_us.ztr']);
+    expect(folder.children?.every((n) => n.type !== 'audio')).toBe(true);
+
+    // Trocar o source na config muda o alvo do atalho da pasta.
+    const jp = buildUnitTree([entry], 'jp');
+    expect(jp[0].entry?.lang).toBe('jp');
+  });
+
+  it('vários áudios e 1 ztr por áudio: Inglês/Japonês abrem cada ztr direto', () => {
+    const entry = unitWithZtrs(
+      'txtres/event/ev_x/txtres',
+      [
+        { lang: 'us', variants: ['u'] },
+        { lang: 'jp', variants: ['c'] },
+      ],
+      { kind: 'event' },
+    );
+    const nodes = buildUnitTree([entry], 'us');
+
+    expect(nodes).toHaveLength(1);
+    const folder = nodes[0];
+    expect(folder.entry).toBeUndefined();
+    expect(folder.children?.map((n) => n.label)).toEqual(['Inglês', 'Japonês']);
+    const [en, ja] = folder.children ?? [];
+    expect(en.variant).toBe('u');
+    expect(en.entry?.lang).toBe('us');
+    expect(ja.variant).toBe('c');
+    expect(ja.entry?.lang).toBe('jp');
+    // Sem folhas de ztr duplicadas: os próprios atalhos são as folhas.
+    expect(folder.children?.some((n) => n.label.endsWith('.ztr'))).toBe(false);
+  });
+
+  it('vários áudios e vários ztrs: pasta não abre; Inglês/Japonês vão ao source e os ztrs ficam visíveis', () => {
+    const entry = unitWithZtrs(
+      'txtres/event/ev_x/txtres',
+      [
+        { lang: 'us', variants: ['u', 'c'] },
+        { lang: 'jp', variants: ['u', 'c'] },
+        { lang: 'fr', variants: ['u', 'c'] },
+      ],
+      { kind: 'event' },
+    );
+    const nodes = buildUnitTree([entry], 'us');
+
+    expect(nodes).toHaveLength(1);
+    const folder = nodes[0];
+    expect(folder.entry).toBeUndefined();
+    expect(folder.children?.map((n) => n.label)).toEqual([
+      'Inglês',
+      'Japonês',
+      'txtres_fr.ztr',
+      'txtres_jp.ztr',
+      'txtres_us.ztr',
+    ]);
+    const [en, ja, ...leaves] = folder.children ?? [];
+    expect(en.type).toBe('audio');
+    expect(ja.type).toBe('audio');
+    expect(en.entry?.lang).toBe('us');
+    expect(ja.entry?.lang).toBe('us');
+    expect(en.entry?.id).toBe(entry.id);
+    expect(ja.entry?.id).toBe(entry.id);
+    expect(leaves.map((n) => n.entry?.lang)).toEqual(['fr', 'jp', 'us']);
+    expect(new Set(leaves.map((n) => n.id)).size).toBe(3);
+
+    const jp = buildUnitTree([entry], 'jp');
+    expect(jp[0].entry).toBeUndefined();
+    expect(jp[0].children?.[0].entry?.lang).toBe('jp');
+    expect(jp[0].children?.[1].entry?.lang).toBe('jp');
+  });
+
+  it('parte 3 (a/v) usa os mesmos rótulos de áudio e ztr interno do WPD vira .ztr', () => {
+    const entry = unitWithZtrs(
+      'db/ai/npc/pack/auto_c01',
+      [
+        { lang: 'us', variants: ['a', 'v'], container: 'wpd' },
+        { lang: 'jp', variants: ['a', 'v'], container: 'wpd' },
+      ],
+      { kind: 'scenario', container: 'wpd' },
+    );
+    const nodes = buildUnitTree([entry], 'us');
+
+    expect(nodes).toHaveLength(1);
+    const group = nodes[0];
+    expect(group.label).toBe('auto_c01');
+    expect(group.entry).toBeUndefined();
+    expect(group.children?.map((n) => n.label)).toEqual([
+      'Inglês',
+      'Japonês',
+      'auto_c01_jp.ztr',
+      'auto_c01_us.ztr',
+    ]);
+    expect(group.children?.[0].variant).toBe('a');
+    expect(group.children?.[1].variant).toBe('v');
+  });
+
+  it('dedupe prefere a cópia com membership de áudio (zona) à cópia global neutra', () => {
+    const global = unit('txtres/zone/z002/txtres', 'txtres', {
+      kind: 'zone',
+      files: { us: 'txtres/zone/z002/txtres_us.ztr' },
+      ztrs: [{ lang: 'us', rel: 'txtres/zone/z002/txtres_us.ztr', variants: [] }],
+    });
+    const zone = unitWithZtrs(
+      'zone/z002/txtres/zone/z002/txtres',
+      [
+        { lang: 'us', variants: ['u', 'c'] },
+        { lang: 'jp', variants: ['u', 'c'] },
+      ],
+      { kind: 'zone' },
+    );
+    const nodes = buildUnitTree([global, zone], 'us');
+
+    expect(nodes).toHaveLength(1);
+    const folder = nodes[0];
+    expect(folder.label).toBe('z002');
+    expect(folder.children?.some((n) => n.entry?.lang === 'us' && n.label.endsWith('.ztr'))).toBe(
+      true,
+    );
+    expect(folder.children?.find((n) => n.label === 'Inglês')?.entry?.id).toContain('zone/z002');
+  });
+});

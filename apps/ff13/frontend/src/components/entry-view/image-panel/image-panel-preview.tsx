@@ -9,6 +9,7 @@ import { ImageInfoPanel } from './image-info-panel';
 export function ImagePanelPreview({
   image,
   entryLabel,
+  entryVariant,
   duplicates,
   preview,
   infoHidden,
@@ -18,6 +19,7 @@ export function ImagePanelPreview({
 }: {
   image: dto.ImageEntry;
   entryLabel: string;
+  entryVariant?: string;
   duplicates: dto.ImageDuplicate[];
   preview: ReturnType<typeof useImagePreview>;
   infoHidden: boolean;
@@ -75,7 +77,12 @@ export function ImagePanelPreview({
               minSize={180}
               maxSize={480}
             >
-              <ImageInfoPanel image={image} duplicates={duplicates} onGoToCopy={onGoToCopy} />
+              <ImageInfoPanel
+                image={image}
+                duplicates={duplicates}
+                onGoToCopy={onGoToCopy}
+                entryVariant={entryVariant}
+              />
             </ResizablePanel>
           </>
         ) : null}
