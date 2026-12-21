@@ -165,6 +165,18 @@ func ResolveDiskRelVariant(part, scope, rel, variant string) (ImageFile, bool) {
 			return ImageFile{}, false
 		}
 	}
+	if scope == "data" {
+		for _, dir := range config.DataReadRoots(part) {
+			if dir == "" {
+				continue
+			}
+			disk := filepath.Join(dir, filepath.FromSlash(rel))
+			if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
+				return ImageFile{Part: part, Rel: rel, Disk: disk}, true
+			}
+		}
+		return ImageFile{}, false
+	}
 	dir, err := PartRootVariantPath(scope, part, v)
 	if err != nil {
 		return ImageFile{}, false

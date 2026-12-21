@@ -1,29 +1,26 @@
 // LISTA CONGELADA POR PLATAFORMA — embutida no binário, sem edição do usuário.
 //
-// Cada plataforma tem uma lista PRÓPRIA de arquivos esperados em
-// data/<plataforma>, gerada UMA VEZ pelo script populate-list a partir dos
-// caminhos da árvore data/steam de referência procurados nos containers da
-// plataforma, já com o caminho NATIVO dela (twin de imagem, caixa real do
-// solto) e com size+xxh64 dos bytes pristine DAQUELA plataforma. Só entram
-// FORMATOS COMPATÍVEIS COM O APP (service.IsServableRel: texto servível +
-// imagens .dds.phyre) — arquivos internos do runtime do jogo (texlist.txt,
-// cache .ftc) nunca são populados. EXCEÇÃO: flash/*.swf entra — são as
-// fontes de letras do menu especial adicionado ao remaster, editáveis
-// externamente com o JPEXS Decompiler
-// (https://github.com/jindrapetrik/jpexs-decompiler). Limite do formato: a
-// fonte embutida só admite substituição/redesenho de glifos já existentes —
-// não permite criar glifo novo nem adicionar caractere inexistente (texto
-// do menu só com caracteres já presentes na fonte).
+// Cada plataforma tem uma lista PRÓPRIA e INDEPENDENTE de arquivos esperados
+// em data/<plataforma> (FFX + FFX-2 logicamente juntos), com o caminho NATIVO
+// dela (twin de imagem, caixa real do solto) e size+xxh64 pristine lidos do
+// container/instalação da própria plataforma. As listas não têm common; a
+// separação estrita de data/common é calculada em runtime no populate.
 //
-// O codec do formato (EncodeList/DecodeList) e o motor do populate por
-// lista vivem no pacote compartilhado internal/shared/populate; aqui fica
-// só o embutimento das quatro listas do FFX e os helpers de caminho desta
-// família. Em runtime o populate depende SÓ da lista embutida e dos
-// containers disponíveis: app novo e vazio popula qualquer plataforma
-// (inclusive o próprio steam) sem árvore prévia em disco. Arquivos que
-// existam só no container de uma plataforma (fora dos caminhos da
-// referência steam) NÃO entram na lista e NÃO são populados — decisão
-// registrada também em docs/ffx-nsw.md §4.6.
+// Política de conteúdo (auditoria 2026-12): só FORMATOS COMPATÍVEIS COM O APP
+// (service.IsServableRel: texto servível + imagens .dds.phyre) e a exceção
+// flash/*.swf (fontes de letras do menu especial, editáveis no JPEXS) entram.
+// Novos textos úteis validados no codec são o único acréscimo automático; a
+// seleção de imagens depende do usuário e todas as listas usam as imagens de
+// data/steam, que são as que necessitam de tradução por edição (novas imagens
+// encontradas nos containers não são adicionadas). Arquivos internos do
+// runtime (texlist.txt, .ftc, áudio/vídeo) ficam fora.
+//
+// O codec do formato (EncodeList/DecodeList) e o motor do populate por lista
+// vivem no pacote compartilhado internal/shared/populate; aqui fica só o
+// embutimento das quatro listas do FFX e os helpers de caminho desta família.
+// Em runtime o populate depende SÓ da lista embutida e dos containers
+// disponíveis: app novo e vazio popula qualquer plataforma sem árvore prévia
+// em disco.
 package populate
 
 import (
@@ -127,10 +124,10 @@ func PlatformTwin(platform common.Platform) string {
 	}
 }
 
-// SteamCandidates devolve os caminhos candidatos de um arquivo da lista de
-// referência (árvore steam) dentro dos containers da plataforma: o path com
-// o twin trocado primeiro, o original como fallback. Usado SÓ na geração da
-// lista (scripts/populate-list); em runtime a lista já traz o path nativo.
+// SteamCandidates devolve os caminhos candidatos de um arquivo de seleção
+// (árvore de referência) dentro dos containers da plataforma: o path com o
+// twin trocado primeiro, o original como fallback. Helper do gerador legado
+// (scripts/populate-list); em runtime a lista já traz o path nativo.
 func SteamCandidates(platform common.Platform, steamRel string) []string {
 	steamRel = strings.ReplaceAll(steamRel, "\\", "/")
 	if platform == common.PlatformSteam {

@@ -15,11 +15,26 @@ func DataPlatformDir(platform Platform) string {
 	return filepath.Join(GetExecDir(), DirData, platform.String())
 }
 
-// HasLocalData informa se o workspace da plataforma ATIVA tem ao menos um
-// arquivo no disco. É o gate do grupo "data/" da sidebar: o conteúdo que só
-// existe no PSARC/.vbf não conta (ele já é navegável no grupo do container).
+// dataCommonDirOverride permite que testes isolem data/common sem tocar no
+// diretório do executável. Produção mantém vazio.
+var dataCommonDirOverride string
+
+// DataCommonDir devolve <exec>/data/common, o complemento compartilhado de
+// leitura (nunca derivado de GameFilesRoot: PS3/PS4 podem apontar dump
+// externo). A pasta é opcional.
+func DataCommonDir() string {
+	if dataCommonDirOverride != "" {
+		return dataCommonDirOverride
+	}
+	return filepath.Join(GetExecDir(), DirData, "common")
+}
+
+// HasLocalData informa se o workspace da plataforma ATIVA (ou o common) tem
+// ao menos um arquivo no disco. É o gate do grupo "data/" da sidebar: o
+// conteúdo que só existe no PSARC/.vbf não conta (ele já é navegável no grupo
+// do container).
 func HasLocalData() bool {
-	return DirHasFiles(DataPlatformDir(CurrentPlatform()))
+	return DirHasFiles(DataPlatformDir(CurrentPlatform())) || DirHasFiles(DataCommonDir())
 }
 
 // DirHasFiles informa se dir tem ao menos um ARQUIVO (recursivo, parando na

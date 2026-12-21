@@ -44,11 +44,11 @@ type TextUnitSummary = white.TextUnitSummary
 // filelist/ fica de fora: os indices copies moram no grupo "Filelist".
 func (TextService) ListTextUnits(part string) ([]white.TextUnitSummary, error) {
 	part = config.NormalizePart(part)
-	dataDir, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil, err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return nil, fmt.Errorf("raiz de dados vazia para %s", part)
 	}
-	return ScanTextUnits(dataDir, parts.Get(part))
+	return ScanTextUnitsRoots(roots, parts.Get(part))
 }
 
 // GetTextEntry decodifica a UNIDADE de texto (kind ztr) de data/partN.
@@ -175,16 +175,16 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 	defer func() {
 		op.Finish(retErr, logging.Counts{Total: len(c), Processed: len(c), ChangedTexts: rows})
 	}()
-	dataDir, err := config.PartRoot("data", part)
-	if err != nil {
-		return err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return fmt.Errorf("raiz de dados vazia para %s", part)
 	}
 	for id, entry := range c {
 		id = config.NormalizeInternalPath(id)
 		if id == "" {
 			continue
 		}
-		unit, err := ResolveUnit(dataDir, parts.Get(part), id)
+		unit, err := ResolveUnitRoots(roots, parts.Get(part), id)
 		if err != nil {
 			return err
 		}

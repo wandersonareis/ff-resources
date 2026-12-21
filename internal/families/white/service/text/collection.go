@@ -86,8 +86,9 @@ var (
 // execuções) — coleções de raízes diferentes não podem se misturar.
 func collectionKey(part string) string {
 	data, _ := config.DataRoot("data")
+	common := config.CommonPartRoot(part)
 	mods, _ := config.DataRoot("mods")
-	return config.NormalizePart(part) + "|" + data + "|" + mods + "|" + config.DefaultLanguage()
+	return config.NormalizePart(part) + "|" + data + "|" + common + "|" + mods + "|" + config.DefaultLanguage()
 }
 
 // CollectionFor devolve a coleção da part, construindo se preciso.
@@ -130,11 +131,11 @@ func CollectionFor(part string) (*DataCollection, error) {
 // separa as unidades de texto dos arquivos fora do escopo.
 func buildDataCollection(part string) (*DataCollection, error) {
 	p := parts.Get(part)
-	dataDir, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil, err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return nil, os.ErrNotExist
 	}
-	units, others, err := ScanDataDir(dataDir, p)
+	units, others, err := ScanDataRoots(roots, p)
 	if err != nil {
 		return nil, err
 	}
@@ -275,11 +276,12 @@ func CollectionUnit(coll *DataCollection, part, id string) (*core.TextUnit, erro
 	if ok {
 		return unit, nil
 	}
-	dataDir, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil, err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return nil, os.ErrNotExist
 	}
-	unit, err = ResolveUnit(dataDir, parts.Get(part), id)
+	var err error
+	unit, err = ResolveUnitRoots(roots, parts.Get(part), id)
 	if err != nil {
 		return nil, err
 	}

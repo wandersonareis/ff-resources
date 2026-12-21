@@ -1,26 +1,24 @@
 // populate-list gera a lista congelada de uma plataforma
 // (internal/families/ffx/populate/lists/<plataforma>.bin.gz).
 //
-// A lista nasce dos CAMINHOS da árvore data/steam de referência (a pristine
-// da tradução em andamento, hoje em disco) procurados nos containers DA
-// PLATAFORMA informada: o que entra é o caminho NATIVO resolvido (twin de
-// imagem da plataforma, caixa real do solto do PS3, sem prefixo
-// common_data/ do NSW) com size+xxh64 dos bytes pristine DAQUELA plataforma.
+// As listas embutidas atuais são INDEPENDENTES por plataforma, sem common:
+// caminho NATIVO (twin de imagem da plataforma, caixa real do solto do PS3,
+// sem prefixo common_data/ do NSW) + size+xxh64 pristine lidos do
+// container/instalação da PRÓPRIA plataforma. Este utilitário mantém o modo
+// legado de seleção por caminhos da árvore data/steam (referência da seleção
+// de imagens que necessitam de tradução por edição); a auditoria 2026-12 não
+// acrescentou imagens novas nem .swf novos e só permitiu texto novo útil
+// validado no codec. Os caminhos/hashes gravados continuam sendo os do
+// container da plataforma informada.
 //
 // Só entram FORMATOS COMPATÍVEIS COM O APP (service.IsServableRel — o mesmo
 // matcher dos readers): texto servível e imagens .dds.phyre. Arquivos
 // internos do runtime do jogo (texlist.txt, cache .ftc, áudio, vídeo) ficam
 // fora mesmo existindo na referência e no container.
 //
-// EXCEÇÃO — pasta flash/*.swf: os .swf de gamedata/ps3data/flash/ (menu
-// especial adicionado ao remaster) guardam as fontes de letras desse menu e
-// são editáveis com o JPEXS Decompiler
-// (https://github.com/jindrapetrik/jpexs-decompiler) para o trabalho de
-// tradução dessas fontes; por isso entram na lista mesmo sem reader no app.
-// Limite do formato: a fonte embutida só admite substituição/redesenho de
-// glifos já existentes — não permite criar glifo novo nem adicionar
-// caractere inexistente (texto do menu só com caracteres já presentes na
-// fonte daquele .swf).
+// A exceção flash/*.swf (fontes de letras do menu especial, editáveis no
+// JPEXS Decompiler) está preservada nas listas atuais, mas novos .swf não
+// são adicionados automaticamente.
 //
 // Os idiomas da lista são os que o dump realmente tem: dumps de console
 // ocidentais (ex.: PS3/PS4 NTSC) não trazem os idiomas CJK (ch/cn/jp/kr em

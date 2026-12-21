@@ -123,15 +123,24 @@ func modsReadCandidates(part, variant string) []string {
 }
 
 // ResolveDiskRel resolve um caminho interno dentro de um escopo (data/mods).
-// Não cria diretório: é caminho de leitura.
+// Em data/ a plataforma ativa vem primeiro e data/common é o complemento;
+// mods/ continua só a raiz da plataforma. Não cria diretório: é caminho de
+// leitura.
 func ResolveDiskRel(part, scope, rel string) (core.ImageFile, bool) {
-	dir := config.PlatformPartRoot(config.Platform().String(), scope, part)
-	if dir == "" {
-		return core.ImageFile{}, false
+	var dirs []string
+	if scope == "data" {
+		dirs = config.DataReadRoots(part)
+	} else if dir := config.PlatformPartRoot(config.Platform().String(), scope, part); dir != "" {
+		dirs = []string{dir}
 	}
-	disk := filepath.Join(dir, filepath.FromSlash(rel))
-	if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
-		return core.ImageFile{Part: part, Rel: rel, Disk: disk}, true
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		disk := filepath.Join(dir, filepath.FromSlash(rel))
+		if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
+			return core.ImageFile{Part: part, Rel: rel, Disk: disk}, true
+		}
 	}
 	return core.ImageFile{}, false
 }

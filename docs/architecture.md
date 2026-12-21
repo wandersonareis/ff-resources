@@ -311,6 +311,8 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
   steam/                     pristine local do Steam (árvore extraída)
   ps3/                       workspace local do PS3 (cópia/extração opcional)
   ps4/                       workspace local do PS4
+  nsw/                       workspace local do NSW
+  common/                    complemento compartilhado (opcional, criado só pelo populate)
   mods/                      overlay GLOBAL
     translated/{text,images} artefatos de tradução (portáteis, compartilhados)
     images/                  .dds/.png extraídos (o mesmo nas plataformas)
@@ -322,10 +324,15 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
       ffx_data/… ffx-2_data/…  .dds.phyre compilados (DX11 × GCM × GNM)
 ```
 
-- A árvore pristine é **por plataforma** (`<app>/data/<plataforma>`): textos e
-  imagens diferem entre Steam/PS3/PS4 e nunca compartilham a mesma raiz. A
-  `GameFilesLocation` ativa é a chave da plataforma (Steam **sempre**
-  `data/steam`; PS3/PS4 apontam o dump/extração, ou o workspace local).
+- A árvore pristine é **por plataforma** (`<app>/data/<plataforma>`), com
+  `data/common` opcional como complemento compartilhado: a leitura procura
+  primeiro na plataforma e completa com common (nunca o contrário); mods
+  continua na frente quando habilitado. Escrevas/remoções do app nunca tocam
+  `data/common` (exceção: populate). `data/common` é sempre relativo ao
+  executável/app, não ao `GameFilesRoot` (PS3/PS4 podem apontar dump externo).
+  A `GameFilesLocation` ativa é a chave da plataforma (Steam **sempre**
+  `data/steam`; PS3/PS4 apontam o dump/extração, ou o workspace local;
+  NSW `data/nsw`).
   Configs antigas migram uma vez (`LayoutVersion` 2/3/4/5): a árvore compartilhada
   `<app>/data/{ffx_ps2,ffx_data,ffx-2_data}` vai para `data/steam`, o mods
   direto `<mods>/{ffx_ps2,...}` vai para `<mods>/steam`, os binários do NSW
@@ -378,22 +385,26 @@ família fornece só as listas embutidas e o índice dos seus containers por
 trás de uma fachada fina (`appcore` no FFX, `filelist` no White), exposta
 aos bindings para a tela.
 
-- **Lista embutida, não disco**: cada plataforma tem lista própria
-  (`internal/families/ffx/populate/lists/<plataforma>.bin.gz`, formato
+- **Listas embutidas independentes, sem common**: cada plataforma tem lista
+  própria (`internal/families/ffx/populate/lists/<plataforma>.bin.gz`, formato
   binário com checksum xxh64 via `go:embed`, fail-closed, sem edição pelo
-  usuário e sem fallback para disco). Ela foi gerada uma vez por
-  `scripts/populate-list` dos caminhos de `data/steam` de referência
-  procurados nos containers da plataforma — já com o caminho nativo (twin
-  de imagem, caixa real do solto do PS3, sem prefixo `common_data/` do NSW),
-  tamanho e hash pristine **daquela** plataforma. App novo e vazio popula
-  qualquer plataforma, inclusive o próprio Steam, só com a lista embutida e
-  os containers configurados. Arquivos que existam só na plataforma de
-  destino não entram na lista e não são populados.
+  usuário e sem fallback para disco), com caminho nativo (twin de imagem,
+  caixa real do solto do PS3, sem prefixo `common_data/` do NSW), tamanho e
+  hash pristine lidos do container/instalação da **própria** plataforma
+  (incluindo arquivos fora do container, como LocKit solto PS3). App novo e
+  vazio popula qualquer plataforma, inclusive o próprio Steam, só com a lista
+  embutida e os containers configurados. O populate calcula em runtime a
+  divisão estrita `data/common/<...>` (presente em todas as plataformas com
+  mesmo caminho lógico + Size + Hash) versus `data/<plataforma>/<...>`;
+  texto/versão não cruzam (FFX ≠ FFX-2; FF13 por part). A seleção de imagens
+  continua sendo a de `data/steam` (as que necessitam de tradução por
+  edição): novas imagens encontradas nos containers não são acrescentadas; só
+  textos novos úteis validados no codec ampliam a lista.
 - **Só formatos compatíveis com o app** (`service.IsServableRel`, o mesmo
   matcher dos readers): texto servível e imagens `.dds.phyre`. Arquivos
   internos do runtime do jogo (`texlist.txt`, cache `.ftc`, áudio/vídeo)
   nunca são populados. **Exceção**: a pasta `flash/*.swf` entra em todas as
-  plataformas — são as fontes de letras do menu especial adicionado ao
+  plataformas - são as fontes de letras do menu especial adicionado ao
   remaster, editáveis externamente com o
   [JPEXS Decompiler](https://github.com/jindrapetrik/jpexs-decompiler) para
   o trabalho de tradução dessas fontes.
@@ -428,12 +439,14 @@ aos bindings para a tela.
   Adler32 do zlib; a âncora pristine é a lista embutida). Arquivos fora da
   lista nunca são removidos. O app nunca modifica o container de origem.
 - **FF13**: listas por (plataforma, part) em
-  `internal/families/white/service/filelist/populate/lists/` (codec
-  compartilhado, paths de referência de `data/steam/partN` sem a pasta
-  `filelist/`), geradas por `scripts/populate-list-ff13` /
-  `task gen:populate-list-ff13`. O índice casa os caminhos sem o token de
-  plataforma (`.win32`/`.ps3`/`.x360`) e funde instalações multi-disco por
-  disco (part1 x360). Ver `docs/ff13-platforms.md` §"Popular data".
+  `internal/families/white/service/filelist/populate/lists/`, codec
+  compartilhado, listas independentes por plataforma com caminho nativo da
+  própria instalação). O populate calcula `data/common/partN` em runtime
+  (presente nas 3 plataformas da part com mesmo caminho lógico + Size +
+  Hash); o restante fica em `data/<plataforma>/partN`. O índice casa os
+  caminhos sem o token de plataforma (`.win32`/`.ps3`/`.x360`) e funde
+  instalações multi-disco por disco (part1 x360). Ver
+  `docs/ff13-platforms.md` §"Popular data".
 
 ### Container por plataforma: PSARC único × partes
 

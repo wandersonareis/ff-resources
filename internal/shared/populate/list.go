@@ -1,16 +1,21 @@
 // LISTA CONGELADA — formato binário do codec compartilhado.
 //
-// Cada plataforma de cada família tem sua lista PRÓPRIA de arquivos
-// esperados em data/<plataforma>, gerada UMA VEZ (script populate-list de
-// cada família) a partir dos caminhos da árvore data/steam de referência
-// procurados nos containers da plataforma — já com o caminho NATIVO dela
-// e com size+xxh64 dos bytes pristine DAQUELA plataforma. O artefato é
-// opaco (magic + versão + count + checksum xxh64 do payload, gzip por
-// cima) e embutido via go:embed no pacote da família: em runtime o
-// populate depende só da lista embutida e dos containers disponíveis —
-// app novo e vazio popula qualquer plataforma sem árvore prévia em disco.
-// Arquivos que existam só no container de uma plataforma (fora dos
-// caminhos da referência steam) NÃO entram na lista e NÃO são populados.
+// Cada plataforma de cada família tem sua lista PRÓPRIA e INDEPENDENTE de
+// arquivos esperados em data/<plataforma>, com caminho NATIVO da própria
+// plataforma e size+xxh64 dos bytes pristine lidos do container/instalação
+// dela (incluindo arquivos fora do container, como soltos LocKit quando
+// aplicável). As listas não têm conceito de common: toda repetição existe na
+// lista de cada plataforma. O common do /data é derivado em runtime pela
+// classificação estrita (SplitCommon: presente em todas as plataformas da
+// mesma versão/parte com mesmo caminho lógico + Size + Hash).
+//
+// O artefato é opaco (magic + versão + count + checksum xxh64 do payload,
+// gzip por cima) e embutido via go:embed no pacote da família: em runtime o
+// populate depende só da lista embutida e dos containers disponíveis — app
+// novo e vazio popula qualquer plataforma sem árvore prévia em disco. A
+// política de conteúdo é da auditoria de cada família: só textos úteis podem
+// ser acrescentados; a seleção de imagens depende do usuário (FFX/FFX-2 usa
+// as imagens de data/steam, as que necessitam de tradução por edição).
 //
 // Formato (payload antes do gzip):
 //

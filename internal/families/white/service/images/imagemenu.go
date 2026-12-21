@@ -195,15 +195,20 @@ func imageRelVariantFromPath(part, path string) (rel, variant, disk string, err 
 		path = abs
 	}
 	p := parts.Get(part)
-	for _, kind := range []string{"data", "mods"} {
-		root, rerr := config.DataRoot(kind)
-		if rerr != nil {
+	// data/: plataforma + common (common nunca tem dimensão de áudio).
+	for _, root := range config.DataReadRoots(part) {
+		base := root
+		r, ferr := filepath.Rel(base, path)
+		if ferr != nil {
 			continue
 		}
-		variants := []string{core.SourceNeutral}
-		if kind == "mods" {
-			variants = append(variants, p.Siglas()...)
+		r = filepath.ToSlash(r)
+		if r != "." && r != ".." && !strings.HasPrefix(r, "../") {
+			return r, "", "", nil
 		}
+	}
+	if root, rerr := config.DataRoot("mods"); rerr == nil {
+		variants := append([]string{core.SourceNeutral}, p.Siglas()...)
 		for _, v := range variants {
 			base := filepath.Join(root, part)
 			if v != core.SourceNeutral {

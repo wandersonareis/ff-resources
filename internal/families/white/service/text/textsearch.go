@@ -77,7 +77,7 @@ var searchCache = struct {
 func searchCacheKey(part string) string {
 	dataRoot, _ := config.DataRoot("data")
 	modsRoot, _ := config.DataRoot("mods")
-	return part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + modsRoot
+	return part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + config.CommonPartRoot(part) + "|" + modsRoot
 }
 
 func searchSlotFor(part string) *searchSlot {
@@ -237,11 +237,11 @@ func buildSearchContent(part string) ([]searchFile, error) {
 			ids[id] = true
 		}
 	}
-	dataDir, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil, err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return nil, nil
 	}
-	if summaries, serr := ScanTextUnits(dataDir, p); serr == nil {
+	if summaries, serr := ScanTextUnitsRoots(roots, p); serr == nil {
 		for _, summary := range summaries {
 			for _, lang := range summary.Langs {
 				if strings.EqualFold(lang, source) {

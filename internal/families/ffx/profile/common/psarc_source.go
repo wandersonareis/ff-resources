@@ -206,20 +206,23 @@ func psarcStat(rel string) (size uint64, isDir, ok bool) {
 	return activePsarc.Stat(rel)
 }
 
-// ReadDirMerged é o os.ReadDir com overlay do PSARC: entradas do disco +
-// filhos do archive que não existem em disco (deduplicados por nome, sem
-// caixa). Funciona também para diretório que existe SÓ no archive.
+// relFromRootOrTop devolve o relativo à raiz do jogo (GameFilesRoot); o
+// próprio GameFilesRoot vira rel="" (ok=true), diferente de relFromRoot.
+func relFromRootOrTop(p string) (string, bool) {
+	if strings.EqualFold(filepath.Clean(p), filepath.Clean(GameFilesRoot)) {
+		return "", true
+	}
+	return relFromRoot(p)
+}
+
+// ReadDirMerged é o os.ReadDir com overlay do PSARC e complemento de
+// data/common: entradas do disco + PSARC + common que não existem antes
+// (deduplicados por nome, sem caixa). Funciona também para diretório que só
+// existe no archive/common.
 func ReadDirMerged(dir string) ([]fs.DirEntry, error) {
 	entries, err := os.ReadDir(dir)
-	rel, ok := relFromRoot(dir)
+	rel, ok := relFromRootOrTop(dir)
 	if !ok {
-		return entries, err
-	}
-	if _, _, inPsarc := psarcStat(rel); !inPsarc {
-		return entries, err
-	}
-	a := ActivePsarc()
-	if a == nil {
 		return entries, err
 	}
 	seen := make(map[string]bool, len(entries))
@@ -227,17 +230,40 @@ func ReadDirMerged(dir string) ([]fs.DirEntry, error) {
 		seen[strings.ToLower(e.Name())] = true
 	}
 	extra := make([]fs.DirEntry, 0, 8)
-	for _, child := range a.Children(rel) {
-		if seen[strings.ToLower(child.Name)] {
-			continue
-		}
-		var size int64
-		if !child.IsDir {
-			if n, _, ok := a.Stat(rel + "/" + child.Name); ok {
-				size = int64(n)
+	if a := ActivePsarc(); a != nil {
+		if _, _, inPsarc := psarcStat(rel); inPsarc {
+			for _, child := range a.Children(rel) {
+				if seen[strings.ToLower(child.Name)] {
+					continue
+				}
+				seen[strings.ToLower(child.Name)] = true
+				var size int64
+				if !child.IsDir {
+					key := child.Name
+					if rel != "" {
+						key = rel + "/" + child.Name
+					}
+					if n, _, ok := a.Stat(key); ok {
+						size = int64(n)
+					}
+				}
+				extra = append(extra, psarcDirEntry{name: child.Name, dir: child.IsDir, size: size, mod: psarcModTime()})
 			}
 		}
-		extra = append(extra, psarcDirEntry{name: child.Name, dir: child.IsDir, size: size, mod: psarcModTime()})
+	}
+	commonDir := DataCommonDir()
+	commonBase := commonDir
+	if rel != "" {
+		commonBase = filepath.Join(commonDir, filepath.FromSlash(rel))
+	}
+	if commonEntries, cerr := os.ReadDir(commonBase); cerr == nil {
+		for _, e := range commonEntries {
+			if seen[strings.ToLower(e.Name())] {
+				continue
+			}
+			seen[strings.ToLower(e.Name())] = true
+			extra = append(extra, e)
+		}
 	}
 	if err != nil && len(extra) == 0 {
 		return nil, err
@@ -245,25 +271,37 @@ func ReadDirMerged(dir string) ([]fs.DirEntry, error) {
 	return append(entries, extra...), nil
 }
 
-// StatMerged é o os.Stat com overlay do PSARC.
+// StatMerged é o os.Stat com overlay do PSARC e complemento de data/common.
 func StatMerged(path string) (fs.FileInfo, error) {
 	info, err := os.Stat(path)
 	if err == nil {
 		return info, nil
 	}
-	rel, ok := relFromRoot(path)
+	rel, ok := relFromRootOrTop(path)
 	if !ok {
 		return nil, err
 	}
-	size, isDir, ok := psarcStat(rel)
-	if !ok {
-		return nil, err
+	if size, isDir, ok := psarcStat(rel); ok {
+		return psarcFileInfo{name: filepath.Base(path), size: int64(size), dir: isDir, mod: psarcModTime()}, nil
 	}
-	return psarcFileInfo{name: filepath.Base(path), size: int64(size), dir: isDir, mod: psarcModTime()}, nil
+	commonBase := DataCommonDir()
+	if rel != "" {
+		commonBase = filepath.Join(commonBase, filepath.FromSlash(rel))
+	}
+	if info, cerr := os.Stat(commonBase); cerr == nil {
+		return info, nil
+	}
+	if p, ok := resolveCommonPath(rel); ok {
+		if info, cerr := os.Stat(p); cerr == nil {
+			return info, nil
+		}
+	}
+	return nil, err
 }
 
-// WalkFilesMerged percorre os ARQUIVOS de root no disco + no PSARC, com o
-// caminho relativo a root (slash). O callback recebe o rel e o tamanho.
+// WalkFilesMerged percorre os ARQUIVOS de root no disco + no PSARC + no
+// data/common, com o caminho relativo a root (slash). O callback recebe o rel
+// e o tamanho.
 func WalkFilesMerged(root string, fn func(rel string, size int64)) {
 	seen := map[string]bool{}
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -284,31 +322,55 @@ func WalkFilesMerged(root string, fn func(rel string, size int64)) {
 		return nil
 	})
 
-	a := ActivePsarc()
-	if a == nil {
-		return
-	}
-	relRoot, ok := relFromRoot(root)
+	relRoot, ok := relFromRootOrTop(root)
 	if !ok {
 		return
 	}
 	prefix := strings.ToLower(strings.Trim(filepath.ToSlash(relRoot), "/"))
-	names := a.FilesUnder(prefix)
-	for _, name := range names {
-		rel := name
-		if prefix != "" {
-			rel = strings.TrimPrefix(name, prefix+"/")
-			if rel == name {
+	if a := ActivePsarc(); a != nil {
+		for _, name := range a.FilesUnder(prefix) {
+			rel := name
+			if prefix != "" {
+				rel = strings.TrimPrefix(name, prefix+"/")
+				if rel == name {
+					continue
+				}
+			}
+			if seen[strings.ToLower(rel)] {
 				continue
 			}
-		}
-		if seen[strings.ToLower(rel)] {
-			continue
-		}
-		if size, _, ok := a.Stat(name); ok {
-			fn(rel, int64(size))
+			if size, _, ok := a.Stat(name); ok {
+				seen[strings.ToLower(rel)] = true
+				fn(rel, int64(size))
+			}
 		}
 	}
+
+	// data/common: mesma árvore relativa a root.
+	commonBase := DataCommonDir()
+	if relRoot != "" {
+		commonBase = filepath.Join(commonBase, filepath.FromSlash(relRoot))
+	}
+	_ = filepath.WalkDir(commonBase, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d == nil || d.IsDir() {
+			return nil
+		}
+		rel, rerr := filepath.Rel(commonBase, p)
+		if rerr != nil {
+			return nil
+		}
+		rel = filepath.ToSlash(rel)
+		if seen[strings.ToLower(rel)] {
+			return nil
+		}
+		seen[strings.ToLower(rel)] = true
+		var size int64
+		if info, ierr := d.Info(); ierr == nil {
+			size = info.Size()
+		}
+		fn(rel, size)
+		return nil
+	})
 }
 
 // PsarcInfo é o retrato do overlay ativo (para log/snapshot da UI).

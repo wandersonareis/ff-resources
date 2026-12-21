@@ -30,6 +30,10 @@ type ListOptions struct {
 	// Dest é o destino do preview (para conferir existentes por tamanho+hash).
 	// Ignorado pelo populate, que recebe o destino por parâmetro.
 	Dest string
+	// CommonDest ativa a classificação estrita plataforma × common e o
+	// populate/preview em dois destinos. Vazio mantém o comportamento de um
+	// destino só (árvore completa na plataforma).
+	CommonDest string
 	// Entries substitui a lista embutida (testes e gerador). Nil = embutida.
 	Entries []ListEntry
 	// OnFile é chamado por arquivo gravado/reparado (progresso).
@@ -47,9 +51,31 @@ func resolveEntries(platform common.Platform, opts ListOptions) ([]ListEntry, er
 	return LoadList(platform)
 }
 
+// splitCommonPlatforms são as listas das quatro plataformas que alimentam a
+// classificação estrita de common (mesmo caminho lógico + Size + Hash).
+var splitCommonPlatforms = []common.Platform{
+	common.PlatformSteam, common.PlatformPS3, common.PlatformPS4, common.PlatformNSW,
+}
+
+// splitEntriesCommon separa entries em (plataforma, common) contra as listas
+// congeladas de todas as plataformas. Entrada fora da interseção completa
+// (presente em todas com o mesmo hash) fica na plataforma.
+func splitEntriesCommon(entries []ListEntry) (platformEntries, commonEntries []ListEntry) {
+	all := make([][]ListEntry, 0, len(splitCommonPlatforms))
+	for _, pl := range splitCommonPlatforms {
+		list, err := LoadList(pl)
+		if err != nil {
+			return append([]ListEntry(nil), entries...), nil
+		}
+		all = append(all, list)
+	}
+	return sharedpop.SplitCommon(entries, all, normalizeRelKey)
+}
+
 // PreviewList conta o que um populate por lista faria, SEM gravar nem ler
 // payload dos containers: abre os containers só para indexar (índice em
-// memória) e confere existência/tamanho/hash dos destinos atuais.
+// memória) e confere existência/tamanho/hash dos destinos atuais. Com
+// opts.CommonDest preenchido, usa a divisão estrita plataforma × common.
 func PreviewList(platform common.Platform, opts ListOptions) (ListResult, error) {
 	entries, err := resolveEntries(platform, opts)
 	if err != nil {
@@ -60,6 +86,10 @@ func PreviewList(platform common.Platform, opts ListOptions) (ListResult, error)
 		return ListResult{}, err
 	}
 	defer ix.Close()
+	if opts.CommonDest != "" {
+		platformEntries, commonEntries := splitEntriesCommon(entries)
+		return sharedpop.PreviewSplit(platformEntries, commonEntries, ix, opts.Dest, opts.CommonDest)
+	}
 	return sharedpop.Preview(entries, ix, opts.Dest)
 }
 
@@ -80,5 +110,9 @@ func PopulateList(platform common.Platform, dest string, opts ListOptions) (List
 		return ListResult{}, err
 	}
 	defer ix.Close()
+	if opts.CommonDest != "" {
+		platformEntries, commonEntries := splitEntriesCommon(entries)
+		return sharedpop.PopulateSplit(platformEntries, commonEntries, ix, dest, opts.CommonDest, sharedpop.Options{OnFile: opts.OnFile})
+	}
 	return sharedpop.Populate(entries, ix, dest, sharedpop.Options{OnFile: opts.OnFile})
 }

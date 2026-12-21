@@ -2,25 +2,22 @@
 // FF13 (internal/families/white/service/filelist/populate/lists/
 // <plataforma>-<part>.bin.gz), no mesmo modelo do populate-list do FFX.
 //
-// A lista nasce dos CAMINHOS da árvore data/steam/partN de referência
-// (apps/ff13/bin/data/steam/<part>, cwd-relative) procurados na instalação
-// DA PLATAFORMA informada: o que entra é o caminho NATIVO resolvido (token
-// .win32/.ps3/.x360 real) com size+xxh64 dos bytes pristine DAQUELA
-// instalação. A pasta filelist/ da referência (cópia dos índices) nunca
-// entra — não é conteúdo.
+// As listas embutidas atuais são INDEPENDENTES por (plataforma, part), sem
+// common: caminho NATIVO resolvido (token .win32/.ps3/.x360 real) +
+// size+xxh64 pristine lidos do índice/instalação da PRÓPRIA plataforma; a
+// pasta filelist/ (cópia dos índices) nunca entra. Este utilitário mantém o
+// modo legado de seleção por caminhos de referência (data/steam/<part>); a
+// auditoria 2026-12 atualizou as listas por diff direto contra o pristine de
+// cada plataforma, adicionando só textos úteis validados no codec (.ztr/WPD
+// com IDs>0 e linha não vazia) e removendo caminhos legados; imagens, .swf e
+// outros tipos novos não entram.
 //
 // Rode contra a instalação ORIGINAL (pristine): instalação com tradução
-// inserida (filelist/whitebin regravados) congelaria hash de arquivo já
-// traduzido. O relatório (found/missing/erros) é a conferência antes de
-// commitar o .bin — missing é a diferença real entre as versões (arquivo
-// que só existe no Steam), não erro.
-//
-// -source reference (só steam): congela os bytes da PRÓPRIA árvore de
-// referência data/steam/<part> em vez dos da instalação. É o caso do
-// part1 steam, cuja instalação está com a tradução inserida e a árvore
-// data/ é a pristine: a lista fica com o hash pristine e, em runtime, o
-// populate a partir da instalação traduzida recusa os divergentes
-// arquivo a arquivo — nunca sobrescreve a árvore pristine com tradução.
+// inserida congelaria hash traduzido. O relatório (found/missing/erros) é a
+// conferência antes de commitar o .bin. O modo legado -source reference (só
+// steam) lê os bytes da árvore data/steam/<part>; use apenas para conferência
+// histórica — a lista steam/part1 atual foi revalidada contra o pristine da
+// própria instalação.
 //
 // Uso (da raiz do repo):
 //

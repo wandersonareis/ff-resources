@@ -231,6 +231,24 @@ func ResolveModsCIPath(rel string) (string, bool) {
 	return resolvePathCIFrom(ModsDirFor(), rel)
 }
 
+// resolveCommonPath resolve rel em data/common (caixa exata primeiro, depois
+// CI). Devolve false quando a pasta/arquivo não existe.
+func resolveCommonPath(rel string) (string, bool) {
+	root := DataCommonDir()
+	if strings.TrimSpace(root) == "" {
+		return "", false
+	}
+	rel = filepath.FromSlash(strings.TrimPrefix(strings.ReplaceAll(rel, "\\", "/"), "/"))
+	if strings.TrimSpace(rel) == "" {
+		return "", false
+	}
+	exact := filepath.Join(root, rel)
+	if _, err := os.Stat(exact); err == nil {
+		return exact, true
+	}
+	return resolvePathCIFrom(root, rel)
+}
+
 // WriteBytesToFileAnywhere writes a slice of integers as bytes to a file
 // WITHOUT the tree guard: o acesso externo (menu/CLI avulso) lê e grava em
 // QUALQUER lugar — inclusive dentro da árvore do jogo, ao lado do arquivo
@@ -370,6 +388,19 @@ func NewFileAccessorFrom(path string, src FileSource) (FileAccessor, error) {
 				psarc:  true,
 				source: src,
 			}, nil
+		}
+	}
+
+	// Complemento comum: só depois de esgotada a fonte da plataforma (disco +
+	// PSARC) e nunca para mods/. Mesmo com common ausente, segue o fluxo
+	// normal (Exists=false).
+	if !exists && !src.IsVbfSource() && src != SourceMods && !filepath.IsAbs(path) {
+		if p, ok := resolveCommonPath(path); ok {
+			resolvedPath = p
+			foundInfo, found := getFileInfo(p)
+			if found {
+				fileInfo, exists = foundInfo, true
+			}
 		}
 	}
 

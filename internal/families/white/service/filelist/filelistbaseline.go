@@ -74,7 +74,7 @@ func baselineViewFor(part string) *baselineView {
 	part = config.NormalizePart(part)
 	dataRoot, _ := config.DataRoot("data")
 	modsRoot, _ := config.DataRoot("mods")
-	key := part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + modsRoot
+	key := part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + config.CommonPartRoot(part) + "|" + modsRoot
 	baselineMu.Lock()
 	if v, ok := baselineCache[key]; ok {
 		baselineMu.Unlock()

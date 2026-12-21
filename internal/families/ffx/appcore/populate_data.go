@@ -3,12 +3,13 @@
 // A árvore pristine de cada plataforma vive em <app>/data/<plataforma>
 // (steam, ps3, ps4, nsw) e pode estar vazia em app novo. Esta camada a
 // materializa por COMPLEMENTO a partir dos containers DISPONÍVEIS da
-// plataforma ATIVA, guiada pela lista embutida da plataforma
-// (populate.LoadList: caminhos nativos + size + xxh64 pristine, gerada uma
-// vez dos paths da referência steam — ver internal/families/ffx/populate).
-// A lista vai embutida no binário compilado: em runtime ela não depende de
-// disco nenhum (nem de data/steam), não é editável pelo usuário e não tem
-// fallback — blob inválido aborta a operação.
+// plataforma ATIVA, guiada pela lista embutida da própria plataforma
+// (populate.LoadList: caminhos nativos + size + xxh64 pristine — ver
+// internal/families/ffx/populate). A classificação estrita separa o que é
+// idêntico nas 4 plataformas para data/common e o resto para
+// data/<plataforma>. A lista vai embutida no binário compilado: em runtime
+// ela não depende de disco nenhum (nem de data/steam), não é editável pelo
+// usuário e não tem fallback — blob inválido aborta a operação.
 //
 // Contrato: plataforma ativa + todas as versões do jogo (FFX e FFX-2),
 // todos os idiomas da lista; arquivo existente com tamanho esperado é
@@ -83,6 +84,13 @@ type PopulateResult struct {
 	// SourceKind é sempre "list": a fonte da verdade é a lista embutida,
 	// os bytes vêm dos containers disponíveis.
 	SourceKind string `json:"sourceKind,omitempty"`
+	// CommonDest/CommonTotal/CommonWritten/CommonRepaired/Overrides espelham
+	// a divisão estrita plataforma × data/common (quando ativa).
+	CommonDest     string `json:"commonDest,omitempty"`
+	CommonTotal    int    `json:"commonTotal,omitempty"`
+	CommonWritten  int    `json:"commonWritten,omitempty"`
+	CommonRepaired int    `json:"commonRepaired,omitempty"`
+	Overrides      int    `json:"overrides,omitempty"`
 }
 
 // populateDest resolve o destino (explícito ou data/<plataforma>).
@@ -91,6 +99,16 @@ func populateDest(req PopulateRequest, platform common.Platform) string {
 		return dest
 	}
 	return common.DataPlatformDir(platform)
+}
+
+// populateCommonDest é data/common no destino padrão do app. Quando há
+// DestRoot explícito (testes/ferramentas que pedem uma pasta única), o common
+// fica desligado e tudo vai para a pasta pedida.
+func populateCommonDest(req PopulateRequest) string {
+	if strings.TrimSpace(req.DestRoot) != "" {
+		return ""
+	}
+	return common.DataCommonDir()
 }
 
 // hasAnySource informa se há ao menos um container ou solto disponível —
@@ -124,12 +142,18 @@ func PopulateData(req PopulateRequest) (PopulateResult, error) {
 		return PopulateResult{}, fmt.Errorf("criando %s: %w", dest, err)
 	}
 
+	commonDest := populateCommonDest(req)
 	res, err := populate.PopulateList(platform, dest, populate.ListOptions{
 		Roots:      req.Roots,
 		LooseRoots: req.LooseRoots,
+		CommonDest: commonDest,
 	})
 	if err != nil {
 		return PopulateResult{Platform: platform.String(), Dest: dest}, err
+	}
+	outCommonDest := ""
+	if res.CommonTotal > 0 {
+		outCommonDest = commonDest
 	}
 	return PopulateResult{
 		Platform:        platform.String(),
@@ -147,6 +171,11 @@ func PopulateData(req PopulateRequest) (PopulateResult, error) {
 		CorruptSample:   res.CorruptList,
 		DivergentSample: res.DivergentList,
 		SourceKind:      "list",
+		CommonDest:      outCommonDest,
+		CommonTotal:     res.CommonTotal,
+		CommonWritten:   res.CommonWritten,
+		CommonRepaired:  res.CommonRepaired,
+		Overrides:       res.Overrides,
 	}, nil
 }
 
@@ -159,13 +188,19 @@ func PreviewPopulateData(req PopulateRequest) (PopulateResult, error) {
 		return PopulateResult{}, err
 	}
 	dest := populateDest(req, platform)
+	commonDest := populateCommonDest(req)
 	res, err := populate.PreviewList(platform, populate.ListOptions{
 		Roots:      req.Roots,
 		LooseRoots: req.LooseRoots,
 		Dest:       dest,
+		CommonDest: commonDest,
 	})
 	if err != nil {
 		return PopulateResult{Platform: platform.String(), Dest: dest}, err
+	}
+	outCommonDest := ""
+	if res.CommonTotal > 0 {
+		outCommonDest = commonDest
 	}
 	return PopulateResult{
 		Platform:        platform.String(),
@@ -179,6 +214,9 @@ func PreviewPopulateData(req PopulateRequest) (PopulateResult, error) {
 		MissingSample:   res.MissingList,
 		CorruptSample:   res.CorruptList,
 		SourceKind:      "list",
+		CommonDest:      outCommonDest,
+		CommonTotal:     res.CommonTotal,
+		Overrides:       res.Overrides,
 	}, nil
 }
 

@@ -389,11 +389,11 @@ func resolveValidatedTextUnitVariant(part, id, variant string) (*core.TextUnit, 
 	} else if u, err := filelist.ResolveFilelistTextUnitStrict(part, id); err == nil {
 		return u, nil
 	}
-	dataDir, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil, err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return nil, fmt.Errorf("raiz de dados vazia para %s", part)
 	}
-	return ResolveUnit(dataDir, parts.Get(part), id)
+	return ResolveUnitRoots(roots, parts.Get(part), id)
 }
 
 // ReadUnitPrimaryContent é o ReadUnitContent sem as REFERÊNCIAS: o import só

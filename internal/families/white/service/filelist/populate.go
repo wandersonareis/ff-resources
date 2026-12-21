@@ -1,46 +1,36 @@
-// POPULAR data/<plataforma>/partN — por lista congelada, no modelo do FFX.
+// POPULAR data/<plataforma>/partN (com complemento data/common/partN) — por
+// lista congelada, no modelo do FFX.
 //
-// A lista de esperados de cada (plataforma, part) é um artefato EMBUTIDO
+// Cada (plataforma, part) tem sua lista EMBUTIDA PRÓPRIA e INDEPENDENTE
 // (populate/lists/<plataforma>-<part>.bin.gz, codec compartilhado
-// internal/shared/populate), gerado uma vez por scripts/populate-list-ff13
-// a partir dos caminhos da árvore data/steam/partN de referência procurados
-// na instalação da plataforma — já com o caminho NATIVO dela (token
-// .win32/.ps3/.x360 real) e size+xxh64 pristine DAQUELA plataforma. Em
-// runtime o populate depende só da lista embutida e dos índices da
-// instalação ativa: app novo e vazio popula qualquer plataforma sem a
-// árvore steam em disco, e container com tradução inserida é recusado
-// arquivo a arquivo pela divergência de hash (o filelist/whitebin não tem
-// hash de conteúdo interno algum para se apoiar).
+// internal/shared/populate): caminho NATIVO da plataforma (token
+// .win32/.ps3/.x360 real), size+xxh64 pristine lidos do container/instalação
+// da PRÓPRIA plataforma. Sem common persistido: a classificação estrita
+// (presente nas 3 plataformas da part com mesmo caminho lógico + Size + Hash)
+// é calculada em runtime e separa o que vai para data/common/partN do que
+// fica em data/<plataforma>/partN. Arquivo de imagem já existente permanece
+// conforme a seleção de tradução (data/steam); só textos novos úteis
+// validados no codec entram numa atualização de lista.
 //
-// O motor (preview/populate por complemento com hash na fonte e no
-// destino) é o compartilhado; aqui ficam o embutimento das 9 listas, a
-// construção do índice da part (descoberta de filelists → mapa por caminho
-// sem token de plataforma) e as fachadas Preview/PopulateData.
+// O motor (preview/populate por complemento com hash na fonte e no destino)
+// é o compartilhado; aqui ficam o embutimento das 9 listas, a construção do
+// índice da part (descoberta de filelists → mapa por caminho sem token de
+// plataforma), a classificação common × plataforma e as fachadas
+// Preview/PopulateData.
 //
-// PARIDADE DE ÁUDIO (validação 2026-12-19, instalações steam): há UMA lista
-// por (plataforma, part) — ela cobre os DOIS filelists de áudio (u/c no
-// part1/2, a/v no part3), mas o gerador indexa com "primeira ocorrência
-// ganha" (sem noção de áudio). Validação opt-in: FF13_AUDIO_PARITY=1 go test
-// -run TestAudioListParityReal (amostra por hash com FF13_AUDIO_PARITY_LIMIT;
-// extração tolerante a pânico). Achados: os filelists de áudio indexam
-// CONJUNTOS DE RELS DIFERENTES por design — o áudio de idioma (u=en, c=jp)
-// traz conteúdo específico (part1: ~18,7k rels só-em-u e ~18,7k só-em-c;
-// part2: ~24k/~24k; part3 a/v: ~22,5k/~22,6k) — e os rels COMPARTILHADOS
-// (neutros) são idênticos entre os dois áudios (amostra de 300 por part,
-// xxh64, 0 diferenças). A lista única vale para a árvore extraída
-// data/<plataforma>/partN (rels neutros compartilhados); os rels específicos
-// de idioma não são extraídos para data/. PENDENTE DE VALIDAÇÃO FUTURA: a
-// amostra cobre 900 dos ~81k rels compartilhados — se uma amostra maior
-// revelar divergência nos neutros, OU se um dia for preciso extrair arquivo
-// de áudio específico, a lista passa a precisar de versão POR SIGLA. Os
-// discos de console validados (EUA) NÃO têm áudio japonês (só u/a) — a
-// paridade é um fenômeno do steam (dois áudios).
+// PARIDADE DE ÁUDIO: uma lista por (plataforma, part) cobre a árvore extraída
+// (rels neutros compartilhados). A separação por áudio (u/c no part1/2, a/v no
+// part3) é responsabilidade do populate; validação completa no Steam
+// (2026-12) achou 81.351/81.353 rels da interseção idênticos byte a byte,
+// 0 casos de diferença só de cabeçalho e 2 divergências reais (1 texto no
+// part1 e 1 XGR no part3), além de milhares de rels exclusivos por sigla.
 package filelist
 
 import (
 	"embed"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
@@ -88,6 +78,13 @@ type PopulateResult struct {
 	DivergentPaths []string `json:"divergentPaths,omitempty"`
 	Failed         []string `json:"failed,omitempty"`
 	SourceKind     string   `json:"sourceKind,omitempty"`
+	// CommonDest é o destino dos arquivos classificados como common
+	// (data/common/partN); vazio quando não há candidatos comuns.
+	CommonDest     string `json:"commonDest,omitempty"`
+	CommonTotal    int    `json:"commonTotal,omitempty"`
+	CommonWritten  int    `json:"commonWritten,omitempty"`
+	CommonRepaired int    `json:"commonRepaired,omitempty"`
+	Overrides      int    `json:"overrides,omitempty"`
 }
 
 // populateListName monta o nome do artefato da (plataforma, part): a
@@ -272,7 +269,7 @@ func populateDest(platform common.Platform, part string) string {
 	return config.PlatformPartRoot(platform.String(), "data", config.NormalizePart(part))
 }
 
-func toPopulateResult(part string, platform common.Platform, dest string, res sharedpop.Result, preview bool) PopulateResult {
+func toPopulateResult(part string, platform common.Platform, dest, commonDest string, res sharedpop.Result, preview bool) PopulateResult {
 	out := PopulateResult{
 		Part:            config.NormalizePart(part),
 		Platform:        common.DataSubdir(platform),
@@ -297,7 +294,72 @@ func toPopulateResult(part string, platform common.Platform, dest string, res sh
 	} else {
 		out.Bytes = res.BytesWritten
 	}
+	out.CommonTotal = res.CommonTotal
+	out.CommonWritten = res.CommonWritten
+	out.CommonRepaired = res.CommonRepaired
+	out.Overrides = res.Overrides
+	if res.CommonTotal > 0 {
+		out.CommonDest = commonDest
+	}
 	return out
+}
+
+// commonSplitPlatforms são todas as plataformas cujas listas da mesma part
+// alimentam a classificação estrita de common (presente em todas + Size/Hash
+// iguais).
+var commonSplitPlatforms = []common.Platform{common.PlatformWin32, common.PlatformPS3, common.PlatformX360}
+
+// splitEntriesPart separa as entradas da lista da (plataforma, part) em
+// (plataforma, common) comparando com as listas congeladas das outras
+// plataformas da mesma part via populateKey. Sem lista comum persistida: a
+// classificação é mecânica em runtime.
+func splitEntriesPart(part string, platform common.Platform, entries []sharedpop.Entry) (platformEntries, commonEntries []sharedpop.Entry, err error) {
+	all := make([][]sharedpop.Entry, 0, len(commonSplitPlatforms))
+	for _, pl := range commonSplitPlatforms {
+		list, lerr := LoadPopulateList(pl, part)
+		if lerr != nil {
+			return nil, nil, lerr
+		}
+		all = append(all, list)
+	}
+	_ = platform
+	platformEntries, commonEntries = sharedpop.SplitCommon(entries, all, func(rel string) string {
+		return populateKey(rel)
+	})
+	return platformEntries, commonEntries, nil
+}
+
+// commonDestForExplicit deriva o irmão data/common/partN a partir de um
+// destino explícito data/<plataforma>/partN. Fora desse formato devolve ""
+// (common desligado para o destino, preservando testes com pasta solta).
+func commonDestForExplicit(dest, part string) string {
+	part = config.NormalizePart(part)
+	clean := filepath.Clean(dest)
+	if !strings.EqualFold(filepath.Base(clean), part) {
+		return ""
+	}
+	platDir := filepath.Dir(clean)
+	base := filepath.Dir(platDir)
+	if base == "" || base == platDir {
+		return ""
+	}
+	name := strings.ToLower(filepath.Base(platDir))
+	switch name {
+	case "steam", "ps3", "x360":
+		return filepath.Join(base, "common", part)
+	}
+	return ""
+}
+
+// resolveCommonDestFor usa a derivação oficial da config quando o destino é o
+// caminho padrão da (plataforma, part); para destinos explícitos (testes)
+// deriva o irmão common/<part> do formato data/<plataforma>/partN.
+func resolveCommonDestFor(platform common.Platform, part, dest string) string {
+	if platformDest := populateDest(platform, part); platformDest != "" &&
+		strings.EqualFold(filepath.Clean(dest), filepath.Clean(platformDest)) {
+		return config.PlatformCommonPartRoot(platform, part)
+	}
+	return commonDestForExplicit(dest, part)
 }
 
 // resolvePopulatePlatform interpreta a plataforma pedida pela tela:
@@ -318,16 +380,24 @@ func PreviewPopulateDataTo(part string, platform common.Platform, dest string) (
 	if err != nil {
 		return PopulateResult{}, err
 	}
+	platformEntries, commonEntries, err := splitEntriesPart(part, platform, entries)
+	if err != nil {
+		return PopulateResult{}, err
+	}
 	ix, err := BuildPopulateIndexFor(part, platform, "")
 	if err != nil {
 		return PopulateResult{}, err
 	}
 	defer ix.Close()
-	res, err := sharedpop.Preview(entries, ix, dest)
+	commonDest := resolveCommonDestFor(platform, part, dest)
+	if len(commonEntries) > 0 && commonDest == "" {
+		return PopulateResult{}, fmt.Errorf("destino common não resolvido para %s", dest)
+	}
+	res, err := sharedpop.PreviewSplit(platformEntries, commonEntries, ix, dest, commonDest)
 	if err != nil {
 		return PopulateResult{}, err
 	}
-	return toPopulateResult(part, platform, dest, res, true), nil
+	return toPopulateResult(part, platform, dest, commonDest, res, true), nil
 }
 
 // PopulateDataTo é o núcleo de "popular data" com destino EXPLÍCITO:
@@ -349,6 +419,46 @@ func PopulateDataTo(part string, platform common.Platform, dest string) (Populat
 	if err != nil {
 		return PopulateResult{}, err
 	}
+	platformEntries, commonEntries, err := splitEntriesPart(part, platform, entries)
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	commonDest := resolveCommonDestFor(platform, part, dest)
+	if len(commonEntries) > 0 && commonDest == "" {
+		return PopulateResult{}, fmt.Errorf("destino common não resolvido para %s", dest)
+	}
+	ix, err := BuildPopulateIndexFor(part, platform, "")
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	defer ix.Close()
+	if err := os.MkdirAll(dest, 0o755); err != nil {
+		return PopulateResult{}, err
+	}
+	res, err := sharedpop.PopulateSplit(platformEntries, commonEntries, ix, dest, commonDest, sharedpop.Options{})
+	if err != nil {
+		return PopulateResult{}, err
+	}
+	out := toPopulateResult(part, platform, dest, commonDest, res, false)
+	InvalidateFilelistCaches()
+	// O common mudou: invalida a coleção/search também.
+	core.InvalidateCollection(part)
+	return out, nil
+}
+
+// PopulateDataCompleteTo materializa a lista INTEIRA na pasta da plataforma
+// (sem separar common) — layout válido de "plataforma completa" usado por
+// fixtures e por quem quer uma árvore autocontida. O app usa a divisão
+// mecânica via PopulateDataTo/PopulateData.
+func PopulateDataCompleteTo(part string, platform common.Platform, dest string) (PopulateResult, error) {
+	part = config.NormalizePart(part)
+	if strings.TrimSpace(dest) == "" {
+		return PopulateResult{}, fmt.Errorf("destino vazio para %s/%s", platform, part)
+	}
+	entries, err := LoadPopulateList(platform, part)
+	if err != nil {
+		return PopulateResult{}, err
+	}
 	ix, err := BuildPopulateIndexFor(part, platform, "")
 	if err != nil {
 		return PopulateResult{}, err
@@ -361,9 +471,9 @@ func PopulateDataTo(part string, platform common.Platform, dest string) (Populat
 	if err != nil {
 		return PopulateResult{}, err
 	}
-	out := toPopulateResult(part, platform, dest, res, false)
 	InvalidateFilelistCaches()
-	return out, nil
+	core.InvalidateCollection(part)
+	return toPopulateResult(part, platform, dest, "", res, false), nil
 }
 
 // PreviewPopulateData conta o que o populate da part faria na plataforma

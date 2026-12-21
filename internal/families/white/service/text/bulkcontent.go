@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/shared/dataoverlay"
 )
 
 // bulkBinaryValidation is the per-file result of the binary content checks.
@@ -133,20 +134,20 @@ func resolveBaselineTableForPayload(part, payloadRel string, mode core.BaselineM
 		return core.IsContainerExt(rel) && core.NormalizeImageRel(core.ImagePairPath(rel)) == payloadKey
 	}
 	dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(payloadRel)))
-	root, err := config.PartRoot("data", part)
-	if err != nil {
-		return "", nil, err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return "", nil, fmt.Errorf("raiz de dados vazia para %s", part)
 	}
-	entries, rerr := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+	entries, rerr := dataoverlay.New(roots...).ReadDir(dir)
 	if rerr != nil {
 		return "", nil, fmt.Errorf("tabela do .imgb não encontrada: %s", payloadRel)
 	}
 	candidates := make([]string, 0, len(entries))
 	for _, e := range entries {
-		if e.IsDir() || !core.IsContainerExt(e.Name()) {
+		if e.IsDir || !core.IsContainerExt(e.Name) {
 			continue
 		}
-		rel := filepath.ToSlash(filepath.Join(dir, e.Name()))
+		rel := filepath.ToSlash(filepath.Join(dir, e.Name))
 		if targetRel(rel) {
 			candidates = append(candidates, rel)
 		}

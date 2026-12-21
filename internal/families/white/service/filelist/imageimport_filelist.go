@@ -25,7 +25,7 @@ var (
 func ImageContainerIndexFor(part string) map[string]string {
 	part = config.NormalizePart(part)
 	dataRoot, _ := config.DataRoot("data")
-	key := part + "|" + config.GameRoot(part) + "|" + dataRoot
+	key := part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + config.CommonPartRoot(part)
 	imageContainersMu.Lock()
 	if m, ok := imageContainersCache[key]; ok {
 		imageContainersMu.Unlock()

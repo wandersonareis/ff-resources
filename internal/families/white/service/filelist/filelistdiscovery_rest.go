@@ -135,6 +135,9 @@ func discoverPartFor(p parts.Part, loader filelistLoader, gameRoot string, platf
 //  2. o índice com white bin par vence o sem par;
 //  3. caminho mais curto; no empate, caminho em ordem alfabética.
 func BetterRoot(candidate, current common.FilelistRoot, p parts.Part) bool {
+	if candidate.Common != current.Common {
+		return !candidate.Common
+	}
 	inDataDir := func(r common.FilelistRoot) bool { return r.SourceDir == p.DataDirName() }
 	if inDataDir(candidate) != inDataDir(current) {
 		return inDataDir(candidate)
@@ -177,7 +180,8 @@ func ListDiskRootsForPlatform(p parts.Part, gameRoot string, platform common.Pla
 }
 
 func listDiskRootsFor(p parts.Part, gameRoot string, includeDataCopy bool, platform common.Platform) []common.FilelistRoot {
-	dirs := make([]string, 0, 6)
+	dirs := make([]string, 0, 8)
+	commonDirs := map[string]bool{}
 	// A raiz pode ser um disco nico ou a pasta que CONTM os discos: nos dois
 	// casos todos os diretrios de jogo entram, para a varredura no perder
 	// zonas que s existem em um dos discos.
@@ -190,8 +194,13 @@ func listDiskRootsFor(p parts.Part, gameRoot string, includeDataCopy bool, platf
 		}
 	}
 	if includeDataCopy {
-		if data, err := config.PartRoot("data", p.ID()); err == nil {
+		// data/<plataforma>/partN primeiro; data/common/partN como complemento.
+		if data := config.PlatformPartRoot(platform.String(), "data", p.ID()); data != "" {
 			dirs = append(dirs, data)
+		}
+		if commonDir := config.PlatformCommonPartRoot(platform, p.ID()); commonDir != "" {
+			dirs = append(dirs, commonDir)
+			commonDirs[strings.ToLower(filepath.Clean(commonDir))] = true
 		}
 	}
 
@@ -233,6 +242,7 @@ func listDiskRootsFor(p parts.Part, gameRoot string, includeDataCopy bool, platf
 				Language:  p.LanguageOf(d.Name()),
 				Variant:   p.SiglaOf(d.Name()),
 				Kind:      common.KindDisk,
+				Common:    commonDirs[strings.ToLower(filepath.Clean(dir))],
 			}
 			if group == common.GroupZone {
 				root.Zone = common.ZoneIDOf(d.Name())

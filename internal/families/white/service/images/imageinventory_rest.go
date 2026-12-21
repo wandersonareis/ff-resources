@@ -1,7 +1,6 @@
 package images
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 
@@ -9,6 +8,7 @@ import (
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/shared/dataoverlay"
 )
 
 func LowerRel(p string) string {
@@ -63,7 +63,7 @@ func ImageDataEntriesWithMembership(part string, all map[string]bool, membership
 	}
 
 	out := make([]core.DataEntry, 0, 64)
-	dataDir, _ := config.PartRoot("data", part)
+	overlay := dataoverlay.New(config.DataReadRoots(part)...)
 	sourceLang := config.DefaultLanguage()
 	for rel := range all {
 		rel = LowerRel(rel)
@@ -78,8 +78,7 @@ func ImageDataEntriesWithMembership(part string, all map[string]bool, membership
 
 		// Face do GUI: .imgb sem tabela externa, DXT1 128x256 implícito.
 		if core.IsResidentFaceImage(rel) {
-			disk := filepath.Join(dataDir, filepath.FromSlash(rel))
-			if st, serr := os.Stat(disk); serr == nil && st.Size() > 8 {
+			if entry, ok := overlay.File(rel); ok && entry.Size > 8 {
 				for _, v := range audioVariantsFor(rel) {
 					out = append(out, core.DataEntry{
 						ID:       rel,

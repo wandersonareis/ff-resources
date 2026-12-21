@@ -36,16 +36,18 @@ tasks:
     cmds:
       - go test ./... -count=1
 
-  # Geração DEV (não roda em build): congela a lista embutida de UMA
-  # plataforma a partir dos caminhos de data/steam contra o dump pristine
-  # apontado. Ex.: task gen:populate-list PLATFORM=ps3 ROOT="D:\...\PS3_GAME\USRDIR"
+  # Geração DEV (não roda em build): lista embutida de UMA plataforma contra
+  # o dump pristine apontado (listas independentes, sem common; auditoria de
+  # conteúdo: só texto novo útil, imagens conforme seleção data/steam).
+  # Ex.: task gen:populate-list PLATFORM=ps3 ROOT="D:\...\PS3_GAME\USRDIR"
   gen:populate-list:
     desc: "Regenera lists/<PLATFORM>.bin.gz do populate (dev, requer dump pristine)"
     cmds:
       - go run ./scripts/populate-list -platform {{.PLATFORM}} -root {{.ROOT}}
 
   # Idem para o FF13, por (plataforma, part). Ex.: task gen:populate-list-ff13 PLATFORM=x360 PART=part1 ROOT="D:\...\Discs"
-  # Steam part1 usa SOURCE=reference enquanto a instalação estiver com a tradução inserida.
+  # Listas independentes por plataforma (pristine da própria instalação); a
+  # auditoria 2026-12 adicionou só textos úteis e removeu 200 caminhos legados.
   gen:populate-list-ff13:
     desc: "Regenera lists/<PLATFORM>-<PART>.bin.gz do populate do FF13 (dev, requer dump pristine)"
     cmds:

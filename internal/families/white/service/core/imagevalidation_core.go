@@ -2,9 +2,9 @@ package core
 
 import (
 	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/shared/dataoverlay"
 	"ffresources/internal/shared/dto"
 	"os"
-	"path/filepath"
 	"strings"
 )
 
@@ -19,11 +19,13 @@ func ImageItemRoot(part string, item dto.ImageValidateItem) string {
 	return TranslatedImagesRoot(part)
 }
 
-// ReadDataOnlyFile lê um caminho interno SOMENTE de data/partN.
+// ReadDataOnlyFile lê um caminho interno de data/partN (plataforma primeiro,
+// common como complemento).
 func ReadDataOnlyFile(part, rel string) ([]byte, error) {
-	dir, err := config.PartRoot("data", part)
-	if err != nil {
-		return nil, err
+	roots := config.DataReadRoots(part)
+	if len(roots) == 0 {
+		return nil, os.ErrNotExist
 	}
-	return os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	data, _, err := dataoverlay.New(roots...).ReadFile(rel)
+	return data, err
 }

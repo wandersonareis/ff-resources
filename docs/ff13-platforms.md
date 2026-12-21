@@ -570,20 +570,18 @@ completam `data/<plataforma>/partN` por complemento a partir da **lista
 congelada embutida** da (plataforma, part) — o mesmo modelo do populate do
 FFX, sobre o motor compartilhado `internal/shared/populate`:
 
-- **Lista por plataforma, não referência viva.** Cada combinação
+- **Listas independentes, sem common persistido.** Cada combinação
   (steam/ps3/x360 × part1/part2/part3) tem seu artefato em
   `service/filelist/populate/lists/<plataforma>-<part>.bin.gz` (`go:embed`,
   fail-closed): caminhos **nativos** da plataforma (token real
-  `.win32`/`.ps3`/`.x360`) com tamanho + xxh64 pristine **daquela**
-  plataforma. A lista nasce dos caminhos de `data/steam/partN` (sem a pasta
-  `filelist/`, que é cópia de índices) procurados na instalação da
-  plataforma, gerada por `scripts/populate-list-ff13` /
-  `task gen:populate-list-ff13 PLATFORM=… PART=… ROOT=…`. Isto **resolve**
-  o alerta antigo desta seção: não existe mais a premissa de que os bytes
-  são iguais entre plataformas — cada plataforma popula com os bytes dela,
-  e instalação com tradução inserida entrega hash divergente e é recusada
-  arquivo a arquivo (o filelist/whitebin não tem hash de conteúdo interno;
-  a âncora é a lista embutida).
+  `.win32`/`.ps3`/`.x360`) com tamanho + xxh64 pristine lidos do índice da
+  **própria** plataforma (auditoria 2026-12: listas revalidadas contra o
+  pristine, +934 textos úteis `.ztr`/WPD e −200 caminhos legados do
+  steam/part1; imagens existentes preservadas conforme a seleção de
+  tradução). O populate calcula em runtime `data/common/partN` (estrito:
+  presente nas 3 plataformas com mesmo caminho lógico + Size + Hash; 6.135
+  candidatos / 18.245.634 bytes em uma cópia) e grava o restante em
+  `data/<plataforma>/partN`; a leitura faz plataforma → common.
 - **Casamento sem token.** O índice da part é montado uma vez num mapa cuja
   chave tira o token de plataforma (`title0.win32.imgb` ≡
   `title0.ps3.imgb`); a gravação usa o nome nativo da entrada. Instalação
@@ -594,47 +592,43 @@ FFX, sobre o motor compartilhado `internal/shared/populate`:
   hash corretos; tamanho/hash divergentes são reparados (corrompido ou
   árvore de outra plataforma); escrita atômica com conferência por
   releitura. Arquivos fora da lista nunca são removidos.
+- **Separação por áudio (populate):** validação completa no Steam mostrou
+  81.351/81.353 rels da interseção u×c/a×v idênticos byte a byte, 0 casos
+  de diferença só de cabeçalho e 2 divergências reais; os rels exclusivos
+  de cada sigla continuam por sigla (não há junction/symlink).
 
-### Resultado medido da geração (dumps USA de referência)
+### Resultado da auditoria das listas (2026-12)
 
-| combinação | entradas na lista | só no steam (limitação da versão) |
-|---|---|---|
-| steam part1 | 4275 | 0 |
-| steam part2 | 3274 | 0 |
-| steam part3 | 4241 | 0 |
-| ps3 part1 | 2182 | 2093 |
-| ps3 part2 | 2625 | 649 |
-| ps3 part3 | 1557 | 2684 |
-| x360 part1 | 2182 | 2093 |
-| x360 part2 | 2857 | 417 |
-| x360 part3 | 1554 | 2687 |
+| combinação | entradas na lista | bytes |
+|---|---:|---:|
+| steam part1 | 4434 | 40.517.327 |
+| steam part2 | 3274 | 50.502.785 |
+| steam part3 | 4242 | 70.988.251 |
+| ps3 part1 | 2349 | 37.761.085 |
+| ps3 part2 | 2865 | 29.531.218 |
+| ps3 part3 | 1557 | 46.960.585 |
+| x360 part1 | 2349 | 40.447.485 |
+| x360 part2 | 2857 | 33.571.591 |
+| x360 part3 | 1554 | 48.449.248 |
 
-Os arquivos só no steam **não são faltantes** da plataforma: são idiomas
-e conteúdo que aquela edição nunca teve — dump US de console normalmente
-não traz os idiomas CJK (jp/kr/ch/ck), e cada disco/edição tem suas
-zonas. Por isso eles nem entram na lista da plataforma. Em runtime, o
-contador "não encontrados" da tela mede outra coisa: itens da lista
-**daquela** plataforma que a fonte configurada não tem (dump de outra
-região/revisão). As contagens de ps3/part2 e x360/part2 conferem com a
-medição anterior da lista viva (2625/2857 já em `data/`).
+Total: 25.481 entradas / 398.729.575 bytes. Foram adicionados somente
+textos úteis (`.ztr` validados no codec + 1 `.bin` WPD do part3); imagens
+novas dos containers foram ignoradas (a seleção de imagens é a de
+`data/steam`, que são as que necessitam de tradução por edição), assim como
+`.swf`/outros tipos novos e textos vazios/ilegíveis/incompatíveis. Em
+runtime, o contador "não encontrados" da tela mede itens da lista **daquela**
+plataforma que a fonte configurada não tem (dump de outra região/revisão).
 
-### Ressalvas de geração
+### Ressalvas da auditoria
 
-- **Steam part1**: a instalação Steam local está com a tradução PT-BR
-  inserida (566 arquivos divergem da árvore `data/steam/part1`, que é a
-  pristine). A lista `steam-part1` foi gerada com `-source reference`
-  (bytes da própria árvore de referência); o populate a partir da
-  instalação traduzida recusará os divergentes em vez de sobrescrever a
-  árvore pristine. Depois de reinstalar/verificar o jogo, regenere com a
-  fonte padrão (`install`).
-- **Steam part2/part3**: cross-check `data/steam` × instalação = 0
-  divergentes (instalações pristine).
-- **x360 part3**: gerada do dump USA de Xbox 360 (`weiss_data` na raiz,
-  1554 entradas, 0 erros de leitura). Validação cruzada com a lista do
-  ps3/part3 (1557): a única diferença é o texto do evento `ev_comn_400`
-  (us/fr/sp), presente no dump PS3 e ausente no de x360 — diferença
-  genuína entre as edições, não erro de geração.
-- Rode o gerador **só contra instalações pristine**: instalação com
-  tradução inserida congela hash traduzido na lista. O relatório
-  (found/missing/erros + cross-check no steam) é a conferência antes de
-  commitar o `.bin` novo.
+- **Steam part1** foi revalidado pristine (instalação conferida contra
+  backup/blocos originais): as 402 entradas antes recuperadas de backup
+  agora batem diretamente no pristine (0 `Divergent`). Se a instalação voltar
+  a receber tradução inserida, o populate a recusa arquivo a arquivo
+  (`Divergent`) em vez de sobrescrever a árvore pristine.
+- **x360 part1, zona z000**: o dump não tem `white_z000u_img.x360.bin`; 742
+  candidatos (incluindo 15 `.ztr`) ficaram sem validação e não entraram.
+  Quando houver dump completo, regenerar/auditar essa part.
+- **Steam part2/part3**: cross-check pristine = 0 divergências.
+- Rode qualquer regeração **só contra instalações pristine** e valide textos
+  no codec antes de commitar; imagens novas não entram automaticamente.

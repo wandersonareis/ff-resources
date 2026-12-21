@@ -78,6 +78,9 @@ type FilelistRoot struct {
 	Source string `json:"source,omitempty"`
 	// Kind é "disk" ou "embedded".
 	Kind string `json:"kind,omitempty"`
+	// Common marca um índice vindo de data/common (complemento): perde para
+	// a cópia da plataforma quando o mesmo índice existe nos dois.
+	Common bool `json:"common,omitempty"`
 }
 
 // FilelistNode é um nó da árvore dentro de um índice.

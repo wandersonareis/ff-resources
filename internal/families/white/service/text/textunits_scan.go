@@ -1,16 +1,15 @@
 package text
 
 import (
-	"io/fs"
-	"os"
 	"path"
-	"path/filepath"
 	"sort"
+	"strings"
 
 	"ffresources/internal/families/white"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/shared/dataoverlay"
 	loggingService "ffresources/internal/shared/logging"
 )
 
@@ -21,7 +20,13 @@ import (
 // A pasta filelist/ fica de fora: os indices copies moram no grupo
 // "Filelist" da arvore, nao em /data.
 func ScanTextUnits(dataDir string, part parts.Part) ([]white.TextUnitSummary, error) {
-	units, _, err := ScanDataDir(dataDir, part)
+	return ScanTextUnitsRoots([]string{dataDir}, part)
+}
+
+// ScanTextUnitsRoots é ScanTextUnits sobre uma lista ordenada de raízes
+// (plataforma primeiro, common como complemento).
+func ScanTextUnitsRoots(roots []string, part parts.Part) ([]white.TextUnitSummary, error) {
+	units, _, err := ScanDataRoots(roots, part)
 	if err != nil {
 		return nil, err
 	}
@@ -43,30 +48,28 @@ func ScanTextUnits(dataDir string, part parts.Part) ([]white.TextUnitSummary, er
 // Um arquivo de TEXTO sem primario "_us" (o "_ck" fora do catalogo) tambem
 // fica fora do escopo: ele existe, mas nao e editavel — nao ha o que mostrar.
 func ScanDataDir(dataDir string, part parts.Part) ([]*core.TextUnit, []string, error) {
+	return ScanDataRoots([]string{dataDir}, part)
+}
+
+// ScanDataRoots é ScanDataDir com as raízes de leitura em ordem de
+// precedência (plataforma → common): o mesmo caminho relativo vem só da
+// primeira raiz que o tem, e cada UnitFile guarda a raiz de onde saiu.
+func ScanDataRoots(roots []string, part parts.Part) ([]*core.TextUnit, []string, error) {
+	overlay := dataoverlay.New(roots...)
 	// dir -> base -> idioma -> arquivo
 	byDir := map[string]map[string]map[string]core.UnitFile{}
 	// todos os arquivos vistos (a varredura inteira), para saber o que sobrou
 	// fora das unidades.
 	allRels := make([]string, 0, 256)
-	err := filepath.WalkDir(dataDir, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, rerr := filepath.Rel(dataDir, path)
-		if rerr != nil {
-			return nil
-		}
-		rel = filepath.ToSlash(rel)
-		if d.IsDir() {
-			if rel == "filelist" {
-				return fs.SkipDir
-			}
+	err := overlay.WalkFiles("", func(entry dataoverlay.Entry) error {
+		rel := entry.Rel
+		if rel == "filelist" || strings.HasPrefix(rel, "filelist/") {
 			return nil
 		}
 		allRels = append(allRels, rel)
 		dir, file := core.SplitRel(rel)
 		base, lang := core.ParseUnitFileName(file)
-		container, ok := core.DetectContainer(path, rel)
+		container, ok := core.DetectContainer(entry.Abs, rel)
 		if !ok {
 			return nil
 		}
@@ -88,7 +91,7 @@ func ScanDataDir(dataDir string, part parts.Part) ([]*core.TextUnit, []string, e
 		langs[lang] = core.UnitFile{
 			Rel:       rel,
 			Container: container,
-			Source:    core.UnitSource{Root: dataDir, Rel: rel},
+			Source:    core.UnitSource{Root: entry.Root, Rel: rel},
 		}
 		return nil
 	})
@@ -160,11 +163,17 @@ func FillUnitVariant(part string, unit *core.TextUnit) {
 //
 // Só data/partN: os arquivos que o importador extraiu.
 func ResolveTextUnit(dataDir string, p parts.Part, unitID string) (*core.TextUnit, error) {
+	return ResolveTextUnitRoots([]string{dataDir}, p, unitID)
+}
+
+// ResolveTextUnitRoots é ResolveTextUnit sobre várias raízes ordenadas
+// (plataforma → common).
+func ResolveTextUnitRoots(roots []string, p parts.Part, unitID string) (*core.TextUnit, error) {
 	dir, base, err := core.UnitScope(unitID)
 	if err != nil {
 		return nil, err
 	}
-	return core.BuildResolvedUnit(unitID, dir, base, collectUnitFiles(dataDir, dir, base), p)
+	return core.BuildResolvedUnit(unitID, dir, base, collectUnitFilesRoots(roots, dir, base), p)
 }
 
 // ResolveUnit resolve "<dir>/<base>" com o WHITE BIN como reserva.
@@ -177,10 +186,20 @@ func ResolveUnit(dataDir string, p parts.Part, id string) (*core.TextUnit, error
 	return ResolveUnitLazy(dataDir, p, id, func() *core.SourceIndex { return filelist.PartSources(p) })
 }
 
+// ResolveUnitRoots é ResolveUnit sobre várias raízes ordenadas.
+func ResolveUnitRoots(roots []string, p parts.Part, id string) (*core.TextUnit, error) {
+	return ResolveUnitLazyRoots(roots, p, id, func() *core.SourceIndex { return filelist.PartSources(p) })
+}
+
 // ResolveUnitWithSources é o ResolveUnit com o índice de fontes injetado
 // (o teste monta o seu).
 func ResolveUnitWithSources(dataDir string, p parts.Part, src *core.SourceIndex, id string) (*core.TextUnit, error) {
 	return ResolveUnitLazy(dataDir, p, id, func() *core.SourceIndex { return src })
+}
+
+// ResolveUnitWithSourcesRoots é ResolveUnitWithSources sobre várias raízes.
+func ResolveUnitWithSourcesRoots(roots []string, p parts.Part, src *core.SourceIndex, id string) (*core.TextUnit, error) {
+	return ResolveUnitLazyRoots(roots, p, id, func() *core.SourceIndex { return src })
 }
 
 // ResolveUnitLazy resolve a unidade: primeiro data/partN e, só se ela não
@@ -189,11 +208,17 @@ func ResolveUnitWithSources(dataDir string, p parts.Part, src *core.SourceIndex,
 // A fonte do white bin é preguiçosa: a árvore /data (que tem tudo em
 // data/partN) não paga a montagem do índice de fontes.
 func ResolveUnitLazy(dataDir string, p parts.Part, id string, sources func() *core.SourceIndex) (*core.TextUnit, error) {
+	return ResolveUnitLazyRoots([]string{dataDir}, p, id, sources)
+}
+
+// ResolveUnitLazyRoots é ResolveUnitLazy sobre raízes ordenadas (plataforma
+// primeiro, common como complemento).
+func ResolveUnitLazyRoots(roots []string, p parts.Part, id string, sources func() *core.SourceIndex) (*core.TextUnit, error) {
 	dir, base, err := core.UnitScope(id)
 	if err != nil {
 		return nil, err
 	}
-	files := collectUnitFiles(dataDir, dir, base)
+	files := collectUnitFilesRoots(roots, dir, base)
 	if u, err := core.BuildResolvedUnit(id, dir, base, files, p); err == nil {
 		return u, nil
 	}
@@ -214,34 +239,48 @@ func ResolveUnitLazy(dataDir string, p parts.Part, id string, sources func() *co
 
 // collectUnitFiles coleta os arquivos da unidade que estão em data/partN.
 func collectUnitFiles(dataDir, dir, base string) map[string]core.UnitFile {
+	return collectUnitFilesRoots([]string{dataDir}, dir, base)
+}
+
+// collectUnitFilesRoots coleta os arquivos da unidade nas raízes ordenadas:
+// cada idioma vem da primeira raiz que o oferece (plataforma vence common);
+// dentro da mesma raiz, o .ztr solto vence o .bin WPD.
+func collectUnitFilesRoots(roots []string, dir, base string) map[string]core.UnitFile {
 	files := map[string]core.UnitFile{}
-	absDir := filepath.Join(dataDir, filepath.FromSlash(dir))
-	entries, err := os.ReadDir(absDir)
-	if err != nil {
-		return files
-	}
-	for _, e := range entries {
-		if e.IsDir() {
+	overlay := dataoverlay.New(roots...)
+	for _, root := range overlay.Roots() {
+		entries, err := overlay.ReadDir(dir)
+		if err != nil {
 			continue
 		}
-		fileBase, lang := core.ParseUnitFileName(e.Name())
-		if fileBase != base {
-			continue
+		rootFiles := map[string]core.UnitFile{}
+		for _, e := range entries {
+			if e.IsDir || e.Root != root {
+				continue
+			}
+			fileBase, lang := core.ParseUnitFileName(e.Name)
+			if fileBase != base {
+				continue
+			}
+			rel := path.Join(dir, e.Name)
+			container, ok := core.DetectContainer(e.Abs, rel)
+			if !ok {
+				continue
+			}
+			if prev, exists := rootFiles[lang]; exists && prev.Container == "ztr" {
+				continue
+			}
+			rootFiles[lang] = core.UnitFile{
+				Rel:       rel,
+				Container: container,
+				Source:    core.UnitSource{Root: root, Rel: rel},
+			}
 		}
-		rel := path.Join(dir, e.Name())
-		container, ok := core.DetectContainer(filepath.Join(absDir, e.Name()), rel)
-		if !ok {
-			continue
-		}
-		// Desempate: dois arquivos do mesmo idioma (o .ztr solto e o .bin
-		// WPD) — o .ztr solto ganha.
-		if prev, exists := files[lang]; exists && prev.Container == "ztr" {
-			continue
-		}
-		files[lang] = core.UnitFile{
-			Rel:       rel,
-			Container: container,
-			Source:    core.UnitSource{Root: dataDir, Rel: rel},
+		for lang, uf := range rootFiles {
+			if _, exists := files[lang]; exists {
+				continue
+			}
+			files[lang] = uf
 		}
 	}
 	return files

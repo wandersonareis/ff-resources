@@ -236,12 +236,26 @@ func relUnder(dir, target string) (string, bool) {
 // ou sem o par em data/ — o próprio arquivo apontado é a origem.
 func readExportOrigin(input string) (path string, data []byte, err error) {
 	if dataPath, _, ok := exportPair(input); ok {
-		if b, rerr := os.ReadFile(dataPath); rerr == nil {
+		if b, rerr := readDataPath(dataPath); rerr == nil {
 			return dataPath, b, nil
 		}
 	}
 	b, err := os.ReadFile(input)
 	return input, b, err
+}
+
+// readDataPath lê um arquivo de data/: primeiro o caminho da plataforma; se
+// ele só existir em data/common, resolve pelo layer de leitura unificado.
+func readDataPath(path string) ([]byte, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		return b, nil
+	}
+	if rel, ok := relUnder(common.GameFilesRoot, path); ok {
+		if acc, err := common.NewFileAccessorFrom(filepath.ToSlash(rel), common.SourceData); err == nil && acc.Exists {
+			return acc.ReadBytes()
+		}
+	}
+	return os.ReadFile(path)
 }
 
 // decodeExportTargets decodifica o par de mods/ do binário (o texto alvo do
@@ -269,7 +283,7 @@ func decodeSourceLanguagePair(d Detection, version common.GameVersion, origPath,
 	if usPath == "" || strings.EqualFold(filepath.Clean(usPath), filepath.Clean(origPath)) {
 		return nil
 	}
-	b, err := os.ReadFile(usPath)
+	b, err := readDataPath(usPath)
 	if err != nil {
 		return nil
 	}

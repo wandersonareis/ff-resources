@@ -33,12 +33,23 @@ type Result struct {
 	Missing     int
 	MissingList []string // amostra (cap SampleCap)
 	// Existing é quantos já existiam no destino pristine (tamanho e hash
-	// corretos — pulados sem tocar na fonte).
+	// corretos — pulados sem tocar na fonte), incluindo overrides manuais.
 	Existing int
+	// Overrides é quantas entradas comuns foram satisfeitas por um arquivo
+	// já colocado manualmente na plataforma (dest).
+	Overrides int
+	// CommonTotal/CommonToWrite/CommonWritten/CommonRepaired/CommonExisting
+	// separam o subconjunto classificado como common quando o populate usa
+	// dois destinos (PreviewSplit/PopulateSplit).
+	CommonTotal    int
+	CommonToWrite  int
+	CommonWritten  int
+	CommonRepaired int
+	CommonExisting int
 	// ExistingCorrupt é quantos existiam no destino mas NÃO-pristine
 	// (tamanho ou hash divergentes) e serão/seriam reparados.
-	ExistingCorrupt     int
-	CorruptList         []string // amostra
+	ExistingCorrupt int
+	CorruptList     []string // amostra
 	// ToWrite é quantos o preview estima gravar agora: ausentes +
 	// existentes não-pristine. BytesToWrite soma os tamanhos da lista.
 	ToWrite      int
@@ -223,12 +234,12 @@ func hashState(err error) string {
 	return "divergente"
 }
 
-// BuildEntries monta as entradas da lista a partir dos caminhos de
-// referência (árvore steam), resolvendo cada um no índice da plataforma
-// via candidates (o caminho nativo primeiro, o original como fallback).
-// É o núcleo dos geradores de lista das famílias: devolve as entradas
-// (caminho NATIVO + size/hash pristine da plataforma) e as amostras de
-// faltantes e de erros de leitura. Caminho nativo repetido entra uma vez.
+// BuildEntries monta as entradas da lista a partir de caminhos de seleção,
+// resolvendo cada um no índice da plataforma via candidates (o caminho
+// nativo primeiro, o original como fallback). É um helper dos geradores de
+// lista das famílias: devolve as entradas (caminho NATIVO + size/hash
+// pristine da própria plataforma) e as amostras de faltantes e de erros de
+// leitura. Caminho nativo repetido entra uma vez.
 func BuildEntries(refs []string, ix Index, candidates func(rel string) []string) (entries []Entry, missing, readErrors []string) {
 	seenNative := map[string]bool{}
 	for _, rel := range refs {

@@ -61,7 +61,8 @@ func PopulatePartsForTest() error {
 	destBase := filepath.Join(root, "apps", "ff13", "bin", "data", common.DataSubdir(common.PlatformWin32))
 	var errs []error
 	for _, part := range []string{"part1", "part2", "part3"} {
-		if _, err := PopulateDataTo(part, common.PlatformWin32, filepath.Join(destBase, part)); err != nil {
+		// Fixtures usam a árvore "plataforma completa" (common é opcional).
+		if _, err := PopulateDataCompleteTo(part, common.PlatformWin32, filepath.Join(destBase, part)); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", part, err))
 		}
 	}

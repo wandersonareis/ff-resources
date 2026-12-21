@@ -69,7 +69,16 @@ func ResolveSourceLocation(rel string) SourceLocation {
 			}
 		}
 	}
-	// 3) Overlay do .vbf (sessão de leitura do container). O caminho interno
+	// 3) Complemento data/common (compartilhado entre plataformas).
+	if abs, ok := resolveCommonPath(rel); ok {
+		if relCommon, rerr := filepath.Rel(DataCommonDir(), abs); rerr == nil {
+			relCommon = filepath.ToSlash(relCommon)
+			if relCommon != "." && !strings.HasPrefix(relCommon, "../") {
+				return SourceLocation{Rel: relCommon, Path: abs, Exists: true}
+			}
+		}
+	}
+	// 4) Overlay do .vbf (sessão de leitura do container). O caminho interno
 	// do .vbf é o canônico do app; não há um nome de disco para recuperar.
 	if VbfSourceActive() {
 		if _, ok := vbfLookup(rel); ok {

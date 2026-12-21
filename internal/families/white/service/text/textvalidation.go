@@ -65,12 +65,12 @@ func resolveTextUnitSource(part, id, source string, variant ...string) (*core.Te
 		if err != nil {
 			return nil, err
 		}
-		dataDir, err := config.PartRoot("data", part)
-		if err != nil {
-			return nil, err
+		roots := config.DataReadRoots(part)
+		if len(roots) == 0 {
+			return nil, fmt.Errorf("raiz de dados vazia para %s", part)
 		}
 		// SourceIndex vazio = SEM fallback para o white bin.
-		return ResolveUnitWithSources(dataDir, parts.Get(part), &core.SourceIndex{}, core.UnitID(dir, base))
+		return ResolveUnitWithSourcesRoots(roots, parts.Get(part), &core.SourceIndex{}, core.UnitID(dir, base))
 	case dto.ValidationSourceFilelist:
 		return resolveValidatedTextUnitVariant(part, id, v)
 	case core.ValidationSourceCompress:

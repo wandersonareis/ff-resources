@@ -200,11 +200,13 @@ o melhor esforço/log, não travar a aba.
 ### 4.6 Popular dados (`internal/families/ffx/appcore/populate_data.go`,
 `internal/families/ffx/populate/`)
 
-**Resolvido**: o populate é por **lista congelada embutida no binário**
-(`populate/lists/<plataforma>.bin.gz`, `go:embed`), gerada uma única vez por
-`scripts/populate-list` a partir dos caminhos de `data/steam` de referência
-procurados nos containers da plataforma — com caminho nativo (twin
-`nvn`, sem o prefixo `common_data/`), size e xxh64 pristine por plataforma.
+**Resolvido**: o populate é por **listas congeladas independentes embutidas
+no binário** (`populate/lists/<plataforma>.bin.gz`, `go:embed`), com caminho
+nativo (twin `nvn`, sem o prefixo `common_data/`), size e xxh64 pristine
+lidos do container/instalação da própria plataforma (a auditoria 2026-12
+revalidou as listas contra o pristine, sem common persistido; o populate
+calcula `data/common` em runtime e só textos novos úteis entram na lista, com
+a seleção de imagens limitada às de `data/steam` por edição).
 Em runtime nada depende de `data/steam` nem de arquivo em disco: app novo
 e vazio popula qualquer plataforma (incluindo o próprio Steam) só a partir
 dos containers configurados. O fluxo é a tela compartilhada `/w/#populate`
@@ -227,10 +229,12 @@ jp/kr/ch só no FFX e nada de `cn` no FFX-2; o PS4 MULTI não tem ch/kr) —
 outra região de dump muda a lista: regenere com `scripts/populate-list`
 (task `gen:populate-list`) e commite o `.bin` novo.
 
-Limites conhecidos da lista NSW (7.750 entradas geradas): as texturas de
-evento do NSW são assets diferentes sob `obj_<lang>/…/font/nvn/…` (sem
-correspondente 1:1 com `tex_<lang>/d3d11/…`) — arquivos que existam só na
-plataforma não entram na lista e não são populados.
+Limites conhecidos da lista NSW (7.761 entradas): as texturas de evento do
+NSW são assets diferentes sob `obj_<lang>/…/font/nvn/…` (sem correspondente
+1:1 com `tex_<lang>/d3d11/…`); a auditoria 2026-12 ignorou imagens novas
+(a seleção depende do usuário e usa as imagens de `data/steam`, as que
+necessitam de tradução por edição) e não encontrou texto novo útil. As
+listas atuais são independentes por plataforma.
 
 ### 4.7 Imagens (`internal/families/ffx/codecs/ddsphyre`)
 

@@ -112,6 +112,7 @@ func TestDataCollectionKeyIncludesRoots(t *testing.T) {
 	key := collectionKey("part1")
 	sub := common.DataSubdir(common.CurrentPlatform())
 	if want := "part1|" + filepath.Join(root, "data", sub) + "|" +
+		filepath.Join(root, "data", "common", "part1") + "|" +
 		filepath.Join(root, "mods", sub) + "|us"; key != want {
 		t.Errorf("collectionKey: %q, quer %q", key, want)
 	}

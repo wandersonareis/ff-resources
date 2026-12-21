@@ -109,6 +109,102 @@ func DataRoot(kind string) (string, error) {
 	return root, nil
 }
 
+// isDataPlatformSubdir informa se o último segmento é uma subpasta de
+// plataforma (steam/ps3/x360) — o override FF_RESOURCES_DATA pode apontar
+// tanto para a raiz data/ quanto para data/<plataforma>.
+func isDataPlatformSubdir(dir string) bool {
+	base := filepath.Base(filepath.Clean(dir))
+	for _, p := range common.ConfigurablePlatforms() {
+		if strings.EqualFold(base, common.DataSubdir(p)) {
+			return true
+		}
+	}
+	return false
+}
+
+// dataBaseFor devolve a raiz base de dados SEM a subpasta de plataforma
+// (usada para derivar o irmão data/common). Se o override já aponta para
+// data/<plataforma>, sobe um nível.
+func dataBaseFor(platform common.Platform) string {
+	base := strings.TrimSpace(os.Getenv("FF_RESOURCES_DATA"))
+	if base == "" {
+		exe, err := os.Executable()
+		if err != nil {
+			return ""
+		}
+		base = filepath.Join(filepath.Dir(exe), "data")
+	}
+	base = filepath.Clean(base)
+	sub := common.DataSubdir(platform)
+	if sub != "" && strings.EqualFold(filepath.Base(base), sub) {
+		base = filepath.Dir(base)
+	} else if isDataPlatformSubdir(base) {
+		base = filepath.Dir(base)
+	}
+	if strings.EqualFold(filepath.Base(base), "common") {
+		return base
+	}
+	return base
+}
+
+// PlatformCommonRoot devolve <data>/common para uma plataforma explícita.
+// É SEMPRE irmão de data/<plataforma> (nunca derivado de GameFilesRoot), não
+// depende da plataforma ativa e não cria diretório.
+func PlatformCommonRoot(platform common.Platform) string {
+	base := dataBaseFor(platform)
+	if base == "" {
+		return ""
+	}
+	commonDir := filepath.Join(base, "common")
+	if strings.EqualFold(filepath.Base(base), "common") {
+		return base
+	}
+	return commonDir
+}
+
+// PlatformCommonPartRoot devolve <data>/common/[diskN/]partN (leitura, sem
+// criar diretório). O disco é opcional e vem por último, como em
+// PlatformPartRoot.
+func PlatformCommonPartRoot(platform common.Platform, part string, disc ...string) string {
+	dir := PlatformCommonRoot(platform)
+	if dir == "" {
+		return ""
+	}
+	if len(disc) > 0 {
+		if d := strings.TrimSpace(disc[0]); d != "" {
+			dir = filepath.Join(dir, d)
+		}
+	}
+	return filepath.Join(dir, NormalizePart(part))
+}
+
+// CommonPartRoot é PlatformCommonPartRoot para a plataforma ativa.
+func CommonPartRoot(part string, disc ...string) string {
+	return PlatformCommonPartRoot(Platform(), part, disc...)
+}
+
+// DataReadRootsFor devolve as raízes de LEITURA de dados da (plataforma,
+// part): a árvore da plataforma primeiro e data/common como complemento. Não
+// cria diretório; raízes inexistentes são simplesmente ignoradas pelo overlay.
+func DataReadRootsFor(platform common.Platform, part string, disc ...string) []string {
+	part = NormalizePart(part)
+	platformRoot := PlatformPartRoot(platform.String(), "data", part, disc...)
+	commonRoot := PlatformCommonPartRoot(platform, part, disc...)
+	out := make([]string, 0, 2)
+	if platformRoot != "" {
+		out = append(out, platformRoot)
+	}
+	if commonRoot != "" && !strings.EqualFold(platformRoot, commonRoot) {
+		out = append(out, commonRoot)
+	}
+	return out
+}
+
+// DataReadRoots é DataReadRootsFor para a plataforma ativa.
+func DataReadRoots(part string, disc ...string) []string {
+	return DataReadRootsFor(Platform(), part, disc...)
+}
+
 // ExportsRoot devolve a pasta ÚNICA dos artefatos de exportação do FF13:
 // <mods-raw>/exports (texto e imagens/ sob ela), SEM subpasta de
 // plataforma — a plataforma vai no nome do arquivo de texto, na convenção
