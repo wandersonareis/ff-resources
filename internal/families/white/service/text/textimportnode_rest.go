@@ -359,10 +359,22 @@ func (s *TextService) applyImportNodeText(part, unitID, path string, summary dto
 	}
 	lintOpts := FF13LintOptions(part, unit.Kind, unit)
 	lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
-		return LintTextRowFF13(unitID, path, row, lintOpts)
+		return LintTextRowFF13(part, unit, unitID, path, row, lintOpts)
 	}
 	m := matchTextRows(unitID, entry.Rows, content, opts.SkipIdentical, lintRow)
-	summary.Skipped = append(summary.Skipped, m.lint...)
+	// Só a Issue bloqueante é row ignorada; aviso não bloqueante foi
+	// aplicado e entra como aviso.
+	var lintWarnings []dto.ImportRowIssue
+	for _, issue := range m.lint {
+		if issue.Blocking {
+			summary.Skipped = append(summary.Skipped, issue)
+			continue
+		}
+		lintWarnings = append(lintWarnings, issue)
+	}
+	if len(lintWarnings) > 0 {
+		summary.Warnings = append(summary.Warnings, lintIssueMessages(unitID, lintWarnings)...)
+	}
 	summary.ChangedTexts = m.changed
 	if len(summary.Entries) > 0 {
 		summary.Entries[0].ChangedTexts = m.changed

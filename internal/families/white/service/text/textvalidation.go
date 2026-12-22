@@ -330,7 +330,11 @@ func matchTextRows(unitID string, rows []dto.TextRow, content *core.UnitContent,
 			if lintRow != nil {
 				if issues := lintRow(row); len(issues) > 0 {
 					out.lint = append(out.lint, issues...)
-					continue
+					// Só Issue bloqueante impede a aplicação; aviso
+					// (long-tail, control-tag-extra…) é registrado e segue.
+					if rowLintBlocks(issues) {
+						continue
+					}
 				}
 			}
 			out.changed++
@@ -489,7 +493,7 @@ func (s *TextService) validateTextItem(part, source string, item dto.TextValidat
 	report := core.ValidateTextArtifact(content.IDs, entry.Rows)
 	lintOpts := FF13LintOptions(part, unit.Kind, unit)
 	lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
-		return LintTextRowFF13(unitID, path, row, lintOpts)
+		return LintTextRowFF13(part, unit, unitID, path, row, lintOpts)
 	}
 	m := matchTextRows(unitID, entry.Rows, content, item.SkipIdentical, lintRow)
 	v.Rows = len(entry.Rows)
@@ -523,9 +527,8 @@ func (s *TextService) validateTextItem(part, source string, item dto.TextValidat
 			"%s: %d linha(s) do artefato não existem na unidade; serão ignoradas", unitID, report.Extra))
 	}
 	if len(m.lint) > 0 {
-		// Fechamento obrigatório (cor/italico/tag sem "}") é ERRO no modal;
-		// os demais lint continuam como aviso. A row fica fora do import nos
-		// dois casos; o resto da unidade segue.
+		// Issue bloqueante é ERRO no modal e a row fica fora do import; as
+		// não bloqueantes continuam como aviso, mas a row já foi aplicada.
 		var blocking, nonBlocking []dto.ImportRowIssue
 		for _, issue := range m.lint {
 			if issue.Blocking {

@@ -681,6 +681,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		sort.Strings(names)
 
 		changed := 0
+		warned := 0
 		stale := 0
 		applicable := 0
 		identicalCur := 0
@@ -725,15 +726,26 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				Index:  row.index,
 				Key:    row.key,
 				Name:   row.key,
+				Source: row.source,
 				Target: row.target,
 			}
 			lintRow.SetArtifactLine(row.line)
-			if issues := LintTextRowFF13(unitID, row.file, lintRow, lintOpts); len(issues) > 0 {
-				skipped = append(skipped, issues...)
-				continue
+			if issues := LintTextRowFF13(part, unit, unitID, row.file, lintRow, lintOpts); len(issues) > 0 {
+				if rowLintBlocks(issues) {
+					skipped = append(skipped, issues...)
+					continue
+				}
+				// Aviso não bloqueante (long-tail, control-tag-extra…): o
+				// diagnóstico de runtime já foi emitido; a row é aplicada.
+				warned++
 			}
 			byKey[name] = row.target
 			changed++
+		}
+		if warned > 0 {
+			msg := fmt.Sprintf("%s: %d aviso(s) de tag não bloqueantes (rows aplicadas)", unitID, warned)
+			plan.batch.Warnings = append(plan.batch.Warnings, msg)
+			plan.summary.Warnings = append(plan.summary.Warnings, msg)
 		}
 
 		info := dto.ImportEntryInfo{

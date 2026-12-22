@@ -171,26 +171,28 @@ msgstr "{FOO}Ola"
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
-	if preview.ChangedTexts != 2 || len(preview.Skipped) != 2 {
-		t.Fatalf("preview = %+v, esperado 2 alterações e 2 rows inválidas", preview)
+	// As duas rows são aplicadas (2 rows × 2 áudios): {FOO} é tag desconhecida
+	// (aviso não bloqueante) e não impede a inserção.
+	if preview.ChangedTexts != 4 || len(preview.Skipped) != 0 {
+		t.Fatalf("preview = %+v, esperado 4 alterações e nenhuma row inválida", preview)
 	}
-	if !strings.Contains(preview.Skipped[0].Reason, "tag inválida") {
-		t.Fatalf("skipped = %+v, esperado row inválida com motivo de tag", preview.Skipped)
+	if !strings.Contains(strings.Join(preview.Warnings, "\n"), "aviso(s) de tag não bloqueantes") {
+		t.Fatalf("warnings = %+v, esperado registro do aviso", preview.Warnings)
 	}
 
 	changed, err := svc.ImportFile("part1", artifact, common.TextImportOptions{WriteMods: true})
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
 	}
-	if changed != 2 {
-		t.Fatalf("changed = %d, esperado 2", changed)
+	if changed != 4 {
+		t.Fatalf("changed = %d, esperado 4", changed)
 	}
 	raw, err := os.ReadFile(filepath.Join(root, "mods", "steam", "part1_u", unitID+"_us.ztr"))
 	if err != nil {
 		t.Fatalf("mods não gravado: %v", err)
 	}
-	if got := decodeUnitText(t, raw); len(got) != 2 || got[0] != target || got[1] != "Hello" {
-		t.Fatalf("textos em mods = %v, esperado [%q Hello]", got, target)
+	if got := decodeUnitText(t, raw); len(got) != 2 || got[0] != target || got[1] != "{FOO}Ola" {
+		t.Fatalf("textos em mods = %v, esperado [%q {FOO}Ola]", got, target)
 	}
 }
 
