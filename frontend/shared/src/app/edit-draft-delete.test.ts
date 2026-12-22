@@ -84,10 +84,42 @@ describe('editDraft.deleteRow (linha órfã)', () => {
 });
 
 // Mantém o rowKey exportado em uso (contrato compartilhado com o backend).
-// A identidade interna do rascunho continua posicional (mesma dos mapas de
-// refs); a chave estável viaja no payload (teste abaixo).
-it('rowKey é índice:nome', () => {
+// No legado (sem gtk1) a identidade interna do rascunho continua posicional
+// (mesma dos mapas de refs); a chave estável viaja no payload (teste abaixo).
+it('rowKey é índice:nome no legado', () => {
   expect(rowKey({ index: 7, name: 'name' })).toBe('7:name');
+  // Chave legada (SourceKey/ZTR ID) não é gtk1: não vira identidade.
+  expect(rowKey({ index: 7, name: 'name', key: '188ddca878c0c739#0|name' })).toBe('7:name');
+  expect(rowKey({ index: 7, name: 'name', key: '' })).toBe('7:name');
+});
+
+const GTK1 = 'gtk1|ff13|hd|ps3|part1|us|txtres/ev001||000000000003|0123456789abcdef|npc_01';
+
+it('rowKey usa a chave gtk1 quando a row é v4', () => {
+  expect(rowKey({ index: 3, name: 'npc_01', key: GTK1 })).toBe(GTK1);
+});
+
+it('rascunho endereça a row v4 pela gtk1 e resolve o alias legado do RefLink', () => {
+  editDraft.clearAll();
+  const entry = dto.fileEntry({
+    metadata: dto.metadata({ key: 'part1/txtres/ev001', id: 'ev001' }),
+    rows: [
+      dto.textRow({
+        index: 3,
+        name: 'npc_01',
+        key: GTK1,
+        text: { us: 'Original' },
+      }),
+    ] as unknown as dto.TextRow[],
+  });
+  editDraft.setBase('ff13', 'events', 'ev001', entry);
+
+  editDraft.setCell('ff13', 'events', 'ev001', entry.rows[0], 'us', 'Traduzido');
+  expect(editDraft.editOf('ff13', 'events', 'ev001', entry.rows[0], 'us', '')).toBe('Traduzido');
+  // RefLink ainda aponta a def por "index:name": o alias acha a edição gtk1.
+  expect(editDraft.editTextOf('ff13', 'events', 'ev001', '3:npc_01', 'us', '')).toBe('Traduzido');
+  expect(editDraft.editTextOf('ff13', 'events', 'ev001', '9:outra', 'us', '')).toBeUndefined();
+  editDraft.clearAll();
 });
 
 it('o payload do save carrega a chave estável da row editada', () => {

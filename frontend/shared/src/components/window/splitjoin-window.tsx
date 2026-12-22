@@ -6,6 +6,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { JoinInputItem, JoinPlan, SplitItem, SplitPlan } from '../../api/GameApi';
 import { getCurrentApi } from '../../api/registry';
 import { useWailsEvent } from '../../app/use-wails-event';
+import {
+  ARTIFACT_VERSION_CURRENT,
+  artifactVersionLabel,
+  artifactVersionLabelOrUnknown,
+  isLegacyArtifactVersion,
+} from '../../lib/artifact-version';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -78,8 +84,12 @@ function formatCounts(paths: string[]): Array<{ ext: string; count: number }> {
 }
 
 function versionBadge(from: number, to: number): string {
-  return `v${from || 1} → v${to}`;
+  const source = artifactVersionLabelOrUnknown(from);
+  return to > 0 ? `${source} → v${to}` : source;
 }
+
+// Destaque de artefato legado (v1–v3) nos badges da lista.
+const LEGACY_BADGE = 'border-warning/50 bg-warning/10 text-warning';
 
 /**
  * Janela filha do separar/unir artefato avulso (/w/#separate e
@@ -88,9 +98,10 @@ function versionBadge(from: number, to: number): string {
  *
  * Separar: um _all vira um artefato por arquivo interno, numa subpasta
  * ao lado da entrada. Unir: N artefatos por arquivo interno viram um
- * único _all. A versão de saída mantém a da entrada (v2 fica v2) salvo
- * o checkbox "atualizar"; v1 não tem gravador e sobe para a atual com
- * aviso no preview. O dedup é por arquivo de saída: unir+dedup colapsa
+ * único _all. A versão de saída mantém a da entrada (v2/v3 legados ficam
+ * como estão) salvo o checkbox "atualizar", que grava em v4 (gtk1); v1
+ * não tem gravador e sobe para a atual com aviso no preview. O dedup é por
+ * arquivo de saída: unir+dedup colapsa
  * repetições entre as origens; separar+dedup, só dentro de cada arquivo.
  * Artefato de outro app é ignorado (guarda por prefixo da Metadata.Key,
  * feita no serviço Go) — aparece como "Ignorado (incompatível)".
@@ -366,13 +377,22 @@ export function SplitJoinWindowContent({
   const renderSplitItem = (item: SplitItem) => {
     const outs = item.outputs ?? [];
     const forced = item.from_version <= 1 && item.to_version > item.from_version && !upgrade;
+    const legacy = item.from_version > 0 && isLegacyArtifactVersion(item.from_version);
     return (
       <li key={item.input} className="rounded-md border border-border p-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium break-all" title={item.input}>
             {baseName(item.input)}
           </span>
-          <Badge variant="outline">
+          <Badge
+            variant="outline"
+            className={legacy ? LEGACY_BADGE : undefined}
+            title={
+              legacy
+                ? 'Gramática legada (v1–v3): lida por compatibilidade via SourceKey'
+                : 'Gramática atual (v4, identidade gtk1)'
+            }
+          >
             {item.from_format.toUpperCase()} {versionBadge(item.from_version, item.to_version)}
           </Badge>
           <span
@@ -422,8 +442,8 @@ export function SplitJoinWindowContent({
         ) : null}
         {forced ? (
           <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-warning">
-            <AlertTriangle size={12} aria-hidden /> v1 sem gravador: a saída será atualizada para v
-            {item.to_version}
+            <AlertTriangle size={12} aria-hidden />{' '}
+            {`v1 sem gravador: a saída sobe para v${item.to_version} (gtk1)`}
           </p>
         ) : null}
         {item.warnings.length > 0 ? (
@@ -447,8 +467,11 @@ export function SplitJoinWindowContent({
         <span className="font-medium break-all" title={inp.input}>
           {baseName(inp.input)}
         </span>
-        <Badge variant="outline">
-          {inp.from_format.toUpperCase()} v{inp.from_version || 1}
+        <Badge
+          variant="outline"
+          className={isLegacyArtifactVersion(inp.from_version) ? LEGACY_BADGE : undefined}
+        >
+          {inp.from_format.toUpperCase()} {artifactVersionLabelOrUnknown(inp.from_version)}
         </Badge>
         <span
           className={
@@ -470,7 +493,7 @@ export function SplitJoinWindowContent({
 
   const joinFromLabel =
     joinPlan && joinPlan.from_versions && joinPlan.from_versions.length > 0
-      ? joinPlan.from_versions.map((v) => `v${v}`).join(', ')
+      ? joinPlan.from_versions.map(artifactVersionLabel).join(', ')
       : '';
 
   return (
@@ -479,7 +502,7 @@ export function SplitJoinWindowContent({
         {operation === 'separate'
           ? 'Separa um artefato _all em um artefato por arquivo interno, numa subpasta ao lado da entrada. O formato é o mesmo; a versão é mantida, salvo o checkbox de atualizar.'
           : 'Une os artefatos por arquivo interno num único _all. O formato é o mesmo em todos; a versão é mantida, salvo o checkbox de atualizar.'}{' '}
-        O jogo não é tocado.
+        {`O jogo não é tocado. Sem "Atualizar", a versão de cada artefato é mantida (v2/v3 legados são regravados na própria gramática; v1 sobe sempre); marcado, tudo sai em v${ARTIFACT_VERSION_CURRENT} (gtk1).`}
       </p>
 
       <div className="flex gap-2">
@@ -677,7 +700,7 @@ export function SplitJoinWindowContent({
         <div className="flex items-center gap-2 pb-2">
           <Checkbox
             id="splitjoin-upgrade"
-            aria-label="Atualizar para a versão mais recente (v3)"
+            aria-label={`Atualizar para a versão mais recente (v${ARTIFACT_VERSION_CURRENT} · gtk1)`}
             checked={upgrade}
             disabled={controlsDisabled}
             onCheckedChange={(checked) => {
@@ -686,7 +709,7 @@ export function SplitJoinWindowContent({
             }}
           />
           <Label htmlFor="splitjoin-upgrade" className="cursor-pointer">
-            Atualizar para a versão mais recente (v3)
+            Atualizar para a versão mais recente (v{ARTIFACT_VERSION_CURRENT} · gtk1)
           </Label>
         </div>
         <div className="flex items-center gap-2 pb-2">
@@ -812,8 +835,7 @@ export function SplitJoinWindowContent({
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline">
-              {joinPlan.format.toUpperCase()} {joinFromLabel ? `${joinFromLabel} → ` : ''}v
-              {joinPlan.to_version}
+              {`${joinPlan.format.toUpperCase()} ${joinFromLabel ? `${joinFromLabel} → ` : ''}v${joinPlan.to_version}`}
             </Badge>
             <span
               className={

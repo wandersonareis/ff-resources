@@ -16,6 +16,7 @@ import (
 	"ffresources/internal/families/ffx/service"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/textkey"
 	"ffresources/testdata/ffx/tempdir"
 	"ffresources/testdata/fixtures"
 )
@@ -323,6 +324,100 @@ func TestDedupeDupeRoundTrip(t *testing.T) {
 	}
 }
 
+// TestDedupeConvertV1ToV4UsesFFXRowKey: o conversor avulso (dedupe) sobe o v1
+// para a v4 com o hook gtk1 do FFX, não o upgrade padrão do shared. A versão
+// sai da metadata.key do PRÓPRIO artefato (ffx2 vence a versão ativa ffx), a
+// plataforma é a do app, e path/order/raw/locale/hash vêm da row. O target é a
+// MESMA chave do source com só o locale trocado.
+func TestDedupeConvertV1ToV4UsesFFXRowKey(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	ctx := context.Background()
+
+	prevVersion := common.CurrentGameVersion()
+	t.Cleanup(func() { common.SetCurrentGameVersion(prevVersion) })
+	common.SetCurrentGameVersion(common.GameVersionFFX)
+
+	prevPlatform := common.CurrentPlatform()
+	common.SetCurrentPlatform(common.PlatformPS3)
+	t.Cleanup(func() { common.SetCurrentPlatform(prevPlatform) })
+
+	key := "ffx2/event/obj_ps3/az/azit0000/azit0000.bin"
+	entry := dto.FileEntry{
+		Metadata: dto.Metadata{Key: key, ID: "azit0000"},
+		Rows: []dto.TextRow{
+			{Index: 7, Name: "msg0", Source: "Hello", Target: "Olá", Text: map[string]string{"us": "Hello"}},
+		},
+	}
+	entry.Metadata = entry.Metadata.WithRowCount(len(entry.Rows))
+	c := dto.Collection{key: entry}
+
+	// v1 é a gramática legada sem envelope: o dedupe sobe para a v4.
+	raw, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact := filepath.Join(dir, "legado.json")
+	if err := os.WriteFile(artifact, raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := DedupeArtifact(ctx, ArtifactRequest{Path: artifact})
+	if err != nil {
+		t.Fatalf("dedupe: %v", err)
+	}
+	if out.Status != StatusWritten {
+		t.Fatalf("dedupe status = %v (%s)", out.Status, out.Reason)
+	}
+	if out.FromVersion != 1 || out.ToVersion != 4 {
+		t.Fatalf("versões = %d -> %d, want 1 -> 4", out.FromVersion, out.ToVersion)
+	}
+
+	written, err := os.ReadFile(out.Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := jsonfmt.JSONFormatter{}.Unmarshal(written)
+	if err != nil {
+		t.Fatalf("unmarshal v4: %v", err)
+	}
+	entryOut, ok := got[key]
+	if !ok {
+		t.Fatalf("entrada %q sumiu na conversão: %d entradas", key, len(got))
+	}
+	if len(entryOut.Rows) != 1 {
+		t.Fatalf("rows = %d, want 1: %+v", len(entryOut.Rows), entryOut.Rows)
+	}
+	rowOut := entryOut.Rows[0]
+	src, err := textkey.Parse(rowOut.Key)
+	if err != nil {
+		t.Fatalf("gtk1 inválida %q: %v", rowOut.Key, err)
+	}
+
+	wantHash := textkey.ContentHash("Hello")
+	if src.Title != "ffx2" || src.Version != "ffx2" || src.Platform != "ps3" ||
+		src.Part != "" || src.Path != key || src.Variant != "" || src.Order != 7 ||
+		src.Raw != "msg0" || src.Locale != "us" || src.XXH64 != wantHash {
+		t.Fatalf("gtk1 fora do esperado: %q", src.String())
+	}
+	if !src.HasPair() || *src.Src != "us" || *src.Dst != "br" {
+		t.Fatalf("par source/target ausente: %q", src.String())
+	}
+	// O target escrito é o texto da tradução e a chave dele é a do source
+	// com só o locale trocado (mesmo hash) — o hook do app já garante os
+	// dois lados; aqui o JSON ancora a row no source.
+	if rowOut.Target != "Olá" || rowOut.Source != "Hello" {
+		t.Fatalf("textos source/target = %q/%q", rowOut.Source, rowOut.Target)
+	}
+	tgt, err := common.TextRowKeyOf(common.GameVersionFFX2, entry, entry.Rows[0], "br")
+	if err != nil {
+		t.Fatalf("TextRowKeyOf(target): %v", err)
+	}
+	src.Locale = "br"
+	if src.String() != tgt.String() {
+		t.Fatalf("target difere do source além do locale:\n  %s\n  %s", src.String(), tgt.String())
+	}
+}
+
 // ---- export/import arquivo→arquivo ---------------------------------------------
 
 func TestExportTextEvents(t *testing.T) {
@@ -356,12 +451,12 @@ func TestExportTextEvents(t *testing.T) {
 	_ = root
 }
 
-// TestExportDome0100V3Keys: o caso real do plano — `dome0100` tem linhas no
+// TestExportDome0100GTK1Keys: o caso real do plano — `dome0100` tem linhas no
 // Steam que o PS3 NÃO tem (e vice-versa), então o índice não serve de
-// identidade. O artefato v3 sai com uma chave estável por row, na ordem do
+// identidade. O artefato v4 sai com a chave gtk1 por row, na ordem do
 // pristine, e o `source` literal de cada uma: é esse arquivo que, importado
 // na outra plataforma, casa as linhas comuns e reporta as ausentes.
-func TestExportDome0100V3Keys(t *testing.T) {
+func TestExportDome0100GTK1Keys(t *testing.T) {
 	useFFXRoot(t)
 	out := tempdir.TempDir(t)
 
@@ -402,15 +497,23 @@ func TestExportDome0100V3Keys(t *testing.T) {
 			t.Fatalf("chave duplicada no arquivo: %q", row.Key)
 		}
 		seen[row.Key] = true
-		if !strings.Contains(row.Key, "#") {
-			t.Fatalf("chave sem ocorrência: %q", row.Key)
+		k, kerr := textkey.Parse(row.Key)
+		if kerr != nil {
+			t.Fatalf("row %d: chave %q não é gtk1: %v", i, row.Key, kerr)
+		}
+		if k.Title != "ffx" || k.Version != common.GameVersionFFX.String() ||
+			k.Platform != common.CurrentPlatform().String() || k.Part != "" ||
+			k.Locale != common.DefaultLocalization || k.Path != entry.Metadata.Key ||
+			k.Order != uint64(row.Index) || k.Raw != "" || !k.HasPair() ||
+			k.XXH64 != textkey.ContentHash(row.Source) {
+			t.Fatalf("row %d: chave fora do esperado: %q", i, row.Key)
 		}
 		if row.Source == "" {
-			t.Fatalf("row %d sem source literal (v3 é autocontido)", i)
+			t.Fatalf("row %d sem source literal (v4 é autocontido)", i)
 		}
 	}
-	if !strings.Contains(string(raw), `"format_version": 3`) {
-		t.Fatalf("artefato sem format_version 3")
+	if !strings.Contains(string(raw), `"format_version": 4`) {
+		t.Fatalf("artefato sem format_version 4")
 	}
 }
 

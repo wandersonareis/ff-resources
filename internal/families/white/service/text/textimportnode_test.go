@@ -30,6 +30,9 @@ func TestImportNodeTextKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got.FormatVersion != 4 {
+		t.Fatalf("format_version=%d, queria 4 (artefato v4/gtk1)", got.FormatVersion)
+	}
 	if !got.Compatible || got.KeysPresent != 2 || got.KeysMissing != 0 {
 		t.Fatalf("summary = %+v", got)
 	}
@@ -74,6 +77,11 @@ func TestImportNodeBinarySizeWarning(t *testing.T) {
 	}
 	if !got.Binary || !got.SizeWarning || !got.Compatible || got.KeysPresent != 1 {
 		t.Fatalf("summary = %+v", got)
+	}
+	// Binário pronto não tem gramática de artefato: sem versão, a UI não
+	// mostra o aviso de identidade (nem "legado").
+	if got.FormatVersion != 0 {
+		t.Fatalf("format_version=%d, queria 0 no binário", got.FormatVersion)
 	}
 }
 

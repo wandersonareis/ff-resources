@@ -58,18 +58,23 @@ type ImportUsage struct {
 
 // ImportSummary é o resumo exibido no modal antes de aplicar a importação.
 type ImportSummary struct {
-	Path         string   `json:"path"`
-	Format       string   `json:"format"` // "json" | "strings" | "ztr" | "bin"
-	Kind         string   `json:"kind"`
-	Version      string   `json:"version"`
-	SourceLang   string   `json:"source_lang,omitempty"`
-	TargetLang   string   `json:"target_lang,omitempty"`
-	Sources      []string `json:"sources,omitempty"`
-	Variant      string   `json:"variant,omitempty"`
-	Languages    []string `json:"languages"`
-	EntryCount   int      `json:"entry_count"`
-	TotalIndices int      `json:"total_indices"`
-	ChangedTexts int      `json:"changed_texts"`
+	Path    string `json:"path"`
+	Format  string `json:"format"` // "json" | "strings" | "ztr" | "bin"
+	Kind    string `json:"kind"`
+	Version string `json:"version"`
+	// FormatVersion é a versão do FORMATO do artefato detectada na leitura
+	// (1–4; 0/ausente = v1 legado). A UI usa >=4 para a identidade gtk1 e
+	// <4 para o caminho de compatibilidade da SourceKey. Em lote com versões
+	// misturadas é a MAIOR detectada, para nunca rotular um v4 como legado.
+	FormatVersion int      `json:"format_version,omitempty"`
+	SourceLang    string   `json:"source_lang,omitempty"`
+	TargetLang    string   `json:"target_lang,omitempty"`
+	Sources       []string `json:"sources,omitempty"`
+	Variant       string   `json:"variant,omitempty"`
+	Languages     []string `json:"languages"`
+	EntryCount    int      `json:"entry_count"`
+	TotalIndices  int      `json:"total_indices"`
+	ChangedTexts  int      `json:"changed_texts"`
 
 	// ---- import por UNIDADE (texto/binário) ----
 	// Unit é o id da unidade alvo ("<dir>/<base>").

@@ -48,7 +48,9 @@ func manualV2Workbook(t *testing.T, rows [][]string) []byte {
 }
 
 func TestV2RoundTripTargetLine(t *testing.T) {
-	raw, err := NewXLSXFormatter().Marshal(v2TargetCollection())
+	opts := formatters.DefaultOptions()
+	opts.WriteVersion = formatters.Version2
+	raw, err := NewXLSXFormatter().MarshalOptions(v2TargetCollection(), opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

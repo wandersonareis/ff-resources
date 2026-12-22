@@ -73,7 +73,9 @@ func findArtifactEntry(part, unitID string, c dto.Collection) (dto.FileEntry, st
 	}
 	for id, e := range c {
 		key := strings.ToLower(strings.TrimSpace(e.Metadata.Key))
+		// v4 tabular: o metadata.key é o path interno da unidade, sem part.
 		if strings.TrimSpace(e.Metadata.ID) == unitID ||
+			key == strings.ToLower(unitID) ||
 			key == strings.ToLower(part+"/"+unitID) ||
 			strings.HasSuffix(key, "/"+strings.ToLower(unitID)) {
 			return e, id, true
@@ -108,6 +110,10 @@ func (s *TextService) previewImportNodeText(part, unitID, path, ext string, opts
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, nil
 	}
+	// Versão do FORMATO do artefato para o aviso de identidade na UI
+	// (gtk1 na v4 × SourceKey no legado). O binário pronto (ztr/bin) não tem
+	// gramática de artefato: fica 0 e o aviso não aparece.
+	summary.FormatVersion = artifactFormatVersion(path)
 	summary.Kind = v.Kind
 	summary.Rows = v.Rows
 	summary.UnitKeys = v.UnitKeys

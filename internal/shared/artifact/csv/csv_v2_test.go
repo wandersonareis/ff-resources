@@ -24,7 +24,9 @@ func v2TargetCollection() dto.Collection {
 }
 
 func TestV2RoundTripTargetLine(t *testing.T) {
-	raw, err := NewCSVFormatter().Marshal(v2TargetCollection())
+	opts := formatters.DefaultOptions()
+	opts.WriteVersion = formatters.Version2
+	raw, err := NewCSVFormatter().MarshalOptions(v2TargetCollection(), opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

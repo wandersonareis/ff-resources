@@ -5,12 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/artifact/tabular"
 	"ffresources/internal/shared/dto"
 )
 
-// Round-trip bulk: 2 entradas voltam com a chave do mapa = ID (como no
-// JSON/DTO), key completa na Metadata e textos preservados.
+// Round-trip bulk v4: 2 entradas voltam com a key completa na Metadata (o id
+// do mapa é derivado do path) e textos/hashes preservados pelo gtk1.
 func TestUnmarshalRoundTripBulk(t *testing.T) {
 	c := dto.Collection{}
 	one := dto.FileEntry{
@@ -41,19 +42,19 @@ func TestUnmarshalRoundTripBulk(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	if !strings.Contains(string(raw), "ffx/event/obj_ps3/az/azit0000/azit0000.bin") {
-		t.Fatal("coluna key deveria carregar a metadata.key completa")
+		t.Fatal("coluna key (gtk1) deveria carregar a metadata.key no path")
 	}
-	// O hash de artefato sai no formato do pacote hash: "$"+hex.
-	if !strings.Contains(string(raw), "$aaaa0000aaaa0000") {
-		t.Fatal("coluna hash deveria carregar o hash com prefixo $")
+	// O hash do gtk1 é hex bare, 16 chars, entre os separadores "|".
+	if !strings.Contains(string(raw), "|aaaa0000aaaa0000|") {
+		t.Fatal("gtk1 deveria carregar o xxh64 da row")
 	}
-	// O mesmo no modo sem dedup (o hash de identidade nunca sai).
+	// O mesmo no modo sem dedup.
 	noDedupRaw, err := CSVFormatterNoDedup{}.Marshal(c)
 	if err != nil {
 		t.Fatalf("marshal no-dedup: %v", err)
 	}
-	if !strings.Contains(string(noDedupRaw), "$cccc2222cccc2222") {
-		t.Fatal("coluna hash (no-dedup) deveria carregar o hash com prefixo $")
+	if !strings.Contains(string(noDedupRaw), "|cccc2222cccc2222|") {
+		t.Fatal("gtk1 (no-dedup) deveria carregar o xxh64 da row")
 	}
 
 	got, err := NewCSVFormatter().Unmarshal(raw)
@@ -63,22 +64,23 @@ func TestUnmarshalRoundTripBulk(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("entradas: %d, esperado 2", len(got))
 	}
-	for id, want := range c {
-		entry, ok := got[id]
+	byPath := make(map[string]dto.FileEntry, len(got))
+	for _, entry := range got {
+		byPath[entry.Metadata.Key] = entry
+	}
+	for _, want := range c {
+		entry, ok := byPath[want.Metadata.Key]
 		if !ok {
-			t.Fatalf("entrada %s sumiu (chave do mapa deveria ser o id)", id)
-		}
-		if entry.Metadata.Key != want.Metadata.Key {
-			t.Errorf("%s: key %q != %q", id, entry.Metadata.Key, want.Metadata.Key)
+			t.Fatalf("entrada %s sumiu", want.Metadata.Key)
 		}
 		for i, row := range want.Rows {
 			for lang, text := range row.Text {
 				if got := entry.Rows[i].Text[lang]; got != text {
-					t.Errorf("%s row %d %s: %q != %q", id, i, lang, got, text)
+					t.Errorf("%s row %d %s: %q != %q", want.Metadata.Key, i, lang, got, text)
 				}
-				// O DTO volta com hex PURO — o $ do artefato morre no parse.
+				// O DTO volta com hex PURO, extraído do gtk1.
 				if got := entry.Rows[i].Hash[lang]; got != row.Hash[lang] {
-					t.Errorf("%s row %d %s: hash %q != %q (DTO deveria ser bare)", id, i, lang, got, row.Hash[lang])
+					t.Errorf("%s row %d %s: hash %q != %q", want.Metadata.Key, i, lang, got, row.Hash[lang])
 				}
 			}
 		}
@@ -87,7 +89,8 @@ func TestUnmarshalRoundTripBulk(t *testing.T) {
 
 // A ordem das linhas por idioma é alfabética e a linha do alvo (br) é a
 // última. As colunas source/target viraram booleanos de declaração: uma linha
-// source=true (o fonte) e uma target=true (o alvo) por arquivo.
+// source=true (o fonte) e uma target=true (o alvo) por arquivo. Gramática v3
+// pedida explicitamente (a escrita padrão agora é v4).
 func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 	c := dto.Collection{
 		"ev001": {
@@ -103,7 +106,9 @@ func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 			}},
 		},
 	}
-	raw, err := NewCSVFormatter().Marshal(c)
+	v3opts := formatters.DefaultOptions()
+	v3opts.WriteVersion = formatters.Version3
+	raw, err := NewCSVFormatter().MarshalOptions(c, v3opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

@@ -10,6 +10,7 @@ import type { EntryKind } from '@/lib/ffx/display-names';
 import { rowKey, useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { linkedRowText } from '@/lib/ffx/hash-ref';
+import { refLinkOf } from '@/lib/ffx/row-identity';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import { locFromVbfPath } from '@/lib/ffx/vbf-path';
@@ -45,7 +46,7 @@ export function useEntryTableColumns({
   // dela inclusive. O "$hash" do backend nunca é pintado.
   const linkedValueOf = useCallback(
     (row: dto.TextRow): string | undefined => {
-      const link = refLinks[rowKey(row)];
+      const link = refLinkOf(refLinks, row);
       const entry = selectedEntry;
       if (!link) return undefined;
       if (!entry) return link.text ?? '';

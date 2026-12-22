@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 	logging "ffresources/internal/shared/logging"
+	"ffresources/internal/shared/textkey"
 )
 
 // parsedLine é uma linha de conteúdo decomposta.
@@ -178,13 +179,16 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 			newRow := dto.TextRow{Index: pl.index, Name: pl.name}
 			if opts.IdentityOf() == dto.IdentityKey {
 				newRow.Key = pl.name
-			} else if pl.key != "" {
+			}
+			// v4: o k=<gtk1> é a identidade e vence o name em qualquer modo;
+			// v3: só no modo posicional, onde o name não é a chave.
+			if pl.key != "" && (opts.IdentityOf() == dto.IdentityIndex || block.version >= formatVersion) {
 				newRow.Key = pl.key
 			}
 			entry.Rows = append(entry.Rows, newRow)
 			row = &entry.Rows[len(entry.Rows)-1]
 			rows[pl.id][rkey] = row
-		} else if pl.key != "" && opts.IdentityOf() == dto.IdentityIndex {
+		} else if pl.key != "" && (opts.IdentityOf() == dto.IdentityIndex || block.version >= formatVersion) {
 			row.Key = pl.key
 		}
 		if row.Hash == nil {
@@ -414,12 +418,21 @@ func parseLine(line string, lineno int, opts formatters.Options, version int) (p
 		return fail("invalid index in %q", keyPart)
 	}
 	left := fields[:len(fields)-2]
-	// v3: o último campo do prefixo é a chave da row (k=<hash#n[|name]>).
-	// Removemos ANTES da regra id/name, que continua valendo para o resto.
+	// v3+: o último campo do prefixo é a chave da row (v3 k=<hash#n[|name]>,
+	// v4 k=<gtk1>). Removemos ANTES da regra id/name, que continua valendo
+	// para o resto.
 	rowKey := ""
-	if version >= formatVersion && len(left) > 0 && stdstrings.HasPrefix(left[len(left)-1], "k=") {
+	if version >= keyVersion && len(left) > 0 && stdstrings.HasPrefix(left[len(left)-1], "k=") {
 		rowKey = stdstrings.TrimPrefix(left[len(left)-1], "k=")
 		left = left[:len(left)-1]
+	}
+	if version >= formatVersion {
+		if rowKey == "" {
+			return fail("v%d sem o campo k=<gtk1> na chave %q", version, keyPart)
+		}
+		if _, err := textkey.Parse(rowKey); err != nil {
+			return fail("k= não é gtk1: %v", err)
+		}
 	}
 	if len(left) > 0 {
 		// A versão vive só no header /*key=*/ (ParseKey a recupera). No

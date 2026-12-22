@@ -111,6 +111,14 @@ func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.Fil
 		primary = config.DefaultLanguage()
 	}
 	sourceLang := config.DefaultLanguage()
+	// A identidade de EXIBIÇÃO é a mesma chave gtk1 da escrita v4: o hook
+	// resolve plataforma/par uma vez e o escopo da entrada é o da UNIDADE
+	// (part + variante de áudio), como no export.
+	rowKeyHook := FF13RowKeyHook()
+	keyEntry := dto.FileEntry{Metadata: dto.Metadata{
+		Key: dto.WithVariantPrefix(part+"/"+unit.ID, core.UnitVariant(unit)),
+		ID:  unit.ID,
+	}}
 	rows := make([]dto.TextRow, len(content.IDs))
 	for i, key := range content.IDs {
 		origText := content.Orig[key]
@@ -147,6 +155,12 @@ func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.Fil
 			if txt, ok := content.Refs[lang][key]; ok {
 				row.Text[lang] = txt
 			}
+		}
+		// Key vira o gtk1 do locale exibido; Name continua o ID bruto do ZTR
+		// (e o raw da chave o carrega), que é o que o apply regrava no lugar
+		// certo. Chave que não validar mantém a identidade legada da row.
+		if gtk1, err := rowKeyHook(keyEntry, row, primary); err == nil {
+			row.Key = gtk1
 		}
 		rows[i] = row
 	}
@@ -213,7 +227,10 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 		}
 		byKey := make(map[string]string, len(entry.Rows))
 		for _, r := range entry.Rows {
-			if r.Name == "" {
+			// O ID que regrava o ZTR: raw do gtk1 quando a row é v4, senão o
+			// Name legado. A chave gtk1 inteira nunca é usada como ID.
+			name := core.TextNodeRowName(r)
+			if name == "" {
 				continue
 			}
 			t := r.Text[unit.PrimaryLang]
@@ -223,7 +240,7 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 			if t == "" {
 				t = r.Target
 			}
-			byKey[r.Name] = t
+			byKey[name] = t
 		}
 		var blob []byte
 		if unit.Container == "wpd" {

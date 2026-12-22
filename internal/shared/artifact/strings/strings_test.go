@@ -88,8 +88,16 @@ func TestGoldenExampleLines(t *testing.T) {
 	}
 }
 
+// v3Options fixa a gramática v3 nos testes da gramática antiga: a escrita
+// padrão agora é v4 (k=<gtk1> em toda linha).
+func v3Options() formatters.Options {
+	o := formatters.DefaultOptions()
+	o.WriteVersion = formatters.Version3
+	return o
+}
+
 func TestMarshalShapesOutput(t *testing.T) {
-	raw, err := fmtstrings.Marshal(sampleCollection())
+	raw, err := fmtstrings.MarshalOptions(sampleCollection(), v3Options())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -133,7 +141,7 @@ func TestMarshalKeepsDivergentCopyLiteralAndCanonicalizesRefs(t *testing.T) {
 			Index: 0, Hash: map[string]string{"us": bare}, Text: map[string]string{"us": original},
 		}}},
 	}
-	raw, err := fmtstrings.Marshal(c)
+	raw, err := fmtstrings.MarshalOptions(c, v3Options())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -400,7 +408,7 @@ func TestStringsFormatPUARoundTrip(t *testing.T) {
 			}},
 		},
 	}
-	data, err := fmtstrings.Marshal(collection)
+	data, err := fmtstrings.MarshalOptions(collection, v3Options())
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -442,7 +450,7 @@ func TestMarshalV2SourceTargetAsLines(t *testing.T) {
 			}},
 		},
 	}
-	data, err := fmtstrings.Marshal(collection)
+	data, err := fmtstrings.MarshalOptions(collection, v3Options())
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -513,7 +521,7 @@ func TestV3RowKeyFieldRoundTrip(t *testing.T) {
 			}},
 		},
 	}
-	data, err := fmtstrings.Marshal(collection)
+	data, err := fmtstrings.MarshalOptions(collection, v3Options())
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -565,7 +573,7 @@ func TestV2SourceTargetRoundTrip(t *testing.T) {
 			},
 		},
 	}
-	data, err := fmtstrings.Marshal(collection)
+	data, err := fmtstrings.MarshalOptions(collection, v3Options())
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -618,7 +626,7 @@ func TestV2LanguageOrderAlphabeticalTargetLast(t *testing.T) {
 			}},
 		},
 	}
-	data, err := fmtstrings.Marshal(collection)
+	data, err := fmtstrings.MarshalOptions(collection, v3Options())
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -655,7 +663,7 @@ func TestV2TargetLineRules(t *testing.T) {
 			},
 		},
 	}
-	data, err := fmtstrings.Marshal(collection)
+	data, err := fmtstrings.MarshalOptions(collection, v3Options())
 	if err != nil {
 		t.Fatalf("Marshal: %v", err)
 	}
@@ -692,7 +700,9 @@ func TestV3LangsFilterKeepsPair(t *testing.T) {
 			}},
 		},
 	}
-	usOnly, err := fmtstrings.MarshalLangs(collection, []string{"us"})
+	usOpts := v3Options()
+	usOpts.Languages = []string{"us"}
+	usOnly, err := fmtstrings.MarshalOptions(collection, usOpts)
 	if err != nil {
 		t.Fatalf("MarshalLangs(us): %v", err)
 	}
@@ -704,7 +714,9 @@ func TestV3LangsFilterKeepsPair(t *testing.T) {
 	if strings.Contains(out, ":sp║") {
 		t.Fatalf("sp deve ser filtrado:\n%s", out)
 	}
-	spOnly, err := fmtstrings.MarshalLangs(collection, []string{"sp"})
+	spOpts := v3Options()
+	spOpts.Languages = []string{"sp"}
+	spOnly, err := fmtstrings.MarshalOptions(collection, spOpts)
 	if err != nil {
 		t.Fatalf("MarshalLangs(sp): %v", err)
 	}
@@ -806,7 +818,7 @@ func TestArtifactLineTarget(t *testing.T) {
 // parsear errado em silêncio.
 func TestRejectsBadHeaders(t *testing.T) {
 	for _, line := range []string{
-		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=4 source=us target=br*/",
+		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=5 source=us target=br*/",
 		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=2*/",
 		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=2 source=us*/",
 		"/*key=ffx/events/ev001/ev001.bin row_count=1 version=2 source=us target=us*/",

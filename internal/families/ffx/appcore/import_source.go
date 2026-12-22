@@ -1,9 +1,13 @@
 package appcore
 
 import (
+	"maps"
+	"sort"
+	"strings"
+
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-	"maps"
+	"ffresources/internal/shared/textkey"
 )
 
 // reconcileBySource reescreve o lote do artefato na identidade do binário
@@ -25,6 +29,9 @@ import (
 // fonte do alvo difere do Source do artefato, a tradução NÃO é aplicada
 // (a row fica para revisão manual).
 func reconcileBySource(target, art dto.Collection) (dto.Collection, int) {
+	if hasGTK1Rows(art) {
+		return reconcileByGTK1(target, art)
+	}
 	targets := map[string]string{} // chave -> texto alvo
 	sources := map[string]string{} // chave -> texto fonte (guarda)
 	for _, id := range art.SortedKeys() {
@@ -75,6 +82,100 @@ func reconcileBySource(target, art dto.Collection) (dto.Collection, int) {
 			r.Text = clone
 			r.Target = ""
 			matched++
+		}
+		entry.Rows = rows
+		out[id] = entry
+	}
+	return out, matched
+}
+
+// gtk1Wanted é uma row de artefato v4 pendente de aplicação no alvo.
+type gtk1Wanted struct {
+	order  uint64
+	text   string
+	source string
+}
+
+// hasGTK1Rows diz se o artefato usa a chave gtk1 (v4).
+func hasGTK1Rows(c dto.Collection) bool {
+	for _, entry := range c {
+		for _, r := range entry.Rows {
+			if _, err := textkey.Parse(strings.TrimSpace(r.Key)); err == nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reconcileByGTK1 é o casamento por gtk1 do artefato v4: a identidade portátil
+// é o XXH64 do texto-fonte + Name da chave, e a Order desempata repetições (o
+// índice da outra plataforma não identifica nada). A guarda de Source é a
+// mesma do caminho legado: texto-fonte divergente no alvo não é sobrescrito.
+func reconcileByGTK1(target, art dto.Collection) (dto.Collection, int) {
+	identityOf := func(hashHex, raw string) string { return hashHex + "\x00" + raw }
+
+	wanted := map[string]map[string][]gtk1Wanted{} // id -> identidade -> pendentes
+	for id, entry := range art {
+		for _, r := range entry.Rows {
+			if r.Target == "" {
+				continue
+			}
+			key, err := textkey.Parse(strings.TrimSpace(r.Key))
+			if err != nil {
+				continue
+			}
+			src := r.Source
+			if src == "" {
+				src = r.Text[common.DefaultLocalization]
+			}
+			if src == "" {
+				continue
+			}
+			if wanted[id] == nil {
+				wanted[id] = map[string][]gtk1Wanted{}
+			}
+			identity := identityOf(key.XXH64, key.Raw)
+			wanted[id][identity] = append(wanted[id][identity],
+				gtk1Wanted{order: key.Order, text: r.Target, source: src})
+		}
+	}
+	if len(wanted) == 0 {
+		return target, 0
+	}
+
+	out := make(dto.Collection, len(target))
+	matched := 0
+	for id, entry := range target {
+		rows := make([]dto.TextRow, len(entry.Rows))
+		copy(rows, entry.Rows)
+		positions := map[string][]int{}
+		for i, r := range rows {
+			src := r.Text[common.DefaultLocalization]
+			if src == "" {
+				continue
+			}
+			identity := identityOf(textkey.ContentHash(src), r.Name)
+			positions[identity] = append(positions[identity], i)
+		}
+		for identity, pend := range wanted[id] {
+			sort.SliceStable(pend, func(a, b int) bool { return pend[a].order < pend[b].order })
+			slots := positions[identity]
+			for j, p := range pend {
+				if j >= len(slots) {
+					break
+				}
+				i := slots[j]
+				if rows[i].Text[common.DefaultLocalization] != p.source {
+					continue
+				}
+				clone := make(map[string]string, len(rows[i].Text)+1)
+				maps.Copy(clone, rows[i].Text)
+				clone[common.DefaultLocalization] = p.text
+				rows[i].Text = clone
+				rows[i].Target = ""
+				matched++
+			}
 		}
 		entry.Rows = rows
 		out[id] = entry

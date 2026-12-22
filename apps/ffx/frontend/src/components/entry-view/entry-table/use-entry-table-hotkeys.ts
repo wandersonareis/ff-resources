@@ -5,6 +5,7 @@ import { useHotkeys } from '@tanstack/react-hotkeys';
 import { useRef, useState } from 'react';
 import { entryNodeId } from '@/lib/ffx/content-tree/model';
 import { rowKey } from '@/lib/ffx/edit-draft';
+import { refLinkOf } from '@/lib/ffx/row-identity';
 import { SHORTCUTS } from '@/lib/ffx/shortcuts';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../entry-view-store';
@@ -89,8 +90,9 @@ export function useEntryTableHotkeys({
     if (!row) return;
     setFocusedRowId(key);
     // Row de ref dedupada: o editor abre NA DEF (através do link) — nunca em
-    // cima do "$hash".
-    if (refLinks[key]) actions.openLinked(row);
+    // cima do "$hash". O RefLink é endereçado por Index:Name (dto.RowKey), não
+    // pela identidade gtk1 que a row v4 carrega.
+    if (refLinkOf(refLinks, row)) actions.openLinked(row);
     else actions.openDialog(row);
   };
 

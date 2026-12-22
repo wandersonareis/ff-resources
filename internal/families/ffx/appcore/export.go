@@ -143,12 +143,9 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 		}
 	}
 
-	// Chave estável do texto-fonte (hash do us + ocorrência) para o artefato
-	// portátil. Depois de applySourceTexts: o Source das rows de um arquivo
-	// em outro idioma só existe depois da leitura do par `us`.
-	c = builders.AssignSourceKeys(c)
-
-	raw, err := marshalArtifact(req.Format, req.Langs, c)
+	// A identidade gtk1 da row é montada na escrita (Options.RowKey do
+	// perfil, ver common.TextRowKey): o artefato v4 não carrega SourceKey.
+	raw, err := marshalArtifact(req.Format, req.Langs, c, version)
 	if err != nil {
 		outcome.Reason = fmt.Sprintf("serializando artefato: %v", err)
 		return outcome
@@ -330,8 +327,9 @@ func localizationPairPath(path, from, to string) string {
 // marshalArtifact serializa a collection no formato pedido, com o MESMO
 // formatter do registry para todo kind (os bytes JSON/strings são
 // idênticos entre kinds) — a gravação em si é do chamador (writeChecked:
-// política de colisão é do appcore, não do formato).
-func marshalArtifact(format ArtifactFormat, langs []string, c dto.Collection) ([]byte, error) {
+// política de colisão é do appcore, não do formato). O perfil é o do FFX
+// com o hook gtk1 da versão: a chave da row sai da identidade lógica.
+func marshalArtifact(format ArtifactFormat, langs []string, c dto.Collection, version common.GameVersion) ([]byte, error) {
 	if len(c) == 0 {
 		return nil, fmt.Errorf("nada para exportar")
 	}
@@ -339,7 +337,12 @@ func marshalArtifact(format ArtifactFormat, langs []string, c dto.Collection) ([
 	if !ok {
 		return nil, fmt.Errorf("formatter %s não registrado", format)
 	}
-	return f.MarshalLangs(c, langs)
+	om, ok := f.(formatters.OptionsMarshaler)
+	if !ok {
+		return nil, fmt.Errorf("formatter %s não serializa com opções", format)
+	}
+	opts := common.TextArtifactOptions(version, langs)
+	return om.MarshalOptions(c, opts)
 }
 
 // artifactKeyOf devolve a chave da (primeira) entrada — o componente do

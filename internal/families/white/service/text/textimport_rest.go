@@ -153,6 +153,13 @@ func TextArtifactOptions() formatters.Options {
 		Identity:           dto.IdentityKey,
 		Ordered:            false,
 		StrictSource:       true,
+		// Escopo gtk1 das ferramentas avulsas (dedupe/dupe, separar/unir):
+		// a identidade v4 do FF13 é a mesma do export, inclusive ao
+		// promover uma origem legada (v1/v2/v3) para a versão atual.
+		App:      TextKeyTitle,
+		Version:  TextKeyVersion,
+		Platform: config.Platform().String(),
+		RowKey:   FF13RowKeyHook(),
 		// Guarda de app das ferramentas avulsas (separar/unir, dedupe):
 		// as três parts são do mesmo app — a chave é part1|2|3/...
 		// (neutra, legada) ou partN_<variante>/... . O conversor limpa
@@ -222,7 +229,25 @@ func legacyTextArtifactInfo(info formatters.DocumentInfo) formatters.DocumentInf
 	if info.Declared {
 		return info
 	}
-	return formatters.DocumentInfo{SourceLang: "us", TargetLang: "br"}
+	return formatters.DocumentInfo{
+		FormatVersion: info.FormatVersion,
+		SourceLang:    "us",
+		TargetLang:    "br",
+	}
+}
+
+// artifactFormatVersion devolve a versão do FORMATO de um artefato de texto
+// (1–4); 0/ausente na leitura = v1 legado. Erro de leitura devolve 0: o
+// chamador já reporta o erro da validação.
+func artifactFormatVersion(path string) int {
+	_, _, info, err := parseTextArtifact(path)
+	if err != nil {
+		return 0
+	}
+	if info.FormatVersion <= 0 {
+		return 1
+	}
+	return info.FormatVersion
 }
 
 func textArtifactMatchesConfig(info formatters.DocumentInfo) bool {
@@ -280,35 +305,52 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 		if unitID == "" {
 			unitID = strings.TrimSpace(key)
 		}
+		entryPart, entryVariant := "", ""
 		// A metadata.key canônica é "<part>/<unit-id>" (a variante de áudio
 		// pode vir embutida no prefixo: "part1_u/<unit-id>"). Se ela aponta
 		// para OUTRA part, a unidade não pertence à aba ativa.
 		if mk := strings.TrimSpace(entry.Metadata.Key); mk != "" {
-			canonical, prefix, entryVariant := dto.VariantOfKey(mk)
+			canonical, prefix, declaredVariant := dto.VariantOfKey(mk)
 			prefix = strings.ToLower(prefix)
 			if strings.HasPrefix(prefix, "part") {
-				if prefix != part {
-					a.warnings = append(a.warnings,
-						fmt.Sprintf("%s: artefato da %s, ignorado na %s", file, prefix, part))
-					continue
-				}
-				// Variante declarada divergente do alvo desta execução:
-				// a entrada é da outra variante de áudio (a tradução pode
-				// ter sido feita só para ela) — ignora. Sem declaração
-				// (legado), vale para os dois alvos.
-				if entryVariant != "" && targetVariant != "" &&
-					!strings.EqualFold(entryVariant, targetVariant) {
-					a.warnings = append(a.warnings,
-						fmt.Sprintf("%s: entrada %s da variante %s, ignorada para o alvo %s",
-							file, unitID, strings.ToUpper(entryVariant), strings.ToUpper(targetVariant)))
-					continue
-				}
+				entryPart = prefix
+				entryVariant = strings.ToLower(declaredVariant)
 				if _, after, ok := strings.Cut(canonical, "/"); ok {
 					if rest := strings.TrimSpace(after); rest != "" {
 						unitID = rest
 					}
 				}
 			}
+		}
+		// v4: a chave gtk1 das rows é a identidade real (path interno da
+		// unidade, part e variante de áudio) e vence o metadata legado, que
+		// nos formatos tabulares v4 vem só com o path.
+		if gtkPath, gtkPart, gtkVariant, ok := rowTextKeyScope(entry.Rows); ok {
+			if gtkPath != "" {
+				unitID = gtkPath
+			}
+			if gtkPart != "" {
+				entryPart = gtkPart
+			}
+			if gtkVariant != "" {
+				entryVariant = gtkVariant
+			}
+		}
+		if entryPart != "" && entryPart != part {
+			a.warnings = append(a.warnings,
+				fmt.Sprintf("%s: artefato da %s, ignorado na %s", file, entryPart, part))
+			continue
+		}
+		// Variante declarada divergente do alvo desta execução:
+		// a entrada é da outra variante de áudio (a tradução pode
+		// ter sido feita só para ela) — ignora. Sem declaração
+		// (legado), vale para os dois alvos.
+		if entryVariant != "" && targetVariant != "" &&
+			!strings.EqualFold(entryVariant, targetVariant) {
+			a.warnings = append(a.warnings,
+				fmt.Sprintf("%s: entrada %s da variante %s, ignorada para o alvo %s",
+					file, unitID, strings.ToUpper(entryVariant), strings.ToUpper(targetVariant)))
+			continue
 		}
 		if unitID == "" {
 			a.warnings = append(a.warnings, fmt.Sprintf("%s: entrada sem id de unidade", file))
@@ -332,10 +374,15 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 		added = true
 		a.files[file] = true
 		for _, row := range entry.Rows {
-			name := strings.TrimSpace(row.Name)
-			if name == "" {
-				name = strings.TrimSpace(row.Key)
+			// v4: a row pertence à unidade do seu path gtk1; o ID para
+			// gravar no ZTR é o raw (TextNodeRowName), nunca a chave
+			// inteira.
+			if rowPath := rowTextKeyPath(row); rowPath != "" && !strings.EqualFold(rowPath, unitID) {
+				a.warnings = append(a.warnings,
+					fmt.Sprintf("%s: linha %q de outra unidade (%s), ignorada", file, row.Name, rowPath))
+				continue
 			}
+			name := core.TextNodeRowName(row)
 			if name == "" {
 				a.warnings = append(a.warnings,
 					fmt.Sprintf("%s: linha sem chave em %s", file, unitID))
@@ -458,6 +505,11 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	kindCounts := map[string]int{}
 	ignoredPairs := map[string]int{}
 	var artifactInfo formatters.DocumentInfo
+	// Maior versão de FORMATO entre os artefatos do resumo. Um lote pode
+	// misturar v3 e v4; mostrar a maior garante que um v4 nunca apareça como
+	// legado na UI (o aviso legado é por identidade do arquivo, e os erros de
+	// cada arquivo legado continuam listados). 0 = nenhum artefato declarou.
+	maxFormatVersion := 0
 
 	for _, file := range files {
 		path := file
@@ -476,6 +528,9 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			format = ext
 		}
 		artifactInfo = info
+		if info.FormatVersion > maxFormatVersion {
+			maxFormatVersion = info.FormatVersion
+		}
 		if !textArtifactMatchesConfig(info) {
 			pair := textArtifactPair(info)
 			if single {
@@ -543,6 +598,12 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	}
 
 	summary.Format = format
+	// 0/ausente = v1 legado (o frontend trata igual, mas o número explícito
+	// deixa o resumo autoexplicativo).
+	if maxFormatVersion <= 0 {
+		maxFormatVersion = 1
+	}
+	summary.FormatVersion = maxFormatVersion
 	if single && len(acc.units) == 0 {
 		return nil, fmt.Errorf("nenhuma unidade de texto do FF13 encontrada no arquivo %s", filepath.Base(summary.Path))
 	}

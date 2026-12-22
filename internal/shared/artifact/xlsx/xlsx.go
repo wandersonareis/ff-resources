@@ -117,11 +117,28 @@ func encode(headers []string, rows [][]string) ([]byte, error) {
 		return nil, err
 	}
 
+	// As colunas mudam com a gramática (v1/v2/v3 têm 10/11 colunas; v4 só
+	// key,text,divergent): o estilo é resolvido PELO NOME do header, nunca
+	// por posição fixa.
+	indexCol, textCol := -1, -1
+	editable := map[int]bool{}
+	for i, h := range headers {
+		switch strings.TrimSpace(h) {
+		case "index":
+			indexCol = i
+		case "text":
+			textCol = i
+			editable[i] = true
+		case "divergent", "source", "target":
+			editable[i] = true
+		}
+	}
+
 	rowIdx := 2
 	for _, rec := range rows {
 		for i, v := range rec {
 			cell, _ := excelize.CoordinatesToCellName(i+1, rowIdx)
-			if i == tabular.ColIndex {
+			if i == indexCol {
 				if n, aerr := strconv.Atoi(strings.TrimSpace(v)); aerr == nil {
 					f.SetCellValue(sheet, cell, n)
 					widths.observe(i, v)
@@ -141,11 +158,18 @@ func encode(headers []string, rows [][]string) ([]byte, error) {
 
 	if rowIdx > 2 {
 		last := rowIdx - 1
-		// text (G): quebra de linha e edição liberada.
-		f.SetCellStyle(sheet, "G2", fmt.Sprintf("G%d", last), textStyle)
-		// divergent/source/target (H–J): edição liberada (booleanos/flag).
-		for _, col := range []string{"H", "I", "J"} {
-			f.SetCellStyle(sheet, col+"2", fmt.Sprintf("%s%d", col, last), editableStyle)
+		for i := range headers {
+			col, _ := excelize.ColumnNumberToName(i + 1)
+			from := col + "2"
+			to := fmt.Sprintf("%s%d", col, last)
+			switch {
+			case i == textCol:
+				// text: quebra de linha e edição liberada.
+				f.SetCellStyle(sheet, from, to, textStyle)
+			case editable[i]:
+				// divergent/source/target: edição liberada.
+				f.SetCellStyle(sheet, from, to, editableStyle)
+			}
 		}
 		endCell, _ := excelize.CoordinatesToCellName(len(headers), last)
 		f.AutoFilter(sheet, "A1:"+endCell, []excelize.AutoFilterOptions{})
@@ -156,7 +180,16 @@ func encode(headers []string, rows [][]string) ([]byte, error) {
 		})
 	}
 
-	if err := protectMetadataColumns(f, sheet); err != nil {
+	// Metadata são as colunas ANTES do primeiro campo editável (o prefixo do
+	// header): A–F na v1/v2/v3, só A na v4.
+	firstEditable := len(headers)
+	for i := range headers {
+		if editable[i] {
+			firstEditable = i
+			break
+		}
+	}
+	if err := protectMetadataColumns(f, sheet, firstEditable); err != nil {
 		return nil, err
 	}
 
@@ -195,12 +228,12 @@ func decode(data []byte) (header []string, rows []tabular.Row, err error) {
 	return header, rows, nil
 }
 
-// protectMetadataColumns trava as colunas de metadata (A–F, header incluso)
-// contra edição ERRADA — o alvo é o acidente, não a segurança: a planilha é
-// protegida SEM senha. Célula travada é o PADRÃO do xlsx; só text (G) e
-// divergent/source/target (H–J) saem dos marshallers com
+// protectMetadataColumns trava as lockedColumns primeiras colunas (metadata,
+// header incluso) contra edição ERRADA — o alvo é o acidente, não a
+// segurança: a planilha é protegida SEM senha. Célula travada é o PADRÃO do
+// xlsx; só text/divergent/source/target saem dos marshallers com
 // Protection{Locked: false}.
-func protectMetadataColumns(f *excelize.File, sheet string) error {
+func protectMetadataColumns(f *excelize.File, sheet string, lockedColumns int) error {
 	if err := f.ProtectSheet(sheet, &excelize.SheetProtectionOptions{
 		SelectLockedCells:   true,
 		SelectUnlockedCells: true,
@@ -210,8 +243,9 @@ func protectMetadataColumns(f *excelize.File, sheet string) error {
 		return err
 	}
 
+	endCol, _ := excelize.ColumnNumberToName(lockedColumns)
 	dv := excelize.NewDataValidation(true)
-	dv.Sqref = "A:F"
+	dv.Sqref = "A:" + endCol
 	dv.Type = "custom"
 	dv.Formula1 = "FALSE"
 	dv.SetError(excelize.DataValidationErrorStyleStop, metadataEditErrorTitle, metadataEditErrorMsg)

@@ -606,6 +606,13 @@ func ArtifactOptions(langs []string) formatters.Options {
 		Languages:          langs,
 		Identity:           dto.IdentityKey,
 		Ordered:            false,
+		// Escopo gtk1 v4: a chave da row carrega part, plataforma real,
+		// path interno da unidade, variante de áudio, order e o ID bruto do
+		// ZTR (raw). O hook resolve a plataforma uma vez por export.
+		App:      text.TextKeyTitle,
+		Version:  text.TextKeyVersion,
+		Platform: config.Platform().String(),
+		RowKey:   text.FF13RowKeyHook(),
 	}
 }
 

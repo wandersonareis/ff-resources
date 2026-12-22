@@ -11,6 +11,7 @@ import (
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
+	"ffresources/internal/shared/textkey"
 	"ffresources/testdata/ffx/tempdir"
 )
 
@@ -174,6 +175,93 @@ func TestReconcileImportEntryKeysWithoutPristineOrKeys(t *testing.T) {
 	pristine := hTestPristine()
 	if _, _, ok := reconcileImportEntryKeys(noKeys, &pristine); ok {
 		t.Fatal("sem chave não há o que reconciliar")
+	}
+}
+
+// gtk1ArtRow é uma row de artefato v4: a chave gtk1 no locale pedido, com o
+// XXH64 do TEXTO-FONTE (o lado alvo usa o mesmo hash do source).
+func gtk1ArtRow(index int, name, locale, source, target string) dto.TextRow {
+	src, dst := "us", "br"
+	k := textkey.Key{
+		Title:    "ffx",
+		Version:  "ffx2",
+		Platform: "ps3",
+		Locale:   textkey.CanonicalLocale(locale),
+		Path:     "ffx2/event/obj_ps3/ze/zev001/zev001.bin",
+		Order:    uint64(index),
+		XXH64:    textkey.ContentHash(source),
+		Raw:      name,
+		Src:      &src,
+		Dst:      &dst,
+	}
+	return foreignRow(index, name, k.String(), source, target)
+}
+
+func TestReconcileImportEntryGTK1(t *testing.T) {
+	pristine := hTestPristine()
+	// Artefato de OUTRA plataforma: a linha extra no topo desloca o índice, e
+	// o lado alvo (locale br) carrega o hash do source.
+	art := dto.FileEntry{Metadata: hTestMeta(), Rows: []dto.TextRow{
+		gtk1ArtRow(0, "", "us", "Only elsewhere", "Só lá"),
+		gtk1ArtRow(1, "", "br", "Bravo line", "Bravo traduzido"),
+		gtk1ArtRow(2, "", "us", "Alpha line", "Alpha traduzido"),
+	}}
+
+	out, missing, ok := reconcileImportEntryKeys(art, &pristine)
+	if !ok {
+		t.Fatal("reconcile gtk1 devia ter rodado")
+	}
+	if len(missing) != 1 || missing[0].Target != "Só lá" {
+		t.Fatalf("missing=%+v", missing)
+	}
+	if len(out.Rows) != 2 {
+		t.Fatalf("rows=%d, queria 2 (a órfã sai do lote)", len(out.Rows))
+	}
+	want := map[int]string{0: "Alpha traduzido", 1: "Bravo traduzido"}
+	for _, r := range out.Rows {
+		if r.Target != want[r.Index] {
+			t.Errorf("index %d: target=%q, queria %q", r.Index, r.Target, want[r.Index])
+		}
+		if wantSource := pristine.Rows[r.Index].Text[common.DefaultLocalization]; r.Source != wantSource {
+			t.Errorf("index %d: source=%q, queria %q", r.Index, r.Source, wantSource)
+		}
+	}
+}
+
+func TestReconcileImportEntryGTK1OccurrenceByOrder(t *testing.T) {
+	pristine := hTestPristine()
+	// Duas cópias de "Repeated line" no pristine (índices 2 e 3). O artefato
+	// vem embaralhado: a Order da chave decide qual tradução é de qual cópia.
+	art := dto.FileEntry{Metadata: hTestMeta(), Rows: []dto.TextRow{
+		gtk1ArtRow(4, "", "us", "Repeated line", "Segunda ocorrência"),
+		gtk1ArtRow(2, "", "us", "Repeated line", "Primeira ocorrência"),
+	}}
+
+	out, missing, ok := reconcileImportEntryKeys(art, &pristine)
+	if !ok || len(missing) != 0 {
+		t.Fatalf("ok=%v missing=%+v", ok, missing)
+	}
+	got := map[int]string{}
+	for _, r := range out.Rows {
+		got[r.Index] = r.Target
+	}
+	if got[2] != "Primeira ocorrência" || got[3] != "Segunda ocorrência" {
+		t.Fatalf("ocorrência errada: %+v", got)
+	}
+}
+
+func TestReconcileImportEntryGTK1WithoutSourceStaysPositional(t *testing.T) {
+	pristine := hTestPristine()
+	// Row só de tradução (sem texto-fonte): segue posicional, como na v3.
+	row := gtk1ArtRow(4, "desc", "br", "", "Campo traduzido")
+	art := dto.FileEntry{Metadata: hTestMeta(), Rows: []dto.TextRow{row}}
+
+	out, missing, ok := reconcileImportEntryKeys(art, &pristine)
+	if !ok || len(missing) != 0 {
+		t.Fatalf("ok=%v missing=%+v", ok, missing)
+	}
+	if len(out.Rows) != 1 || out.Rows[0].Index != 4 {
+		t.Fatalf("row sem source foi mexida: %+v", out.Rows)
 	}
 }
 

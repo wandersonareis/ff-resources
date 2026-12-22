@@ -24,6 +24,7 @@ import { formatEventGroupLabel, resolveEventGroup, shortenedOf } from '@/lib/ffx
 import { exportSelection } from '@/lib/ffx/export-selection';
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { allKindsFor, eagerKindsFor, lazyKindsFor } from '@/lib/ffx/kinds';
+import { promoteLocalesOf, refLinkOf, rowMatchesLegacyKey } from '@/lib/ffx/row-identity';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import {
@@ -247,6 +248,12 @@ export interface EntryActions {
   applyCellEdit(target: TranslationTarget, row: dto.TextRow, lang: string, text: string): void;
   /** Navegação ←/→ do modal sem fechar (value aplicado como rascunho). */
   navigateRow(direction: 'prev' | 'next', value?: string): void;
+  /**
+   * Promove a tradução do diálogo no rascunho (target → source,
+   * editDraft.promoteTranslation). No FFX o diálogo edita um único slot
+   * (`us`): só há promoção quando a chave gtk1 da row declara o par src/dst.
+   */
+  promoteRow(): void;
   /** Fechamento do modal (value != undefined aplica a edição). */
   commitRow(value?: string, divergent?: boolean): void;
   /** Abre o diálogo de ação de imagem (extrair/replicar/deletar). */
@@ -636,7 +643,7 @@ export function createEntryView(version: GameVersionId): EntryView {
           (vbfLoc && vbfLoc !== SOURCE_LANG
             ? !isBlankSourceRow(r.text?.[vbfLoc])
             : !isBlankSourceRow(r.text?.[SOURCE_LANG])) ||
-          (searchRowKey !== null && rowKey(r) === searchRowKey),
+          (searchRowKey !== null && rowMatchesLegacyKey(r, searchRowKey)),
       );
       patch({ rows });
     } catch (error) {
@@ -1107,7 +1114,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     openLinked: async (row, divergent = false) => {
       const entry = store.state.selectedEntry;
       if (!entry) return;
-      const link = store.state.refLinks[rowKey(row)];
+      const link = refLinkOf(store.state.refLinks, row);
       if (!link) {
         actions.openDialog(row);
         return;
@@ -1183,6 +1190,30 @@ export function createEntryView(version: GameVersionId): EntryView {
       const idx = store.state.rows.findIndex((r) => rowKey(r) === (row ? rowKey(row) : null));
       const next = store.state.rows[idx + (direction === 'next' ? 1 : -1)];
       if (next) patch({ translationRow: next });
+    },
+    promoteRow: () => {
+      const { translationRow: row, translationTarget: targetEntry } = store.state;
+      const entry = store.state.selectedEntry;
+      const owner =
+        targetEntry ??
+        (entry ? { kind: entry.kind, id: entry.id, source: entry.vbf?.root ?? '' } : null);
+      if (!row || !owner) return;
+      // Par da própria identidade gtk1 quando a row for v4 com src/dst; sem
+      // par o FFX tem um só slot editável e a promoção é recusada.
+      const { sourceLang, targetLang } = promoteLocalesOf(row, SOURCE_LANG);
+      if (
+        editDraft.promoteTranslation(
+          version,
+          owner.kind,
+          owner.id,
+          row,
+          sourceLang,
+          targetLang,
+          owner.source,
+        )
+      ) {
+        patch({ rows: [...store.state.rows] });
+      }
     },
     commitRow: (value, divergentChoice) => {
       const { translationRow: row, translationTarget: target, translationCopyRow } = store.state;

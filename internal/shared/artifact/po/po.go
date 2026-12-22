@@ -32,6 +32,7 @@ import (
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 	logging "ffresources/internal/shared/logging"
+	"ffresources/internal/shared/textkey"
 )
 
 // extensionPO é a extensão produzida pelo formatter PO.
@@ -45,6 +46,14 @@ const (
 	// refPrefix marca o comentário extraído com a referência de um idioma:
 	// "#. ref[sp]: texto".
 	refPrefix = "ref["
+)
+
+// Versões da gramática PO: a v4 (atual) carrega o gtk1 no `key` do JSON de
+// metadados, a v3 carregava a SourceKey legada, a v2 saía sem chave e a v1 é a
+// sem X-Format-Version (só leitura).
+const (
+	formatVersion = 4
+	keyVersion    = 3
 )
 
 // importMeta é o JSON de metadados que viaja no comentário "#. import:".
@@ -65,8 +74,9 @@ type importMeta struct {
 	// Hash é o hash do ORIGINAL (data/) no formato de artefato ("$"+hex).
 	// Vazio quando o original é em branco (linha sem hash).
 	Hash string `json:"hash"`
-	// Key é a chave estável do texto-fonte (hash do us + ocorrência), no
-	// formato v3. Ausente em artefatos v1/v2 — o import cai no posicional.
+	// Key é a identidade da row: gtk1 na v4, SourceKey (hash do us +
+	// ocorrência) na v3. Ausente em artefatos v1/v2 e no modo v2 atual —
+	// o import cai no posicional.
 	Key string `json:"key,omitempty"`
 }
 
@@ -128,6 +138,27 @@ func (f POFormatter) UnmarshalOptionsInfo(data []byte, opts formatters.Options) 
 	return c, info, nil
 }
 
+// declaredVersion é a X-Format-Version do cabeçalho (0 = sem declaração,
+// artefato v1).
+func declaredVersion(entries []poEntry) int {
+	for _, e := range entries {
+		if e.msgctxt != "" || e.msgid != "" {
+			continue
+		}
+		for line := range strings.SplitSeq(e.msgstr, "\n") {
+			name, field, found := strings.Cut(strings.TrimSpace(line), ": ")
+			if !found || name != "X-Format-Version" {
+				continue
+			}
+			if n, err := strconv.Atoi(strings.TrimSpace(field)); err == nil {
+				return n
+			}
+		}
+		return 0
+	}
+	return 0
+}
+
 func poHeaderInfo(value string) formatters.DocumentInfo {
 	info := formatters.DocumentInfo{}
 	source, target := "", ""
@@ -171,7 +202,11 @@ func (f POFormatter) marshal(c dto.Collection, opts formatters.Options) ([]byte,
 		entry := c[id]
 		rows := opts.SortedRows(entry.Rows)
 		for _, row := range rows {
-			if block := writeEntry(entry, id, row, refs, opts); block != "" {
+			block, err := writeEntry(entry, id, row, refs, opts)
+			if err != nil {
+				return nil, err
+			}
+			if block != "" {
 				blocks = append(blocks, block)
 			}
 		}
@@ -189,11 +224,14 @@ func (f POFormatter) marshal(c dto.Collection, opts formatters.Options) ([]byte,
 // ferramentas CAT leem como metadados do arquivo (o idioma alvo é o PT-BR —
 // a tradução vive no slot `us` do binário, como em todo o app).
 func writeHeader(b *strings.Builder, opts formatters.Options) {
-	// WriteVersion=2 grava o header v2 (só as ferramentas avulsas pedem;
-	// o resto grava sempre o v3).
-	version := 3
-	if opts.WriteVersion == 2 {
+	// Gramática explícita: Version2/Version3 mantêm as antigas (só as
+	// ferramentas avulsas pedem) e o default/VersionCurrent grava a v4.
+	version := formatVersion
+	switch opts.WriteVersion {
+	case formatters.Version2:
 		version = 2
+	case formatters.Version3:
+		version = keyVersion
 	}
 	b.WriteString("msgid \"\"\n")
 	b.WriteString("msgstr \"\"\n")
@@ -215,23 +253,32 @@ func writeHeader(b *strings.Builder, opts formatters.Options) {
 // dos outros idiomas, referência de arquivo, contexto e o par msgid/msgstr.
 // "" quando a row não tem nem original nem tradução (não vira entrada:
 // msgid/msgstr vazios são ruído no PO).
-func writeEntry(entry dto.FileEntry, id string, row dto.TextRow, refs []string, opts formatters.Options) string {
+func writeEntry(entry dto.FileEntry, id string, row dto.TextRow, refs []string, opts formatters.Options) (string, error) {
 	source := row.Source
 	if source == "" {
 		source = row.Text[opts.Source()]
 	}
 	target := row.Target
 	if source == "" && target == "" {
-		return ""
+		return "", nil
 	}
 
 	entryID := entryName(entry, id)
 	index := row.Index
-	// A chave estável só existe na gramática v3; na v2 o meta sai sem
-	// Key e o import cai no posicional, como nos artefatos v2 antigos.
-	rowKey := row.Key
-	if opts.WriteVersion == 2 {
+	// v4: gtk1 na chave; v3: SourceKey legada; v2: sem chave (o import cai
+	// no posicional, como nos artefatos v2 antigos).
+	rowKey := ""
+	switch opts.WriteVersion {
+	case formatters.Version2:
 		rowKey = ""
+	case formatters.Version3:
+		rowKey = row.Key
+	default:
+		key, err := formatters.KeyForRow(entry, row, formatters.RowAnchorLocale(row, opts), opts)
+		if err != nil {
+			return "", err
+		}
+		rowKey = key
 	}
 	meta := importMeta{
 		File:  entry.Metadata.Key,
@@ -262,7 +309,7 @@ func writeEntry(entry dto.FileEntry, id string, row dto.TextRow, refs []string, 
 	b.WriteString("msgctxt \"" + escapePO(contextOf(entryID, row)) + "\"\n")
 	b.WriteString("msgid \"" + escapePO(source) + "\"\n")
 	b.WriteString("msgstr \"" + escapePO(target) + "\"\n")
-	return b.String()
+	return b.String(), nil
 }
 
 // entryName resolve o id da entrada (metadata.ID; a chave da Collection é o
@@ -553,6 +600,7 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 	if err != nil {
 		return nil, err
 	}
+	version := declaredVersion(entries)
 
 	collection := make(dto.Collection)
 	for _, e := range entries {
@@ -565,6 +613,13 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 		row, id, key, ok := e.toRow(opts)
 		if !ok {
 			continue
+		}
+		// v4: a chave declarada é gtk1; v3 e anteriores voltam intactas,
+		// sem nenhuma reinterpretação.
+		if version >= formatVersion && row.Key != "" {
+			if _, err := textkey.Parse(row.Key); err != nil {
+				return nil, fmt.Errorf("po: chave da row %s[%d] não é gtk1 (v4): %w", id, row.Index, err)
+			}
 		}
 		entry, exists := collection[id]
 		if !exists {

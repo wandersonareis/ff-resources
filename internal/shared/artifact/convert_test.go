@@ -11,10 +11,11 @@ import (
 	_ "ffresources/internal/shared/artifact/po"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
+	"ffresources/internal/shared/textkey"
 	"ffresources/testdata/ffx/tempdir"
 )
 
-// writeSampleArtifact grava o sample como JSON v3 (a escrita atual) e
+// writeSampleArtifact grava o sample como JSON v4 (a escrita atual) e
 // devolve o caminho — ponto de partida dos testes de conversão.
 func writeSampleArtifact(t *testing.T, dir string) string {
 	t.Helper()
@@ -46,7 +47,7 @@ func TestConvertJSONToCSVPlanAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe: %v", err)
 	}
-	if plan.FromFormat != "json" || plan.FromVersion != 3 || plan.ToFormat != "csv" || plan.ToVersion != 3 {
+	if plan.FromFormat != "json" || plan.FromVersion != 4 || plan.ToFormat != "csv" || plan.ToVersion != 4 {
 		t.Fatalf("versões do plano: %+v", plan)
 	}
 	if plan.Entries != 1 || plan.Rows != 2 {
@@ -58,8 +59,9 @@ func TestConvertJSONToCSVPlanAndRoundTrip(t *testing.T) {
 	if filepath.Ext(plan.Output) != ".csv" || plan.Overwritten {
 		t.Fatalf("destino: %+v", plan)
 	}
-	if !hasWarning(plan, "sem chave estável") {
-		t.Fatalf("esperado aviso de rows sem chave: %v", plan.Warnings)
+	// A origem já é v4: todas as rows têm gtk1, sem aviso de upgrade.
+	if hasWarning(plan, "sem gtk1") {
+		t.Fatalf("não esperado aviso de gtk1 para origem v4: %v", plan.Warnings)
 	}
 
 	res, err := formatters.ConvertFile(src, "csv", formatters.DefaultOptions(), false)
@@ -120,14 +122,14 @@ func TestConvertLegacySameFormatUpgradesInPlace(t *testing.T) {
 	if res.Plan.Output != src || res.Plan.FromVersion != 1 {
 		t.Fatalf("plano: %+v", res.Plan)
 	}
-	if !hasWarning(res.Plan, "regravada como v3 (origem v1)") {
+	if !hasWarning(res.Plan, "regravada como v4 (origem v1)") {
 		t.Fatalf("esperado aviso de upgrade: %v", res.Plan.Warnings)
 	}
 	raw, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"format_version": 3`) {
+	if !strings.Contains(string(raw), `"format_version": 4`) {
 		t.Fatalf("v1 deveria virar v3 no mesmo arquivo: %.200s", raw)
 	}
 }
@@ -195,7 +197,7 @@ func TestConvertLegacyV1JSON(t *testing.T) {
 	}
 }
 
-func TestConvertStringsV2ToV3InPlace(t *testing.T) {
+func TestConvertStringsV2ToV4InPlace(t *testing.T) {
 	dir := tempdir.TempDir(t)
 	src := filepath.Join(dir, "ev001.strings")
 	// Artefato .strings v2 escrito à mão: header version=2 com par
@@ -218,7 +220,7 @@ func TestConvertStringsV2ToV3InPlace(t *testing.T) {
 	if plan.Output != src || !plan.Overwritten {
 		t.Fatalf("upgrade no lugar deveria mirar o próprio arquivo: %+v", plan)
 	}
-	if !hasWarning(plan, "regravada como v3 (origem v2)") {
+	if !hasWarning(plan, "regravada como v4 (origem v2)") {
 		t.Fatalf("esperado aviso de upgrade: %v", plan.Warnings)
 	}
 	if _, err := formatters.ConvertFile(src, "strings", formatters.DefaultOptions(), false); !errors.Is(err, formatters.ErrConvertOutputExists) {
@@ -232,8 +234,8 @@ func TestConvertStringsV2ToV3InPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "version=3") {
-		t.Fatalf("arquivo deveria ter virado v3 no lugar:\n%.300s", out)
+	if !strings.Contains(string(out), "version=4") {
+		t.Fatalf("arquivo deveria ter virado v4 no lugar:\n%.300s", out)
 	}
 }
 
@@ -284,7 +286,7 @@ func writePOV1(t *testing.T, path string) {
 	}
 }
 
-func TestConvertPOV1ToV3InPlace(t *testing.T) {
+func TestConvertPOV1ToV4InPlace(t *testing.T) {
 	dir := tempdir.TempDir(t)
 	src := filepath.Join(dir, "battletext.po")
 	writePOV1(t, src)
@@ -300,7 +302,7 @@ func TestConvertPOV1ToV3InPlace(t *testing.T) {
 	if plan.Output != src || !plan.Overwritten {
 		t.Fatalf("destino deveria ser o próprio .po: %+v", plan)
 	}
-	if !hasWarning(plan, "regravada como v3 (origem v1)") {
+	if !hasWarning(plan, "regravada como v4 (origem v1)") {
 		t.Fatalf("esperado aviso de upgrade: %v", plan.Warnings)
 	}
 
@@ -315,7 +317,7 @@ func TestConvertPOV1ToV3InPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "X-Format-Version: 3") {
+	if !strings.Contains(string(out), "X-Format-Version: 4") {
 		t.Fatalf("arquivo deveria ter virado PO v3 no lugar:\n%.300s", out)
 	}
 }
@@ -347,8 +349,8 @@ func TestConvertCanonicalNameAddsPairAndPlatform(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "X-Format-Version: 3") {
-		t.Fatalf("destino canônico deveria ser PO v3:\n%.300s", out)
+	if !strings.Contains(string(out), "X-Format-Version: 4") {
+		t.Fatalf("destino canônico deveria ser PO v4:\n%.300s", out)
 	}
 	// O legado fica intacto ao lado do canônico.
 	legacy, _ := os.ReadFile(src)
@@ -471,8 +473,8 @@ func writeV1JSONBatch(t *testing.T, path, text string) {
 	}
 }
 
-// writeV3CSVBatch grava um CSV v3 (escrita atual) com um texto us.
-func writeV3CSVBatch(t *testing.T, path, text string) {
+// writeCSVBatch grava um CSV v4 (escrita atual) com um texto us.
+func writeCSVBatch(t *testing.T, path, text string) {
 	t.Helper()
 	f, ok := formatters.Get("csv")
 	if !ok {
@@ -488,7 +490,7 @@ func writeV3CSVBatch(t *testing.T, path, text string) {
 	}
 	c["ev"] = dto.FileEntry{Metadata: c["ev"].Metadata.WithRowCount(1), Rows: c["ev"].Rows}
 	if _, err := formatters.NewWriter(f, c, path, formatters.DefaultOptions()).Write(); err != nil {
-		t.Fatalf("write csv v3: %v", err)
+		t.Fatalf("write csv: %v", err)
 	}
 }
 
@@ -522,7 +524,7 @@ func TestConvertBatchIdenticalContentDifferentFormatsDedupes(t *testing.T) {
 	js := filepath.Join(dir, "dup.json")
 	cs := filepath.Join(dir, "dup.csv")
 	writeV1JSONBatch(t, js, "Hello")
-	writeV3CSVBatch(t, cs, "Hello")
+	writeCSVBatch(t, cs, "Hello")
 
 	plan, err := formatters.ProbeConvertBatch([]string{js, cs}, "po", formatters.DefaultOptions())
 	if err != nil {
@@ -563,7 +565,7 @@ func TestConvertBatchConflictBlocksGroupOnly(t *testing.T) {
 	cs := filepath.Join(dir, "dup.csv")
 	solo := filepath.Join(dir, "solo.json")
 	writeV1JSONBatch(t, js, "Hello")
-	writeV3CSVBatch(t, cs, "Different")
+	writeCSVBatch(t, cs, "Different")
 	writeV1JSONBatch(t, solo, "Solo")
 
 	res, err := formatters.ConvertBatch([]string{js, cs, solo}, "po", formatters.DefaultOptions(), false)
@@ -610,8 +612,8 @@ func TestConvertBatchBlockedCurrentAndUpgradesLegacy(t *testing.T) {
 		t.Fatal("arquivo bloqueado foi alterado")
 	}
 	raw, _ = os.ReadFile(legacy)
-	if !strings.Contains(string(raw), `"format_version": 3`) {
-		t.Fatalf("legado deveria ter virado v3: %.200s", raw)
+	if !strings.Contains(string(raw), `"format_version": 4`) {
+		t.Fatalf("legado deveria ter virado v4: %.200s", raw)
 	}
 }
 
@@ -620,7 +622,7 @@ func TestConvertBatchDestAlreadyIdenticalSkips(t *testing.T) {
 	src := filepath.Join(dir, "src.json")
 	dst := filepath.Join(dir, "src.csv")
 	writeV1JSONBatch(t, src, "Hello")
-	writeV3CSVBatch(t, dst, "Hello")
+	writeCSVBatch(t, dst, "Hello")
 	before, _ := os.ReadFile(dst)
 
 	plan, err := formatters.ProbeConvertBatch([]string{src}, "csv", formatters.DefaultOptions())
@@ -650,7 +652,7 @@ func TestConvertBatchDestDifferentNeedsOverwrite(t *testing.T) {
 	src := filepath.Join(dir, "src.json")
 	dst := filepath.Join(dir, "src.csv")
 	writeV1JSONBatch(t, src, "Hello")
-	writeV3CSVBatch(t, dst, "Different")
+	writeCSVBatch(t, dst, "Different")
 	before, _ := os.ReadFile(dst)
 
 	res, err := formatters.ConvertBatch([]string{src}, "csv", formatters.DefaultOptions(), false)
@@ -673,5 +675,147 @@ func TestConvertBatchDestDifferentNeedsOverwrite(t *testing.T) {
 	it, _ = batchItem(res.Items, src)
 	if it.Status != formatters.ConvertItemConverted {
 		t.Fatalf("com confirmação deveria converter: %+v", it)
+	}
+}
+
+// --- v4 ---
+
+// v4SampleKey monta uma chave gtk1 válida para os testes de conversão.
+func v4SampleKey(t *testing.T, locale, path string, order uint64) string {
+	t.Helper()
+	k := textkey.Key{
+		Title: "FFX", Version: "ffx", Platform: "steam",
+		Locale: textkey.CanonicalLocale(locale),
+		Path:   path, Order: order,
+		XXH64: hash.Sum64Hex("Hello"),
+	}
+	if err := k.Validate(); err != nil {
+		t.Fatalf("chave do fixture: %v", err)
+	}
+	return k.String()
+}
+
+// v3 com SourceKey converte para v4 no mesmo formato: a chave antiga
+// desaparece e a nova é gtk1.
+func TestConvertV3ToV4DropsSourceKey(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	src := filepath.Join(dir, "events.json")
+	legacyKey := "0a75a91375b27d44#1|azit0000"
+	c := dto.Collection{
+		"azit0000": {
+			Metadata: dto.Metadata{Key: "ffx/event/ev001.bin", ID: "azit0000"},
+			Rows: []dto.TextRow{{
+				Index: 0, Key: legacyKey,
+				Text: map[string]string{"us": "Hello"},
+				Hash: map[string]string{"us": hash.Sum64Hex("Hello")},
+			}},
+		},
+	}
+	f, _ := formatters.Get("json")
+	v3opts := formatters.DefaultOptions()
+	v3opts.WriteVersion = formatters.Version3
+	if _, err := formatters.NewWriter(f, c, src, v3opts).Write(); err != nil {
+		t.Fatalf("write v3: %v", err)
+	}
+
+	plan, err := formatters.ProbeConvertFile(src, "json", formatters.DefaultOptions())
+	if err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	if plan.FromVersion != 3 || plan.ToVersion != 4 {
+		t.Fatalf("plano: %+v", plan)
+	}
+	if _, err := formatters.ConvertFile(src, "json", formatters.DefaultOptions(), true); err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), legacyKey) {
+		t.Fatalf("SourceKey antiga não pode sobreviver na v4:\n%s", raw)
+	}
+	if !strings.Contains(string(raw), `"format_version": 4`) || !strings.Contains(string(raw), "gtk1|") {
+		t.Fatalf("saída deveria ser v4 com gtk1:\n%s", raw)
+	}
+	back, err := formatters.NewReader(f, src).Read()
+	if err != nil {
+		t.Fatalf("read v4: %v", err)
+	}
+	if _, err := textkey.Parse(back["azit0000"].Rows[0].Key); err != nil {
+		t.Fatalf("chave relida não é gtk1: %q (%v)", back["azit0000"].Rows[0].Key, err)
+	}
+}
+
+// O hook Options.RowKey decide a chave na conversão de origem legada.
+func TestConvertV1ToV4WithRowKeyHook(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	src := filepath.Join(dir, "legacy.json")
+	writeV1JSONBatch(t, src, "Hello")
+	custom := v4SampleKey(t, "us", "custom/hook.bin", 9)
+	opts := formatters.DefaultOptions()
+	opts.App = "FFX"
+	opts.Version = "ffx"
+	opts.RowKey = func(dto.FileEntry, dto.TextRow, string) (string, error) { return custom, nil }
+
+	plan, err := formatters.ProbeConvertFile(src, "json", opts)
+	if err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	if !hasWarning(plan, "hook RowKey do app") {
+		t.Fatalf("esperado aviso do hook: %v", plan.Warnings)
+	}
+	if _, err := formatters.ConvertFile(src, "json", opts, true); err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	raw, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"key": "`+custom+`"`) {
+		t.Fatalf("hook não aplicado:\n%s", raw)
+	}
+}
+
+// Formato DIFERENTE da origem mantém a política: a escrita é sempre a v4,
+// qualquer que seja a versão lida.
+func TestConvertV3JSONToCSVWritesV4(t *testing.T) {
+	dir := tempdir.TempDir(t)
+	src := filepath.Join(dir, "events.json")
+	writeV3JSONFile(t, src)
+	res, err := formatters.ConvertFile(src, "csv", formatters.DefaultOptions(), false)
+	if err != nil {
+		t.Fatalf("convert: %v", err)
+	}
+	if res.Plan.FromVersion != 3 || res.Plan.ToVersion != 4 {
+		t.Fatalf("plano: %+v", res.Plan)
+	}
+	raw, err := os.ReadFile(res.Plan.Output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(raw), "key,text,divergent") {
+		t.Fatalf("CSV de destino deveria ser v4:\n%.200s", raw)
+	}
+}
+
+// writeV3JSONFile grava um JSON v3 com uma row e SourceKey.
+func writeV3JSONFile(t *testing.T, path string) {
+	t.Helper()
+	f, _ := formatters.Get("json")
+	c := dto.Collection{
+		"ev": {
+			Metadata: dto.Metadata{Key: "ffx/event/ev001.bin", ID: "ev"},
+			Rows: []dto.TextRow{{
+				Index: 0, Key: "0a75a91375b27d44#0|ev",
+				Text: map[string]string{"us": "Hello"},
+				Hash: map[string]string{"us": hash.Sum64Hex("Hello")},
+			}},
+		},
+	}
+	opts := formatters.DefaultOptions()
+	opts.WriteVersion = formatters.Version3
+	if _, err := formatters.NewWriter(f, c, path, opts).Write(); err != nil {
+		t.Fatalf("write v3: %v", err)
 	}
 }

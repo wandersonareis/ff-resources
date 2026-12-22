@@ -27,7 +27,7 @@ import (
 
 // marshalV2Literal grava a fixture na gramática v2 com texto literal
 // (sem dedup): é a gramática com refs "$hash" que o dedupe colapsa —
-// a v3 é literal por desenho, então as expectativas de ref dos testes
+// a v4 é literal por desenho, então as expectativas de ref dos testes
 // de dedupe usam entradas v2 (e conferem a política "manter versão").
 func marshalV2Literal(t *testing.T, c dto.Collection) []byte {
 	t.Helper()
@@ -745,11 +745,11 @@ func TestDedupeV1ForcedUpgrade(t *testing.T) {
 	if out.Status != appcore.StatusWritten && out.Status != appcore.StatusOverwritten {
 		t.Fatalf("status = %v (%s)", out.Status, out.Reason)
 	}
-	if out.FromVersion != 1 || out.ToVersion != 3 {
-		t.Fatalf("versões v1: %d -> %d, want 1 -> 3 forçado", out.FromVersion, out.ToVersion)
+	if out.FromVersion != 1 || out.ToVersion != 4 {
+		t.Fatalf("versões v1: %d -> %d, want 1 -> 4 forçado", out.FromVersion, out.ToVersion)
 	}
-	if v := detectedVersion(t, out.Output); v != 3 {
-		t.Fatalf("saída v1 detectada v%d, want v3", v)
+	if v := detectedVersion(t, out.Output); v != 4 {
+		t.Fatalf("saída v1 detectada v%d, want v4", v)
 	}
 }
 

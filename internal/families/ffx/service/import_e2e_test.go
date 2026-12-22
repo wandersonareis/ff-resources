@@ -8,6 +8,7 @@ import (
 
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
+	formatters "ffresources/internal/shared/artifact"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	strfmt "ffresources/internal/shared/artifact/strings"
 	"ffresources/internal/shared/dto"
@@ -100,6 +101,9 @@ func TestImportE2ESwappedOrder(t *testing.T) {
 	}
 
 	summary := importE2EPrepare(t, out, "swapped.json")
+	if summary.FormatVersion != 4 {
+		t.Fatalf("format_version=%d, queria 4 (artefato v4/gtk1)", summary.FormatVersion)
+	}
 	if len(summary.Errors) != 0 {
 		t.Fatalf("erros no resumo: %v", summary.Errors)
 	}
@@ -275,16 +279,13 @@ func TestImportE2EUnknownEntryDoesNotBlockBatch(t *testing.T) {
 	good := catArtifact(raw)["zev001"]
 	good.Rows[0].Target = "Frase traduzida"
 
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{
+	out := marshalLegacyV3(t, dto.Collection{
 		"zev001": good,
 		"zz_inexistente": dto.FileEntry{
 			Metadata: dto.Metadata{Key: "ffx-2/event/zz/zzinexistente.bin", ID: "zz_inexistente"},
 			Rows:     []dto.TextRow{hEditRow(0, "", "Texto solto", "Texto solto")},
 		},
 	})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
 	impPath := filepath.Join(tempdir.TempDir(t), "unknown-plus-good.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
@@ -330,10 +331,7 @@ func TestImportE2EOverLimitEntrySkipped(t *testing.T) {
 	big := catArtifact(raw)["zevbig"]
 	big.Rows[0].Target = strings.Repeat("A", 70000)
 
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": good, "zevbig": big})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalLegacyV3(t, dto.Collection{"zev001": good, "zevbig": big})
 	impPath := filepath.Join(tempdir.TempDir(t), "overlimit.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
@@ -372,6 +370,20 @@ func TestImportE2EOverLimitEntrySkipped(t *testing.T) {
 
 func contains(s, sub string) bool {
 	return len(s) >= len(sub) && (s == sub || indexOf(s, sub) >= 0)
+}
+
+// marshalLegacyV3 grava o artefato na gramática v3 (SourceKey), que o import
+// continua aceitando: os casos de mecânica de entrada (entrada inexistente,
+// estouro de capacidade, row pulada) não dependem da identidade gtk1 da v4.
+func marshalLegacyV3(t *testing.T, c dto.Collection) []byte {
+	t.Helper()
+	opts := common.ArtifactOptions(nil)
+	opts.WriteVersion = formatters.Version3
+	out, err := jsonfmt.JSONFormatter{}.MarshalOptions(c, opts)
+	if err != nil {
+		t.Fatalf("marshal v3: %v", err)
+	}
+	return out
 }
 
 func indexOf(s, sub string) int {
@@ -428,10 +440,7 @@ func TestImportE2ESkippedRowsInSummary(t *testing.T) {
 		hEditRow(0, "", "Primeira frase do evento", "Primeira traduzida"),
 		hEditRow(99, "", "Frase que não existe mais", "Tradução órfã"),
 	}
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalLegacyV3(t, dto.Collection{"zev001": entry})
 
 	impPath := filepath.Join(tempdir.TempDir(t), "skipped.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
@@ -442,6 +451,9 @@ func TestImportE2ESkippedRowsInSummary(t *testing.T) {
 		t.Fatalf("preview: %v", err)
 	}
 
+	if summary.FormatVersion != 3 {
+		t.Fatalf("format_version=%d, queria 3 (artefato v3/SourceKey)", summary.FormatVersion)
+	}
 	if len(summary.Errors) != 0 || len(summary.Warnings) != 0 {
 		t.Fatalf("rows puladas não são erro nem aviso: %v / %v", summary.Errors, summary.Warnings)
 	}

@@ -156,3 +156,56 @@ func withRowKey(rec []string, key string, withKey bool) []string {
 	}
 	return append(rec, key)
 }
+
+// BuildV4 devolve as linhas de DADOS da gramática v4: uma por (row, idioma),
+// com a chave gtk1 daquele idioma e o texto LITERAL (sem dedup "$hash" — o
+// gtk1 já carrega o hash). A ordem por row é a da v3: idiomas de jogo em ordem
+// alfabética (o fonte incluído quando tem texto) e o alvo por último. A linha
+// do fonte só sai com texto; sem fonte, a do alvo carrega a chave do alvo.
+func BuildV4(c dto.Collection, opts formatters.Options) ([][]string, error) {
+	out := make([][]string, 0)
+	for _, k := range c.SortedKeys() {
+		entry := c[k]
+		for _, row := range opts.SortedRows(entry.Rows) {
+			source := row.Text[opts.Source()]
+			if source == "" {
+				source = row.Source
+			}
+			langs := rowLangsV2(row, opts)
+			if source != "" {
+				langs = append(langs, opts.Source())
+				sort.Strings(langs)
+			}
+			for _, lang := range langs {
+				text := row.Text[lang]
+				if lang == opts.Source() {
+					text = source
+				}
+				if text == "" {
+					continue
+				}
+				key, err := formatters.KeyForRow(entry, row, lang, opts)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, []string{key, text, boolText(row.Divergent)})
+			}
+			if row.Target != "" && opts.Target() != opts.Source() {
+				key, err := formatters.KeyForRow(entry, row, opts.Target(), opts)
+				if err != nil {
+					return nil, err
+				}
+				out = append(out, []string{key, row.Target, boolText(row.Divergent)})
+			}
+		}
+	}
+	return out, nil
+}
+
+// boolText é o "true"/"false" das colunas booleanas.
+func boolText(v bool) string {
+	if v {
+		return "true"
+	}
+	return "false"
+}

@@ -1,0 +1,1341 @@
+{
+  "keyPrefix": "gtk1",
+  "platformDedupeVersion": 1,
+  "contentDedupeVersion": 2,
+  "isolation": {
+    "worktree": "F:\\ff-resources-wt\\generic-text-key",
+    "branch": "feat/generic-text-key",
+    "reason": "o pacote internal/shared/textkey ainda não está commitado"
+  },
+  "games": [
+    {
+      "title": "FFX",
+      "origin": "steam",
+      "platforms": [
+        {
+          "platform": "steam",
+          "label": "steam",
+          "origin": true,
+          "lines": 657709,
+          "dedupedKeys": 657645,
+          "specificEntries": 16308,
+          "uniqueHashes": 339290,
+          "dictionary": {
+            "keys": 657645,
+            "pool": 354494
+          }
+        },
+        {
+          "platform": "ps3",
+          "label": "ps3",
+          "origin": false,
+          "lines": 498736,
+          "dedupedKeys": 498692,
+          "specificEntries": 9320,
+          "uniqueHashes": 257842,
+          "dictionary": {
+            "keys": 498692,
+            "pool": 269059
+          }
+        },
+        {
+          "platform": "ps4",
+          "label": "ps4",
+          "origin": false,
+          "lines": 477663,
+          "dedupedKeys": 477616,
+          "specificEntries": 636,
+          "uniqueHashes": 245536,
+          "dictionary": {
+            "keys": 477616,
+            "pool": 255304
+          }
+        },
+        {
+          "platform": "nsw",
+          "label": "nsw",
+          "origin": false,
+          "lines": 515404,
+          "dedupedKeys": 515340,
+          "specificEntries": 5167,
+          "uniqueHashes": 329244,
+          "dictionary": {
+            "keys": 515340,
+            "pool": 340032
+          }
+        }
+      ],
+      "units": [
+        {
+          "unit": "ffx",
+          "lines": {
+            "nsw": 241196,
+            "ps3": 255624,
+            "ps4": 191868,
+            "steam": 259003
+          },
+          "dedupedKeys": {
+            "nsw": 241184,
+            "ps3": 255612,
+            "ps4": 191860,
+            "steam": 258991
+          },
+          "pairs": [
+            {
+              "origin": "steam",
+              "complement": "ps3",
+              "portable": 141467,
+              "originOnly": 3259,
+              "complementOnly": 681,
+              "originUnique": 144726,
+              "complementUnique": 142148,
+              "percentOrigin": 97.75,
+              "percentComplement": 99.52,
+              "portableHashes": 137097,
+              "originOnlyHashes": 2461,
+              "complementOnlyHashes": 656,
+              "divergentIdentities": 12343
+            },
+            {
+              "origin": "steam",
+              "complement": "ps4",
+              "portable": 104746,
+              "originOnly": 39980,
+              "complementOnly": 73,
+              "originUnique": 144726,
+              "complementUnique": 104819,
+              "percentOrigin": 72.38,
+              "percentComplement": 99.93,
+              "portableHashes": 101474,
+              "originOnlyHashes": 38696,
+              "complementOnlyHashes": 71,
+              "divergentIdentities": 237
+            },
+            {
+              "origin": "steam",
+              "complement": "nsw",
+              "portable": 141196,
+              "originOnly": 3530,
+              "complementOnly": 1619,
+              "originUnique": 144726,
+              "complementUnique": 142815,
+              "percentOrigin": 97.56,
+              "percentComplement": 98.87,
+              "portableHashes": 136348,
+              "originOnlyHashes": 3360,
+              "complementOnlyHashes": 1605,
+              "divergentIdentities": 3973
+            }
+          ],
+          "specifics": {
+            "nsw": 1765,
+            "ps3": 1494,
+            "ps4": 112,
+            "steam": 100
+          },
+          "divergence": {
+            "total": 18572,
+            "withinPlatform": 1288,
+            "byPair": {
+              "ps3→nsw": 13188,
+              "ps3→ps4": 10707,
+              "ps4→nsw": 332,
+              "steam→nsw": 3973,
+              "steam→ps3": 12343,
+              "steam→ps4": 237
+            }
+          },
+          "content": {
+            "entries": 947647,
+            "literals": 147019,
+            "refs": 800628,
+            "poolEntries": 147019,
+            "reduction": 0.84,
+            "scopes": [
+              {
+                "title": "FFX",
+                "version": "ffx",
+                "part": "",
+                "entries": 947647,
+                "literals": 147019,
+                "refs": 800628,
+                "pool": 147019
+              }
+            ]
+          },
+          "canonical": 144637,
+          "aliases": 799539
+        },
+        {
+          "unit": "ffx2",
+          "lines": {
+            "nsw": 265628,
+            "ps3": 235542,
+            "ps4": 277279,
+            "steam": 374924
+          },
+          "dedupedKeys": {
+            "nsw": 265576,
+            "ps3": 235510,
+            "ps4": 277240,
+            "steam": 374872
+          },
+          "pairs": [
+            {
+              "origin": "steam",
+              "complement": "ps3",
+              "portable": 125264,
+              "originOnly": 82828,
+              "complementOnly": 4570,
+              "originUnique": 208092,
+              "complementUnique": 129834,
+              "percentOrigin": 60.2,
+              "percentComplement": 96.48,
+              "portableHashes": 118338,
+              "originOnlyHashes": 80364,
+              "complementOnlyHashes": 4544,
+              "divergentIdentities": 13270
+            },
+            {
+              "origin": "steam",
+              "complement": "ps4",
+              "portable": 153041,
+              "originOnly": 55051,
+              "complementOnly": 356,
+              "originUnique": 208092,
+              "complementUnique": 153397,
+              "percentOrigin": 73.54,
+              "percentComplement": 99.77,
+              "portableHashes": 146461,
+              "originOnlyHashes": 52704,
+              "complementOnlyHashes": 356,
+              "divergentIdentities": 513
+            },
+            {
+              "origin": "steam",
+              "complement": "nsw",
+              "portable": 198510,
+              "originOnly": 9582,
+              "complementOnly": 2795,
+              "originUnique": 208092,
+              "complementUnique": 201305,
+              "percentOrigin": 95.4,
+              "percentComplement": 98.61,
+              "portableHashes": 191298,
+              "originOnlyHashes": 7658,
+              "complementOnlyHashes": 2780,
+              "divergentIdentities": 13812
+            }
+          ],
+          "specifics": {
+            "nsw": 3364,
+            "ps3": 7750,
+            "ps4": 518,
+            "steam": 3361
+          },
+          "divergence": {
+            "total": 33237,
+            "withinPlatform": 2464,
+            "byPair": {
+              "ps3→nsw": 12288,
+              "ps3→ps4": 18091,
+              "ps4→nsw": 1638,
+              "steam→nsw": 13812,
+              "steam→ps3": 13270,
+              "steam→ps4": 513
+            }
+          },
+          "content": {
+            "entries": 1153198,
+            "literals": 215147,
+            "refs": 938051,
+            "poolEntries": 215147,
+            "reduction": 0.81,
+            "scopes": [
+              {
+                "title": "FFX",
+                "version": "ffx2",
+                "part": "",
+                "entries": 1153198,
+                "literals": 215147,
+                "refs": 938051,
+                "pool": 215147
+              }
+            ]
+          },
+          "canonical": 205224,
+          "aliases": 932981
+        },
+        {
+          "unit": "lastmiss",
+          "lines": {
+            "nsw": 7240,
+            "ps3": 6230,
+            "ps4": 7512,
+            "steam": 22442
+          },
+          "dedupedKeys": {
+            "nsw": 7240,
+            "ps3": 6230,
+            "ps4": 7512,
+            "steam": 22442
+          },
+          "pairs": [
+            {
+              "origin": "steam",
+              "complement": "ps3",
+              "portable": 4549,
+              "originOnly": 13041,
+              "complementOnly": 43,
+              "originUnique": 17590,
+              "complementUnique": 4592,
+              "percentOrigin": 25.86,
+              "percentComplement": 99.06,
+              "portableHashes": 3697,
+              "originOnlyHashes": 11537,
+              "complementOnlyHashes": 43,
+              "divergentIdentities": 235
+            },
+            {
+              "origin": "steam",
+              "complement": "ps4",
+              "portable": 5515,
+              "originOnly": 12075,
+              "complementOnly": 6,
+              "originUnique": 17590,
+              "complementUnique": 5521,
+              "percentOrigin": 31.35,
+              "percentComplement": 99.89,
+              "portableHashes": 4649,
+              "originOnlyHashes": 10632,
+              "complementOnlyHashes": 6,
+              "divergentIdentities": 6
+            },
+            {
+              "origin": "steam",
+              "complement": "nsw",
+              "portable": 5728,
+              "originOnly": 11862,
+              "complementOnly": 32,
+              "originUnique": 17590,
+              "complementUnique": 5760,
+              "percentOrigin": 32.56,
+              "percentComplement": 99.44,
+              "portableHashes": 5440,
+              "originOnlyHashes": 9775,
+              "complementOnlyHashes": 32,
+              "divergentIdentities": 36
+            }
+          ],
+          "specifics": {
+            "nsw": 33,
+            "ps3": 55,
+            "ps4": 6,
+            "steam": 12847
+          },
+          "divergence": {
+            "total": 266,
+            "withinPlatform": 0,
+            "byPair": {
+              "ps3→nsw": 227,
+              "ps3→ps4": 230,
+              "ps4→nsw": 17,
+              "steam→nsw": 36,
+              "steam→ps3": 235,
+              "steam→ps4": 6
+            }
+          },
+          "content": {
+            "entries": 43424,
+            "literals": 17666,
+            "refs": 25758,
+            "poolEntries": 17666,
+            "reduction": 0.59,
+            "scopes": [
+              {
+                "title": "FFX",
+                "version": "lastmiss",
+                "part": "",
+                "entries": 43424,
+                "literals": 17666,
+                "refs": 25758,
+                "pool": 17666
+              }
+            ]
+          },
+          "canonical": 6920,
+          "aliases": 23563
+        },
+        {
+          "unit": "eternalcalm",
+          "lines": {
+            "nsw": 1340,
+            "ps3": 1340,
+            "ps4": 1004,
+            "steam": 1340
+          },
+          "dedupedKeys": {
+            "nsw": 1340,
+            "ps3": 1340,
+            "ps4": 1004,
+            "steam": 1340
+          },
+          "pairs": [
+            {
+              "origin": "steam",
+              "complement": "ps3",
+              "portable": 1172,
+              "originOnly": 14,
+              "complementOnly": 14,
+              "originUnique": 1186,
+              "complementUnique": 1186,
+              "percentOrigin": 98.82,
+              "percentComplement": 98.82,
+              "portableHashes": 1158,
+              "originOnlyHashes": 14,
+              "complementOnlyHashes": 14,
+              "divergentIdentities": 21
+            },
+            {
+              "origin": "steam",
+              "complement": "ps4",
+              "portable": 883,
+              "originOnly": 303,
+              "complementOnly": 0,
+              "originUnique": 1186,
+              "complementUnique": 883,
+              "percentOrigin": 74.45,
+              "percentComplement": 100,
+              "portableHashes": 871,
+              "originOnlyHashes": 302,
+              "complementOnlyHashes": 0,
+              "divergentIdentities": 0
+            },
+            {
+              "origin": "steam",
+              "complement": "nsw",
+              "portable": 1181,
+              "originOnly": 5,
+              "complementOnly": 5,
+              "originUnique": 1186,
+              "complementUnique": 1186,
+              "percentOrigin": 99.58,
+              "percentComplement": 99.58,
+              "portableHashes": 1167,
+              "originOnlyHashes": 5,
+              "complementOnlyHashes": 5,
+              "divergentIdentities": 5
+            }
+          ],
+          "specifics": {
+            "nsw": 5,
+            "ps3": 21
+          },
+          "divergence": {
+            "total": 26,
+            "withinPlatform": 0,
+            "byPair": {
+              "ps3→nsw": 26,
+              "ps3→ps4": 21,
+              "steam→nsw": 5,
+              "steam→ps3": 21
+            }
+          },
+          "content": {
+            "entries": 5024,
+            "literals": 1205,
+            "refs": 3819,
+            "poolEntries": 1205,
+            "reduction": 0.76,
+            "scopes": [
+              {
+                "title": "FFX",
+                "version": "eternalcalm",
+                "part": "",
+                "entries": 5024,
+                "literals": 1205,
+                "refs": 3819,
+                "pool": 1205
+              }
+            ]
+          },
+          "canonical": 1186,
+          "aliases": 3812
+        }
+      ],
+      "pairs": [
+        {
+          "origin": "steam",
+          "complement": "ps3",
+          "portable": 272452,
+          "originOnly": 99142,
+          "complementOnly": 5308,
+          "originUnique": 371594,
+          "complementUnique": 277760,
+          "percentOrigin": 73.32,
+          "percentComplement": 98.09,
+          "portableHashes": 260290,
+          "originOnlyHashes": 94376,
+          "complementOnlyHashes": 5257,
+          "divergentIdentities": 25869
+        },
+        {
+          "origin": "steam",
+          "complement": "ps4",
+          "portable": 264185,
+          "originOnly": 107409,
+          "complementOnly": 435,
+          "originUnique": 371594,
+          "complementUnique": 264620,
+          "percentOrigin": 71.1,
+          "percentComplement": 99.84,
+          "portableHashes": 253455,
+          "originOnlyHashes": 102334,
+          "complementOnlyHashes": 433,
+          "divergentIdentities": 756
+        },
+        {
+          "origin": "steam",
+          "complement": "nsw",
+          "portable": 346615,
+          "originOnly": 24979,
+          "complementOnly": 4451,
+          "originUnique": 371594,
+          "complementUnique": 351066,
+          "percentOrigin": 93.28,
+          "percentComplement": 98.73,
+          "portableHashes": 334253,
+          "originOnlyHashes": 20798,
+          "complementOnlyHashes": 4422,
+          "divergentIdentities": 17826
+        }
+      ],
+      "uniqueHashes": {
+        "nsw": 329244,
+        "ps3": 257842,
+        "ps4": 245536,
+        "steam": 339290
+      },
+      "uniqueHashesByUnit": {
+        "eternalcalm": {
+          "nsw": 1172,
+          "ps3": 1172,
+          "ps4": 871,
+          "steam": 1172
+        },
+        "ffx": {
+          "nsw": 137795,
+          "ps3": 137741,
+          "ps4": 101545,
+          "steam": 139529
+        },
+        "ffx2": {
+          "nsw": 194072,
+          "ps3": 122872,
+          "ps4": 146817,
+          "steam": 198351
+        },
+        "lastmiss": {
+          "nsw": 5471,
+          "ps3": 3740,
+          "ps4": 4655,
+          "steam": 15215
+        }
+      },
+      "hashUnionPairs": [
+        {
+          "origin": "ps3",
+          "complement": "nsw",
+          "shared": 249206,
+          "originHashes": 257842,
+          "complementHashes": 329244,
+          "percentOrigin": 96.65,
+          "percentComplement": 75.69
+        },
+        {
+          "origin": "ps3",
+          "complement": "ps4",
+          "shared": 215595,
+          "originHashes": 257842,
+          "complementHashes": 245536,
+          "percentOrigin": 83.62,
+          "percentComplement": 87.81
+        },
+        {
+          "origin": "ps4",
+          "complement": "nsw",
+          "shared": 242242,
+          "originHashes": 245536,
+          "complementHashes": 329244,
+          "percentOrigin": 98.66,
+          "percentComplement": 73.58
+        },
+        {
+          "origin": "steam",
+          "complement": "nsw",
+          "shared": 325285,
+          "originHashes": 339290,
+          "complementHashes": 329244,
+          "percentOrigin": 95.87,
+          "percentComplement": 98.8
+        },
+        {
+          "origin": "steam",
+          "complement": "ps3",
+          "shared": 252819,
+          "originHashes": 339290,
+          "complementHashes": 257842,
+          "percentOrigin": 74.51,
+          "percentComplement": 98.05
+        },
+        {
+          "origin": "steam",
+          "complement": "ps4",
+          "shared": 245123,
+          "originHashes": 339290,
+          "complementHashes": 245536,
+          "percentOrigin": 72.25,
+          "percentComplement": 99.83
+        }
+      ],
+      "platformDictionaries": {
+        "nsw": {
+          "keys": 515340,
+          "pool": 340032
+        },
+        "ps3": {
+          "keys": 498692,
+          "pool": 269059
+        },
+        "ps4": {
+          "keys": 477616,
+          "pool": 255304
+        },
+        "steam": {
+          "keys": 657645,
+          "pool": 354494
+        }
+      },
+      "contentDedupe": {
+        "entries": 2149293,
+        "literals": 381037,
+        "refs": 1768256,
+        "poolEntries": 381037,
+        "reduction": 0.82,
+        "scopes": [
+          {
+            "title": "FFX",
+            "version": "ffx",
+            "part": "",
+            "entries": 947647,
+            "literals": 147019,
+            "refs": 800628,
+            "pool": 147019
+          },
+          {
+            "title": "FFX",
+            "version": "ffx2",
+            "part": "",
+            "entries": 1153198,
+            "literals": 215147,
+            "refs": 938051,
+            "pool": 215147
+          },
+          {
+            "title": "FFX",
+            "version": "lastmiss",
+            "part": "",
+            "entries": 43424,
+            "literals": 17666,
+            "refs": 25758,
+            "pool": 17666
+          },
+          {
+            "title": "FFX",
+            "version": "eternalcalm",
+            "part": "",
+            "entries": 5024,
+            "literals": 1205,
+            "refs": 3819,
+            "pool": 1205
+          }
+        ]
+      },
+      "divergences": {
+        "total": 52101,
+        "withinPlatform": 3752,
+        "byPair": {
+          "ps3→nsw": 25729,
+          "ps3→ps4": 29049,
+          "ps4→nsw": 1987,
+          "steam→nsw": 17826,
+          "steam→ps3": 25869,
+          "steam→ps4": 756
+        }
+      },
+      "sources": [
+        {
+          "game": "FFX",
+          "platform": "steam",
+          "label": "steam",
+          "root": "F:\\ff-resources\\apps\\ffx\\bin\\data\\steam",
+          "lines": 657709,
+          "keys": 657645,
+          "pool": 354494
+        },
+        {
+          "game": "FFX",
+          "platform": "ps3",
+          "label": "ps3",
+          "root": "C:\\Users\\wande\\AppData\\Local\\Temp\\opencode\\platform-portability\\ffx_tree_ps3",
+          "lines": 498736,
+          "keys": 498692,
+          "pool": 269059
+        },
+        {
+          "game": "FFX",
+          "platform": "ps4",
+          "label": "ps4",
+          "root": "C:\\Users\\wande\\AppData\\Local\\Temp\\opencode\\platform-portability\\ffx_tree_ps4",
+          "lines": 477663,
+          "keys": 477616,
+          "pool": 255304
+        },
+        {
+          "game": "FFX",
+          "platform": "nsw",
+          "label": "nsw",
+          "root": "C:\\Users\\wande\\AppData\\Local\\Temp\\opencode\\platform-portability\\ffx_tree_nsw",
+          "lines": 515404,
+          "keys": 515340,
+          "pool": 340032
+        }
+      ]
+    },
+    {
+      "title": "FF13",
+      "origin": "win32",
+      "platforms": [
+        {
+          "platform": "win32",
+          "label": "steam",
+          "origin": true,
+          "lines": 1413776,
+          "dedupedKeys": 1413776,
+          "specificEntries": 571018,
+          "uniqueHashes": 475650,
+          "dictionary": {
+            "keys": 1413776,
+            "pool": 503304
+          }
+        },
+        {
+          "platform": "ps3",
+          "label": "ps3",
+          "origin": false,
+          "lines": 412811,
+          "dedupedKeys": 412811,
+          "specificEntries": 2512,
+          "uniqueHashes": 291577,
+          "dictionary": {
+            "keys": 412811,
+            "pool": 307373
+          }
+        },
+        {
+          "platform": "x360",
+          "label": "x360",
+          "origin": false,
+          "lines": 482655,
+          "dedupedKeys": 412635,
+          "specificEntries": 2512,
+          "uniqueHashes": 291576,
+          "dictionary": {
+            "keys": 412635,
+            "pool": 307370
+          }
+        }
+      ],
+      "units": [
+        {
+          "unit": "part1",
+          "lines": {
+            "ps3": 74267,
+            "win32": 297646,
+            "x360": 144287
+          },
+          "dedupedKeys": {
+            "ps3": 74267,
+            "win32": 297646,
+            "x360": 74267
+          },
+          "pairs": [
+            {
+              "origin": "win32",
+              "complement": "ps3",
+              "portable": 53025,
+              "originOnly": 54579,
+              "complementOnly": 20,
+              "originUnique": 107604,
+              "complementUnique": 53045,
+              "percentOrigin": 49.28,
+              "percentComplement": 99.96,
+              "portableHashes": 51981,
+              "originOnlyHashes": 44377,
+              "complementOnlyHashes": 16,
+              "divergentIdentities": 0
+            },
+            {
+              "origin": "win32",
+              "complement": "x360",
+              "portable": 53025,
+              "originOnly": 54579,
+              "complementOnly": 20,
+              "originUnique": 107604,
+              "complementUnique": 53045,
+              "percentOrigin": 49.28,
+              "percentComplement": 99.96,
+              "portableHashes": 51981,
+              "originOnlyHashes": 44377,
+              "complementOnlyHashes": 16,
+              "divergentIdentities": 0
+            }
+          ],
+          "specifics": {
+            "ps3": 20,
+            "win32": 145172,
+            "x360": 20
+          },
+          "divergence": {
+            "total": 0,
+            "withinPlatform": 0,
+            "byPair": {}
+          },
+          "content": {
+            "entries": 446180,
+            "literals": 107624,
+            "refs": 338556,
+            "poolEntries": 107624,
+            "reduction": 0.76,
+            "scopes": [
+              {
+                "title": "FF13",
+                "version": "hd",
+                "part": "part1",
+                "entries": 446180,
+                "literals": 107624,
+                "refs": 338556,
+                "pool": 107624
+              }
+            ]
+          },
+          "canonical": 53025,
+          "aliases": 247943
+        },
+        {
+          "unit": "part2",
+          "lines": {
+            "ps3": 237849,
+            "win32": 573438,
+            "x360": 237745
+          },
+          "dedupedKeys": {
+            "ps3": 237849,
+            "win32": 573438,
+            "x360": 237745
+          },
+          "pairs": [
+            {
+              "origin": "win32",
+              "complement": "ps3",
+              "portable": 196064,
+              "originOnly": 39672,
+              "complementOnly": 2421,
+              "originUnique": 235736,
+              "complementUnique": 198485,
+              "percentOrigin": 83.17,
+              "percentComplement": 98.78,
+              "portableHashes": 184244,
+              "originOnlyHashes": 39156,
+              "complementOnlyHashes": 1165,
+              "divergentIdentities": 80
+            },
+            {
+              "origin": "win32",
+              "complement": "x360",
+              "portable": 196064,
+              "originOnly": 39672,
+              "complementOnly": 2421,
+              "originUnique": 235736,
+              "complementUnique": 198485,
+              "percentOrigin": 83.17,
+              "percentComplement": 98.78,
+              "portableHashes": 184244,
+              "originOnlyHashes": 39156,
+              "complementOnlyHashes": 1165,
+              "divergentIdentities": 342
+            }
+          ],
+          "specifics": {
+            "ps3": 2468,
+            "win32": 84584,
+            "x360": 2468
+          },
+          "divergence": {
+            "total": 342,
+            "withinPlatform": 0,
+            "byPair": {
+              "steam→ps3": 80,
+              "steam→x360": 342
+            }
+          },
+          "content": {
+            "entries": 1049032,
+            "literals": 238157,
+            "refs": 810875,
+            "poolEntries": 238157,
+            "reduction": 0.77,
+            "scopes": [
+              {
+                "title": "FF13",
+                "version": "hd",
+                "part": "part2",
+                "entries": 1049032,
+                "literals": 238157,
+                "refs": 810875,
+                "pool": 238157
+              }
+            ]
+          },
+          "canonical": 196064,
+          "aliases": 763448
+        },
+        {
+          "unit": "part3",
+          "lines": {
+            "ps3": 100695,
+            "win32": 542692,
+            "x360": 100623
+          },
+          "dedupedKeys": {
+            "ps3": 100695,
+            "win32": 542692,
+            "x360": 100623
+          },
+          "pairs": [
+            {
+              "origin": "win32",
+              "complement": "ps3",
+              "portable": 84729,
+              "originOnly": 145384,
+              "complementOnly": 24,
+              "originUnique": 230113,
+              "complementUnique": 84753,
+              "percentOrigin": 36.82,
+              "percentComplement": 99.97,
+              "portableHashes": 83652,
+              "originOnlyHashes": 143643,
+              "complementOnlyHashes": 24,
+              "divergentIdentities": 0
+            },
+            {
+              "origin": "win32",
+              "complement": "x360",
+              "portable": 84726,
+              "originOnly": 145387,
+              "complementOnly": 24,
+              "originUnique": 230113,
+              "complementUnique": 84750,
+              "percentOrigin": 36.82,
+              "percentComplement": 99.97,
+              "portableHashes": 83651,
+              "originOnlyHashes": 143644,
+              "complementOnlyHashes": 24,
+              "divergentIdentities": 0
+            }
+          ],
+          "specifics": {
+            "ps3": 24,
+            "win32": 341262,
+            "x360": 24
+          },
+          "divergence": {
+            "total": 0,
+            "withinPlatform": 0,
+            "byPair": {},
+            "normalizedByPair": {
+              "steam→ps3": 6,
+              "steam→x360": 6
+            }
+          },
+          "content": {
+            "entries": 744010,
+            "literals": 230137,
+            "refs": 513873,
+            "poolEntries": 230137,
+            "reduction": 0.69,
+            "scopes": [
+              {
+                "title": "FF13",
+                "version": "hd",
+                "part": "part3",
+                "entries": 744010,
+                "literals": 230137,
+                "refs": 513873,
+                "pool": 230137
+              }
+            ]
+          },
+          "canonical": 84729,
+          "aliases": 317971
+        }
+      ],
+      "pairs": [
+        {
+          "origin": "win32",
+          "complement": "ps3",
+          "portable": 333818,
+          "originOnly": 239635,
+          "complementOnly": 2465,
+          "originUnique": 573453,
+          "complementUnique": 336283,
+          "percentOrigin": 58.21,
+          "percentComplement": 99.27,
+          "portableHashes": 319877,
+          "originOnlyHashes": 227176,
+          "complementOnlyHashes": 1205,
+          "divergentIdentities": 80
+        },
+        {
+          "origin": "win32",
+          "complement": "x360",
+          "portable": 333815,
+          "originOnly": 239638,
+          "complementOnly": 2465,
+          "originUnique": 573453,
+          "complementUnique": 336280,
+          "percentOrigin": 58.21,
+          "percentComplement": 99.27,
+          "portableHashes": 319876,
+          "originOnlyHashes": 227177,
+          "complementOnlyHashes": 1205,
+          "divergentIdentities": 342
+        }
+      ],
+      "uniqueHashes": {
+        "ps3": 291577,
+        "win32": 475650,
+        "x360": 291576
+      },
+      "uniqueHashesByUnit": {
+        "part1": {
+          "ps3": 51997,
+          "win32": 85741,
+          "x360": 51997
+        },
+        "part2": {
+          "ps3": 185402,
+          "win32": 223357,
+          "x360": 185402
+        },
+        "part3": {
+          "ps3": 83676,
+          "win32": 226005,
+          "x360": 83675
+        }
+      },
+      "hashUnionPairs": [
+        {
+          "unit": "part1",
+          "origin": "ps3",
+          "complement": "x360",
+          "shared": 51997,
+          "originHashes": 51997,
+          "complementHashes": 51997,
+          "percentOrigin": 100,
+          "percentComplement": 100
+        },
+        {
+          "unit": "part1",
+          "origin": "win32",
+          "complement": "ps3",
+          "shared": 51985,
+          "originHashes": 85741,
+          "complementHashes": 51997,
+          "percentOrigin": 60.63,
+          "percentComplement": 99.98
+        },
+        {
+          "unit": "part1",
+          "origin": "win32",
+          "complement": "x360",
+          "shared": 51985,
+          "originHashes": 85741,
+          "complementHashes": 51997,
+          "percentOrigin": 60.63,
+          "percentComplement": 99.98
+        },
+        {
+          "unit": "part2",
+          "origin": "ps3",
+          "complement": "x360",
+          "shared": 185402,
+          "originHashes": 185402,
+          "complementHashes": 185402,
+          "percentOrigin": 100,
+          "percentComplement": 100
+        },
+        {
+          "unit": "part2",
+          "origin": "win32",
+          "complement": "ps3",
+          "shared": 184246,
+          "originHashes": 223357,
+          "complementHashes": 185402,
+          "percentOrigin": 82.49,
+          "percentComplement": 99.38
+        },
+        {
+          "unit": "part2",
+          "origin": "win32",
+          "complement": "x360",
+          "shared": 184246,
+          "originHashes": 223357,
+          "complementHashes": 185402,
+          "percentOrigin": 82.49,
+          "percentComplement": 99.38
+        },
+        {
+          "unit": "part3",
+          "origin": "ps3",
+          "complement": "x360",
+          "shared": 83675,
+          "originHashes": 83676,
+          "complementHashes": 83675,
+          "percentOrigin": 100,
+          "percentComplement": 100
+        },
+        {
+          "unit": "part3",
+          "origin": "win32",
+          "complement": "ps3",
+          "shared": 83652,
+          "originHashes": 226005,
+          "complementHashes": 83676,
+          "percentOrigin": 37.01,
+          "percentComplement": 99.97
+        },
+        {
+          "unit": "part3",
+          "origin": "win32",
+          "complement": "x360",
+          "shared": 83651,
+          "originHashes": 226005,
+          "complementHashes": 83675,
+          "percentOrigin": 37.01,
+          "percentComplement": 99.97
+        }
+      ],
+      "platformDictionaries": {
+        "ps3": {
+          "keys": 412811,
+          "pool": 307373
+        },
+        "win32": {
+          "keys": 1413776,
+          "pool": 503304
+        },
+        "x360": {
+          "keys": 412635,
+          "pool": 307370
+        }
+      },
+      "contentDedupe": {
+        "entries": 2239222,
+        "literals": 575918,
+        "refs": 1663304,
+        "poolEntries": 575918,
+        "reduction": 0.74,
+        "scopes": [
+          {
+            "title": "FF13",
+            "version": "hd",
+            "part": "part1",
+            "entries": 446180,
+            "literals": 107624,
+            "refs": 338556,
+            "pool": 107624
+          },
+          {
+            "title": "FF13",
+            "version": "hd",
+            "part": "part2",
+            "entries": 1049032,
+            "literals": 238157,
+            "refs": 810875,
+            "pool": 238157
+          },
+          {
+            "title": "FF13",
+            "version": "hd",
+            "part": "part3",
+            "entries": 744010,
+            "literals": 230137,
+            "refs": 513873,
+            "pool": 230137
+          }
+        ]
+      },
+      "divergences": {
+        "total": 342,
+        "withinPlatform": 0,
+        "byPair": {
+          "steam→ps3": 80,
+          "steam→x360": 342
+        },
+        "normalizedByPair": {
+          "steam→ps3": 6,
+          "steam→x360": 6
+        }
+      },
+      "sources": [
+        {
+          "game": "FF13",
+          "unit": "part1",
+          "platform": "win32",
+          "label": "steam",
+          "root": "d:\\steam\\steamapps\\common\\FINAL FANTASY XIII",
+          "files": 8936,
+          "lines": 297646,
+          "skippedNoLanguage": 569,
+          "noZtr": 524,
+          "discs": 1,
+          "variants": [
+            "u",
+            "c"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part1",
+          "platform": "ps3",
+          "label": "ps3",
+          "root": "D:\\Mestre\\Compressed\\Final Fantasy XIII (USA) (EnFrDeEsIt)\\Final Fantasy XIII (USA) (En,Fr,De,Es,It)\\PS3_GAME\\USRDIR",
+          "files": 2361,
+          "lines": 74267,
+          "skippedNoLanguage": 25,
+          "noZtr": 524,
+          "discs": 1,
+          "variants": [
+            "u"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part1",
+          "platform": "x360",
+          "label": "x360",
+          "root": "D:\\Mestre\\Compressed\\Final Fantasy XIII Disc 3 Xbox 360 Rgh",
+          "files": 2441,
+          "lines": 144287,
+          "skippedNoLanguage": 32,
+          "readErrors": 15,
+          "noZtr": 536,
+          "discs": 3,
+          "variants": [
+            "u"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part2",
+          "platform": "win32",
+          "label": "steam",
+          "root": "d:\\steam\\steamapps\\common\\FINAL FANTASY XIII-2",
+          "files": 6260,
+          "lines": 573438,
+          "skippedNoLanguage": 1474,
+          "noZtr": 74,
+          "discs": 1,
+          "variants": [
+            "u",
+            "c"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part2",
+          "platform": "ps3",
+          "label": "ps3",
+          "root": "D:\\Mestre\\Compressed\\Final Fantasy XIII-2 (USA Canada) (EnFrEs)\\Final Fantasy XIII-2 (USA, Canada) (En,Fr,Es)\\PS3_GAME\\USRDIR",
+          "files": 2761,
+          "lines": 237849,
+          "skippedNoLanguage": 643,
+          "noZtr": 59,
+          "discs": 1,
+          "variants": [
+            "u"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part2",
+          "platform": "x360",
+          "label": "x360",
+          "root": "D:\\Mestre\\Compressed\\Final Fantasy XIII-2 Xbox 360 Rgh\\Final Fantasy XIII-2",
+          "files": 2753,
+          "lines": 237745,
+          "skippedNoLanguage": 643,
+          "noZtr": 59,
+          "discs": 1,
+          "variants": [
+            "u"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part3",
+          "platform": "win32",
+          "label": "steam",
+          "root": "d:\\steam\\steamapps\\common\\LIGHTNING RETURNS FINAL FANTASY XIII",
+          "files": 9148,
+          "lines": 542692,
+          "skippedNoLanguage": 234,
+          "discs": 1,
+          "variants": [
+            "a",
+            "v"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part3",
+          "platform": "ps3",
+          "label": "ps3",
+          "root": "D:\\Mestre\\Compressed\\Lightning Returns - Final Fantasy XIII (USA) (EnFrEs)\\Lightning Returns - Final Fantasy XIII (USA) (En,Fr,Es)\\PS3_GAME\\USRDIR",
+          "files": 1664,
+          "lines": 100695,
+          "skippedNoLanguage": 117,
+          "discs": 1,
+          "variants": [
+            "u"
+          ]
+        },
+        {
+          "game": "FF13",
+          "unit": "part3",
+          "platform": "x360",
+          "label": "x360",
+          "root": "D:\\Mestre\\Compressed\\Lightning Returns - Final Fantasy XIII (USA) (Xbox 360)",
+          "files": 1661,
+          "lines": 100623,
+          "skippedNoLanguage": 117,
+          "discs": 1,
+          "variants": [
+            "u"
+          ]
+        }
+      ]
+    }
+  ]
+}

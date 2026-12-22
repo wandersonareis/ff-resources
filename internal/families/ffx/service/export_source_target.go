@@ -52,9 +52,9 @@ func (s *MetadataService) exportCollection(kind string, version common.GameVersi
 	if err != nil {
 		return nil, err
 	}
-	// Chave do texto-fonte: precisa existir ANTES do filtro de rows em branco
-	// (filterExportRows) para a ocorrência ser a do arquivo completo.
-	return builders.AssignSourceKeys(s.projectTargets(kind, version, c)), nil
+	// A identidade gtk1 da row é montada na escrita (Options.RowKey do
+	// perfil, ver common.TextRowKey): o artefato v4 não carrega SourceKey.
+	return s.projectTargets(kind, version, c), nil
 }
 
 // projectTargets preenche Source/Target na collection já montada a partir da

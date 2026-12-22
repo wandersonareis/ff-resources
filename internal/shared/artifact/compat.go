@@ -123,9 +123,10 @@ func UniformVariant(c dto.Collection) string {
 
 // KeepVersion é a versão de escrita do modo "manter a da entrada": a
 // própria versão — EXCETO v1, que não tem gravador em nenhum formato e
-// sobe forçosamente para a gramática atual. É a única exceção da
-// política manter-ou-subir; quem chama avisa o usuário quando ela se
-// aplica (v2/v3 mantidos não geram aviso).
+// sobe forçosamente para a gramática atual (v4). A v4 é o piso: v2/v3
+// continuam sendo mantidos quando aplicáveis (o artefato legado é
+// regravado na própria gramática), e quem chama avisa o usuário quando
+// o v1 sobe (v2/v3/v4 mantidos não geram aviso).
 func KeepVersion(fromVersion int) int {
 	if fromVersion <= 1 {
 		return ConvertVersion

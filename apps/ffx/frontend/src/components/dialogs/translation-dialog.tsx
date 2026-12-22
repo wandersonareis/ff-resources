@@ -45,6 +45,7 @@ export function TranslationDialog({ view }: { view: EntryView }) {
       initialDivergent={divergent}
       onNavigate={(direction, value) => actions.navigateRow(direction, value)}
       onClosed={(value, isDivergent) => actions.commitRow(value, isDivergent)}
+      onPromote={() => actions.promoteRow()}
     />
   );
 }

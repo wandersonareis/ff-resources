@@ -1,7 +1,7 @@
 'use client';
 
 import { useHotkey } from '@tanstack/react-hotkeys';
-import { ChevronLeft, ChevronRight, Copy, ShieldAlert } from 'lucide-react';
+import { ArrowUp, ChevronLeft, ChevronRight, Copy, ShieldAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SOURCE_LANG } from '../../../app/save-all';
 import { loggedToast } from '../../../app/toast-logged';
@@ -17,6 +17,7 @@ import {
 } from '../../../editor/protected-tags';
 import { getActiveTagSuggestionPopup } from '../../../editor/tag-suggestion-popup';
 import { GameTextView } from '../../game-text-view';
+import { TextKeyBadge } from '../../textkey-badge';
 import { Button } from '../../ui/button';
 import {
   Dialog,
@@ -59,6 +60,17 @@ export interface TranslationCellDialogProps {
   showReferencesLabel?: boolean;
   /** Idioma passado ao editor quando ele precisa do catálogo de tags. */
   editorLang?: string;
+  /**
+   * Promove a tradução (target) para a fonte (source) no rascunho. O diálogo
+   * só dispara a ação; quem grava é o app (editDraft.promoteTranslation).
+   * Sem o callback a ação fica desabilitada.
+   */
+  onPromote?: (source: string, target: string) => void;
+  /**
+   * A fonte é editável neste contexto? Falso desabilita a promoção (ex.: ref
+   * de consulta apontando a def de outra entrada).
+   */
+  sourceEditable?: boolean;
 }
 
 /** Ação interrompida pelo gate (retomada ao restaurar/voltar). */
@@ -83,6 +95,8 @@ export function TranslationCellDialog({
   filterReferenceLangs = false,
   showReferencesLabel = false,
   editorLang,
+  onPromote,
+  sourceEditable = true,
 }: TranslationCellDialogProps) {
   const [text, setText] = useState(row?.text?.[sourceLang] ?? '');
   const [prevRow, setPrevRow] = useState(row);
@@ -132,6 +146,45 @@ export function TranslationCellDialog({
       if (copied) loggedToast.success('Referências copiadas como texto.');
       else loggedToast.error('Não foi possível copiar as referências.');
     });
+  };
+
+  // Copiar source→target: usa as projeções do export quando a row as tem
+  // (source/target) e, na exibição comum, o pristine do idioma fonte e a
+  // célula editável. Preenche a célula (rascunho), nunca salva sozinho: o
+  // Salvar do diálogo continua sendo o gate.
+  const sourceForCopy = row?.source || row?.original?.[sourceLang] || '';
+  const targetForCopy = row?.target || text;
+  const canCopySourceToTarget = sourceForCopy !== '' && targetForCopy !== '';
+  const copySourceToTarget = (): void => {
+    if (!canCopySourceToTarget) return;
+    setText(sourceForCopy);
+    setGate(null);
+  };
+
+  // Promover tradução: o target vira a nova fonte (e o target é limpo). A
+  // chave/hash canônicos não mudam: a identidade da row continua a mesma e o
+  // target passa a referenciar o conteúdo promovido. O diálogo só dispara o
+  // callback do app (que grava no rascunho); nunca salva sozinho.
+  const promoteSource = sourceForCopy;
+  const promoteTarget = text || row?.target || '';
+  const canPromote =
+    sourceEditable && onPromote !== undefined && promoteSource !== '' && promoteTarget !== '';
+  const promoteTitle = !sourceEditable
+    ? 'A fonte não é editável neste contexto'
+    : onPromote === undefined
+      ? 'Promoção indisponível neste contexto'
+      : promoteTarget === ''
+        ? 'Sem tradução target nesta linha para promover'
+        : promoteSource === ''
+          ? 'Sem texto source nesta linha'
+          : 'Promove a tradução: o target vira source e o target é limpo (não salva)';
+  const promoteTranslation = (): void => {
+    if (!canPromote) return;
+    onPromote?.(promoteSource, promoteTarget);
+    // O app grava a promoção no rascunho; a célula editável (target) que o
+    // diálogo exibe fica limpa para o Salvar não regravar o texto antigo.
+    setText('');
+    setGate(null);
   };
 
   const perform = (action: PendingAction, value: string): void => {
@@ -229,10 +282,14 @@ export function TranslationCellDialog({
       >
         {/* Linha do título + navegação, abaixo do botão X de fechar */}
         <div className="flex items-center justify-between gap-2">
-          <DialogTitle className="truncate">
-            Linha #{row?.index}
-            {row?.name ? <span className="opacity-70"> · {row.name}</span> : null}
-          </DialogTitle>
+          <div className="flex min-w-0 items-center gap-2">
+            {/* Contexto legado sempre visível; a identidade gtk1 (v4) vem ao lado. */}
+            <DialogTitle className="truncate">
+              Linha #{row?.index}
+              {row?.name ? <span className="opacity-70"> · {row.name}</span> : null}
+            </DialogTitle>
+            <TextKeyBadge value={row?.key} className="max-w-56 shrink-0" />
+          </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <Button
               variant="outline"
@@ -332,9 +389,38 @@ export function TranslationCellDialog({
               encolhe as REFERÊNCIAS antes, e a caixa clicável nunca sai
               cortada pelo overflow-hidden do wrapper. */}
           <div className="flex min-h-[min(18rem,45vh)] flex-1 flex-col gap-1.5">
-            <span className="text-xs font-semibold opacity-75">
-              Tradução ({sourceLang}) — rascunho até salvar em binário
-            </span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold opacity-75">
+                Tradução ({sourceLang}) — rascunho até salvar em binário
+              </span>
+              <div className="flex shrink-0 items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={!canPromote}
+                  title={promoteTitle}
+                  onClick={promoteTranslation}
+                >
+                  <ArrowUp size={13} />
+                  Promover tradução
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="shrink-0"
+                  disabled={!canCopySourceToTarget}
+                  title={
+                    canCopySourceToTarget
+                      ? 'Preenche a célula target com o texto source (não salva)'
+                      : 'Sem texto source e target nesta linha'
+                  }
+                  onClick={copySourceToTarget}
+                >
+                  <Copy size={13} />
+                  Copiar source → target
+                </Button>
+              </div>
+            </div>
             <LazyGameTextEditor
               value={text}
               onValueChange={(next) => {

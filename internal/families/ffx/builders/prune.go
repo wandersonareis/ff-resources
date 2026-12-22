@@ -3,9 +3,11 @@ package builders
 import (
 	"fmt"
 	"sort"
+	"strings"
 
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/textkey"
 )
 
 // PrunedRow é uma linha (ou um idioma de uma linha) removida no save por não
@@ -100,6 +102,13 @@ func PruneNotInOriginal(c, original dto.Collection) (dto.Collection, map[string]
 				}
 			}
 		}
+		// Índice gtk1 (row de exibição/export v4): a identidade PORTÁTIL
+		// (hash do texto-fonte + Name + Order) casa o payload mesmo quando a
+		// plataforma/path da chave diferem da árvore local.
+		origByGTK1 := make(map[gtk1RowIdentity]dto.TextRow, len(orig.Rows))
+		for _, r := range orig.Rows {
+			origByGTK1[gtk1IdentityOfRow(r)] = r
+		}
 		anyKey := false
 		for _, r := range entry.Rows {
 			if r.Key != "" {
@@ -118,7 +127,13 @@ func PruneNotInOriginal(c, original dto.Collection) (dto.Collection, map[string]
 			if r.Key != "" {
 				// Por identidade: resolve a coordenada física pelo pristine
 				// local. Sem par local, a row é podada — nunca posicional.
-				if orow, ok := origByKey[r.Key]; ok {
+				orow, ok := origByKey[r.Key]
+				if !ok {
+					if ident, isGTK1 := gtk1IdentityOfKey(r.Key); isGTK1 {
+						orow, ok = origByGTK1[ident]
+					}
+				}
+				if ok {
 					origRow = orow
 					hasRow = true
 					foundID = rowIdentity(orow)
@@ -220,6 +235,38 @@ func PruneNotInOriginal(c, original dto.Collection) (dto.Collection, map[string]
 // rowIdentity é a chave de casamento do display: (Index, Name).
 func rowIdentity(r dto.TextRow) string {
 	return fmt.Sprintf("%d\x00%s", r.Index, r.Name)
+}
+
+// gtk1RowIdentity é a parte PORTÁTIL da chave gtk1 no casamento da poda: o
+// XXH64 do texto-fonte, o Name e a Order. Plataforma, path e variant ficam de
+// fora (mudam entre árvores); a Order desempata repetições do mesmo conteúdo.
+type gtk1RowIdentity struct {
+	hash  string
+	raw   string
+	order uint64
+}
+
+// gtk1IdentityOfKey lê a identidade de uma chave gtk1 textual.
+func gtk1IdentityOfKey(key string) (gtk1RowIdentity, bool) {
+	k, err := textkey.Parse(strings.TrimSpace(key))
+	if err != nil {
+		return gtk1RowIdentity{}, false
+	}
+	return gtk1RowIdentity{hash: k.XXH64, raw: k.Raw, order: k.Order}, true
+}
+
+// gtk1IdentityOfRow monta a identidade que a row do pristine teria na chave
+// gtk1 de exibição: hash do `us` (vazio incluso), Name e Index intrínseco.
+func gtk1IdentityOfRow(r dto.TextRow) gtk1RowIdentity {
+	order := r.Index
+	if order < 0 {
+		order = 0
+	}
+	return gtk1RowIdentity{
+		hash:  textkey.ContentHash(r.Text[common.DefaultLocalization]),
+		raw:   r.Name,
+		order: uint64(order),
+	}
 }
 
 // sortedLangs devolve os idiomas com texto não-vazio, em ordem estável.

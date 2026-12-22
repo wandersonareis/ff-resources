@@ -63,6 +63,7 @@ import (
 	"ffresources/internal/shared/hash"
 	logging "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/progress"
+	"ffresources/internal/shared/textkey"
 )
 
 // importUint16Limit é o teto de bytes por binário: os offsets são uint16
@@ -370,7 +371,8 @@ func matchImportEntry(imp, se dto.FileEntry, orig *dto.FileEntry, lint func(dto.
 }
 
 // reconcileImportEntryKeys reescreve as rows do artefato na COORDENADA do
-// pristine DESTA plataforma usando a chave estável (hash do `us` +
+// pristine DESTA plataforma pela chave estável da row: gtk1 nos artefatos v4
+// (ver reconcileImportEntryGTK1) e SourceKey nos v1/v2/v3 (hash do `us` +
 // ocorrência, ver common.SourceKey). É o casamento entre plataformas: o PS3
 // tem textos que o Steam não tem (e vice-versa), então o índice do artefato
 // não serve de identidade — a chave sim.
@@ -386,6 +388,9 @@ func matchImportEntry(imp, se dto.FileEntry, orig *dto.FileEntry, lint func(dto.
 func reconcileImportEntryKeys(imp dto.FileEntry, orig *dto.FileEntry) (dto.FileEntry, []dto.TextRow, bool) {
 	if orig == nil || len(orig.Rows) == 0 || !entryHasSourceKeys(imp.Rows) {
 		return imp, nil, false
+	}
+	if entryHasGTK1Keys(imp.Rows) {
+		return reconcileImportEntryGTK1(imp, orig)
 	}
 	// O dicionário do pristine usa a MESMA contagem de ocorrência do export
 	// (arquivo completo, ordem das rows): chave do artefato == chave daqui.
@@ -431,7 +436,119 @@ func reconcileImportEntryKeys(imp dto.FileEntry, orig *dto.FileEntry) (dto.FileE
 	return imp, missing, true
 }
 
-// entryHasSourceKeys diz se a entrada carrega a chave estável das rows (v3).
+// gtk1RowIdentity é a parte PORTÁTIL da chave gtk1 usada no casamento entre
+// plataformas: o XXH64 do texto-fonte e o Name. A plataforma, o path e o
+// order do artefato de origem não entram (eles mudam entre árvores); a
+// ocorrência de textos repetidos é desempatada pela Order da própria chave.
+type gtk1RowIdentity struct {
+	hash string
+	raw  string
+}
+
+// gtk1IdentityOf devolve a identidade portátil de uma row v4, com a Order da
+// chave para o desempate. ok=false para row sem texto-fonte (só tradução) ou
+// sem chave gtk1: ela segue posicional, como na v3.
+func gtk1IdentityOf(r dto.TextRow) (identity gtk1RowIdentity, order uint64, ok bool) {
+	key, err := textkey.Parse(strings.TrimSpace(r.Key))
+	if err != nil {
+		return gtk1RowIdentity{}, 0, false
+	}
+	if r.Source == "" && r.Text[common.DefaultLocalization] == "" {
+		return gtk1RowIdentity{}, 0, false
+	}
+	return gtk1RowIdentity{hash: key.XXH64, raw: key.Raw}, key.Order, true
+}
+
+// entryHasGTK1Keys diz se a entrada carrega alguma row com chave gtk1 (v4).
+func entryHasGTK1Keys(rows []dto.TextRow) bool {
+	for _, r := range rows {
+		if _, err := textkey.Parse(strings.TrimSpace(r.Key)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// reconcileImportEntryGTK1 é o casamento por gtk1 (artefato v4): cada row do
+// artefato é pareada com a row do pristine de MESMO conteúdo-fonte (XXH64) e
+// Name, na ordem das duas chaves para desempatar repetições. O resultado é a
+// coordenada (Index/Name) e a referência `us` do pristine desta plataforma.
+// Rows sem par voltam em missing (nunca caem no índice).
+func reconcileImportEntryGTK1(imp dto.FileEntry, orig *dto.FileEntry) (dto.FileEntry, []dto.TextRow, bool) {
+	pristine := make(map[gtk1RowIdentity][]dto.TextRow, len(orig.Rows))
+	for _, r := range orig.Rows {
+		src := usText(r)
+		if src == "" {
+			src = r.Source
+		}
+		if src == "" {
+			continue
+		}
+		identity := gtk1RowIdentity{hash: textkey.ContentHash(src), raw: r.Name}
+		pristine[identity] = append(pristine[identity], r)
+	}
+
+	type candidate struct {
+		pos   int
+		order uint64
+		row   dto.TextRow
+	}
+	groups := make(map[gtk1RowIdentity][]candidate, len(imp.Rows))
+	rows := make([]dto.TextRow, len(imp.Rows))
+	copy(rows, imp.Rows)
+	for i, r := range rows {
+		identity, order, ok := gtk1IdentityOf(r)
+		if !ok {
+			continue
+		}
+		groups[identity] = append(groups[identity], candidate{pos: i, order: order, row: r})
+	}
+
+	var missing []dto.TextRow
+	dropped := make(map[int]bool)
+	for identity, candidates := range groups {
+		sort.SliceStable(candidates, func(a, b int) bool {
+			return candidates[a].order < candidates[b].order
+		})
+		targets := pristine[identity]
+		for j, cand := range candidates {
+			if j >= len(targets) {
+				// Sem par no pristine desta plataforma: a row sai do lote e
+				// volta em missing (nunca cai no índice).
+				missing = append(missing, cand.row)
+				dropped[cand.pos] = true
+				continue
+			}
+			pristineRow := targets[j]
+			nr := cand.row
+			nr.Index, nr.Name = pristineRow.Index, pristineRow.Name
+			src := usText(pristineRow)
+			nr.Source = src
+			if src != "" {
+				if nr.Hash == nil {
+					nr.Hash = make(map[string]string, 1)
+				}
+				nr.Hash[common.DefaultLocalization] = hash.Sum64Hex(src)
+			}
+			rows[cand.pos] = nr
+		}
+	}
+	if len(dropped) > 0 {
+		kept := make([]dto.TextRow, 0, len(rows)-len(dropped))
+		for i, r := range rows {
+			if !dropped[i] {
+				kept = append(kept, r)
+			}
+		}
+		rows = kept
+	}
+	sort.SliceStable(missing, func(a, b int) bool { return missing[a].Index < missing[b].Index })
+	imp.Rows = rows
+	return imp, missing, true
+}
+
+// entryHasSourceKeys diz se a entrada carrega alguma chave estável nas rows
+// (SourceKey da v3 ou gtk1 da v4).
 func entryHasSourceKeys(rows []dto.TextRow) bool {
 	for _, r := range rows {
 		if r.Key != "" {
@@ -946,6 +1063,12 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 		return nil, fmt.Errorf("falha ao analisar o arquivo: %w", err)
 	}
 	documentInfo = common.LegacyArtifactInfo(documentInfo)
+	// Versão do FORMATO para a UI distinguir gtk1 (v4) do caminho legado da
+	// SourceKey (<4). Sem declaração o backend reporta v1 — nunca "0".
+	formatVersion := documentInfo.FormatVersion
+	if formatVersion <= 0 {
+		formatVersion = 1
+	}
 	if len(imported) == 0 {
 		return nil, fmt.Errorf("arquivo sem entradas: %s", filepath.Base(path))
 	}
@@ -970,13 +1093,15 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	}
 
 	summary := dto.ImportSummary{
-		Path:       path,
-		Format:     format,
-		Kind:       kind,
-		Version:    version.String(),
-		SourceLang: documentInfo.SourceLang,
-		TargetLang: documentInfo.TargetLang,
-		Languages:  importLanguages(imported),
+		Path:    path,
+		Format:  format,
+		Kind:    kind,
+		Version: version.String(),
+		// Um artefato por resumo: a versão é a do próprio arquivo lido.
+		FormatVersion: formatVersion,
+		SourceLang:    documentInfo.SourceLang,
+		TargetLang:    documentInfo.TargetLang,
+		Languages:     importLanguages(imported),
 		// Toda importação confirmada reconstrói e grava os binários em mods/;
 		// o aviso no modal deixa o efeito explícito antes de aplicar.
 		SavesBinary: true,

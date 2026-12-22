@@ -11,6 +11,11 @@ import {
   exportSelection,
 } from '../../app/export-selection';
 import { useWailsEvent } from '../../app/use-wails-event';
+import {
+  ARTIFACT_VERSION_CURRENT,
+  artifactVersionLabelOrUnknown,
+  isLegacyArtifactVersion,
+} from '../../lib/artifact-version';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
@@ -54,6 +59,12 @@ function extOf(p: string): string {
 // Chave de dedupe da seleção: caminho limpo, sem caixa no Windows.
 function sourceKey(p: string): string {
   return p.trim().toLowerCase();
+}
+
+// Mesmo caminho de entrada e saída (sem caixa no Windows) = upgrade no
+// lugar: o artefato é regravado sobre ele mesmo na gramática atual.
+function isInPlace(input: string, output: string): boolean {
+  return input.trim() !== '' && output.trim() !== '' && sourceKey(input) === sourceKey(output);
 }
 
 function formatCounts(paths: string[]): Array<{ ext: string; count: number }> {
@@ -124,8 +135,10 @@ export function ConvertWindowContent() {
   const [status, setStatus] = useState<Status>('idle');
 
   // Destino manual trava o espelho: enquanto o usuário não escolhe o
-  // destino, ele segue o formato de entrada (upgrade para v3 no lugar é
+  // destino, ele segue o formato de entrada (upgrade para v4 no lugar é
   // o caminho natural de um lote de arquivos antigos).
+  // Não há seletor de VERSÃO de destino: o serviço de conversão sempre
+  // grava a gramática atual (ConvertVersion) e não expõe o WriteVersion.
   const targetTouchedRef = useRef(false);
   const mirrorTarget = (ext: string): void => {
     if (!targetTouchedRef.current && (FORMATS as string[]).includes(ext)) {
@@ -343,6 +356,10 @@ export function ConvertWindowContent() {
 
   const readyItems = plan ? plan.items.filter((i) => i.status === 'ready') : [];
   const overwrittenReady = readyItems.filter((i) => i.overwritten);
+  // Origem legada (v1–v3) pronta para virar v4 e itens que regravam o
+  // próprio arquivo: o resumo destaca os dois casos.
+  const legacyReady = readyItems.filter((i) => isLegacyArtifactVersion(i.from_version));
+  const inPlaceReady = readyItems.filter((i) => isInPlace(i.input, i.output));
   const canConvert =
     plan !== null &&
     status === 'ready' &&
@@ -356,54 +373,77 @@ export function ConvertWindowContent() {
   const countStatus = (items: ConvertBatchItem[], s: string): number =>
     items.filter((i) => i.status === s).length;
 
-  const renderItem = (item: ConvertBatchItem) => (
-    <li key={item.input} className="rounded-md border border-border p-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium break-all" title={item.input}>
-          {baseName(item.input)}
-        </span>
-        <Badge variant="outline">
-          {item.from_format.toUpperCase()} v{item.from_version || 'legado'}
-        </Badge>
-        <span aria-hidden>→</span>
-        <Badge variant="outline">{item.to_format.toUpperCase()}</Badge>
-        <span
-          className={
-            item.status === 'converted'
-              ? 'text-emerald-700 dark:text-emerald-400'
-              : item.status === 'error' || item.status === 'conflict'
-                ? 'text-destructive'
-                : 'text-muted-foreground'
-          }
-        >
-          {STATUS_LABEL[item.status] ?? item.status}
-        </span>
-      </div>
-      {dirName(item.input) ? (
-        <p className="text-xs break-all text-muted-foreground">{dirName(item.input)}</p>
-      ) : null}
-      {item.output ? (
-        <p className="text-xs break-all text-muted-foreground">Destino: {item.output}</p>
-      ) : null}
-      {item.detail ? <p className="mt-0.5 text-xs break-all">{item.detail}</p> : null}
-      {item.error ? (
-        <p className="mt-0.5 text-xs break-all text-destructive">{item.error}</p>
-      ) : null}
-      {item.warnings.length > 0 ? (
-        <ul className="mt-1 list-disc pl-5 text-xs text-warning">
-          {item.warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
-      ) : null}
-    </li>
-  );
+  const renderItem = (item: ConvertBatchItem) => {
+    const legacy = item.from_version > 0 && isLegacyArtifactVersion(item.from_version);
+    const inPlaceUpgrade =
+      isInPlace(item.input, item.output) &&
+      (item.status === 'ready' || item.status === 'converted');
+    return (
+      <li key={item.input} className="rounded-md border border-border p-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium break-all" title={item.input}>
+            {baseName(item.input)}
+          </span>
+          <Badge
+            variant="outline"
+            className={legacy ? 'border-warning/50 bg-warning/10 text-warning' : undefined}
+            title={
+              legacy
+                ? 'Origem legada (v1–v3): a saída v4 gera a identidade gtk1'
+                : 'Origem na gramática atual (v4, identidade gtk1)'
+            }
+          >
+            {item.from_format.toUpperCase()} {artifactVersionLabelOrUnknown(item.from_version)}
+          </Badge>
+          <span aria-hidden>→</span>
+          <Badge variant="outline" title="Saída na gramática atual (v4, identidade gtk1)">
+            {item.to_format.toUpperCase()} v{ARTIFACT_VERSION_CURRENT}
+          </Badge>
+          {inPlaceUpgrade ? (
+            <Badge variant="secondary" title="O mesmo arquivo é regravado na versão atual">
+              upgrade no lugar
+            </Badge>
+          ) : null}
+          <span
+            className={
+              item.status === 'converted'
+                ? 'text-emerald-700 dark:text-emerald-400'
+                : item.status === 'error' || item.status === 'conflict'
+                  ? 'text-destructive'
+                  : 'text-muted-foreground'
+            }
+          >
+            {STATUS_LABEL[item.status] ?? item.status}
+          </span>
+        </div>
+        {dirName(item.input) ? (
+          <p className="text-xs break-all text-muted-foreground">{dirName(item.input)}</p>
+        ) : null}
+        {item.output ? (
+          <p className="text-xs break-all text-muted-foreground">Destino: {item.output}</p>
+        ) : null}
+        {item.detail ? <p className="mt-0.5 text-xs break-all">{item.detail}</p> : null}
+        {item.error ? (
+          <p className="mt-0.5 text-xs break-all text-destructive">{item.error}</p>
+        ) : null}
+        {item.warnings.length > 0 ? (
+          <ul className="mt-1 list-disc pl-5 text-xs text-warning">
+            {item.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        ) : null}
+      </li>
+    );
+  };
 
   return (
     <div className="flex h-full flex-col gap-4 overflow-y-auto p-4 text-sm">
       <p className="text-muted-foreground">
-        Converte artefatos avulsos em lote para o formato escolhido (a versão atual, v3), ao lado
-        dos originais. Todos os arquivos do lote entram no mesmo formato. O jogo não é tocado.
+        Converte artefatos avulsos em lote para o formato escolhido (a versão atual, v4 · gtk1), ao
+        lado dos originais. No mesmo formato o artefato é atualizado no lugar. Origens v1–v3 são
+        lidas pelo caminho de compatibilidade (SourceKey) e regravadas em v4 com identidade gtk1.
+        Todos os arquivos do lote entram no mesmo formato. O jogo não é tocado.
       </p>
 
       <div className="flex gap-2">
@@ -664,12 +704,20 @@ export function ConvertWindowContent() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline">{plan.items.length} arquivo(s)</Badge>
-            <Badge variant="outline">→ {plan.target_format.toUpperCase()} v3</Badge>
+            <Badge variant="outline">
+              → {plan.target_format.toUpperCase()} v{ARTIFACT_VERSION_CURRENT}
+            </Badge>
             <span className="text-muted-foreground">{totalEntries} entrada(s)</span>
             <span className="text-muted-foreground">{totalRows} linha(s)</span>
             <span className="text-muted-foreground">
               {countStatus(plan.items, 'ready')} pronto(s)
             </span>
+            {legacyReady.length > 0 ? (
+              <span className="text-warning">{legacyReady.length} legado(s) para v4</span>
+            ) : null}
+            {inPlaceReady.length > 0 ? (
+              <span className="text-muted-foreground">{inPlaceReady.length} no lugar</span>
+            ) : null}
             {countStatus(plan.items, 'blocked') > 0 ? (
               <span className="text-muted-foreground">
                 {countStatus(plan.items, 'blocked')} já atualizados

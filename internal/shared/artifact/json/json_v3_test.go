@@ -23,7 +23,7 @@ func v3Collection() dto.Collection {
 }
 
 func TestV3WritesKeySourceTarget(t *testing.T) {
-	opts := formatters.Options{SourceLang: "us", TargetLang: "br", Platform: "steam"}
+	opts := formatters.Options{SourceLang: "us", TargetLang: "br", Platform: "steam", WriteVersion: formatters.Version3}
 	raw, err := json.JSONFormatter{}.MarshalOptions(v3Collection(), opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -125,7 +125,7 @@ func TestV3ReadsV1AndV2(t *testing.T) {
 }
 
 func TestV3FutureVersionRejected(t *testing.T) {
-	raw := []byte(`{"ev001":{"metadata":{"key":"ffx/ev001","id":"ev001","format_version":4,"source_lang":"us","target_lang":"br"},"rows":[]}}`)
+	raw := []byte(`{"ev001":{"metadata":{"key":"ffx/ev001","id":"ev001","format_version":5,"source_lang":"us","target_lang":"br"},"rows":[]}}`)
 	if _, err := (json.JSONFormatter{}).Unmarshal(raw); err == nil || !strings.Contains(err.Error(), "não suportada") {
 		t.Fatalf("esperava erro de versão, veio: %v", err)
 	}

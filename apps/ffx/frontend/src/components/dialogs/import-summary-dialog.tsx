@@ -1,5 +1,6 @@
 'use client';
 
+import { ImportVersionNotice } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
 import { cn } from 'cn';
 import { ScrollText } from 'lucide-react';
@@ -26,6 +27,10 @@ import {
 } from '@/components/ui/table';
 import { type EntryKind, KIND_LABELS, resolveEntryLabel } from '@/lib/ffx/display-names';
 
+/**
+ * Resumo do import; a versão do FORMATO do artefato vem no DTO compartilhado
+ * (`format_version`, ver `dto.ImportSummary`) quando o backend a envia.
+ */
 interface ImportSummaryDialogProps {
   summary: dto.ImportSummary | null;
   open: boolean;
@@ -62,6 +67,9 @@ export function ImportSummaryDialog({
   const errors = summary?.errors ?? [];
   const warnings = summary?.warnings ?? [];
   const skipped = summary?.skipped ?? [];
+  // Versão do FORMATO (1–4), não a do jogo; ausente/0 (ex.: binário pronto)
+  // não acende o aviso de identidade.
+  const formatVersion = summary?.format_version;
   // Atenção do revisor: rows fora do import OU entradas ignoradas — o
   // "183 atualizados" do toast esconde isso; o pulse é o único sinal.
   const needsAttention = skipped.length > 0 || warnings.length > 0;
@@ -108,6 +116,13 @@ export function ImportSummaryDialog({
                 ) : null}
               </div>
               <p className="text-xs break-all text-muted-foreground">{summary.path}</p>
+
+              {/* Identidade do artefato: aviso de compatibilidade SourceKey
+                  (v1–v3) × gtk1 (v4). Só com a versão transportada — sem ela
+                  não dá para distinguir legado de v4. */}
+              {formatVersion != null && formatVersion > 0 ? (
+                <ImportVersionNotice formatVersion={formatVersion} />
+              ) : null}
 
               <Button
                 size="sm"

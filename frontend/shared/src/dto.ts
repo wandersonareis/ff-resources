@@ -6,7 +6,11 @@
 
 export interface TextRow {
   index: number;
-  /** Identidade estável da row (hash do `us` pristine + ocorrência). Vazia em rows sem contraparte no original. */
+  /**
+   * Identidade estável da row: chave `gtk1` nos artefatos v4
+   * (ver `lib/textkey`), legado nos demais (hash do `us` pristine +
+   * ocorrência, ID do ZTR, …). Vazia em rows sem contraparte no original.
+   */
   key?: string;
   character?: string;
   kind?: string;
@@ -316,7 +320,14 @@ export interface ImportSummary {
   path: string;
   format: string;
   kind: string;
+  /** Versão do jogo/parte de origem (ex.: "ffx", "part1") — não é a versão do formato do artefato. */
   version: string;
+  /**
+   * Versão do FORMATO do artefato detectada no import (1–4; ausente/0 = v1
+   * legado). `>= 4` = identidade `gtk1`; `< 4` = caminho de compatibilidade da
+   * `SourceKey`. Em lote com versões misturadas o backend manda a maior.
+   */
+  format_version?: number;
   source_lang?: string;
   target_lang?: string;
   sources?: string[];

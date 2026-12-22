@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/textkey"
 )
 
 // testZtrBlob monta um .ztr com os IDs/linhas pedidos (charset do part1).
@@ -32,8 +33,8 @@ func testZtrBlob(t *testing.T, ids []string, texts []string) []byte {
 
 // TestExportArtifactDedupAndMetadata confere que o FF13 usa o MESMO motor de
 // serialização do shared: metadata por unidade (key/id/row_count/files) e o
-// formato v3 autocontido (source/target literais, sem ref de dedup), com a
-// identidade por chave.
+// formato v4 autocontido (source/target literais, sem ref de dedup), com a
+// identidade gtk1 na chave da row.
 func TestExportArtifactDedupAndMetadata(t *testing.T) {
 	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
@@ -91,8 +92,8 @@ func TestExportArtifactDedupAndMetadata(t *testing.T) {
 		if len(entry.Metadata.Files) == 0 {
 			t.Errorf("%s: metadata.files vazio", id)
 		}
-		if entry.Metadata.FormatVersion != 3 {
-			t.Errorf("%s: format_version=%d, quer 3", id, entry.Metadata.FormatVersion)
+		if entry.Metadata.FormatVersion != 4 {
+			t.Errorf("%s: format_version=%d, quer 4", id, entry.Metadata.FormatVersion)
 		}
 		if entry.Metadata.SourceLang != "us" || entry.Metadata.TargetLang != "br" {
 			t.Errorf("%s: par %q→%q, quer us→br", id, entry.Metadata.SourceLang, entry.Metadata.TargetLang)
@@ -100,10 +101,10 @@ func TestExportArtifactDedupAndMetadata(t *testing.T) {
 		if len(entry.Rows) != 1 {
 			t.Fatalf("%s: rows=%d", id, len(entry.Rows))
 		}
-		if entry.Rows[0].Key != "id1" {
-			t.Errorf("%s: row key=%q, quer id1 (identidade por chave)", id, entry.Rows[0].Key)
+		if _, err := textkey.Parse(entry.Rows[0].Key); err != nil {
+			t.Errorf("%s: row key=%q não é gtk1: %v", id, entry.Rows[0].Key, err)
 		}
-		// v3 é autocontido: o texto repetido fica literal nos dois arquivos.
+		// v4 é autocontido: o texto repetido fica literal nos dois arquivos.
 		if got := entry.Rows[0].Source; got != "Repetido no jogo inteiro" {
 			t.Errorf("%s: source=%q, quer o texto literal", id, got)
 		}

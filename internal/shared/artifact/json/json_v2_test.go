@@ -91,7 +91,7 @@ func TestV2StrictSourceMismatch(t *testing.T) {
 }
 
 func TestV2FutureVersionRejected(t *testing.T) {
-	raw := []byte(`{"ev001":{"metadata":{"key":"ffx/ev001","id":"ev001","format_version":4,"source_lang":"us","target_lang":"br"},"rows":[]}}`)
+	raw := []byte(`{"ev001":{"metadata":{"key":"ffx/ev001","id":"ev001","format_version":5,"source_lang":"us","target_lang":"br"},"rows":[]}}`)
 	if _, err := (JSONFormatter{}).Unmarshal(raw); err == nil || !strings.Contains(err.Error(), "não suportada") {
 		t.Fatalf("esperava erro de versão, veio: %v", err)
 	}

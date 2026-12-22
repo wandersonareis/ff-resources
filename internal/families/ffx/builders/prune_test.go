@@ -160,6 +160,52 @@ func TestPruneMatchesByKeyResolvesIndex(t *testing.T) {
 	}
 }
 
+// gtk1Of monta a chave gtk1 de exibição de uma row pristine (o mesmo
+// TextRowKeyOf do serviço), usada no payload v4.
+func gtk1Of(t *testing.T, entry dto.FileEntry, r dto.TextRow) string {
+	t.Helper()
+	k, err := common.TextRowKeyOf(common.GameVersionFFX2, entry, r, common.DefaultLocalization)
+	if err != nil {
+		t.Fatalf("gtk1 da row %+v: %v", r, err)
+	}
+	return k.String()
+}
+
+// Payload v4 (row.Key gtk1): o casamento é pela identidade PORTÁTIL da chave
+// (hash do us + Name + Order), então o índice deslocado do payload não
+// importa e a coordenada física sai do pristine local.
+func TestPruneMatchesGTK1KeyResolvesIndex(t *testing.T) {
+	original := collection("chunk_07", entryWith(
+		row(10, "name", "Alpha line"),
+		row(11, "name", "Beta line"),
+	))
+	// Payload com índices trocados: só a identidade da chave diz quem é quem.
+	beta := row(0, "name", "Beta traduzido")
+	beta.Key = gtk1Of(t, original["chunk_07"], row(11, "name", "Beta line"))
+	alpha := row(1, "name", "Alpha traduzido")
+	alpha.Key = gtk1Of(t, original["chunk_07"], row(10, "name", "Alpha line"))
+	entrada := collection("chunk_07", entryWith(beta, alpha))
+
+	out, _, err := builders.PruneNotInOriginal(entrada, original)
+	if err != nil {
+		t.Fatalf("poda por gtk1 não deveria falhar: %v", err)
+	}
+	rows := out["chunk_07"].Rows
+	if len(rows) != 2 {
+		t.Fatalf("esperava 2 linhas, veio %d: %+v", len(rows), rows)
+	}
+	byText := map[string]dto.TextRow{}
+	for _, r := range rows {
+		byText[r.Text["us"]] = r
+	}
+	if got := byText["Alpha traduzido"]; got.Index != 10 {
+		t.Errorf("Alpha pelo gtk1 resolveu para index=%d, esperado 10", got.Index)
+	}
+	if got := byText["Beta traduzido"]; got.Index != 11 {
+		t.Errorf("Beta pelo gtk1 resolveu para index=%d, esperado 11", got.Index)
+	}
+}
+
 // Chave presente no payload mas ausente no pristine local: a row é podada
 // (nunca aplicada na posição chutada) — e o guarda continua cobrindo as
 // rows do original que faltarem no payload.

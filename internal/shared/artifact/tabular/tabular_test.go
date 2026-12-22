@@ -33,6 +33,18 @@ func TestDetect(t *testing.T) {
 	if v, err := Detect(append(append([]string{}, HeaderV2...), "extra")); err != nil || v != V2 {
 		t.Fatalf("v2 com coluna extra: v=%v err=%v", v, err)
 	}
+	if v, err := Detect(HeaderV4); err != nil || v != V4 {
+		t.Fatalf("v4: v=%v err=%v", v, err)
+	}
+	if v, err := Detect(HeaderV4[:2]); err != nil || v != V4 {
+		t.Fatalf("v4 sem divergent: v=%v err=%v", v, err)
+	}
+	if v, err := Detect(append(append([]string{}, HeaderV4...), "extra")); err != nil || v != V4 {
+		t.Fatalf("v4 com coluna extra: v=%v err=%v", v, err)
+	}
+	if _, err := Detect([]string{"key", "outra"}); err == nil {
+		t.Fatal("key/outra não é v4 nem v1/v2/v3: deveria falhar")
+	}
 	if _, err := Detect([]string{"key"}); err == nil {
 		t.Fatal("header curto deveria falhar")
 	}

@@ -608,19 +608,20 @@ func TestExportArtifactBatchStringsV3(t *testing.T) {
 		t.Fatalf("lendo artefato: %v", err)
 	}
 	out := string(raw)
-	// O par CAT no header: versão + mapa fonte/alvo (v3; no FF13 a chave da
-	// row já é o name, então a linha não ganha o campo k=).
-	if !strings.Contains(out, "row_count=1 version=3 source=us target=br*/") {
+	// O par CAT no header: versão + mapa fonte/alvo (v4: a linha carrega
+	// k=<gtk1> mesmo no FF13, onde a chave da row já é o name).
+	if !strings.Contains(out, "row_count=1 version=4 source=us target=br*/") {
 		t.Errorf("header sem o mapa do par CAT: %s", out)
 	}
 	// Linha do idioma-fonte (source no próprio valor) + linha do idioma-alvo.
 	// O name da row é a chave do ZTR ("id1"), como nos demais formatos.
 	usHash := hash.Sum64Hex("Hello")
 	brHash := hash.Sum64Hex("Ola")
-	if !strings.Contains(out, "txtres/txtres:id1:0:us║$"+usHash+" = Hello") {
+	if !strings.Contains(out, "txtres/txtres:id1:k=gtk1|") ||
+		!strings.Contains(out, ":0:us║$"+usHash+" = Hello") {
 		t.Errorf("linha do idioma-fonte ausente: %s", out)
 	}
-	if !strings.Contains(out, "txtres/txtres:id1:0:br║$"+brHash+" = Ola") {
+	if !strings.Contains(out, ":0:br║$"+brHash+" = Ola") {
 		t.Errorf("linha do idioma-alvo ausente: %s", out)
 	}
 	// Nenhum campo source/target na linha: cada linha tem UM ║ (o da chave).

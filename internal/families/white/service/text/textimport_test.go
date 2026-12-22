@@ -331,6 +331,9 @@ func TestTextImportLegacyArtifactUsesHistoricalPair(t *testing.T) {
 	if info.Declared || info.SourceLang != "us" || info.TargetLang != "br" {
 		t.Fatalf("info legacy = %+v", info)
 	}
+	if info.FormatVersion != 1 {
+		t.Fatalf("format_version=%d, queria 1 (v1 sem declaração)", info.FormatVersion)
+	}
 	if !textArtifactMatchesConfig(info) {
 		t.Fatalf("par legacy não deveria ser filtrado: %+v", info)
 	}

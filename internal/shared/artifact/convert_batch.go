@@ -122,7 +122,7 @@ func ConvertBatch(paths []string, targetFormat string, opts Options, overwrite b
 			if item.Overwritten && !overwrite {
 				item.Status = ConvertItemError
 				item.Error = fmt.Sprintf("%s: %s", ErrConvertOutputExists.Error(), item.Output)
-			} else if written, werr := NewWriter(tf, w.collection, item.Output, w.opts).Write(); werr != nil {
+			} else if written, werr := NewWriter(tf, w.collection, item.Output, w.opts.withWriteVersion(ConvertVersion)).Write(); werr != nil {
 				item.Status = ConvertItemError
 				item.Error = werr.Error()
 			} else {
@@ -316,13 +316,20 @@ func convertPathKey(p string) string {
 // collectionSignature é a identidade de CONTEÚDO da Collection para o
 // agrupamento do lote: textos por entrada/row comparáveis entre
 // formatos e versões do mesmo artefato. Fora dela ficam format_version,
-// plataforma declarada, metadados de container e os hashes de row (a
-// leitura os recalcula ou os carrega do arquivo — texto é a verdade).
+// plataforma declarada, metadados de container, a chave da row (SourceKey
+// na v3, gtk1 derivado na v4) e os hashes de row (a leitura os recalcula
+// ou os carrega do arquivo — texto é a verdade).
 func collectionSignature(c dto.Collection, opts Options) string {
 	var b strings.Builder
 	for _, id := range c.SortedKeys() {
 		entry := c[id]
-		fmt.Fprintf(&b, "entry %q\n", id)
+		// A chave do mapa é derivada do path na v4 (id na v3): a coordenada
+		// estável da entrada é a Metadata.Key, não o nome do bucket.
+		entryKey := entry.Metadata.Key
+		if entryKey == "" {
+			entryKey = id
+		}
+		fmt.Fprintf(&b, "entry %q\n", entryKey)
 		for _, r := range opts.SortedRows(entry.Rows) {
 			source := r.Source
 			if source == "" {
@@ -332,8 +339,11 @@ func collectionSignature(c dto.Collection, opts Options) string {
 			if target == "" {
 				target = r.Text[opts.Target()]
 			}
-			fmt.Fprintf(&b, "row idx=%d name=%q key=%q char=%q kind=%q id=%q src=%q tgt=%q extra=%q\n",
-				r.Index, r.Name, r.Key, r.Character, r.Kind, RowIdentityName(r, opts),
+			// A chave da row fica FORA da assinatura: v3 carrega a
+			// SourceKey e v4 o gtk1 derivado dela, mas o conteúdo é o
+			// mesmo texto por coordenada (é o que o lote deduplica).
+			fmt.Fprintf(&b, "row idx=%d name=%q char=%q kind=%q id=%q src=%q tgt=%q extra=%q\n",
+				r.Index, r.Name, r.Character, r.Kind, RowIdentityName(r, opts),
 				source, target, canonicalExtraText(r, opts))
 		}
 	}

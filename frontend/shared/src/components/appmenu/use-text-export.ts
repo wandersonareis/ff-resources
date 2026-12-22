@@ -4,8 +4,12 @@ import { useCallback, useState } from 'react';
 import type { PointedTextFile } from '../../api/GameApi';
 import { getCurrentApi, hasCurrentApi } from '../../api/registry';
 import { showOperationResult } from '../../app/operation-result-store';
+import { ARTIFACT_VERSION_CURRENT } from '../../lib/artifact-version';
 
 export type TextExportFormat = 'json' | 'strings' | 'csv' | 'xlsx' | 'po';
+
+/** Versão do artefato gravada por este export: a atual (v4, identidade gtk1). */
+export const TEXT_EXPORT_VERSION = ARTIFACT_VERSION_CURRENT;
 
 /** Formatos de artefato de texto (mesmas chaves do export da árvore). */
 export const TEXT_EXPORT_FORMATS: Array<{ key: TextExportFormat; label: string }> = [
@@ -27,6 +31,10 @@ export type TextExportStatus = 'idle' | 'picking' | 'searching' | 'exporting';
  * próprio binário + a extensão do formato. Nenhuma aba ativa, part ou caminho
  * canônico do app participa. O visualizador (duplo clique) e a aba Data são
  * fatias próprias.
+ *
+ * A saída é sempre a gramática atual (v4, identidade `gtk1`); artefatos
+ * legados (v1–v3) continuam legíveis pelo caminho de compatibilidade
+ * (`SourceKey`) na importação.
  */
 export function useTextExport() {
   const supported = hasCurrentApi() && Boolean(getCurrentApi().selectPointedTextFiles);
@@ -156,6 +164,7 @@ export function useTextExport() {
     supported,
     status,
     busy,
+    version: TEXT_EXPORT_VERSION,
     files,
     selected,
     selectedFiles,
