@@ -1,6 +1,7 @@
 package json_test
 
 import (
+	encodingjson "encoding/json"
 	"strings"
 	"testing"
 
@@ -93,6 +94,28 @@ func TestV4WritesGTK1AndRoundTrips(t *testing.T) {
 	}
 	if rows[1].Key != jp {
 		t.Fatalf("row 1 (referência sem par): %+v", rows[1])
+	}
+}
+
+// A metadata sem row_count no DTO sai com a contagem real das rows.
+func TestV4StampsRowCount(t *testing.T) {
+	c, _, _ := v4Collection(t)
+	raw, err := json.JSONFormatter{}.MarshalOptions(c, formatters.DefaultOptions())
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var probe map[string]struct {
+		Metadata struct {
+			RowCount int `json:"row_count"`
+		} `json:"metadata"`
+	}
+	if err := encodingjson.Unmarshal(raw, &probe); err != nil {
+		t.Fatalf("probe: %v", err)
+	}
+	for id, e := range probe {
+		if e.Metadata.RowCount != 2 {
+			t.Fatalf("%s: row_count=%d, queria 2", id, e.Metadata.RowCount)
+		}
 	}
 }
 

@@ -18,9 +18,16 @@ import (
 	"ffresources/internal/shared/textkey"
 )
 
-// marshalV4 grava a gramática atual (v4): identidade gtk1 na `key` da row.
+// marshalV4 grava a gramática atual (v4): identidade gtk1 na `key` da row e
+// row_count conferido com as rows lógicas (a metadata do DTO pode vir sem a
+// contagem; o artefato nunca sai inconsistente).
 func marshalV4(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	return marshalPortable(c, opts, formatVersion, func(entry dto.FileEntry, row dto.TextRow) (string, error) {
+	normalized := make(dto.Collection, len(c))
+	for id, entry := range c {
+		entry.Metadata = entry.Metadata.WithRowCount(len(entry.Rows))
+		normalized[id] = entry
+	}
+	return marshalPortable(normalized, opts, formatVersion, func(entry dto.FileEntry, row dto.TextRow) (string, error) {
 		return formatters.KeyForRow(entry, row, formatters.RowAnchorLocale(row, opts), opts)
 	})
 }

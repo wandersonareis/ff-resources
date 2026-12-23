@@ -180,16 +180,29 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 			if opts.IdentityOf() == dto.IdentityKey {
 				newRow.Key = pl.name
 			}
-			// v4: o k=<gtk1> é a identidade e vence o name em qualquer modo;
-			// v3: só no modo posicional, onde o name não é a chave.
-			if pl.key != "" && (opts.IdentityOf() == dto.IdentityIndex || block.version >= formatVersion) {
-				newRow.Key = pl.key
-			}
 			entry.Rows = append(entry.Rows, newRow)
 			row = &entry.Rows[len(entry.Rows)-1]
 			rows[pl.id][rkey] = row
-		} else if pl.key != "" && (opts.IdentityOf() == dto.IdentityIndex || block.version >= formatVersion) {
-			row.Key = pl.key
+		}
+		if pl.key != "" {
+			switch {
+			case block.version >= formatVersion:
+				// v4: cada linha tem o seu k=<gtk1>; a row fica com a do
+				// lado source (ou a do target, quando não há source) e a
+				// referência só preenche se nada melhor existir.
+				switch {
+				case pl.lang == block.source:
+					row.Key = pl.key
+				case pl.lang == block.target && row.Source == "":
+					row.Key = pl.key
+				case row.Key == "" || !isGTK1Key(row.Key):
+					row.Key = pl.key
+				}
+			case opts.IdentityOf() == dto.IdentityIndex:
+				// v3: k=<SourceKey> só no modo posicional, onde o name não
+				// é a chave.
+				row.Key = pl.key
+			}
 		}
 		if row.Hash == nil {
 			row.Hash = make(map[string]string)
@@ -512,6 +525,12 @@ func indexUnescaped(s, marker string) int {
 		from = idx + len(marker)
 	}
 	return -1
+}
+
+// isGTK1Key diz se a chave já é gtk1 válida (a identidade da v4).
+func isGTK1Key(s string) bool {
+	_, err := textkey.Parse(s)
+	return err == nil
 }
 
 // rowIdentityKey devolve a chave de agrupamento da linha conforme a identidade.

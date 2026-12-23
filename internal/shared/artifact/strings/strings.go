@@ -166,20 +166,28 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		id := lineID(entry.Metadata, k)
 		for _, row := range rows {
 			name := formatters.RowIdentityName(row, opts)
-			// v4: k=<gtk1> em toda linha (a identidade é a chave genérica,
-			// não o name). v3: k=<SourceKey> só no modo posicional (FFX) —
-			// no modo Key (FF13) a própria identidade da linha já era a
-			// chave e não era duplicada.
-			keyField := ""
-			switch {
-			case version >= formatVersion:
-				key, err := formatters.KeyForRow(entry, row, formatters.RowAnchorLocale(row, opts), opts)
-				if err != nil {
-					return nil, err
+			if version >= formatVersion {
+				// v4: o name continua o nome intrínseco da row (ex.: ID do
+				// ZTR); a identidade gtk1 vive no k= e não substitui o name
+				// (senão o round-trip trocaria o name pela própria chave).
+				name = row.Name
+			}
+			// v3: k=<SourceKey> só no modo posicional (FFX) — no modo Key
+			// (FF13) a própria identidade da linha já era a chave e não era
+			// duplicada.
+			legacyKey := ""
+			if version >= keyVersion && version < formatVersion && opts.IdentityOf() == dto.IdentityIndex {
+				legacyKey = row.Key
+			}
+			// v4: k=<gtk1> POR LINHA de idioma: locale = lang da linha, par
+			// só nos lados source/target (o target herda o hash do source)
+			// e referência sem par com o hash do próprio texto. Calcular uma
+			// vez por row repetiria o locale do source em todas as linhas.
+			lineKey := func(lang string) (string, error) {
+				if version >= formatVersion {
+					return formatters.KeyForRow(entry, row, lang, opts)
 				}
-				keyField = key
-			case version >= keyVersion && opts.IdentityOf() == dto.IdentityIndex:
-				keyField = row.Key
+				return legacyKey, nil
 			}
 			source := row.Text[opts.Source()]
 			if source == "" {
@@ -198,6 +206,10 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 			}
 
 			for _, lang := range langs {
+				key, err := lineKey(lang)
+				if err != nil {
+					return nil, err
+				}
 				if lang == opts.Source() {
 					// Linha do idioma FONTE: o pristine de data/ no próprio
 					// valor — é o "source" do par. Só esta linha colapsa em
@@ -206,7 +218,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 					if h == "" {
 						h = hash.Sum64Hex(source)
 					}
-					writeLine(&out, id, name, keyField, row, lang, hash.Prefix(h), dedupValue(opts.DedupEnabled(), seen, h, source, row))
+					writeLine(&out, id, name, key, row, lang, hash.Prefix(h), dedupValue(opts.DedupEnabled(), seen, h, source, row))
 					continue
 				}
 				text := row.Text[lang]
@@ -217,7 +229,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 				if h == "" {
 					h = hash.Sum64Hex(text)
 				}
-				writeLine(&out, id, name, keyField, row, lang, hash.Prefix(h), escapeValue(text))
+				writeLine(&out, id, name, key, row, lang, hash.Prefix(h), escapeValue(text))
 			}
 
 			// Linha do idioma ALVO: a tradução de mods/ — o único texto que
@@ -226,8 +238,12 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 			// fonte. Sai mesmo sem a linha do fonte (pristine vazio) e com
 			// filtro de idiomas que exclui o fonte: o par é o que se importa.
 			if row.Target != "" {
+				key, err := lineKey(opts.Target())
+				if err != nil {
+					return nil, err
+				}
 				th := hash.Sum64Hex(row.Target)
-				writeLine(&out, id, name, keyField, row, opts.Target(), hash.Prefix(th), escapeValue(row.Target))
+				writeLine(&out, id, name, key, row, opts.Target(), hash.Prefix(th), escapeValue(row.Target))
 			}
 		}
 	}
