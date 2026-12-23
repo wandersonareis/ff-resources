@@ -56,8 +56,8 @@ func TestFF13RowKeyFields(t *testing.T) {
 	if source.Title != "ff13" || source.Version != "hd" {
 		t.Errorf("title/version = %q/%q, quer ff13/hd", source.Title, source.Version)
 	}
-	if source.Platform != common.PlatformWin32.String() {
-		t.Errorf("platform = %q, quer %q", source.Platform, common.PlatformWin32)
+	if source.Platform != common.ArtifactPlatform(common.PlatformWin32) {
+		t.Errorf("platform = %q, quer %q", source.Platform, common.ArtifactPlatform(common.PlatformWin32))
 	}
 	if source.Part != "part1" || source.Variant != "u" {
 		t.Errorf("part/variant = %q/%q, quer part1/u", source.Part, source.Variant)
@@ -212,7 +212,7 @@ func TestGetTextEntryRowsCarryGTK1(t *testing.T) {
 		if err != nil {
 			t.Fatalf("row[%d].Key = %q não é gtk1: %v", i, row.Key, err)
 		}
-		if k.Title != TextKeyTitle || k.Version != TextKeyVersion || k.Platform != common.PlatformWin32.String() {
+		if k.Title != TextKeyTitle || k.Version != TextKeyVersion || k.Platform != common.ArtifactPlatform(common.PlatformWin32) {
 			t.Errorf("row[%d] title/version/platform = %q/%q/%q", i, k.Title, k.Version, k.Platform)
 		}
 		if k.Part != "part1" || k.Path != unitID || k.Variant != "u" {

@@ -611,7 +611,7 @@ func ArtifactOptions(langs []string) formatters.Options {
 		// ZTR (raw). O hook resolve a plataforma uma vez por export.
 		App:      text.TextKeyTitle,
 		Version:  text.TextKeyVersion,
-		Platform: config.Platform().String(),
+		Platform: common.ArtifactPlatform(config.Platform()),
 		RowKey:   text.FF13RowKeyHook(),
 	}
 }
@@ -653,7 +653,7 @@ func exportArtifactSpec(part, kind string, ids []string, variant string) (format
 		IDs:        ids,
 		LangSuffix: langSuffix,
 		Qualifiers: []string{qualifier},
-		Platform:   common.DataSubdir(config.Platform()),
+		Platform:   common.ArtifactPlatform(config.Platform()),
 	}, nil
 }
 

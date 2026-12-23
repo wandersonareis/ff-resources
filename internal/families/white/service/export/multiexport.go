@@ -103,14 +103,15 @@ func multiPlatforms(sel []string) []string {
 	if len(sel) > 0 {
 		out := make([]string, 0, len(sel))
 		for _, p := range sel {
-			out = append(out, common.ParsePlatform(p).String())
+			// Identidade do artefato: Steam é "steam" (win32 é interno).
+			out = append(out, common.ArtifactPlatform(common.ParsePlatform(p)))
 		}
 		return uniqStrings(out)
 	}
 	ps := common.ConfigurablePlatforms()
 	out := make([]string, 0, len(ps))
 	for _, p := range ps {
-		out = append(out, p.String())
+		out = append(out, common.ArtifactPlatform(p))
 	}
 	return out
 }

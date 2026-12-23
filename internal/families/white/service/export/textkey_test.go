@@ -72,8 +72,8 @@ func TestExportTextKeyFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("chave do JSON %q não é gtk1: %v", rowKey, err)
 	}
-	if k.Title != "ff13" || k.Version != "hd" || k.Platform != "win32" {
-		t.Errorf("title/version/platform = %q/%q/%q, quer ff13/hd/win32", k.Title, k.Version, k.Platform)
+	if k.Title != "ff13" || k.Version != "hd" || k.Platform != "steam" {
+		t.Errorf("title/version/platform = %q/%q/%q, quer ff13/hd/steam", k.Title, k.Version, k.Platform)
 	}
 	if k.Part != "part1" || k.Path != unitID || k.Variant != "u" {
 		t.Errorf("part/path/variant = %q/%q/%q, quer part1/%s/u", k.Part, k.Path, k.Variant, unitID)

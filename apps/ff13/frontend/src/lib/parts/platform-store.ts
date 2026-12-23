@@ -16,6 +16,11 @@ import { type LocalConfigSnapshot, loadLocalConfig } from '@/lib/parts/local-con
  * consumidor reage.
  */
 
+/**
+ * Plataforma ATIVA do backend. `win32` é o identificador interno do
+ * filesystem/filelist do Steam; a identidade do artefato (gtk1/metadata) e a
+ * UI usam `steam` (ver `artifactPlatformLabel`).
+ */
 export type Platform = 'win32' | 'ps3' | 'x360';
 
 interface PlatformState {
@@ -124,6 +129,23 @@ export function platformChipLabel(platform: Platform): string {
       return 'PS3';
     case 'x360':
       return 'Xbox 360';
+    default:
+      return 'Steam';
+  }
+}
+
+/**
+ * Rótulo de uma plataforma de ARTEFATO (steam/win32/pc/windows → Steam).
+ * Nunca exibe o token cru do backend.
+ */
+export function artifactPlatformLabel(value: string): string {
+  switch (value.trim().toLowerCase()) {
+    case 'ps3':
+      return 'PS3';
+    case 'x360':
+      return 'Xbox 360';
+    case 'common':
+      return 'Comum';
     default:
       return 'Steam';
   }

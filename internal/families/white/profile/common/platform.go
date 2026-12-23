@@ -36,6 +36,26 @@ func ConfigurablePlatforms() []Platform {
 	return []Platform{PlatformWin32, PlatformPS3, PlatformX360}
 }
 
+// ArtifactPlatform devolve o nome da plataforma na IDENTIDADE do artefato
+// (gtk1.platform/metadata.platform): o Steam aparece como "steam" (o mesmo nome
+// do layout de dados e da UI), embora o filesystem/filelist internos continuem
+// "win32". PS3/X360 são os próprios nomes.
+func ArtifactPlatform(p Platform) string {
+	if p == PlatformWin32 {
+		return "steam"
+	}
+	return p.String()
+}
+
+// NormalizeArtifactPlatform canoniza um token de plataforma de artefato:
+// win32/pc/windows/steam -> steam; ps3; x360. Token vazio devolve vazio.
+func NormalizeArtifactPlatform(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return ""
+	}
+	return ArtifactPlatform(ParsePlatform(s))
+}
+
 // DataSubdir é a subpasta do layout de dados para a plataforma. As três são
 // UNIFORMES: data/<plataforma>/partN e mods/<plataforma>/partN.
 //

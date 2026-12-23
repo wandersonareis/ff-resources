@@ -21,6 +21,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { parseError } from '@/lib/ffx/error-handler';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
+import { artifactPlatformLabel } from '@/lib/parts/platform-store';
 
 /** Opções fixas do export multi (espelham o vocabulário do backend). */
 const PARTS = [
@@ -150,7 +151,7 @@ function ExportMultiResultView({ result }: { result: MultiExportResult }) {
           <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
             {problemScopes.map((scope) => (
               <li key={`${scope.part}-${scope.platform}-${scope.variant ?? ''}`}>
-                {scope.part}/{scope.platform}
+                {scope.part}/{artifactPlatformLabel(scope.platform)}
                 {scope.variant ? `/${scope.variant}` : ''}: {scope.error || scope.reason}
               </li>
             ))}

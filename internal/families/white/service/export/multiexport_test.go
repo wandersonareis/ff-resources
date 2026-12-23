@@ -116,14 +116,14 @@ func TestExportMultiPerScope(t *testing.T) {
 		seen := artifactPlatforms(t, file)
 		switch {
 		case strings.Contains(filepath.Base(file), "_steam."):
-			if seen["win32"] == 0 || seen["ps3"] != 0 {
-				t.Fatalf("%s: plataformas %v, quer só win32", filepath.Base(file), seen)
+			if seen["steam"] == 0 || seen["ps3"] != 0 {
+				t.Fatalf("%s: plataformas %v, quer só steam", filepath.Base(file), seen)
 			}
-			if got := artifactPlatform(t, file); got != "win32" {
-				t.Fatalf("metadata.platform = %q, quer win32", got)
+			if got := artifactPlatform(t, file); got != "steam" {
+				t.Fatalf("metadata.platform = %q, quer steam", got)
 			}
 		case strings.Contains(filepath.Base(file), "_ps3."):
-			if seen["ps3"] == 0 || seen["win32"] != 0 {
+			if seen["ps3"] == 0 || seen["steam"] != 0 {
 				t.Fatalf("%s: plataformas %v, quer só ps3", filepath.Base(file), seen)
 			}
 		}
@@ -189,7 +189,7 @@ func TestExportMultiContentOnly(t *testing.T) {
 		t.Fatalf("esperado ContentOnly: %+v", res)
 	}
 	seen := artifactPlatforms(t, res.Files[0])
-	if seen["common"] != 0 || seen["win32"] == 0 || seen["ps3"] == 0 {
+	if seen["common"] != 0 || seen["steam"] == 0 || seen["ps3"] == 0 {
 		t.Fatalf("plataformas = %v, quer as reais sem common", seen)
 	}
 }
@@ -213,7 +213,7 @@ func TestExportMultiDivergence(t *testing.T) {
 		t.Fatalf("esperado divergência sem common: %+v", res)
 	}
 	seen := artifactPlatforms(t, res.Files[0])
-	if seen["win32"] == 0 || seen["ps3"] == 0 {
+	if seen["steam"] == 0 || seen["ps3"] == 0 {
 		t.Fatalf("as duas plataformas deveriam ficar: %v", seen)
 	}
 }
@@ -257,7 +257,7 @@ func TestExportMultiMissingScope(t *testing.T) {
 func TestMergedScopeProblem(t *testing.T) {
 	base := textkey.Key{
 		Title: "ff13", Version: "hd", Part: "part1", Locale: "us", Path: "txtres/x",
-		Order: 0, Raw: "id1", Platform: "win32", XXH64: hash.Sum64Hex("Hello"),
+		Order: 0, Raw: "id1", Platform: "steam", XXH64: hash.Sum64Hex("Hello"),
 	}
 	other := base
 	other.Part = "part2"
@@ -271,7 +271,7 @@ func TestMergedScopeProblem(t *testing.T) {
 	// Mesmo jogo/versão/part: ok.
 	c2 := dto.Collection{
 		"a": {Rows: []dto.TextRow{{Key: base.String()}}},
-		"b": {Rows: []dto.TextRow{{Key: strings.Replace(base.String(), "win32", "ps3", 1)}}},
+		"b": {Rows: []dto.TextRow{{Key: strings.Replace(base.String(), "steam", "ps3", 1)}}},
 	}
 	if err := mergedScopeProblem(c2); err != nil {
 		t.Fatalf("multi-plataforma do mesmo escopo não é incompatível: %v", err)

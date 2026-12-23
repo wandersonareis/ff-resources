@@ -139,7 +139,15 @@ export async function ExportMultiText(request: MultiExportRequest): Promise<Mult
       'ExportMultiText indisponível: regenere os bindings do FF13 (wails3 generate bindings -clean=true -ts em apps/ff13).',
     );
   }
-  return svc.ExportMultiText(request);
+  const res = await svc.ExportMultiText(request);
+  // O binding tipa slices Go como `| null`; o contrato do adapter é a lista
+  // sempre presente (mesma normalização dos demais serviços).
+  return {
+    ...res,
+    files: res.files ?? [],
+    scopes: res.scopes ?? [],
+    warnings: res.warnings ?? [],
+  };
 }
 
 /** Destino padrão do import de texto: converte para mods/. */

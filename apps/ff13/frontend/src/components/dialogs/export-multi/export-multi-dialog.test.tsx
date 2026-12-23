@@ -12,7 +12,10 @@ import { ExportMultiDialog } from './export-multi-dialog';
 
 const RESULT: MultiExportResult = {
   files: ['text_parts1-2-3_steam.json', 'text_parts1-2-3_ps3.json'],
-  scopes: [{ part: 'part1', platform: 'x360', reason: 'sem unidades de texto na plataforma' }],
+  scopes: [
+    { part: 'part1', platform: 'steam', reason: 'sem unidades de texto na plataforma' },
+    { part: 'part1', platform: 'x360', reason: 'sem unidades de texto na plataforma' },
+  ],
   rows: 120,
   common: 7,
   specific: 13,
@@ -94,6 +97,11 @@ describe('ExportMultiDialog', () => {
     expect(screen.getByText('divergências: 1')).toBeInTheDocument();
     expect(screen.getByText('pulados: 4')).toBeInTheDocument();
     expect(screen.getByText('variante c ausente na part3')).toBeInTheDocument();
+    // Plataformas do artefato aparecem com rótulo humano, nunca o token cru.
+    expect(screen.getByText(/part1\/Steam:/)).toBeInTheDocument();
+    expect(screen.getByText(/part1\/Xbox 360:/)).toBeInTheDocument();
+    expect(screen.queryByText(/part1\/steam:/)).toBeNull();
+    expect(screen.queryByText(/part1\/x360:/)).toBeNull();
   });
 
   it('mostra o erro do backend e não deixa o resumo antigo na tela', async () => {

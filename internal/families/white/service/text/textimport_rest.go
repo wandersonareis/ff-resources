@@ -172,7 +172,7 @@ func TextArtifactOptions() formatters.Options {
 		// promover uma origem legada (v1/v2/v3) para a versão atual.
 		App:      TextKeyTitle,
 		Version:  TextKeyVersion,
-		Platform: config.Platform().String(),
+		Platform: common.ArtifactPlatform(config.Platform()),
 		RowKey:   FF13RowKeyHook(),
 		// Guarda de app das ferramentas avulsas (separar/unir, dedupe):
 		// as três parts são do mesmo app — a chave é part1|2|3/...

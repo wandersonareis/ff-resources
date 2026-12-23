@@ -29,21 +29,21 @@ import (
 // plataformas.
 const PlatformCommon = "common"
 
-// ActiveImportPlatform devolve a plataforma ativa no vocabulário do layout de
-// dados ("steam"/"ps3"/"x360").
+// ActiveImportPlatform devolve a plataforma ativa na IDENTIDADE do artefato
+// ("steam"/"ps3"/"x360"): o Steam é "steam" mesmo com win32 no filesystem.
 func ActiveImportPlatform() string {
-	return common.DataSubdir(config.Platform())
+	return common.ArtifactPlatform(config.Platform())
 }
 
 // normalizeArtifactPlatform unifica o vocabulário de plataforma do gtk1:
-// "win32"/"pc" são o mesmo que "steam".
+// "win32"/"pc"/"windows" (legado) são o mesmo que "steam". Vazio continua
+// vazio (chave antiga sem plataforma) e "common" é preservado.
 func normalizeArtifactPlatform(p string) string {
 	p = strings.ToLower(strings.TrimSpace(p))
-	switch p {
-	case "win32", "pc":
-		return "steam"
+	if p == "" || p == PlatformCommon {
+		return p
 	}
-	return p
+	return common.NormalizeArtifactPlatform(p)
 }
 
 // platformMatchesActive diz se a plataforma da linha é a ativa.

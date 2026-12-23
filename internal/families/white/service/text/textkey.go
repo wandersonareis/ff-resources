@@ -19,6 +19,7 @@ package text
 import (
 	"strings"
 
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	formatters "ffresources/internal/shared/artifact"
@@ -43,6 +44,9 @@ func FF13RowKeyHook() formatters.RowKeyFunc {
 // várias sem trocar a ativa). A plataforma e o par de idiomas são resolvidos
 // UMA vez: config.Platform lê o config a cada chamada e o hook roda por linha.
 func FF13RowKeyHookFor(platform string) formatters.RowKeyFunc {
+	// Identidade do artefato: win32/pc/windows viram steam (o filesystem
+	// interno continua win32).
+	platform = common.NormalizeArtifactPlatform(platform)
 	source := config.DefaultLanguage()
 	target := config.TargetLanguage()
 	return func(entry dto.FileEntry, row dto.TextRow, locale string) (string, error) {
