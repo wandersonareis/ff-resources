@@ -517,7 +517,8 @@ var _ = Describe("MetadataService", Ordered, func() {
 		entry.Rows[ti].Source = src
 		entry.Rows[ti].Target = newText
 
-		raw, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{id: entry})
+		raw, err := jsonfmt.JSONFormatter{}.MarshalOptions(
+			dto.Collection{id: entry}, common.TextArtifactOptions(common.GameVersionFFX2, nil))
 		Expect(err).NotTo(HaveOccurred())
 		importPath := filepath.Join(tmpRoot, "reimported", "lockit_import.json")
 		Expect(os.MkdirAll(filepath.Dir(importPath), 0o755)).To(Succeed())

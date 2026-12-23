@@ -95,10 +95,7 @@ func TestImportE2ESwappedOrder(t *testing.T) {
 	edited[2].Target = "Segunda traduzida"
 	entry.Rows = []dto.TextRow{edited[2], edited[0], edited[1]}
 
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
 	summary := importE2EPrepare(t, out, "swapped.json")
 	if summary.FormatVersion != 4 {
@@ -131,10 +128,7 @@ func TestImportE2EBlocksInvalidTag(t *testing.T) {
 	entry.Rows[0].Target = "{CLR:RED}Sem reset"
 	entry.Rows[1].Target = "Segunda traduzida"
 	entry.Rows[2].Target = "Terceira traduzida"
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 	impPath := filepath.Join(tempdir.TempDir(t), "lint.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write artifact: %v", err)
@@ -176,10 +170,7 @@ func TestImportE2EPartial(t *testing.T) {
 	// Só a row 2 vai no arquivo, traduzida; hash = texto do export.
 	entry.Rows = []dto.TextRow{hEditRow(2, "", "Terceira frase do evento", "Terceira traduzida")}
 
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
 	summary := importE2EPrepare(t, out, "partial.json")
 	if len(summary.Errors) != 0 {
@@ -210,10 +201,7 @@ func TestImportE2EMissingRowSkipsWithoutError(t *testing.T) {
 		hEditRow(0, "", "Primeira frase do evento", "Primeira traduzida"),
 		hEditRow(99, "", "Frase que não existe mais", "Tradução órfã"),
 	}
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
 	summary := importE2EPrepare(t, out, "missing.json")
 	if len(summary.Errors) != 0 {
@@ -239,15 +227,12 @@ func TestImportE2EUnknownEntry(t *testing.T) {
 	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase qualquer aqui"})
 
 	impPath := filepath.Join(tempdir.TempDir(t), "unknown.json")
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{
 		"zz_inexistente": dto.FileEntry{
 			Metadata: dto.Metadata{Key: "ffx-2/event/zz/zzinexistente.bin", ID: "zz_inexistente"},
 			Rows:     []dto.TextRow{hEditRow(0, "", "Texto solto", "Texto solto")},
 		},
 	})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
@@ -386,6 +371,28 @@ func marshalLegacyV3(t *testing.T, c dto.Collection) []byte {
 	return out
 }
 
+// marshalV4FFX grava o artefato na gramática v4 com o hook gtk1 do FFX: a
+// chave carrega a plataforma ativa (sem ela o artefato seria de plataforma
+// desconhecida e o import multi recusaria).
+func marshalV4FFX(t *testing.T, version common.GameVersion, c dto.Collection) []byte {
+	t.Helper()
+	out, err := jsonfmt.JSONFormatter{}.MarshalOptions(c, common.TextArtifactOptions(version, nil))
+	if err != nil {
+		t.Fatalf("marshal v4: %v", err)
+	}
+	return out
+}
+
+// marshalStringsV4FFX é o marshalV4FFX do formato .strings.
+func marshalStringsV4FFX(t *testing.T, version common.GameVersion, c dto.Collection) []byte {
+	t.Helper()
+	out, err := strfmt.StringsFormatter{}.MarshalOptions(c, common.TextArtifactOptions(version, nil))
+	if err != nil {
+		t.Fatalf("marshal strings v4: %v", err)
+	}
+	return out
+}
+
 func indexOf(s, sub string) int {
 	for i := 0; i+len(sub) <= len(s); i++ {
 		if s[i:i+len(sub)] == sub {
@@ -408,10 +415,7 @@ func TestImportE2EStringsFormatRoundtrip(t *testing.T) {
 	entry := raw["zev001"]
 	entry.Rows = []dto.TextRow{hEditRow(1, "", "Segunda frase do evento", "Segunda traduzida")}
 
-	out, err := strfmt.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalStringsV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
 	summary := importE2EPrepare(t, out, "partial.strings")
 	if len(summary.Errors) != 0 {
@@ -501,10 +505,7 @@ func TestImportE2ESkippedRowsReimportIsNoOp(t *testing.T) {
 			hEditRow(1, "", "Segunda frase do evento", "Segunda traduzida"),
 		},
 	}
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 	impPath := filepath.Join(tempdir.TempDir(t), "reimport.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
@@ -548,10 +549,7 @@ func TestImportE2ESkippedRowsCleanImport(t *testing.T) {
 		Metadata: dto.Metadata{Key: "ffx-2/event/ze/zev001.bin", ID: "zev001"},
 		Rows:     []dto.TextRow{hEditRow(0, "", "Primeira frase do evento", "Primeira traduzida")},
 	}
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 	summary := importE2EPrepare(t, out, "clean.json")
 	if summary.Skipped == nil {
 		t.Fatal("Skipped nil: o contrato do DTO pede slices não-nil (JSON null quebra o frontend)")

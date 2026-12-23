@@ -304,10 +304,7 @@ func TestImportE2EKeyMovesRowsAcrossPlatforms(t *testing.T) {
 			"Terceira frase do evento", "Terceira traduzida"),
 	}
 	foreign.Metadata = foreign.Metadata.WithRowCount(len(foreign.Rows))
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{id: foreign})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{id: foreign})
 	impPath := filepath.Join(tempdir.TempDir(t), "foreign.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
@@ -384,10 +381,7 @@ func TestImportE2EKeyDuplicateCountDivergence(t *testing.T) {
 		foreignRow(4, "", base+"#2", "Same line", "Same #2 PT"),
 	}
 	foreign.Metadata = foreign.Metadata.WithRowCount(len(foreign.Rows))
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{id: foreign})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{id: foreign})
 	impPath := filepath.Join(tempdir.TempDir(t), "dups.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write: %v", err)

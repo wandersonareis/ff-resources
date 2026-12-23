@@ -159,6 +159,10 @@ var specs = map[string]spec{
 	// binários de texto apontados ou busca em pasta; um artefato por binário ao
 	// lado de cada um). Larga como a extração: lista de arquivos com seleção.
 	"text-export": {title: "Exportar texto", width: 860, height: 640, minWidth: 640, minHght: 460, modal: true},
+	// multi-export: janela do "Exportar multi-escopo" do appmenu (versões ×
+	// plataformas, formato e merge/common do export multi do FFX). Conteúdo do
+	// frontend do app montado pelo host.
+	"multi-export": {title: "Exportar multi-escopo", width: 760, height: 680, minWidth: 560, minHght: 460, modal: true},
 	"about":       {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas

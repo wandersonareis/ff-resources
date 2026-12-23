@@ -1072,6 +1072,12 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	if len(imported) == 0 {
 		return nil, fmt.Errorf("arquivo sem entradas: %s", filepath.Base(path))
 	}
+	// Um artefato não mistura jogos/versões: as chaves gtk1 de escopos
+	// diferentes (ffx com ffx2, por exemplo) são incompatíveis.
+	if scopes := mixedTextKeyScopes(imported); len(scopes) > 1 {
+		return nil, fmt.Errorf("%s: escopos incompatíveis no mesmo artefato: %s",
+			filepath.Base(path), strings.Join(scopes, ", "))
+	}
 
 	kind, err := detectImportKind(version, imported)
 	if err != nil {
@@ -1116,6 +1122,9 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	matched := make(map[string][]rowPair, len(known))
 	lintOpts := ffxLintOptions(version)
 	var totalChanged, totalIndices int
+	// Cobertura por plataforma das rows gtk1 (v4): a ativa manda, common só
+	// aplica com identidade+hash no pristine daqui.
+	coverage := newPlatformCoverage(importActivePlatform())
 	// Casamento por chave sem pristine (data/ incompleto ou VBF ausente):
 	// avisa UMA vez, não por entrada.
 	keyMatchDisabled := false
@@ -1143,25 +1152,41 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 		lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
 			return lintImportRowFFX(path, id, row, lintOpts)
 		}
-		// Casamento entre plataformas: a chave do artefato v3 reescreve a
-		// row na coordenada do pristine daqui (o índice do artefato é só
-		// dica). Sem pristine, o casamento por chave fica desativado.
+		// Casamento entre plataformas: a chave do artefato reescreve a row na
+		// coordenada do pristine daqui (o índice do artefato é só dica).
+		// Sem pristine, o casamento por chave fica desativado.
 		orig := s.originalEntryFor(kind, id, version)
-		imp, missingKeys, reconciled := reconcileImportEntryKeys(imp, orig)
+		// Regra de plataforma: só a ativa e common aplicável entram; a
+		// cobertura por plataforma é acumulada por row.
+		var platformIssues []dto.ImportRowIssue
+		imp, platformIssues = filterImportRowsByPlatform(imp, orig, version, coverage)
+		skippedRows := len(platformIssues)
+		summary.Skipped = append(summary.Skipped, platformIssues...)
+
+		var missingKeys []dto.TextRow
+		reconciled := false
+		imp, missingKeys, reconciled = reconcileImportEntryKeys(imp, orig)
 		if !reconciled && orig == nil && entryHasSourceKeys(imp.Rows) {
 			keyMatchDisabled = true
 		}
 		m := matchImportEntry(imp, se, orig, lintRow)
 		info.ChangedTexts = m.changed
 		totalChanged += m.changed
+		for _, p := range m.pairs {
+			if platform := gtk1PlatformOf(p.imported); platform != "" {
+				coverage.applied[platform]++
+			}
+		}
 
 		// Origem não encontrada e tag divergente: LogWarning mantém o texto
 		// COMPLETO no log; Skipped espelha a row no resumo do modal (texto
 		// truncado) para o revisor ver o que ficou fora sem abrir o log.
-		skippedRows := 0
 		for _, r := range m.unmatched {
 			common.LogWarning(logImportUnmatched, id, sourceHash(r), importText(r))
 			skippedRows++
+			if platform := gtk1PlatformOf(r); platform != "" {
+				coverage.skipped[platform]++
+			}
 			summary.Skipped = append(summary.Skipped, dto.ImportRowIssue{
 				ID:     id,
 				Index:  r.Index,
@@ -1173,6 +1198,9 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 		for _, v := range m.tagLost {
 			common.LogWarning(logImportTagLost, id, sourceHash(v.row), importText(v.row), v.issues)
 			skippedRows++
+			if platform := gtk1PlatformOf(v.row); platform != "" {
+				coverage.skipped[platform]++
+			}
 			summary.Skipped = append(summary.Skipped, dto.ImportRowIssue{
 				ID:     id,
 				Index:  v.row.Index,
@@ -1186,6 +1214,9 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 		for _, r := range missingKeys {
 			common.LogWarning(logImportKeyMiss, id, r.Key, importText(r))
 			skippedRows++
+			if platform := gtk1PlatformOf(r); platform != "" {
+				coverage.skipped[platform]++
+			}
 			summary.Skipped = append(summary.Skipped, dto.ImportRowIssue{
 				ID:     id,
 				Index:  r.Index,
@@ -1208,6 +1239,14 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	if keyMatchDisabled {
 		summary.Warnings = append(summary.Warnings,
 			"pristine desta plataforma indisponível: as rows com chave caíram no casamento posicional")
+	}
+	// Cobertura do artefato no resumo e erro explícito quando nenhuma linha da
+	// plataforma ativa nem common aplicável existe (nunca escolher outra).
+	if len(coverage.present) > 0 {
+		summary.Platform, summary.Platforms = platformCoverageSummary(coverage)
+		if coverage.unreachable() {
+			summary.Errors = append(summary.Errors, platformUnreachableError(filepath.Base(path), coverage))
+		}
 	}
 	summary.EntryCount = len(imported)
 	summary.TotalIndices = totalIndices

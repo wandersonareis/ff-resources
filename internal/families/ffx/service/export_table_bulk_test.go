@@ -411,21 +411,22 @@ func parseBulkArtifact(t *testing.T, format, path string) dto.Collection {
 // marshalBulkArtifact serializa o DTO editado de volta ao formato de origem.
 func marshalBulkArtifact(t *testing.T, format string, c dto.Collection) []byte {
 	t.Helper()
+	opts := common.TextArtifactOptions(common.GameVersionFFX, nil)
 	switch format {
 	case "json":
-		raw, err := jsonfmt.JSONFormatter{}.Marshal(c)
+		raw, err := jsonfmt.JSONFormatter{}.MarshalOptions(c, opts)
 		if err != nil {
 			t.Fatalf("marshal json: %v", err)
 		}
 		return raw
 	case "po":
-		raw, err := pofmt.POFormatter{}.Marshal(c)
+		raw, err := pofmt.POFormatter{}.MarshalOptions(c, opts)
 		if err != nil {
 			t.Fatalf("marshal po: %v", err)
 		}
 		return raw
 	}
-	raw, err := strfmt.Marshal(c)
+	raw, err := strfmt.StringsFormatter{}.MarshalOptions(c, opts)
 	if err != nil {
 		t.Fatalf("marshal strings: %v", err)
 	}

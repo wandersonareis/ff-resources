@@ -13,7 +13,6 @@ import (
 
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/platform/uilog"
-	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx/tempdir"
 )
@@ -37,10 +36,7 @@ func importArtifactGravaBinarioFixture(t *testing.T) (*MetadataService, string) 
 	entry := catArtifact(raw)["zev001"]
 	entry.Rows[0].Target = "Primeira frase traduzida"
 
-	out, err := jsonfmt.JSONFormatter{}.Marshal(dto.Collection{"zev001": entry})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
+	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 	impPath := filepath.Join(tempdir.TempDir(t), "traduzido.json")
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write artifact: %v", err)
