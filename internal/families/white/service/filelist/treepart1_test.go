@@ -2,6 +2,7 @@ package filelist
 
 import (
 	"sort"
+	"strings"
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
@@ -41,11 +42,22 @@ func TestPart1TreeShape(t *testing.T) {
 	sort.Strings(globals)
 	sort.Strings(zones)
 
-	if len(globals) != 4 {
-		t.Errorf("esperados 4 índices globais, obtidos %d: %v", len(globals), globals)
+	// O x360 só tem o conjunto u (filelistu + filelist_scru e 23 zonas);
+	// Steam/PS3 têm u+c (4 globais e 46 zonas). Decidimos pelos nomes
+	// resolvidos, não pelo global: outro teste pode ter deixado a
+	// plataforma ativa diferente da raiz lida.
+	wantGlobals, wantZones := 4, 46
+	for _, name := range globals {
+		if strings.Contains(strings.ToLower(name), ".x360.") {
+			wantGlobals, wantZones = 2, 23
+			break
+		}
 	}
-	if len(zones) != 46 {
-		t.Errorf("esperados 46 índices de zona, obtidos %d", len(zones))
+	if len(globals) != wantGlobals {
+		t.Errorf("esperados %d índices globais, obtidos %d: %v", wantGlobals, len(globals), globals)
+	}
+	if len(zones) != wantZones {
+		t.Errorf("esperados %d índices de zona, obtidos %d", wantZones, len(zones))
 	}
 	t.Logf("globais: %v", globals)
 	t.Logf("zonas: %d (%v…%v)", len(zones), zones[0], zones[len(zones)-1])

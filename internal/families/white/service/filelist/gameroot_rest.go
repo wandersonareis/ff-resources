@@ -19,6 +19,7 @@ type GameRootValidation struct {
 	Part       string   `json:"part"`
 	Root       string   `json:"root"`
 	Platform   string   `json:"platform"`
+	Discs      []string `json:"discs,omitempty"` // discos resolvidos, relativos à raiz
 	Configured bool     `json:"configured"`
 	OK         bool     `json:"ok"`
 	Errors     []string `json:"errors"`
@@ -74,30 +75,73 @@ func (FilelistService) ValidateGameRootAt(part, root string) GameRootValidation 
 		return res
 	}
 
+	// A raiz pode ser o próprio disco ou a pasta que CONTÉM os discos
+	// (multi-disco, ex.: Xbox 360 com Disc 1/2/3). Validar só a raiz crua
+	// acusava "filelist não encontrado" num dump multi-disco válido.
+	discos := config.ResolveDiscosFor(p.ID(), root, platform)
+	if len(discos) == 0 {
+		// Sem marcador reconhecido: mantém a validação da raiz crua para a
+		// mensagem de erro apontar o caminho que o usuário configurou.
+		discos = []string{root}
+	}
+	if len(discos) > 1 {
+		res.Discs = make([]string, 0, len(discos))
+		for _, d := range discos {
+			rel := filepath.Base(d)
+			if r, rerr := filepath.Rel(root, d); rerr == nil && r != "." {
+				rel = filepath.ToSlash(r)
+			}
+			res.Discs = append(res.Discs, rel)
+		}
+	}
+	for _, disco := range discos {
+		validateInstallAt(p, disco, platform, len(discos) > 1, fail)
+	}
+	return res
+}
+
+// validateInstallAt valida UMA instalação (disco ou raiz única): o par
+// filelist/white bin principal e a consistência dos endereços das entradas.
+// multi liga o rótulo do disco nas mensagens.
+func validateInstallAt(p parts.Part, root string, platform common.Platform, multi bool, fail func(string, ...any)) {
+	label := ""
+	if multi {
+		label = " (" + filepath.Base(root) + ")"
+	}
 	asset := parts.TextAssetFor(p.ID(), platform)
 	sysDir := filepath.Join(p.DataDir(root), "sys")
 	listPath := filepath.Join(sysDir, asset.Filelist)
 	binPath := filepath.Join(sysDir, asset.WhiteBin)
+	// Instalações antigas guardam o índice em sys2/sys; o mesmo fallback do
+	// resolvedor de discos vale aqui.
+	if _, err := os.Stat(listPath); err != nil {
+		alt := filepath.Join(p.DataDir(root), "sys2", "sys")
+		if _, aerr := os.Stat(filepath.Join(alt, asset.Filelist)); aerr == nil {
+			sysDir = alt
+			listPath = filepath.Join(sysDir, asset.Filelist)
+			binPath = filepath.Join(sysDir, asset.WhiteBin)
+		}
+	}
 
-	listSize := statValidFile(listPath, "filelist principal", fail)
-	binSize := statValidFile(binPath, "white bin principal", fail)
+	listSize := statValidFile(listPath, "filelist principal"+label, fail)
+	binSize := statValidFile(binPath, "white bin principal"+label, fail)
 	if listSize <= 0 || binSize <= 0 {
-		return res
+		return
 	}
 
 	raw, err := os.ReadFile(listPath)
 	if err != nil {
-		fail("não foi possível ler o filelist principal (%s): %v", asset.Filelist, err)
-		return res
+		fail("não foi possível ler o filelist principal%s (%s): %v", label, asset.Filelist, err)
+		return
 	}
 	coll, err := fl.Parse(raw, p.GameCode())
 	if err != nil {
-		fail("filelist principal inválido (%s): %v", asset.Filelist, err)
-		return res
+		fail("filelist principal inválido%s (%s): %v", label, asset.Filelist, err)
+		return
 	}
 	if coll.FileCount() == 0 {
-		fail("filelist principal sem entradas: %s", listPath)
-		return res
+		fail("filelist principal sem entradas%s: %s", label, listPath)
+		return
 	}
 
 	bad := 0
@@ -125,10 +169,9 @@ func (FilelistService) ValidateGameRootAt(part, root string) GameRootValidation 
 		return nil
 	})
 	if bad > 0 {
-		fail("%d entrada(s) do filelist não cabem no white bin principal (%s); primeira: %s",
-			bad, asset.WhiteBin, first)
+		fail("%d entrada(s) do filelist%s não cabem no white bin principal (%s); primeira: %s",
+			bad, label, asset.WhiteBin, first)
 	}
-	return res
 }
 
 // platformName devolve o rótulo humano da plataforma para as mensagens.
