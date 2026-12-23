@@ -33,11 +33,16 @@ const (
 	TextKeyVersion = "hd"
 )
 
-// FF13RowKeyHook devolve o hook formatters.Options.RowKey do FF13. A
-// plataforma e o par de idiomas são resolvidos UMA vez: config.Platform lê o
-// config a cada chamada e o hook roda por linha.
+// FF13RowKeyHook devolve o hook formatters.Options.RowKey do FF13 para a
+// plataforma ATIVA.
 func FF13RowKeyHook() formatters.RowKeyFunc {
-	platform := config.Platform().String()
+	return FF13RowKeyHookFor(config.Platform().String())
+}
+
+// FF13RowKeyHookFor é o hook para uma plataforma EXPLÍCITA (o export multi lê
+// várias sem trocar a ativa). A plataforma e o par de idiomas são resolvidos
+// UMA vez: config.Platform lê o config a cada chamada e o hook roda por linha.
+func FF13RowKeyHookFor(platform string) formatters.RowKeyFunc {
 	source := config.DefaultLanguage()
 	target := config.TargetLanguage()
 	return func(entry dto.FileEntry, row dto.TextRow, locale string) (string, error) {

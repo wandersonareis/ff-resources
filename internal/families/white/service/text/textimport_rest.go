@@ -19,6 +19,7 @@ import (
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/progress"
+	"ffresources/internal/shared/textkey"
 )
 
 // TranslatedTextRoot devolve a raiz de TEXTOS traduzidos da part:
@@ -66,6 +67,12 @@ type textImportAccumulator struct {
 	units    map[string]*textImportUnit
 	files    map[string]bool
 	warnings []string
+	errors   []string
+	// platform é a plataforma ATIVA do import (vocabulário do layout) e
+	// platformRows a cobertura por arquivo das linhas gtk1. Vazio = sem
+	// filtro de plataforma (chamadas antigas/legado).
+	platform     string
+	platformRows map[string]*platformCoverage
 }
 
 type textImportUnit struct {
@@ -77,13 +84,20 @@ type textImportUnit struct {
 }
 
 type textImportRow struct {
-	target  string
-	source  string
-	index   int
-	line    int
-	key     string
-	file    string
-	modTime time.Time
+	target string
+	source string
+	index  int
+	line   int
+	key    string
+	file   string
+	// artifact é o nome exibido do artefato (a chave da cobertura por
+	// plataforma); file é o caminho físico da row.
+	artifact string
+	modTime  time.Time
+	// platform/gtk vêm da chave gtk1 da row (v4); vazios no legado
+	// (v1/v2/v3), que não passa pelo filtro de plataforma.
+	platform string
+	gtk      *textkey.Key
 }
 
 type textImportConflict struct {
@@ -298,6 +312,12 @@ func textKindSet(kinds []string) map[string]bool {
 // addCollection acumula as entradas de UM artefato. Devolve true quando pelo
 // menos uma unidade/row entrou no escopo.
 func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, modTime time.Time, wants map[string]bool, targetVariant string) bool {
+	// Regra 4: o mesmo arquivo não mistura jogo/versão/part.
+	if scopes := mixedTextKeyScopes(c); len(scopes) > 1 {
+		a.errors = append(a.errors, fmt.Sprintf(
+			"%s: escopos incompatíveis no mesmo artefato: %s", file, strings.Join(scopes, ", ")))
+		return false
+	}
 	added := false
 	for _, key := range c.SortedKeys() {
 		entry := c[key]
@@ -374,10 +394,21 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 		added = true
 		a.files[file] = true
 		for _, row := range entry.Rows {
+			var gtkKey *textkey.Key
+			rowPlatform := ""
+			if k, err := textkey.Parse(strings.TrimSpace(row.Key)); err == nil {
+				kk := k
+				gtkKey = &kk
+				rowPlatform = normalizeArtifactPlatform(k.Platform)
+				a.coverageFor(file).present[rowPlatform]++
+			}
 			// v4: a row pertence à unidade do seu path gtk1; o ID para
 			// gravar no ZTR é o raw (TextNodeRowName), nunca a chave
 			// inteira.
 			if rowPath := rowTextKeyPath(row); rowPath != "" && !strings.EqualFold(rowPath, unitID) {
+				if gtkKey != nil {
+					a.coverageFor(file).skipped[rowPlatform]++
+				}
 				a.warnings = append(a.warnings,
 					fmt.Sprintf("%s: linha %q de outra unidade (%s), ignorada", file, row.Name, rowPath))
 				continue
@@ -391,19 +422,39 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 			if row.Target == "" {
 				continue // sem tradução: nada a aplicar
 			}
+			// Só a plataforma ativa e common entram; outra plataforma nunca
+			// é escolhida por ausência.
+			if gtkKey != nil && rowPlatform != PlatformCommon && !platformMatchesActive(a.platform, rowPlatform) {
+				a.coverageFor(file).skipped[rowPlatform]++
+				continue
+			}
 			candidate := textImportRow{
-				target:  row.Target,
-				source:  row.Source,
-				index:   row.Index,
-				line:    row.ArtifactLine(),
-				key:     name,
-				file:    sourcePath,
-				modTime: modTime,
+				target:   row.Target,
+				source:   row.Source,
+				index:    row.Index,
+				line:     row.ArtifactLine(),
+				key:      name,
+				file:     sourcePath,
+				artifact: file,
+				modTime:  modTime,
+				platform: rowPlatform,
+				gtk:      gtkKey,
 			}
 			existing, exists := u.Rows[name]
 			if !exists {
 				u.Rows[name] = candidate
 				continue
+			}
+			if gtkKey != nil && existing.gtk != nil {
+				// A row da plataforma ativa vence a common do mesmo ID.
+				switch {
+				case existing.platform != PlatformCommon && rowPlatform == PlatformCommon:
+					a.coverageFor(file).skipped[PlatformCommon]++
+					continue
+				case existing.platform == PlatformCommon && rowPlatform != PlatformCommon:
+					u.Rows[name] = candidate
+					continue
+				}
 			}
 			if existing.target != candidate.target {
 				winner, loser := existing, candidate
@@ -464,8 +515,10 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		return nil, fmt.Errorf("variante de áudio inválida para %s: %q", part, opts.Variant)
 	}
 	acc := &textImportAccumulator{
-		units: map[string]*textImportUnit{},
-		files: map[string]bool{},
+		units:        map[string]*textImportUnit{},
+		files:        map[string]bool{},
+		platform:     ActiveImportPlatform(),
+		platformRows: map[string]*platformCoverage{},
 	}
 	batchSources := append([]string(nil), opts.Sources...)
 	if len(batchSources) == 0 && opts.SourceVariant != "" {
@@ -605,6 +658,10 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	}
 	summary.FormatVersion = maxFormatVersion
 	if single && len(acc.units) == 0 {
+		// Erro já classificado (escopo misturado, etc.) vence o genérico.
+		if len(acc.errors) > 0 {
+			return nil, fmt.Errorf("%s", strings.Join(acc.errors, "; "))
+		}
 		return nil, fmt.Errorf("nenhuma unidade de texto do FF13 encontrada no arquivo %s", filepath.Base(summary.Path))
 	}
 
@@ -690,8 +747,38 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		lintOpts := FF13LintOptions(part, u.Kind, unit)
 		for _, name := range names {
 			row := u.Rows[name]
+			// common: a identidade (tudo menos platform) tem de existir no
+			// pristine da plataforma ATIVA com o mesmo xxh64. Hash diferente
+			// é conflito (não aplica); identidade ausente é pulo com aviso.
+			if row.gtk != nil && row.platform == PlatformCommon {
+				switch commonRowState(row, content, unit.PrimaryLang) {
+				case "missing":
+					acc.coverageFor(row.artifact).skipped[PlatformCommon]++
+					skipped = append(skipped, dto.ImportRowIssue{
+						ID:     unitID,
+						Key:    name,
+						Index:  row.index,
+						File:   row.file,
+						Reason: "common: identidade ausente no pristine da plataforma ativa",
+					})
+					continue
+				case "conflict":
+					acc.coverageFor(row.artifact).conflicts[PlatformCommon]++
+					skipped = append(skipped, dto.ImportRowIssue{
+						ID:     unitID,
+						Key:    name,
+						Index:  row.index,
+						File:   row.file,
+						Reason: "common: xxh64 diferente do pristine da plataforma ativa",
+					})
+					continue
+				}
+			}
 			cur, ok := content.Cur[name]
 			if !ok {
+				if row.gtk != nil {
+					acc.coverageFor(row.artifact).skipped[row.platform]++
+				}
 				skipped = append(skipped, dto.ImportRowIssue{
 					ID:     unitID,
 					Index:  row.index,
@@ -732,6 +819,9 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			lintRow.SetArtifactLine(row.line)
 			if issues := LintTextRowFF13(part, unit, unitID, row.file, lintRow, lintOpts); len(issues) > 0 {
 				if rowLintBlocks(issues) {
+					if row.gtk != nil {
+						acc.coverageFor(row.artifact).skipped[row.platform]++
+					}
 					skipped = append(skipped, issues...)
 					continue
 				}
@@ -741,6 +831,9 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			}
 			byKey[name] = row.target
 			changed++
+			if row.gtk != nil {
+				acc.coverageFor(row.artifact).applied[row.platform]++
+			}
 		}
 		if warned > 0 {
 			msg := fmt.Sprintf("%s: %d aviso(s) de tag não bloqueantes (rows aplicadas)", unitID, warned)
@@ -836,6 +929,22 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		plan.summary.Kind = parts.KindText
 	} else {
 		plan.summary.Kind = parts.KindText
+	}
+
+	// Regra 3: sem linha da plataforma ativa nem common aplicável, o import
+	// falha explicitamente listando o que o artefato tem.
+	for file, cov := range acc.platformRows {
+		if len(cov.present) == 0 || !cov.unreachable() {
+			continue
+		}
+		msg := fmt.Sprintf(
+			"%s: nenhuma linha da plataforma ativa %s nem common aplicável; plataformas no artefato: %s",
+			file, cov.active, cov.platformsIn())
+		plan.batch.Errors = append(plan.batch.Errors, msg)
+	}
+	plan.batch.Errors = append(plan.batch.Errors, acc.errors...)
+	if len(acc.platformRows) > 0 {
+		plan.summary.Platform, plan.summary.Platforms = platformCoverageSummary(acc.platformRows)
 	}
 
 	for file := range acc.files {
@@ -964,6 +1073,10 @@ func mergeImportSummary(dst *dto.ImportSummary, src dto.ImportSummary) {
 		dst.Variant = strings.Join(mergeStrings([]string{dst.Variant}, src.Variant), ",")
 	}
 	dst.Sources = mergeStrings(dst.Sources, src.Sources...)
+	if src.Platform != "" {
+		dst.Platform = src.Platform
+	}
+	dst.Platforms = mergePlatformCoverage(dst.Platforms, src.Platforms)
 	if src.Conflict != nil && src.Conflict.Changed {
 		if dst.Conflict == nil {
 			dst.Conflict = &dto.FilelistConflict{}

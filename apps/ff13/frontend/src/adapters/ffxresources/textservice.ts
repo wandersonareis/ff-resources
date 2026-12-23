@@ -3,6 +3,10 @@
 // A UI do FFX chama TextService(kind, version, ...); o app FF13 expõe
 // FF13Service(part, ...). Este módulo traduz os dois mundos e mantém a UI
 // independente dos bindings gerados pelo Wails.
+import type {
+  MultiExportRequest,
+  MultiExportResult,
+} from '@/adapters/ffxresources/backend/services/models';
 import * as ff13 from '@/bindings/ffresources/apps/ff13/backend/service/ff13service';
 import { languageLabel } from '@/lib/ffx/language-labels';
 
@@ -115,6 +119,27 @@ export async function ExportArtifactBatch(
       options ?? defaultExportOptions,
     )) ?? []
   );
+}
+
+/**
+ * Export multi-escopo: as MESMAS árvores de texto em várias parts,
+ * plataformas e variantes de áudio, num artefato por escopo ou um só
+ * (merge). O método é promovido do ExportService do núcleo para o binding.
+ * A checagem da função mantém o app legível quando os bindings ainda não
+ * foram regenerados: o diálogo mostra o erro no próprio fluxo.
+ */
+export async function ExportMultiText(request: MultiExportRequest): Promise<MultiExportResult> {
+  // O binding é promovido do ExportService; a checagem opcional cobre o
+  // ambiente com bindings antigos sem depender do símbolo gerado no tscheck.
+  const svc = ff13 as typeof ff13 & {
+    ExportMultiText?: (req: MultiExportRequest) => Promise<MultiExportResult>;
+  };
+  if (typeof svc.ExportMultiText !== 'function') {
+    throw new Error(
+      'ExportMultiText indisponível: regenere os bindings do FF13 (wails3 generate bindings -clean=true -ts em apps/ff13).',
+    );
+  }
+  return svc.ExportMultiText(request);
 }
 
 /** Destino padrão do import de texto: converte para mods/. */
