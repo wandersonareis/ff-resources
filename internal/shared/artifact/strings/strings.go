@@ -6,14 +6,15 @@
 // Gramática:
 //
 //	<entry-block> := <header> <line>+
-//	<header>      := "/*key=" <key> " row_count=" <n> " version=3 source=us target=br*/"
+//	<header>      := "/*key=" <key> " row_count=" <n> " version=4 source=us target=br*/"
 //	<line>        := <keyfields> "║" "$" <hash16> " " "=" " " <value>
-//	<keyfields>   := [<prefix> ":"]... <id> [":" <name>] [":k=" <rowkey>] ":" <index> ":" <lang>
+//	<keyfields>   := [<prefix> ":"]... <id> [":" <name>] [":k=" <gtk1>] ":" <index> ":" <lang>
 //	<value>       := <literal> | "$" <hash16>          // def | ref
 //
-// A ESCRITA é sempre v3 (o campo k=<rowkey> carrega a chave estável da row);
-// a LEITURA aceita v1, v2 e v3 pelo header de cada bloco (ver o parágrafo
-// v1 no fim).
+// A ESCRITA é sempre v4 (o campo k=<gtk1> carrega a chave genérica de texto da
+// row); a LEITURA aceita v1, v2, v3 e v4 pelo header de cada bloco (ver o
+// parágrafo v1 no fim). Na v4 o k= é obrigatório em toda linha de conteúdo; na
+// v3 ele era opcional e só aparecia no modo posicional.
 //
 // O par CAT (source/target) não existe como campo na linha: cada um
 // virou a PRÓPRIA LINHA do seu idioma, e o mapa vivo no header diz qual é
@@ -69,14 +70,15 @@ import (
 // extensionStrings é a extensão produzida pelo formatter Strings.
 const extensionStrings = ".strings"
 
-// formatVersion é a versão do formato que o app ESCREVE (v3: par source/target
-// por linha + campo k=<chave da row>). pairVersion é a versão que introduziu o
-// mapa source/target no header — a gramática de v2 e v3 é a mesma, então o
-// parser compara com pairVersion (e não com formatVersion) para reconhecer o
-// par.
+// formatVersion é a versão do formato que o app ESCREVE (v4: par source/target
+// por linha + campo k=<gtk1 obrigatório>). pairVersion é a versão que
+// introduziu o mapa source/target no header e keyVersion a que introduziu o
+// campo k=; a gramática de v2/v3/v4 compartilha o mesmo esqueleto, então o
+// parser compara com pairVersion/keyVersion para reconhecer cada acréscimo.
 const (
-	formatVersion = 3
+	formatVersion = 4
 	pairVersion   = 2
+	keyVersion    = 3
 )
 
 // opts.Source()/opts.Target() são os códigos do par CAT no formato v2 — declarados
@@ -129,15 +131,19 @@ func MarshalLangs(c dto.Collection, langs []string) ([]byte, error) {
 
 // marshalLangsOpt é o motor único do Marshal/MarshalNoDedup: dedup=false
 // desliga só o colapso do TEXTO repetido em ref "$hash" — o hash de
-// identidade da linha permanece em qualquer modo. A saída é sempre v3.
+// identidade da linha permanece em qualquer modo. A saída é a v4 por padrão.
 func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
-	// WriteVersion=2 grava a gramática v2 (header version=2, sem o campo
-	// k= da chave estável) — só as ferramentas avulsas pedem; o resto
-	// grava sempre a v3. Não há gravador v1 (a política das ferramentas
-	// sobe v1 para a versão atual).
+	// Gramática explícita: Version2 grava o header v2 (sem k=), Version3
+	// mantém a v3 (k=<SourceKey> opcional no modo posicional) e o
+	// default/VersionCurrent grava a v4 (k=<gtk1> obrigatório). Só as
+	// ferramentas avulsas pedem versão antiga; não há gravador v1 (a
+	// política das ferramentas sobe v1 para a versão atual).
 	version := formatVersion
-	if opts.WriteVersion == 2 {
+	switch opts.WriteVersion {
+	case formatters.Version2:
 		version = pairVersion
+	case formatters.Version3:
+		version = keyVersion
 	}
 	var out stdstrings.Builder
 	seen := make(map[string]string) // hashHex bare -> texto (só idioma fonte)
@@ -160,12 +166,28 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		id := lineID(entry.Metadata, k)
 		for _, row := range rows {
 			name := formatters.RowIdentityName(row, opts)
-			// A chave da row (v3) é a do texto-fonte no modo posicional
-			// (FFX). No modo Key (FF13) a própria identidade da linha já é a
-			// chave; não duplicamos.
-			keyField := ""
-			if version >= formatVersion && opts.IdentityOf() == dto.IdentityIndex {
-				keyField = row.Key
+			if version >= formatVersion {
+				// v4: o name continua o nome intrínseco da row (ex.: ID do
+				// ZTR); a identidade gtk1 vive no k= e não substitui o name
+				// (senão o round-trip trocaria o name pela própria chave).
+				name = row.Name
+			}
+			// v3: k=<SourceKey> só no modo posicional (FFX) — no modo Key
+			// (FF13) a própria identidade da linha já era a chave e não era
+			// duplicada.
+			legacyKey := ""
+			if version >= keyVersion && version < formatVersion && opts.IdentityOf() == dto.IdentityIndex {
+				legacyKey = row.Key
+			}
+			// v4: k=<gtk1> POR LINHA de idioma: locale = lang da linha, par
+			// só nos lados source/target (o target herda o hash do source)
+			// e referência sem par com o hash do próprio texto. Calcular uma
+			// vez por row repetiria o locale do source em todas as linhas.
+			lineKey := func(lang string) (string, error) {
+				if version >= formatVersion {
+					return formatters.KeyForRow(entry, row, lang, opts)
+				}
+				return legacyKey, nil
 			}
 			source := row.Text[opts.Source()]
 			if source == "" {
@@ -184,6 +206,10 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 			}
 
 			for _, lang := range langs {
+				key, err := lineKey(lang)
+				if err != nil {
+					return nil, err
+				}
 				if lang == opts.Source() {
 					// Linha do idioma FONTE: o pristine de data/ no próprio
 					// valor — é o "source" do par. Só esta linha colapsa em
@@ -192,7 +218,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 					if h == "" {
 						h = hash.Sum64Hex(source)
 					}
-					writeLine(&out, id, name, keyField, row, lang, hash.Prefix(h), dedupValue(opts.DedupEnabled(), seen, h, source, row))
+					writeLine(&out, id, name, key, row, lang, hash.Prefix(h), dedupValue(opts.DedupEnabled(), seen, h, source, row))
 					continue
 				}
 				text := row.Text[lang]
@@ -203,7 +229,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 				if h == "" {
 					h = hash.Sum64Hex(text)
 				}
-				writeLine(&out, id, name, keyField, row, lang, hash.Prefix(h), escapeValue(text))
+				writeLine(&out, id, name, key, row, lang, hash.Prefix(h), escapeValue(text))
 			}
 
 			// Linha do idioma ALVO: a tradução de mods/ — o único texto que
@@ -212,8 +238,12 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 			// fonte. Sai mesmo sem a linha do fonte (pristine vazio) e com
 			// filtro de idiomas que exclui o fonte: o par é o que se importa.
 			if row.Target != "" {
+				key, err := lineKey(opts.Target())
+				if err != nil {
+					return nil, err
+				}
 				th := hash.Sum64Hex(row.Target)
-				writeLine(&out, id, name, keyField, row, opts.Target(), hash.Prefix(th), escapeValue(row.Target))
+				writeLine(&out, id, name, key, row, opts.Target(), hash.Prefix(th), escapeValue(row.Target))
 			}
 		}
 	}
@@ -223,7 +253,7 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 // writeLine emite UMA linha do formato:
 // <id>[:<name>][:k=<rowKey>]:<index>:<lang>║$<hash> = <valor>
 // O valor vem pronto (escapado, com ou sem ref) — quem decide o escape é o
-// chamador. O campo k= só existe na v3 e é omitido quando a row não tem chave.
+// chamador. O campo k= existe desde a v3 (na v4 é obrigatório).
 func writeLine(out *stdstrings.Builder, id, name, rowKey string, row dto.TextRow, lang, hashPrefix, value string) {
 	out.WriteString(id)
 	if name != "" {

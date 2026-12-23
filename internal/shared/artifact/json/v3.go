@@ -44,12 +44,20 @@ type v3Entry struct {
 	Rows     []v3Row    `json:"rows"`
 }
 
-// marshalV3 grava o formato portátil: rows na ordem do pristine (`opts` já
-// ordena por Index no FFX), com a chave atribuída pelo export
-// (builders.AssignSourceKeys). Rows sem chave (fonte vazia/artefato manual)
-// saem sem `key` e o import cai no posicional só quando o pristine não está
-// disponível.
+// marshalV3 grava o formato portátil legado: rows na ordem do pristine
+// (`opts` já ordena por Index no FFX), com a chave SourceKey atribuída pelo
+// export (builders.AssignSourceKeys). Rows sem chave (fonte vazia/artefato
+// manual) saem sem `key` e o import cai no posicional só quando o pristine
+// não está disponível. Só a escrita explícita de versão antiga passa aqui.
 func marshalV3(c dto.Collection, opts formatters.Options) ([]byte, error) {
+	return marshalPortable(c, opts, formatVersionV3, func(_ dto.FileEntry, row dto.TextRow) (string, error) {
+		return row.Key, nil
+	})
+}
+
+// marshalPortable é o motor das gramáticas portáteis: o shape da row/entrada é
+// o mesmo da v3 em todas elas; o que muda é a versão declarada e a chave.
+func marshalPortable(c dto.Collection, opts formatters.Options, version int, keyOf func(dto.FileEntry, dto.TextRow) (string, error)) ([]byte, error) {
 	sourceLang, targetLang := opts.Source(), opts.Target()
 	if sourceLang == targetLang {
 		return nil, fmt.Errorf("json: source e target são o mesmo idioma (%q)", sourceLang)
@@ -67,6 +75,10 @@ func marshalV3(c dto.Collection, opts formatters.Options) ([]byte, error) {
 			if target == "" {
 				target = row.Text[targetLang]
 			}
+			key, err := keyOf(entry, row)
+			if err != nil {
+				return nil, err
+			}
 			var extra map[string]string
 			for lang, t := range row.Text {
 				if lang == sourceLang || lang == targetLang || t == "" || !opts.Includes(lang) {
@@ -78,7 +90,7 @@ func marshalV3(c dto.Collection, opts formatters.Options) ([]byte, error) {
 				extra[lang] = t
 			}
 			rows = append(rows, v3Row{
-				Key:       row.Key,
+				Key:       key,
 				Name:      row.Name,
 				Index:     row.Index,
 				Source:    source,
@@ -91,7 +103,7 @@ func marshalV3(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		ordered[k] = v3Entry{
 			Metadata: v3Metadata{
 				Metadata:      entry.Metadata,
-				FormatVersion: formatVersion,
+				FormatVersion: version,
 				SourceLang:    sourceLang,
 				TargetLang:    targetLang,
 				Platform:      opts.Platform,
@@ -102,11 +114,17 @@ func marshalV3(c dto.Collection, opts formatters.Options) ([]byte, error) {
 	return marshalNoEscape(ordered)
 }
 
-// unmarshalV3 lê o formato portátil. `source` preenche Text/Source/Hash[us]
+// unmarshalV3 lê o formato portátil legado (v3): a `key` é a SourceKey antiga
+// e volta intacta no DTO, sem nenhuma interpretação gtk1.
+func unmarshalV3(data []byte, opts formatters.Options, info versionInfo) (dto.Collection, error) {
+	return unmarshalPortable(data, opts, info)
+}
+
+// unmarshalPortable lê o formato portátil. `source` preenche Text/Source/Hash[us]
 // (o hash é recalculado do texto — o artefato não carrega `hash`); `target`
 // preenche Target, o único texto que o import aplica. A ordem das rows é a
 // do arquivo: a ocorrência das chaves depende dela.
-func unmarshalV3(data []byte, opts formatters.Options, info versionInfo) (dto.Collection, error) {
+func unmarshalPortable(data []byte, opts formatters.Options, info versionInfo) (dto.Collection, error) {
 	if opts.StrictSource && !formatters.AliasSource(opts.Source(), info.SourceLang) {
 		return nil, fmt.Errorf("json: artefato declara source_lang=%q, incompatível com source=%q da config (re-exporte)", info.SourceLang, opts.Source())
 	}

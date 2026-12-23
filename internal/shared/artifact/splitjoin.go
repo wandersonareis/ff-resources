@@ -559,12 +559,14 @@ func sanitizeJoinOutputName(outputName, format string) string {
 }
 
 // splitJoinWarnings filtra os avisos que só fazem sentido na CONVERSÃO
-// (mesmo formato regravado como v3): no separar/unir a saída é outro
-// arquivo por desenho, e a versão mantida/subida já vai no badge.
+// (mesmo formato regravado como v4 e geração de gtk1): no separar/unir a
+// saída é outro arquivo por desenho, a versão mantida/subida já vai no badge e
+// o v3 mantido continua com a SourceKey. O conversor não passa por aqui.
 func splitJoinWarnings(warnings []string) []string {
 	out := make([]string, 0, len(warnings))
 	for _, w := range warnings {
-		if strings.Contains(w, "regravada como") || strings.Contains(w, "saída será gravada como") {
+		if strings.Contains(w, "regravada como") || strings.Contains(w, "saída será gravada como") ||
+			strings.Contains(w, "sem gtk1") {
 			continue
 		}
 		out = append(out, w)

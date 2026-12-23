@@ -30,6 +30,7 @@ import { buildFilelistChildren, buildFilelistRoots } from '@/lib/ffx/filelist-tr
 import type { GameVersionId } from '@/lib/ffx/game-version';
 import { allKindsFor } from '@/lib/ffx/kinds';
 import { audioSiglaLabel } from '@/lib/ffx/language-labels';
+import { refLinkOf, rowMatchesIdentity } from '@/lib/ffx/row-identity';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import { invalidateTextSearchResults } from '@/lib/ffx/search-store';
 import { loggedToast } from '@/lib/ffx/toast-logged';
@@ -685,11 +686,10 @@ export function createEntryView(version: GameVersionId): EntryView {
       // Filtro de linhas: a folha do filelist de idioma não-us mostra o
       // texto DESTE binário; o `lang` da entry é o idioma do arquivo clicado.
       const viewLoc = entry.lang && entry.lang !== SOURCE_LANG ? entry.lang : SOURCE_LANG;
-      const searchRowKey = searchMatch ? `${searchMatch.index}:${searchMatch.name ?? ''}` : null;
       const rows = (full.rows ?? []).filter(
         (r) =>
           !isBlankSourceRow(r.text?.[viewLoc]) ||
-          (searchRowKey !== null && rowKey(r) === searchRowKey),
+          (searchMatch !== undefined && rowMatchesIdentity(r, searchMatch.index, searchMatch.name)),
       );
       patch({ rows });
     } catch (error) {
@@ -1317,7 +1317,7 @@ export function createEntryView(version: GameVersionId): EntryView {
     openLinked: async (row, divergent = false) => {
       const entry = store.state.selectedEntry;
       if (!entry) return;
-      const link = store.state.refLinks[rowKey(row)];
+      const link = refLinkOf(store.state.refLinks, row);
       if (!link) {
         actions.openDialog(row);
         return;

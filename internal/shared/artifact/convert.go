@@ -1,11 +1,11 @@
 package formatters
 
 // Conversão de artefato avulso: arquivo -> arquivo, sem tocar no jogo.
-// A leitura aceita qualquer versão/formato dos registry (v1/v2/v3) e a
-// escrita é sempre a gramática atual dos formatters (v3) — converter
-// "para a versão recente" é, portanto, só reler e regravar pelo destino.
-// É o mesmo motor de ReadInfo+NewWriter do dedupe, generalizado para
-// trocar a extensão em vez de prefixar o nome.
+// A leitura aceita qualquer versão/formato dos registry (v1/v2/v3/v4) e a
+// escrita é sempre a gramática atual dos formatters (v4, identidade gtk1) —
+// converter "para a versão recente" é, portanto, só reler e regravar pelo
+// destino. É o mesmo motor de ReadInfo+NewWriter do dedupe, generalizado
+// para trocar a extensão em vez de prefixar o nome.
 //
 // O perfil (Options) é do app chamador: o shared não conhece fonte/alvo
 // nem identidade de jogo. Duas normalizações são da conversão, não do
@@ -27,15 +27,16 @@ import (
 	"ffresources/internal/shared/dto"
 )
 
-// ConvertVersion é a versão de formato gravada por todos os formatters.
-const ConvertVersion = 3
+// ConvertVersion é a versão de formato gravada por todos os formatters na
+// escrita nova (v4: identidade gtk1). A leitura continua aceitando v1/v2/v3.
+const ConvertVersion = 4
 
 // ErrConvertOutputExists sinaliza destino já existente sem confirmação.
 var ErrConvertOutputExists = errors.New("destino já existe")
 
 // ConvertPlan é o sumário da conversão ANTES de gravar: o que a leitura
 // encontrou (formato/versão de origem, entradas, rows, idiomas), o que a
-// escrita vai produzir (formato, v3, destino) e os avisos de perda.
+// escrita vai produzir (formato, v4, destino) e os avisos de perda.
 // Não há "rows modificadas/puladas" como no import: a conversão é troca
 // de representação sobre o mesmo DTO — todas as rows entram e saem.
 type ConvertPlan struct {
@@ -169,6 +170,9 @@ func ConvertFile(path, targetFormat string, opts Options, overwrite bool) (Conve
 		return ConvertResult{}, fmt.Errorf("%w: %s", ErrConvertOutputExists, plan.Output)
 	}
 	tf, _ := Get(targetFormat)
+	// O conversor grava SEMPRE a gramática atual, qualquer que seja o
+	// WriteVersion do perfil do chamador.
+	normOpts.WriteVersion = ConvertVersion
 	returned, err := NewWriter(tf, c, plan.Output, normOpts).Write()
 	if err != nil {
 		return ConvertResult{}, err
@@ -276,12 +280,12 @@ func probeArtifact(path, targetFormat string, opts Options) (probedArtifact, err
 
 	plan.Entries = len(c)
 	langs := map[string]bool{}
-	rowsNoKey := 0
+	rowsNoGTK := 0
 	for _, id := range c.SortedKeys() {
 		for _, r := range c[id].Rows {
 			plan.Rows++
-			if r.Key == "" {
-				rowsNoKey++
+			if !rowHasGTK1(r.Key) {
+				rowsNoGTK++
 			}
 			for lang := range r.Text {
 				langs[lang] = true
@@ -296,13 +300,13 @@ func probeArtifact(path, targetFormat string, opts Options) (probedArtifact, err
 	sameFormat := ext == targetFormat
 	switch {
 	case sameFormat:
-		// Upgrade de versão no mesmo arquivo (v1/v2 -> v3): o probe já
+		// Upgrade de versão no mesmo arquivo (v1/v2/v3 -> v4): o probe já
 		// marcou Overwritten — a escrita exige confirmação.
 		plan.Warnings = append(plan.Warnings,
 			fmt.Sprintf("a saída será regravada como v%d (origem v%d)", ConvertVersion, fromVersion))
 	case !info.Declared && fromVersion == 1:
 		plan.Warnings = append(plan.Warnings,
-			"origem legada v1 sem declaração: a saída será gravada como v3")
+			"origem legada v1 sem declaração: a saída será gravada como v4")
 	}
 	if targetFormat == "po" {
 		var extra []string
@@ -317,9 +321,13 @@ func probeArtifact(path, targetFormat string, opts Options) (probedArtifact, err
 					plan.SourceLang, plan.TargetLang, strings.Join(extra, ", ")))
 		}
 	}
-	if rowsNoKey > 0 {
+	if rowsNoGTK > 0 {
+		how := "upgrade padrão de chave"
+		if opts.RowKey != nil {
+			how = "hook RowKey do app"
+		}
 		plan.Warnings = append(plan.Warnings,
-			fmt.Sprintf("%d linha(s) sem chave estável: a saída v3 as mantém posicionais", rowsNoKey))
+			fmt.Sprintf("%d linha(s) sem gtk1: a saída v4 gera a chave pelo %s", rowsNoGTK, how))
 	}
 	// Ferramentas avulsas nunca emitem neutro quando o app resolve
 	// variante: carimba a Collection lida (converter/separar/unir).

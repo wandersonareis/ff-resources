@@ -1,18 +1,20 @@
 // Package json implementa o formato JSON usado na exportação/importação dos
 // arquivos de localização.
 //
-// v3 (o que o app ESCREVE): formato portátil entre plataformas. O `metadata`
+// v4 (o que o app ESCREVE): formato portátil entre plataformas. O `metadata`
 // declara `format_version`, `source_lang`, `target_lang` e `platform`
-// (informativa); a row carrega `key` (hash do `us` + ocorrência), `source` e
-// `target` literais, e o `index` é só dica. v2 (lido por compatibilidade):
-// a tradução vive no próprio `text`, no idioma alvo. v1 (legado): `source`/
-// `target` como campos de conteúdo da row e `metadata` sem declaração.
+// (informativa); a row carrega `key` (gtk1), `source` e `target` literais, e o
+// `index` é só dica. v3 (lido por compatibilidade): mesmo shape com a
+// SourceKey legada na `key`. v2 (lido): a tradução vive no próprio `text`, no
+// idioma alvo. v1 (legado): `source`/`target` como campos de conteúdo da row e
+// `metadata` sem declaração.
 package json
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 
 	formatters "ffresources/internal/shared/artifact"
@@ -23,8 +25,11 @@ import (
 const extensionJSON = ".json"
 
 const (
-	// formatVersion é a versão que o app ESCREVE (formato portátil).
-	formatVersion = 3
+	// formatVersion é a versão que o app ESCREVE (v4: formato portátil com
+	// identidade gtk1 na `key` da row).
+	formatVersion = 4
+	// formatVersionV3 é a gramática anterior (SourceKey legada), ainda lida.
+	formatVersionV3 = 3
 	// formatVersionV2 é a gramática anterior (text/hash + dedup), ainda lida.
 	formatVersionV2 = 2
 )
@@ -64,8 +69,8 @@ type versionInfo struct {
 	Platform   string
 }
 
-// detectVersion escolhe a gramática pelo `metadata` de cada entrada. v2 e v3
-// exigem a declaração completa e consistente; v1 não declara. Entradas de
+// detectVersion escolhe a gramática pelo `metadata` de cada entrada. v2, v3 e
+// v4 exigem a declaração completa e consistente; v1 não declara. Entradas de
 // versões diferentes no mesmo arquivo são erro.
 func detectVersion(data []byte) (versionInfo, error) {
 	var probe map[string]struct {
@@ -80,7 +85,8 @@ func detectVersion(data []byte) (versionInfo, error) {
 		return versionInfo{}, err
 	}
 	info := versionInfo{Version: 1}
-	sawV1, sawV2, sawV3 := false, false, false
+	sawV1 := false
+	versions := map[int]bool{}
 	for _, e := range probe {
 		if e.Metadata.FormatVersion == nil {
 			sawV1 = true
@@ -88,10 +94,8 @@ func detectVersion(data []byte) (versionInfo, error) {
 		}
 		v := *e.Metadata.FormatVersion
 		switch v {
-		case formatVersionV2:
-			sawV2 = true
-		case formatVersion:
-			sawV3 = true
+		case formatVersionV2, formatVersionV3, formatVersion:
+			versions[v] = true
 		default:
 			return versionInfo{}, fmt.Errorf("json: versão de formato %d não suportada (máximo %d)", v, formatVersion)
 		}
@@ -106,17 +110,23 @@ func detectVersion(data []byte) (versionInfo, error) {
 			return versionInfo{}, fmt.Errorf("json: declaração source_lang/target_lang inconsistente entre entradas")
 		}
 	}
-	if sawV2 && sawV3 {
-		return versionInfo{}, fmt.Errorf("json: entradas v2 e v3 misturadas")
+	if len(versions) > 1 {
+		list := make([]int, 0, len(versions))
+		for v := range versions {
+			list = append(list, v)
+		}
+		sort.Ints(list)
+		return versionInfo{}, fmt.Errorf("json: entradas v%d e v%d misturadas", list[0], list[1])
 	}
-	if (sawV2 || sawV3) && sawV1 {
-		return versionInfo{}, fmt.Errorf("json: entradas v1 e v2/v3 misturadas")
+	if len(versions) == 1 && sawV1 {
+		v := 0
+		for got := range versions {
+			v = got
+		}
+		return versionInfo{}, fmt.Errorf("json: entradas v1 e v%d misturadas", v)
 	}
-	switch {
-	case sawV3:
-		info.Version = formatVersion
-	case sawV2:
-		info.Version = formatVersionV2
+	for v := range versions {
+		info.Version = v
 	}
 	if info.SourceLang != "" && info.SourceLang == info.TargetLang {
 		return versionInfo{}, fmt.Errorf("json: source_lang e target_lang são o mesmo idioma (%q)", info.SourceLang)
@@ -124,20 +134,20 @@ func detectVersion(data []byte) (versionInfo, error) {
 	return info, nil
 }
 
-// MarshalNoDedup serializa SEM o dedup de conteúdo: no v3 todo texto já é
+// MarshalNoDedup serializa SEM o dedup de conteúdo: na v4 todo texto já é
 // literal (o artefato é autocontido); a função mantém o contrato do menu.
 func MarshalNoDedup(c dto.Collection) ([]byte, error) {
 	opts := formatters.DefaultOptions()
 	opts.DisableDedup = true
-	return marshalV3(c, opts)
+	return marshalV4(c, opts)
 }
 
 // MarshalNoDedupLangs é MarshalNoDedup com o filtro de idiomas (nil/vazio =
-// todos). No v3 o par source/target é sempre escrito; o filtro só se aplica
-// aos idiomas de referência, que o v3 não carrega.
+// todos). Na v4 o par source/target é sempre escrito; o filtro só se aplica
+// aos idiomas de referência.
 func MarshalNoDedupLangs(c dto.Collection, langs []string) ([]byte, error) {
 	opts := formatters.DefaultOptions()
 	opts.Languages = langs
 	opts.DisableDedup = true
-	return marshalV3(c, opts)
+	return marshalV4(c, opts)
 }

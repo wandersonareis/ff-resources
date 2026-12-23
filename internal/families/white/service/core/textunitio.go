@@ -274,18 +274,23 @@ func TextCodec(part string) (*ztenc.TextCodec, error) {
 	return TextCodecFor(part, ztenc.LatinJapanese)
 }
 
+// GameCodeForPart resolve o JOGO do ZTR da part (FF131/2/3): as tabelas de
+// tags mudam por jogo, não só por idioma.
+func GameCodeForPart(part string) ztenc.GameCode {
+	switch config.NormalizePart(part) {
+	case "part2":
+		return ztenc.FF132
+	case "part3":
+		return ztenc.FF133
+	default:
+		return ztenc.FF131
+	}
+}
+
 // TextCodecFor devolve o codec do (game, codepage), preparando sob demanda
 // (idempotente: rechamar sobrescreve o registro).
 func TextCodecFor(part string, cp ztenc.Codepage) (*ztenc.TextCodec, error) {
-	var game ztenc.GameCode
-	switch config.NormalizePart(part) {
-	case "part2":
-		game = ztenc.FF132
-	case "part3":
-		game = ztenc.FF133
-	default:
-		game = ztenc.FF131
-	}
+	game := GameCodeForPart(part)
 	if err := ztenc.PrepareTextCodec(game, cp); err != nil {
 		return nil, fmt.Errorf("charset %s: %w", game, err)
 	}

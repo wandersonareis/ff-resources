@@ -5,9 +5,12 @@
 package textlint
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Family seleciona a gramática de tags.
@@ -45,15 +48,36 @@ const (
 	IssueUnpairedColor     IssueCode = "unpaired-color"
 	IssueUnpairedItalic    IssueCode = "unpaired-italic"
 	IssueRawNewline        IssueCode = "raw-newline"
-	IssueDialogueLineLimit IssueCode = "dialogue-line-limit" // reservado para o TODO
+	IssueTagAfterEnd       IssueCode = "tag-after-end"
+	IssueNLMismatch        IssueCode = "nl-mismatch"
+	IssueForeignTagBytes   IssueCode = "foreign-tag-bytes"   // par de bytes não aceito no destino
+	IssueLongTail          IssueCode = "long-tail"           // aviso: cauda depois de END/ESC
+	IssueTailTooLong       IssueCode = "tail-too-long"       // erro: cauda acima do máximo
+	IssueControlTagMissing IssueCode = "control-tag-missing" // erro: controle estrutural ausente
+	// IssueControlTagMissingLenient: controle não estrutural ausente no target.
+	IssueControlTagMissingLenient IssueCode = "control-tag-missing-lenient"
+	IssueControlTagExtra          IssueCode = "control-tag-extra"   // aviso: controle sobrando
+	IssueDialogueLineLimit        IssueCode = "dialogue-line-limit" // reservado para o TODO
+)
+
+// Limites de texto (runes, sem tags) depois do último {END}/{ESC}: a cauda
+// deve ser um nome curto de falante. Acima do aviso vira long-tail; acima do
+// máximo vira tail-too-long (bloqueante).
+const (
+	tailWarnRunes = 30
+	tailMaxRunes  = 60
 )
 
 // MandatoryClosure diz se o problema é um FECHAMENTO OBRIGATÓRIO ausente:
-// cor sem reset, itálico sem par ou tag sem o "}". Esses casos invalidam a
-// row para o jogo e o import os trata como ERRO (não como simples aviso).
+// cor sem reset, itálico sem par, tag sem o "}", quebra crua, descompasso de
+// quebras do par (nl-mismatch é erro ESTRUTURAL da tradução) ou bytes de tag
+// que o jogo/idioma de destino não conhece. Esses casos invalidam a row para o
+// jogo e o import os trata como ERRO (não como simples aviso).
 func MandatoryClosure(code IssueCode) bool {
 	switch code {
-	case IssueUnclosedTag, IssueUnpairedColor, IssueUnpairedItalic:
+	case IssueUnclosedTag, IssueUnpairedColor, IssueUnpairedItalic, IssueRawNewline,
+		IssueTagAfterEnd, IssueTailTooLong, IssueNLMismatch, IssueForeignTagBytes,
+		IssueControlTagMissing:
 		return true
 	}
 	return false
@@ -70,15 +94,56 @@ type Issue struct {
 }
 
 // Lint devolve os problemas das tags do texto. A linha só termina em tag de
-// quebra; LF/CR/CRLF cru gera raw-newline e também encerra o estado da linha
+// quebra; LF/CR/CRLF cru gera raw-newline (bloqueante, para correção manual:
+// nunca é convertido em {NL} nem removido) e também encerra o estado da linha
 // para não gerar erros em cascata.
 func Lint(text string, opts Options) []Issue {
+	return lint(text, opts).issues
+}
+
+// LintPair valida o target em relação ao source: roda o lint dos dois com as
+// mesmas opções, suprime do target os Issues cujo Code ainda tem saldo no
+// source (multiset por Code) e acrescenta as comparações pareadas: runs de
+// padding de quebra (nl-mismatch) e tags de controle (control-tag-missing/
+// control-tag-extra). Devolve só o que sobra no target. Tags de formatação
+// (itálico/normal, cor/reset) NÃO seguem o source em presença/número: cada
+// texto é validado pelas próprias regras. Os Issues do source continuam
+// disponíveis chamando Lint(source, opts).
+func LintPair(source, target string, opts Options) []Issue {
+	src := lint(source, opts)
+	tgt := lint(target, opts)
+
+	budget := make(map[IssueCode]int, len(src.issues))
+	for _, issue := range src.issues {
+		budget[issue.Code]++
+	}
+	out := make([]Issue, 0, len(tgt.issues))
+	for _, issue := range tgt.issues {
+		if budget[issue.Code] > 0 {
+			budget[issue.Code]--
+			continue
+		}
+		out = append(out, issue)
+	}
+	out = append(out, compareBreaks(src.breaks, tgt.breaks)...)
+	return append(out, compareControls(src.controls, tgt.controls)...)
+}
+
+// lintResult é o que a análise de um texto produz: Issues próprios, runs de
+// quebra e tags de controle (as duas últimas alimentam o LintPair).
+type lintResult struct {
+	issues   []Issue
+	breaks   []breakRun
+	controls []controlToken
+}
+
+func lint(text string, opts Options) lintResult {
 	if opts.Disabled {
-		return nil
+		return lintResult{}
 	}
 	l := &linter{opts: opts, text: text, line: 1}
 	l.run()
-	return l.issues
+	return lintResult{issues: l.issues, breaks: l.breaks, controls: l.controls}
 }
 
 type effectKind int
@@ -87,10 +152,11 @@ const (
 	effectNone effectKind = iota
 	effectItalicOpen
 	effectItalicClose
-	effectItalicToggle
 	effectColor
 	effectColorReset
 	effectLineBreak
+	effectEnd
+	effectEsc
 )
 
 type effect struct {
@@ -106,21 +172,44 @@ type linter struct {
 	line   int
 	issues []Issue
 
-	// FFX: itálico com abre/fecha. FF13: contagem de toggles no texto.
+	// Itálico com abre/fecha de verdade: {TEXT_ITALIC} abre e {TEXT_NORMAL}
+	// fecha (nas duas famílias), nunca paridade de toggles.
 	italicOpen  bool
 	italicTag   string
 	italicLine  int
 	italicStart int
 	italicEnd   int
 
-	italicCount    int
-	lastItalic     effect
-	lastItalicLine int
-
 	colorTag   string
 	colorLine  int
 	colorStart int
 	colorEnd   int
+
+	// escaped: já passou por {ESC}, o fim definitivo do bloco (FF13).
+	escaped bool
+	// afterEnd: passou por {END} e ainda não veio {ESC}; só ESC/ART/ART2/LINE
+	// são aceitas nesse trecho.
+	afterEnd bool
+	// breaks: runs de tags de quebra consecutivas, comparados no LintPair.
+	breaks []breakRun
+	// controls: tags de controle (tudo que não é formatação nem quebra),
+	// comparadas por multiset no LintPair.
+	controls []controlToken
+
+	// Cauda de texto depois do último {END}/{ESC}: contada em runes (tags não
+	// contam), com sinais agregados e um clip curto para o log de runtime.
+	seenEnd      bool
+	tailRunes    int
+	tailTags     int
+	tailLine     int
+	tailStart    int
+	tailEnd      int
+	tailTextEnd  int
+	tailText     []rune
+	tailWord     []rune
+	tailHasAmp   bool
+	tailHasConj  bool
+	tailHasPunct bool
 }
 
 func (l *linter) run() {
@@ -133,6 +222,7 @@ func (l *linter) run() {
 			}
 			l.add(IssueRawNewline, l.text[i:end],
 				"quebra de linha crua não é aceita (use tag de quebra)", i, end)
+			l.flushTailWord()
 			l.line++
 			i = end
 
@@ -162,13 +252,19 @@ func (l *linter) run() {
 
 			eff, issues := l.validate(inner, tag, i, closeIdx+1)
 			l.issues = append(l.issues, issues...)
+			if l.seenEnd {
+				l.tailTags++
+			}
 			if len(issues) == 0 {
+				l.recordControl(inner, eff, i, closeIdx+1)
 				l.apply(eff)
 			}
 			i = closeIdx + 1
 
 		default:
-			i++
+			r, size := utf8.DecodeRuneInString(l.text[i:])
+			l.trackTailRune(r, i, size)
+			i += size
 		}
 	}
 	l.finishText()
@@ -209,12 +305,10 @@ func (l *linter) reportInnerNewlines(inner string, base int) {
 
 func (l *linter) apply(eff effect) {
 	switch eff.kind {
-	case effectItalicToggle:
-		l.italicCount++
-		l.lastItalic = eff
-		l.lastItalicLine = l.line
-
 	case effectItalicOpen:
+		// Reabrir itálico já aberto é idempotente (texto real repete
+		// {TEXT_ITALIC} para fechar no codec por toggle); a posição passa a
+		// ser a da última abertura, apontada se ficar sem par.
 		l.italicOpen = true
 		l.italicTag = eff.tag
 		l.italicLine = l.line
@@ -231,6 +325,11 @@ func (l *linter) apply(eff effect) {
 		l.italicTag = ""
 
 	case effectColor:
+		if l.colorTag != "" {
+			l.add(IssueUnpairedColor, eff.tag,
+				"cor reaberta sem reset da anterior ("+clip(l.colorTag)+"): "+clip(eff.tag),
+				eff.start, eff.end)
+		}
 		l.colorTag = eff.tag
 		l.colorLine = l.line
 		l.colorStart = eff.start
@@ -240,35 +339,128 @@ func (l *linter) apply(eff effect) {
 		l.colorTag = ""
 
 	case effectLineBreak:
+		l.recordBreak(eff)
 		l.line++
+
+	case effectEnd, effectEsc:
+		// {END} encerra o bloco de formatação e {ESC} o texto: os dois são
+		// reset de estado (itálico/cor), não no-op.
+		l.italicOpen = false
+		l.italicTag = ""
+		l.colorTag = ""
+		l.seenEnd = true
+		l.tailRunes = 0
+		l.tailTags = 0
+		l.tailText = l.tailText[:0]
+		l.tailWord = l.tailWord[:0]
+		l.tailHasAmp = false
+		l.tailHasConj = false
+		l.tailHasPunct = false
+		l.tailLine = l.line
+		l.tailStart = eff.start
+		l.tailEnd = eff.end
+		l.tailTextEnd = eff.end
+		if eff.kind == effectEsc {
+			l.afterEnd = false
+			l.escaped = true
+		} else {
+			l.afterEnd = true
+		}
 	}
+}
+
+// trackTailRune agrega o texto que vem depois do último {END}/{ESC}: conta
+// runes, guarda um clip curto (até 81 runes) e sinais (&, conjunção,
+// pontuação) para a mensagem de diagnóstico do log de runtime.
+func (l *linter) trackTailRune(r rune, pos, size int) {
+	if !l.seenEnd {
+		return
+	}
+	l.tailRunes++
+	l.tailTextEnd = pos + size
+	if len(l.tailText) <= 80 {
+		l.tailText = append(l.tailText, r)
+	}
+	switch {
+	case r == '&':
+		l.tailHasAmp = true
+	case unicode.IsPunct(r):
+		l.tailHasPunct = true
+	}
+	if unicode.IsLetter(r) {
+		if len(l.tailWord) < 16 {
+			l.tailWord = append(l.tailWord, unicode.ToLower(r))
+		}
+		return
+	}
+	l.flushTailWord()
+}
+
+func (l *linter) flushTailWord() {
+	if len(l.tailWord) == 0 {
+		return
+	}
+	if tailConjunctions[string(l.tailWord)] {
+		l.tailHasConj = true
+	}
+	l.tailWord = l.tailWord[:0]
+}
+
+// tailIssue monta o aviso/erro da cauda com um clip curto do texto: isso é
+// diagnóstico local do log de runtime (pode inflar o log, é aceitável). O
+// texto do jogo nunca vai para testes, fixtures ou docs; aqui ele só existe na
+// mensagem gerada em runtime a partir dos dados. Line/Start/End localizam o
+// bloco (o chamador acrescenta a chave/índice do artefato).
+func (l *linter) tailIssue(code IssueCode, prefix string) Issue {
+	line := l.tailLine
+	start := l.tailEnd
+	end := l.tailTextEnd
+	if end < start {
+		end = start
+	}
+	return Issue{
+		Code: code,
+		Message: fmt.Sprintf(
+			"%s: %d caracteres, %d tag(s), & %s, conjunção %s, pontuação %s, linha %d, offsets %d-%d, cauda %q",
+			prefix, l.tailRunes, l.tailTags,
+			yesNo(l.tailHasAmp), yesNo(l.tailHasConj), yesNo(l.tailHasPunct),
+			line, start, end, clip(string(l.tailText))),
+		Line: line, Start: start, End: end,
+	}
+}
+
+func yesNo(v bool) string {
+	if v {
+		return "sim"
+	}
+	return "não"
 }
 
 // finishText fecha a validação no FIM do texto, não em cada quebra de linha:
 // cor/itálico podem atravessar {NL}/{LINE} e só precisam fechar antes do fim
 // (ou de um reset). Tratar a quebra como fim acusava "sem reset" em textos
-// válidos, como o original do próprio jogo.
+// válidos, como o original do próprio jogo. {END}/{ESC} já resetam o estado
+// antes daqui, então só sobra o que ficou aberto sem bloco de fim.
 func (l *linter) finishText() {
 	if l.colorTag != "" {
 		l.addAt(l.colorLine, IssueUnpairedColor, l.colorTag,
 			"cor sem reset: "+clip(l.colorTag), l.colorStart, l.colorEnd)
 		l.colorTag = ""
 	}
-	if l.opts.Family == FamilyFFX && l.italicOpen {
+	if l.italicOpen {
 		l.addAt(l.italicLine, IssueUnpairedItalic, l.italicTag,
 			"itálico sem par: "+clip(l.italicTag), l.italicStart, l.italicEnd)
 		l.italicOpen = false
 		l.italicTag = ""
 	}
-	if l.opts.Family != FamilyFF13 || l.italicCount%2 == 0 {
-		return
+	l.flushTailWord()
+	if l.tailRunes > tailMaxRunes {
+		l.issues = append(l.issues,
+			l.tailIssue(IssueTailTooLong, "texto após fim de bloco excede o limite"))
+	} else if l.tailRunes > tailWarnRunes {
+		l.issues = append(l.issues,
+			l.tailIssue(IssueLongTail, "texto longo após fim de bloco"))
 	}
-	tag := l.lastItalic.tag
-	if tag == "" {
-		tag = "{TEXT_ITALIC}"
-	}
-	l.addAt(l.lastItalicLine, IssueUnpairedItalic, tag, "itálico sem par: "+clip(tag),
-		l.lastItalic.start, l.lastItalic.end)
 }
 
 func (l *linter) validate(inner, tag string, start, end int) (effect, []Issue) {
@@ -288,6 +480,16 @@ func (l *linter) validateFF13(inner, tag string, start, end int) (effect, []Issu
 	head, rest, hasColon := strings.Cut(inner, ":")
 	name := strings.ToUpper(strings.TrimSpace(head))
 
+	// {ESC} é o fim definitivo do bloco: depois dele não pode haver NENHUMA
+	// tag, só texto (nome curto de falante/falantes com &/conjunção).
+	if l.escaped {
+		return effect{}, l.tagAfterEnd(tag, start, end)
+	}
+	// Depois de {END} só continuam o bloco {ESC}, {ART}, {ART2} e {LINE}.
+	if l.afterEnd && !afterEndAllowed[name] {
+		return effect{}, l.tagAfterEnd(tag, start, end)
+	}
+
 	if name == "" {
 		return effect{}, []Issue{{
 			Code: IssueEmptyTag, Tag: tag, Message: "tag vazia: " + clip(tag),
@@ -300,10 +502,16 @@ func (l *linter) validateFF13(inner, tag string, start, end int) (effect, []Issu
 			return effect{}, l.malformed(tag, start, end)
 		}
 		switch name {
-		case "TEXT_ITALIC", "TEXT_NORMAL":
-			return effect{kind: effectItalicToggle, tag: tag, start: start, end: end}, nil
+		case "TEXT_ITALIC":
+			return effect{kind: effectItalicOpen, tag: tag, start: start, end: end}, nil
+		case "TEXT_NORMAL":
+			return effect{kind: effectItalicClose, tag: tag, start: start, end: end}, nil
 		case "LINE":
-			return effect{kind: effectLineBreak}, nil
+			return effect{kind: effectLineBreak, tag: tag, start: start, end: end}, nil
+		case "END":
+			return effect{kind: effectEnd, tag: tag, start: start, end: end}, nil
+		case "ESC":
+			return effect{kind: effectEsc, tag: tag, start: start, end: end}, nil
 		}
 		return effect{}, nil
 	}
@@ -332,7 +540,7 @@ func (l *linter) validateFF13(inner, tag string, start, end int) (effect, []Issu
 			}
 			return effect{kind: effectColor, tag: tag, start: start, end: end}, nil
 		case "NL":
-			return effect{kind: effectLineBreak}, nil
+			return effect{kind: effectLineBreak, tag: tag, start: start, end: end}, nil
 		}
 		return effect{}, nil
 	}
@@ -457,6 +665,192 @@ func (l *linter) unknownValue(tag string, start, end int) []Issue {
 	}}
 }
 
+func (l *linter) tagAfterEnd(tag string, start, end int) []Issue {
+	return []Issue{{
+		Code: IssueTagAfterEnd, Tag: tag, Message: "tag depois de {ESC}: " + clip(tag),
+		Line: l.line, Start: start, End: end,
+	}}
+}
+
+// breakRun é um run de tags de quebra imediatamente consecutivas. LINE e NL
+// (FF13) e TEXT_NEWLINE/\n (FFX) contam igualmente como quebra: o que importa é
+// a sequência de runs, não o nome da tag.
+type breakRun struct {
+	count int
+	line  int
+	start int
+	end   int
+}
+
+func (l *linter) recordBreak(eff effect) {
+	if n := len(l.breaks); n > 0 && l.breaks[n-1].end == eff.start {
+		l.breaks[n-1].count++
+		l.breaks[n-1].end = eff.end
+		return
+	}
+	l.breaks = append(l.breaks, breakRun{count: 1, line: l.line, start: eff.start, end: eff.end})
+}
+
+// compareBreaks compara SÓ os runs de padding (N >= 2). Um {NL} sozinho é
+// quebra natural: o tradutor pode mover, remover ou acrescentar. Um run de N
+// >= 2 (padding/parágrafo) do source precisa existir no target com a mesma
+// contagem e na mesma ordem; padding a mais, a menos, com contagem diferente
+// ou fora de ordem vira nl-mismatch (bloqueante). NL e LINE contam como a
+// mesma quebra.
+func compareBreaks(source, target []breakRun) []Issue {
+	src := paddingRuns(source)
+	tgt := paddingRuns(target)
+	total := len(src)
+	if len(tgt) > total {
+		total = len(tgt)
+	}
+	var issues []Issue
+	for i := 0; i < total; i++ {
+		want, got := 0, 0
+		if i < len(src) {
+			want = src[i].count
+		}
+		if i < len(tgt) {
+			got = tgt[i].count
+		}
+		if want == got {
+			continue
+		}
+		issue := Issue{
+			Code: IssueNLMismatch,
+			Tag:  "{NL}",
+			Message: fmt.Sprintf(
+				"padding de quebra diferente na posição %d: source=%d, target=%d", i+1, want, got),
+			Line: 1,
+		}
+		if i < len(tgt) {
+			issue.Line = tgt[i].line
+			issue.Start = tgt[i].start
+			issue.End = tgt[i].end
+		}
+		issues = append(issues, issue)
+	}
+	return issues
+}
+
+func paddingRuns(runs []breakRun) []breakRun {
+	out := make([]breakRun, 0, len(runs))
+	for _, run := range runs {
+		if run.count >= 2 {
+			out = append(out, run)
+		}
+	}
+	return out
+}
+
+// controlToken é uma tag de controle (classe + payload normalizado) com a
+// posição da primeira ocorrência.
+type controlToken struct {
+	token string
+	tag   string
+	line  int
+	start int
+	end   int
+}
+
+// recordControl guarda as tags que não são formatação nem quebra: elas são
+// comparadas por multiset no LintPair. Formatação (itálico/normal, cor/reset)
+// é livre e quebras têm regra própria (compareBreaks).
+func (l *linter) recordControl(inner string, eff effect, start, end int) {
+	switch eff.kind {
+	case effectItalicOpen, effectItalicClose, effectColor, effectColorReset, effectLineBreak:
+		return
+	}
+	name, rest, hasColon := strings.Cut(inner, ":")
+	token := strings.ToUpper(strings.TrimSpace(name))
+	if hasColon {
+		parts := strings.Split(rest, ":")
+		for i := range parts {
+			parts[i] = strings.ToUpper(strings.TrimSpace(parts[i]))
+		}
+		token += ":" + strings.Join(parts, ":")
+	}
+	l.controls = append(l.controls, controlToken{
+		token: token, tag: l.text[start:end],
+		line: l.line, start: start, end: end,
+	})
+}
+
+// controlKey é a identidade de comparação da tag de controle: classe+payload,
+// exceto SPACE/RAW/END/ESC, que comparam só a presença da classe (os bytes de
+// SPACE/RAW variam por idioma).
+func controlKey(token string) (class, key string) {
+	class, _, _ = strings.Cut(token, ":")
+	switch class {
+	case "SPACE", "RAW", "END", "ESC":
+		return class, class
+	}
+	return class, token
+}
+
+// compareControls exige no target cada tag de controle do source (multiset):
+// faltou uma estrutural → control-tag-missing (bloqueante); faltou qualquer
+// outra → control-tag-missing-lenient (aviso); sobrou → control-tag-extra
+// (aviso). A ordem não importa.
+func compareControls(source, target []controlToken) []Issue {
+	srcCount := make(map[string]int, len(source))
+	tgtCount := make(map[string]int, len(target))
+	tgtFirst := make(map[string]controlToken, len(target))
+	for _, tok := range source {
+		_, key := controlKey(tok.token)
+		srcCount[key]++
+	}
+	for _, tok := range target {
+		_, key := controlKey(tok.token)
+		tgtCount[key]++
+		if _, ok := tgtFirst[key]; !ok {
+			tgtFirst[key] = tok
+		}
+	}
+
+	var issues []Issue
+	seen := make(map[string]bool, len(source))
+	for _, tok := range source {
+		class, key := controlKey(tok.token)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		missing := srcCount[key] - tgtCount[key]
+		if missing <= 0 {
+			continue
+		}
+		code := IssueControlTagMissingLenient
+		if strictControls[class] {
+			code = IssueControlTagMissing
+		}
+		issues = append(issues, Issue{
+			Code: code, Tag: tok.tag,
+			Message: fmt.Sprintf("tag de controle ausente no target: %s (%d)", key, missing),
+			Line:    1,
+		})
+	}
+	seen = make(map[string]bool, len(target))
+	for _, tok := range target {
+		_, key := controlKey(tok.token)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		extra := tgtCount[key] - srcCount[key]
+		if extra <= 0 {
+			continue
+		}
+		first := tgtFirst[key]
+		issues = append(issues, Issue{
+			Code: IssueControlTagExtra, Tag: first.tag,
+			Message: fmt.Sprintf("tag de controle sobrando no target: %s (%d)", key, extra),
+			Line:    first.line, Start: first.start, End: first.end,
+		})
+	}
+	return issues
+}
+
 func (l *linter) colorReset(inner string, ff13 bool) bool {
 	if l.opts.ColorReset != nil {
 		return l.opts.ColorReset(inner)
@@ -504,6 +898,23 @@ var (
 	}
 
 	reMCRLint = regexp.MustCompile(`^s[0-9A-Fa-f]{1,2}:l[0-9A-Fa-f]{1,2}(?::|$)`)
+
+	// afterEndAllowed são as únicas tags que continuam o bloco depois de
+	// {END}: o par normal {ESC} e as transições de arte/sistema.
+	afterEndAllowed = map[string]bool{"ESC": true, "ART": true, "ART2": true, "LINE": true}
+	// strictControls são as tags de controle ESTRUTURAIS: faltando no target
+	// viram control-tag-missing (bloqueante). As demais viram
+	// control-tag-missing-lenient (aviso).
+	strictControls = map[string]bool{
+		"ART": true, "ART2": true, "B": true, "BTN": true,
+		"ICON": true, "VAR": true, "CTR": true, "PAGE": true,
+	}
+	// tailConjunctions alimenta só o resumo da cauda (nunca o texto).
+	tailConjunctions = map[string]bool{
+		"e": true, "ou": true, "mas": true, "porem": true, "porém": true,
+		"contudo": true, "entretanto": true, "todavia": true,
+		"and": true, "or": true, "but": true, "y": true, "et": true,
+	}
 )
 
 func hexPair(s string) (byte, byte, bool) {

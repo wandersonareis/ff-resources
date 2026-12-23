@@ -1,10 +1,14 @@
+import { TextKeyBadge } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
+import { tryParseTextKey } from '@ff-resources/ui/lib/textkey';
+import type { ReactNode } from 'react';
 import { EditableCell } from '@/components/entry-view/entry-table/columns/editable-cell';
 import { LinkedCell } from '@/components/entry-view/entry-table/columns/linked-cell';
 import { columnHelper, MISSING_SIDE } from '@/components/entry-view/entry-table/table-types';
 import { askDeleteOrphan } from '@/lib/ffx/delete-orphan-store';
 import { rowKey, type useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
+import { refLinkOf } from '@/lib/ffx/row-identity';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../../entry-view-store';
@@ -21,6 +25,21 @@ export type TranslatedColumnDeps = {
   /** Destaques da busca local (rowKey → intervalos em <mark>). */
   matchesByRow: Map<string, GameTextMark[]>;
 };
+
+/**
+ * Identidade `gtk1` (row v4) acima do conteúdo da célula: badge compacto com
+ * locale/lado do par e a chave completa no tooltip (TextKeyBadge do shared).
+ * Row legada (chave SourceKey/ZTR) mantém o layout de sempre.
+ */
+function TranslatedCell({ row, children }: { row: dto.TextRow; children: ReactNode }) {
+  if (tryParseTextKey(row.key) === null) return <>{children}</>;
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <TextKeyBadge value={row.key} className="mx-2 mt-0.5 self-start" />
+      {children}
+    </div>
+  );
+}
 
 /**
  * Coluna "Traduzido": decide entre os três casos — linha ausente no arquivo
@@ -90,18 +109,20 @@ export function buildTranslatedColumn({
             : false;
         if (missing) {
           return (
-            <div
-              className="text-cell translated-cell px-2"
-              title="Linha inexistente no arquivo traduzido"
-            >
-              <span className={MISSING_SIDE}>—</span>
-            </div>
+            <TranslatedCell row={row}>
+              <div
+                className="text-cell translated-cell px-2"
+                title="Linha inexistente no arquivo traduzido"
+              >
+                <span className={MISSING_SIDE}>—</span>
+              </div>
+            </TranslatedCell>
           );
         }
         // Ref dedupada (link): texto da def em cor própria, com o
         // original dela no tooltip. O clique abre o editor NA DEF —
         // a tradução é registrada no arquivo da def, nunca aqui.
-        const link = divergentDraft ? undefined : refLinks[rowKey(row)];
+        const link = divergentDraft ? undefined : refLinkOf(refLinks, row);
         if (link) {
           const defText = linkedValueOf(row) ?? link.text ?? '';
           // Fallback: original ausente (def sem pristine em data/)
@@ -110,15 +131,17 @@ export function buildTranslatedColumn({
           const original = link.original || link.text || '';
           const defTranslated = defText !== '' && defText !== original;
           return (
-            <LinkedCell
-              defText={defText}
-              original={original}
-              defTranslated={defTranslated}
-              readOnly={readOnly}
-              marks={matchesByRow.get(rowKey(row))}
-              onOpen={readOnly ? undefined : () => actions.openLinked(row)}
-              onEditAsDivergent={() => actions.openLinked(row, true)}
-            />
+            <TranslatedCell row={row}>
+              <LinkedCell
+                defText={defText}
+                original={original}
+                defTranslated={defTranslated}
+                readOnly={readOnly}
+                marks={matchesByRow.get(rowKey(row))}
+                onOpen={readOnly ? undefined : () => actions.openLinked(row)}
+                onEditAsDivergent={() => actions.openLinked(row, true)}
+              />
+            </TranslatedCell>
           );
         }
         const displayed = String(info.getValue() ?? '');
@@ -142,15 +165,17 @@ export function buildTranslatedColumn({
                 })
             : undefined;
         return (
-          <EditableCell
-            displayed={displayed}
-            edited={edited}
-            canRevert={canRevert}
-            marks={matchesByRow.get(rowKey(row))}
-            onOpen={readOnly ? undefined : () => actions.openDialog(row)}
-            onRevert={() => actions.revertToOriginal(row)}
-            onDelete={onDelete}
-          />
+          <TranslatedCell row={row}>
+            <EditableCell
+              displayed={displayed}
+              edited={edited}
+              canRevert={canRevert}
+              marks={matchesByRow.get(rowKey(row))}
+              onOpen={readOnly ? undefined : () => actions.openDialog(row)}
+              onRevert={() => actions.revertToOriginal(row)}
+              onDelete={onDelete}
+            />
+          </TranslatedCell>
         );
       },
     },

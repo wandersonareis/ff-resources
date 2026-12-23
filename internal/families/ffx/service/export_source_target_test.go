@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/artifact"
 	jsonfmt "ffresources/internal/shared/artifact/json"
+	"ffresources/internal/shared/textkey"
 	"ffresources/testdata/ffx/tempdir"
 )
 
@@ -107,12 +108,21 @@ func TestExportSourceTargetAllFormats(t *testing.T) {
 					t.Errorf("[%s] disableMods=%v row %d: target=%q, queria %q (mods/)",
 						format, disabled, i, row.Target, modsTexts[i])
 				}
-				// A chave estável (hash do us + ocorrência) atravessa TODOS os
-				// formatos: é a identidade portátil da row.
-				wantKey := common.SourceKeyBase(dataTexts[i]) + "#0"
-				if row.Key != wantKey {
-					t.Errorf("[%s] disableMods=%v row %d: key=%q, queria %q (chave do us)",
-						format, disabled, i, row.Key, wantKey)
+				// A chave gtk1 (v4) é a identidade portátil da row: o
+				// texto-fonte, o arquivo real e a ordem no binário.
+				k, kerr := textkey.Parse(row.Key)
+				if kerr != nil {
+					t.Errorf("[%s] disableMods=%v row %d: key %q não é gtk1: %v",
+						format, disabled, i, row.Key, kerr)
+					continue
+				}
+				if k.Title != "ffx2" || k.Version != common.GameVersionFFX2.String() ||
+					k.Platform != common.CurrentPlatform().String() || k.Part != "" ||
+					k.Locale != common.DefaultLocalization || k.Path != entry.Metadata.Key ||
+					k.Order != uint64(i) || k.XXH64 != textkey.ContentHash(dataTexts[i]) ||
+					k.Raw != "" || !k.HasPair() || *k.Src != "us" || *k.Dst != "br" {
+					t.Errorf("[%s] disableMods=%v row %d: key=%q fora do esperado",
+						format, disabled, i, row.Key)
 				}
 			}
 		}

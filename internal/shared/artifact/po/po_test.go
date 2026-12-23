@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
+	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
 )
@@ -46,10 +47,17 @@ func sampleCollection() dto.Collection {
 	}
 }
 
-// TestMarshalShape fixa o formato do artefato: cabeçalho PO, metadados no
-// comentário extraído, referência de arquivo, contexto e o par msgid/msgstr.
+// TestMarshalShape fixa o formato do artefato v4: cabeçalho PO, metadados no
+// comentário extraído (com o gtk1), referência de arquivo, contexto e o par
+// msgid/msgstr.
 func TestMarshalShape(t *testing.T) {
-	raw, err := POFormatter{}.Marshal(sampleCollection())
+	c := sampleCollection()
+	row := c["bika00_10"].Rows[0]
+	key, err := formatters.DefaultRowKey(c["bika00_10"], row, "us", formatters.DefaultOptions())
+	if err != nil {
+		t.Fatalf("default row key: %v", err)
+	}
+	raw, err := POFormatter{}.Marshal(c)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -60,11 +68,11 @@ func TestMarshalShape(t *testing.T) {
 		"\"Content-Type: text/plain; charset=UTF-8\\n\"\n" +
 		"\"Content-Transfer-Encoding: 8bit\\n\"\n" +
 		"\"Language: pt-BR\\n\"\n" +
-		"\"X-Format-Version: 3\\n\"\n" +
+		"\"X-Format-Version: 4\\n\"\n" +
 		"\"X-Source-Language: us\\n\"\n" +
 		"\"X-Target-Language: br\\n\"\n" +
 		"\n" +
-		fmt.Sprintf("#. import: {\"file\":\"ffx/battle/btl/bika00_10/bika00_10.bin\",\"name\":\"bika00_10\",\"index\":0,\"lang\":\"us\",\"hash\":\"$%s\"}\n", sampleHash()) +
+		fmt.Sprintf("#. import: {\"file\":\"ffx/battle/btl/bika00_10/bika00_10.bin\",\"name\":\"bika00_10\",\"index\":0,\"lang\":\"us\",\"hash\":\"$%s\",\"key\":%q}\n", sampleHash(), key) +
 		"#. ref[fr]: Ouf !\n" +
 		"#. ref[sp]: ¡Ufa!\n" +
 		"#: ffx/battle/btl/bika00_10/bika00_10.bin:0\n" +
@@ -253,7 +261,9 @@ func TestMarshalEmitsKeyAndVersion(t *testing.T) {
 	entry.Rows = []dto.TextRow{row}
 	c["bika00_10"] = entry
 
-	raw, err := POFormatter{}.Marshal(c)
+	opts := formatters.DefaultOptions()
+	opts.WriteVersion = formatters.Version3
+	raw, err := POFormatter{}.MarshalOptions(c, opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

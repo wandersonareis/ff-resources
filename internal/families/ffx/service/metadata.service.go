@@ -550,12 +550,13 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 	if !ok {
 		return paths, fmt.Errorf("formatter strings não registrado")
 	}
+	opts := common.TextArtifactOptions(version, langs)
 	writePair := func(col dto.Collection, jsonPath string) error {
-		jp, werr := formatters.NewWriter(jsonF, col, jsonPath, common.ArtifactOptions(langs)).Write()
+		jp, werr := formatters.NewWriter(jsonF, col, jsonPath, opts).Write()
 		if werr != nil {
 			return werr
 		}
-		sp, werr := formatters.NewWriter(stringsF, col, formatters.SwapExt(stringsF, jsonPath), common.ArtifactOptions(langs)).Write()
+		sp, werr := formatters.NewWriter(stringsF, col, formatters.SwapExt(stringsF, jsonPath), opts).Write()
 		if werr != nil {
 			return werr
 		}

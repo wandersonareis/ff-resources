@@ -618,8 +618,9 @@ func writeVbfExport(kind string, version common.GameVersion, ids []string, c dto
 	if !ok {
 		return nil, fmt.Errorf("formatter %s não registrado", format)
 	}
+	opts := common.TextArtifactOptions(version, langs)
 	write := func(col dto.Collection, jsonPath string) (string, error) {
-		return formatters.NewWriter(f, col, formatters.SwapExt(f, jsonPath), common.ArtifactOptions(langs)).Write()
+		return formatters.NewWriter(f, col, formatters.SwapExt(f, jsonPath), opts).Write()
 	}
 
 	switch kind {

@@ -60,6 +60,11 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	// quando a tela estiver completa — ver docs/plano-export-texto.md).
 	artifactMenu.Add("Exportar texto…").
 		OnClick(func(*application.Context) { c.onExportTextScreen() })
+	// Exportar multi-escopo…: janela filha (/w/#multi-export) com a seleção
+	// versões × plataformas, formato e merge/common do export multi. Separado
+	// do Exportar texto (avulso apontado) e do submenu por kind (aba ativa).
+	artifactMenu.Add("Exportar multi-escopo…").
+		OnClick(func(*application.Context) { c.onExportMulti() })
 	artifactMenu.AddSeparator()
 
 	// ---- Exportar (export por kind da árvore de data) ---------------------

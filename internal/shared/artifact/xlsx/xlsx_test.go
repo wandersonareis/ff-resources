@@ -5,11 +5,20 @@ import (
 	"strings"
 	"testing"
 
+	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/artifact/tabular"
 	"ffresources/internal/shared/dto"
 
 	"github.com/xuri/excelize/v2"
 )
+
+// v3opts fixa a gramática v3 nos testes da gramática antiga: a escrita
+// padrão agora é v4 (key gtk1, text, divergent).
+func v3opts() formatters.Options {
+	o := formatters.DefaultOptions()
+	o.WriteVersion = formatters.Version3
+	return o
+}
 
 func sampleCollection() dto.Collection {
 	c := dto.Collection{}
@@ -65,7 +74,7 @@ func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 			}},
 		},
 	}
-	raw, err := NewXLSXFormatter().Marshal(c)
+	raw, err := NewXLSXFormatter().MarshalOptions(c, v3opts())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -114,7 +123,7 @@ func TestMarshalLanguageOrderAlphabeticalTargetLast(t *testing.T) {
 // As larguras saem CALCULADAS: todas começam em xlsxWidthBase (10) e
 // crescem pelo maior texto observado (runes), teto 80 com clamp.
 func TestMarshalLargurasCalculadas(t *testing.T) {
-	raw, err := NewXLSXFormatter().Marshal(sampleCollection())
+	raw, err := NewXLSXFormatter().MarshalOptions(sampleCollection(), v3opts())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -151,7 +160,7 @@ func TestMarshalLargurasCalculadas(t *testing.T) {
 // A coluna text tem WrapText em range: a linha quebra e a altura da linha
 // é automática ao abrir (nunca SetRowHeight).
 func TestMarshalWrapNaColunaText(t *testing.T) {
-	raw, err := NewXLSXFormatter().Marshal(sampleCollection())
+	raw, err := NewXLSXFormatter().MarshalOptions(sampleCollection(), v3opts())
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -183,8 +192,12 @@ func TestMarshalProtegeColunasMetadata(t *testing.T) {
 		nome  string
 		marsh func(dto.Collection) ([]byte, error)
 	}{
-		{"xlsx", NewXLSXFormatter().Marshal},
-		{"xlsx-no-dedup", XLSXFormatterNoDedup{}.Marshal},
+		{"xlsx", func(c dto.Collection) ([]byte, error) { return NewXLSXFormatter().MarshalOptions(c, v3opts()) }},
+		{"xlsx-no-dedup", func(c dto.Collection) ([]byte, error) {
+			o := v3opts()
+			o.DisableDedup = true
+			return XLSXFormatterNoDedup{}.MarshalOptions(c, o)
+		}},
 	}
 
 	for _, m := range marshallers {
@@ -294,29 +307,30 @@ func TestUnmarshalRoundTripBulk(t *testing.T) {
 	if len(got) != len(c) {
 		t.Fatalf("entradas: %d, esperado %d", len(got), len(c))
 	}
-	for id, want := range c {
-		entry, ok := got[id]
+	byPath := make(map[string]dto.FileEntry, len(got))
+	for _, entry := range got {
+		byPath[entry.Metadata.Key] = entry
+	}
+	for _, want := range c {
+		entry, ok := byPath[want.Metadata.Key]
 		if !ok {
-			t.Fatalf("entrada %s sumiu", id)
-		}
-		if entry.Metadata.Key != want.Metadata.Key {
-			t.Errorf("%s: key %q != %q", id, entry.Metadata.Key, want.Metadata.Key)
+			t.Fatalf("entrada %s sumiu", want.Metadata.Key)
 		}
 		if len(entry.Rows) != len(want.Rows) {
-			t.Fatalf("%s: rows %d != %d", id, len(entry.Rows), len(want.Rows))
+			t.Fatalf("%s: rows %d != %d", want.Metadata.Key, len(entry.Rows), len(want.Rows))
 		}
 		for i, row := range want.Rows {
 			g := entry.Rows[i]
 			if g.Index != row.Index || g.Name != row.Name {
-				t.Errorf("%s row %d: (%d,%q) != (%d,%q)", id, i, g.Index, g.Name, row.Index, row.Name)
+				t.Errorf("%s row %d: (%d,%q) != (%d,%q)", want.Metadata.Key, i, g.Index, g.Name, row.Index, row.Name)
 			}
 			for lang, text := range row.Text {
 				if g.Text[lang] != text {
-					t.Errorf("%s row %d %s: texto %q != %q", id, i, lang, g.Text[lang], text)
+					t.Errorf("%s row %d %s: texto %q != %q", want.Metadata.Key, i, lang, g.Text[lang], text)
 				}
-				// O DTO volta com hex PURO — o $ do artefato morre no parse.
+				// O DTO volta com hex PURO, extraído do gtk1.
 				if g.Hash[lang] != row.Hash[lang] {
-					t.Errorf("%s row %d %s: hash %q != %q (DTO deveria ser bare)", id, i, lang, g.Hash[lang], row.Hash[lang])
+					t.Errorf("%s row %d %s: hash %q != %q", want.Metadata.Key, i, lang, g.Hash[lang], row.Hash[lang])
 				}
 			}
 		}
@@ -330,8 +344,12 @@ func TestMarshalHashComPrefixo(t *testing.T) {
 		nome  string
 		marsh func(dto.Collection) ([]byte, error)
 	}{
-		{"xlsx", NewXLSXFormatter().Marshal},
-		{"xlsx-no-dedup", XLSXFormatterNoDedup{}.Marshal},
+		{"xlsx", func(c dto.Collection) ([]byte, error) { return NewXLSXFormatter().MarshalOptions(c, v3opts()) }},
+		{"xlsx-no-dedup", func(c dto.Collection) ([]byte, error) {
+			o := v3opts()
+			o.DisableDedup = true
+			return XLSXFormatterNoDedup{}.MarshalOptions(c, o)
+		}},
 	}
 	for _, m := range marshallers {
 		t.Run(m.nome, func(t *testing.T) {
@@ -424,7 +442,7 @@ func TestUnmarshalToleraHashVazio(t *testing.T) {
 // TestArtifactLine: a row expõe a linha da planilha (header = 1).
 func TestArtifactLine(t *testing.T) {
 	c := sampleCollection()
-	raw, err := NewXLSXFormatter().Marshal(c)
+	raw, err := NewXLSXFormatter().MarshalOptions(c, v3opts())
 	if err != nil {
 		t.Fatal(err)
 	}

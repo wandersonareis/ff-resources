@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
+	"ffresources/internal/shared/textkey"
 )
 
 // displayRowIsRef: ref quando texto é "$h" e h == hash próprio da row.
@@ -640,10 +641,10 @@ func TestOriginalLengthFollowsSourceUsNotLongestLanguage(t *testing.T) {
 	}
 }
 
-// A exibição carrega a identidade estável (SourceKey do pristine) nas rows
-// casadas com o original — é ela que o payload do editor e a poda do save
+// A exibição carrega a identidade estável gtk1 (TextRowKeyOf do pristine) nas
+// rows casadas com o original — é ela que o payload do editor e a poda do save
 // usam para casar sem confiar só no índice.
-func TestGetEntryAssignsSourceKeyFromOriginal(t *testing.T) {
+func TestGetEntryAssignsGTK1FromOriginal(t *testing.T) {
 	svc := seedDisplayRoot(t)
 	const id = "zev001"
 	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
@@ -653,9 +654,54 @@ func TestGetEntryAssignsSourceKeyFromOriginal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
-	want := common.SourceKey(sharedOriginal, "", map[string]int{})
-	if len(entry.Rows) != 1 || entry.Rows[0].Key != want {
-		t.Fatalf("rows=%+v, esperado Key=%q", entry.Rows, want)
+	if len(entry.Rows) != 1 {
+		t.Fatalf("rows=%+v, esperado 1", entry.Rows)
+	}
+	key, kerr := textkey.Parse(entry.Rows[0].Key)
+	if kerr != nil {
+		t.Fatalf("row.Key=%q não é gtk1: %v", entry.Rows[0].Key, kerr)
+	}
+	if key.Title != "ffx2" || key.Version != common.GameVersionFFX2.String() ||
+		key.Platform != common.CurrentPlatform().String() || key.Part != "" ||
+		key.Locale != common.DefaultLocalization || key.Path != entry.Metadata.Key ||
+		key.Order != 0 || key.XXH64 != textkey.ContentHash(sharedOriginal) ||
+		key.Raw != "" || !key.HasPair() ||
+		*key.Src != common.DefaultLocalization || *key.Dst != common.DefaultTargetLocalization {
+		t.Fatalf("row.Key=%q fora do esperado", entry.Rows[0].Key)
+	}
+	// Name/Index seguem intactos: são a coordenada física do binário.
+	if entry.Rows[0].Index != 0 || entry.Rows[0].Name != "" {
+		t.Fatalf("coordenada alterada: %+v", entry.Rows[0])
+	}
+}
+
+// Round-trip display → save: a row exibida com chave gtk1 atravessa a poda do
+// payload (prunePayload) sem ser descartada e mantém a coordenada do binário.
+func TestDisplayGTK1RowSurvivesPrunePayload(t *testing.T) {
+	svc := seedDisplayRoot(t)
+	const id = "zev001"
+	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, common.GameVersionFFX2, id)
+
+	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if len(entry.Rows) != 1 {
+		t.Fatalf("rows=%d, esperado 1", len(entry.Rows))
+	}
+	entry.Rows[0].Text[common.DefaultLocalization] = "Traduzido"
+
+	pruned, err := svc.prunePayload(KindEvents, common.GameVersionFFX2, dto.Collection{id: entry})
+	if err != nil {
+		t.Fatalf("poda do payload gtk1: %v", err)
+	}
+	rows := pruned[id].Rows
+	if len(rows) != 1 {
+		t.Fatalf("a row gtk1 não podia sair: %+v", rows)
+	}
+	if rows[0].Index != 0 || rows[0].Name != "" {
+		t.Fatalf("coordenada perdida na poda: %+v", rows[0])
 	}
 }
 
@@ -688,7 +734,12 @@ func TestWithOriginalRealignsReferenceByLanguageKey(t *testing.T) {
 	if got := merged.Rows[1].Text["jp"]; got != "" {
 		t.Errorf("row1 jp=%q, esperado vazio (jp do Beta ausente no target)", got)
 	}
-	if want := common.SourceKey("Alpha line", "", map[string]int{}); merged.Rows[0].Key != want {
-		t.Errorf("row0 Key=%q, esperado %q", merged.Rows[0].Key, want)
+	key, kerr := textkey.Parse(merged.Rows[0].Key)
+	if kerr != nil {
+		t.Fatalf("row0 Key=%q não é gtk1: %v", merged.Rows[0].Key, kerr)
+	}
+	if key.Order != 0 || key.XXH64 != textkey.ContentHash("Alpha line") ||
+		key.Locale != common.DefaultLocalization || key.Raw != "" {
+		t.Errorf("row0 Key=%q fora do esperado (order 0, hash do us pristine)", merged.Rows[0].Key)
 	}
 }

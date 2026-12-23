@@ -156,6 +156,9 @@ func readDedupe(path string) (dto.Collection, formatters.DocumentInfo, formatter
 		opts.TargetLang = info.TargetLang
 		opts.TargetLanguageName = info.TargetLang
 	}
+	// v4 tabular: o metadata só traz o path do gtk1; a part/variante da
+	// chave completam o prefixo que a guarda de app e o probe esperam.
+	text.StampEntryScopeFromTextKey(c)
 	return c, info, opts, ext, nil
 }
 

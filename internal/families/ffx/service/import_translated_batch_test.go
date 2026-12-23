@@ -134,6 +134,48 @@ func TestPreviewWithoutFormatOnlyDetects(t *testing.T) {
 	}
 }
 
+// TestPreviewTranslatedPlatformMismatchErrors: no lote a regra de plataforma
+// vale igual — artefato só com linhas steam, ativo ps3, vira erro do arquivo
+// (nunca aplica outra plataforma por ausência).
+func TestPreviewTranslatedPlatformMismatchErrors(t *testing.T) {
+	root := setupTranslatedRoot(t, common.GameVersionFFX)
+	prevRoot, prevMods := common.GameFilesRoot, common.ModsRoot()
+	t.Cleanup(func() {
+		common.SetGameFilesRoot(prevRoot)
+		common.SetModsRoot(prevMods)
+	})
+	common.SetGameFilesRoot(tempdir.TempDir(t))
+	common.SetModsRoot(filepath.Join(t.TempDir(), "mods"))
+
+	prevPlatform := common.CurrentPlatform()
+	t.Cleanup(func() { common.SetCurrentPlatform(prevPlatform) })
+
+	seedEventsSynthetic(common.GameVersionFFX, "azit0000", []string{"Hello"})
+	ensureEventSource(t, common.GameVersionFFX, "azit0000")
+
+	// O artefato é gerado como se a plataforma de origem fosse steam...
+	common.SetCurrentPlatform(common.PlatformSteam)
+	writeTranslatedArtifact(t, filepath.Join(root, "text", "steam.json"),
+		translatedTestCollection("Ola"), common.ArtifactOptions(nil))
+	// ...e a ativa na hora do import é ps3: nenhuma linha ps3/common.
+	common.SetCurrentPlatform(common.PlatformPS3)
+
+	batch, err := NewMetadataService(nil).PreviewImportTranslated(
+		common.GameVersionFFX, []string{"events"}, "json")
+	if err != nil {
+		t.Fatalf("PreviewImportTranslated: %v", err)
+	}
+	joined := strings.Join(batch.Errors, "\n")
+	for _, want := range []string{"ps3", "steam"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("erro do lote sem %q: %s", want, joined)
+		}
+	}
+	if batch.ChangedTexts != 0 {
+		t.Fatalf("changed=%d, queria 0 (nada de outra plataforma)", batch.ChangedTexts)
+	}
+}
+
 // TestCandidateMatchesVersion: artefato de outra versão é identificado para o
 // filtro do lote (não é erro).
 func TestCandidateMatchesVersion(t *testing.T) {

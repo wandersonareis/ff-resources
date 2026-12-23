@@ -28,7 +28,11 @@ import {
   localRoot,
   reloadLocalConfig,
 } from '@/lib/parts/local-config';
-import { applyPlatform, usePlatform as usePlatformStore } from '@/lib/parts/platform-store';
+import {
+  applyPlatform,
+  ensurePlatformLoaded,
+  usePlatform as usePlatformStore,
+} from '@/lib/parts/platform-store';
 import { notify, partLabel } from './config-labels';
 
 /**
@@ -56,15 +60,25 @@ export function useConfigDialog() {
 
   // Config local (ff13.config.json): raiz de instalação da aba ativa. A
   // leitura vem do backend; o botão de executável grava a raiz da part.
+  // A plataforma PERSISTIDA é carregada no store ANTES do select renderizar
+  // (o store nasce em win32 e a janela filha /w/#config não passa pelo
+  // AppShell): sem isso o select mostraria Steam com x360 no config. O
+  // ensure deduplica a leitura com a do AppShell e mantém o default como
+  // fallback quando a config não pode ser lida.
   const [local, setLocal] = useState<LocalConfigSnapshot | null>(null);
+  const [platformReady, setPlatformReady] = useState(false);
   useEffect(() => {
     let alive = true;
-    void loadLocalConfig()
+    void ensurePlatformLoaded()
+      .then(() => loadLocalConfig())
       .then((cfg) => {
         if (alive) setLocal(cfg);
       })
       .catch(() => {
         /* config ausente: o campo fica vazio */
+      })
+      .finally(() => {
+        if (alive) setPlatformReady(true);
       });
     return () => {
       alive = false;
@@ -236,6 +250,7 @@ export function useConfigDialog() {
     setTargetDraft,
     part,
     platform,
+    platformReady,
     installedRoot,
     validation,
     hasValidationError,

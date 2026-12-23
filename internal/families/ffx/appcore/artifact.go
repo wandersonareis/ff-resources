@@ -93,12 +93,33 @@ func dedupeRead(path string) (dto.Collection, formatters.DocumentInfo, formatter
 	if len(c) == 0 {
 		return nil, formatters.DocumentInfo{}, opts, "arquivo sem entradas"
 	}
+	// O conversor avulso também é do app: a conversão de origem legada
+	// (v1/v2/v3) para a v4 usa o hook gtk1 do FFX, não o upgrade padrão do
+	// shared (que não conhece title/version do jogo).
+	opts.RowKey = common.TextRowKey(artifactGameVersion(c))
 	if info.Declared {
 		opts.SourceLang = info.SourceLang
 		opts.TargetLang = info.TargetLang
 		opts.TargetLanguageName = info.TargetLang
 	}
 	return c, info, opts, ""
+}
+
+// artifactGameVersion devolve a versão do jogo declarada nas metadata.keys
+// do artefato (o primeiro segmento, a mesma convenção do artifactTarget) e,
+// sem key reconhecível, a versão ativa do app. É o contexto que o hook gtk1
+// do conversor avulso usa para preencher title/version da row convertida.
+func artifactGameVersion(c dto.Collection) common.GameVersion {
+	for _, id := range c.SortedKeys() {
+		p, ok := dto.ParseKey(strings.TrimSpace(c[id].Metadata.Key))
+		if !ok {
+			continue
+		}
+		if v, err := common.ParseGameVersionStrict(p.Version); err == nil {
+			return v
+		}
+	}
+	return common.CurrentGameVersion()
 }
 
 func dedupeFromVersion(info formatters.DocumentInfo) int {

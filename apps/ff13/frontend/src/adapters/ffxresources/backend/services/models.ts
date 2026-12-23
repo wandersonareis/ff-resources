@@ -30,3 +30,52 @@ export interface TextSearchResult {
   filelistRoot?: string;
   filelistPath?: string;
 }
+
+/* ---- export multi-escopo (espelha export.MultiExport* do Go) ---- */
+
+/**
+ * Seleção do export multi-escopo. Campos vazios = todos os disponíveis:
+ * `parts` vazio = part1..part3; `platforms` vazio = as configuradas;
+ * `variants` vazio = as siglas de áudio de cada part.
+ */
+export interface MultiExportRequest {
+  parts?: string[];
+  platforms?: string[];
+  variants?: string[];
+  /** json (default) | strings | csv | xlsx | po. */
+  format?: string;
+  /** Junta tudo num artefato só em vez de um por escopo. */
+  merge?: boolean;
+  /** Só com merge: reduz linhas portáveis à plataforma comum. */
+  dedupe_platforms?: boolean;
+}
+
+/** Desfecho de UMA combinação part×plataforma×variante. */
+export interface MultiExportScope {
+  part: string;
+  platform: string;
+  variant?: string;
+  file?: string;
+  rows?: number;
+  common?: number;
+  specific?: number;
+  content_only?: number;
+  divergences?: number;
+  skipped?: number;
+  /** Motivo do escopo pulado (sem unidades etc.). */
+  reason?: string;
+  error?: string;
+}
+
+/** Resumo do export multi-escopo (por escopo + total). */
+export interface MultiExportResult {
+  files: string[];
+  scopes: MultiExportScope[];
+  rows: number;
+  common: number;
+  specific: number;
+  content_only: number;
+  divergences: number;
+  skipped: number;
+  warnings: string[];
+}

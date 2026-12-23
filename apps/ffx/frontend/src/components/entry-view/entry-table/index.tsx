@@ -12,6 +12,7 @@ import { Table } from '@/components/ui/table';
 import { editDraft, rowKey, useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { DEDUP_VIEW_KINDS } from '@/lib/ffx/hash-ref';
+import { findRowByLegacyKey } from '@/lib/ffx/row-identity';
 import type { EntryView } from '../entry-view-store';
 import { useEntryTableColumns } from './use-entry-table-columns';
 import { useEntryTableHotkeys } from './use-entry-table-hotkeys';
@@ -100,14 +101,15 @@ export const EntryTable = memo(function EntryTable({
   // vez de começar no topo, a tabela foca e centraliza a ocorrência encontrada.
   useEffect(() => {
     if (!pendingTableRowFocus || loading || !selectedEntry || rows.length === 0) return;
-    const key = rowKey({
-      index: pendingTableRowFocus.index,
-      name: pendingTableRowFocus.name,
-    });
-    const row = rowRefs.current.get(key) ?? rowRefs.current.get(rowKey(rows[0]));
+    // O locator da busca é posicional (Index + Name); a row v4 tem identidade
+    // gtk1 e é o rowKey DELA que indexa as refs do corpo da tabela.
+    const target = findRowByLegacyKey(rows, pendingTableRowFocus.index, pendingTableRowFocus.name);
+    const row =
+      (target ? rowRefs.current.get(rowKey(target)) : undefined) ??
+      rowRefs.current.get(rowKey(rows[0]));
     actions.consumeTableRowFocus();
     if (!row) return;
-    setFocusedRowId(row.dataset.rowKey ?? key);
+    setFocusedRowId(row.dataset.rowKey ?? '');
     row.focus();
     row.scrollIntoView({ block: 'center' });
   }, [pendingTableRowFocus, loading, selectedEntry, rows, rowRefs, actions, setFocusedRowId]);

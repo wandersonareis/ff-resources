@@ -27,3 +27,12 @@ func ArtifactOptions(langs []string) formatters.Options {
 		Platform:            CurrentPlatform().String(),
 	}
 }
+
+// TextArtifactOptions é o perfil de ESCRITA do export de texto: o
+// ArtifactOptions com o hook gtk1 da versão (common.TextRowKey), para a
+// chave da row sair da identidade lógica e não da SourceKey legada.
+func TextArtifactOptions(version GameVersion, langs []string) formatters.Options {
+	opts := ArtifactOptions(langs)
+	opts.RowKey = TextRowKey(version)
+	return opts
+}

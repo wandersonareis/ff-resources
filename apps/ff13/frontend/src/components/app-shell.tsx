@@ -22,6 +22,7 @@ import {
 import { applyConfigSnapshot, commitEnableMods, loadConfigSnapshot } from '@/lib/ffx/config-store';
 import { deleteOrphanStore } from '@/lib/ffx/delete-orphan-store';
 import { editDraft } from '@/lib/ffx/edit-draft';
+import { setExportMultiOpen, useExportMultiOpen } from '@/lib/ffx/export-multi-store';
 import { EXPORT_FORMAT_LABELS, exportSelection } from '@/lib/ffx/export-selection';
 import { openFileFind } from '@/lib/ffx/find-store';
 import { GAME_VERSIONS, type GameVersionId } from '@/lib/ffx/game-version';
@@ -33,7 +34,7 @@ import { SHORTCUTS, shortcutTip, versionTabKeys } from '@/lib/ffx/shortcuts';
 import { tabStorage } from '@/lib/ffx/tab-storage';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
 import { useWailsEvent } from '@/lib/ffx/use-wails-event';
-import { initPlatform } from '@/lib/parts/platform-store';
+import { ensurePlatformLoaded } from '@/lib/parts/platform-store';
 
 /** Configurações só entram no boot quando o usuário abre o diálogo. */
 const ConfigDialog = lazy(() =>
@@ -54,6 +55,11 @@ const DeleteOrphanDialog = lazy(() =>
 const LogDrawer = lazy(() =>
   import('@/components/log-drawer').then((module) => ({ default: module.LogDrawer })),
 );
+const ExportMultiDialog = lazy(() =>
+  import('@/components/dialogs/export-multi/export-multi-dialog').then((module) => ({
+    default: module.ExportMultiDialog,
+  })),
+);
 
 export function AppShell() {
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -64,6 +70,7 @@ export function AppShell() {
   const pruneOpen = useSelector(pruneConfirmStore, (s) => s.open);
   const deleteOrphanOpen = useSelector(deleteOrphanStore, (s) => s.request !== null);
   const logOpen = useLogWindowOpen();
+  const exportMultiOpen = useExportMultiOpen();
 
   const setVersion = useCallback(async (version: GameVersionId) => {
     await SetGameVersion(version);
@@ -83,7 +90,7 @@ export function AppShell() {
     void loadConfigSnapshot();
     // A plataforma ativa também mora no store (dimensão de dados: o chip
     // lê, a aba reage). Carga inicial só; a troca vem pelo diálogo.
-    void initPlatform();
+    void ensurePlatformLoaded();
   }, [setVersion]);
 
   // ---- Atalhos globais (TanStack Hotkeys) ----
@@ -264,6 +271,11 @@ export function AppShell() {
       {logOpen ? (
         <Suspense fallback={null}>
           <LogDrawer />
+        </Suspense>
+      ) : null}
+      {exportMultiOpen ? (
+        <Suspense fallback={null}>
+          <ExportMultiDialog open onOpenChange={setExportMultiOpen} />
         </Suspense>
       ) : null}
       <ProgressNotifier />

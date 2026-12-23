@@ -1,3 +1,4 @@
+import { TextKeyBadge } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
 import { EditableCell } from '@/components/entry-view/entry-table/columns/editable-cell';
 import { LinkedCell } from '@/components/entry-view/entry-table/columns/linked-cell';
@@ -5,6 +6,7 @@ import { columnHelper, MISSING_SIDE } from '@/components/entry-view/entry-table/
 import { askDeleteOrphan } from '@/lib/ffx/delete-orphan-store';
 import { rowKey, type useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
+import { refLinkOf } from '@/lib/ffx/row-identity';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import type { EntryView } from '../../entry-view-store';
@@ -60,6 +62,10 @@ export function buildTranslatedColumn({
       header: 'Traduzido',
       cell: (info) => {
         const row = info.row.original;
+        // Identidade gtk1 da row (v4): forma curta com locale/lado e a chave
+        // completa no tooltip. Rows legadas não têm badge (o componente
+        // devolve null quando a chave não é gtk1).
+        const identity = <TextKeyBadge value={row.key} className="mb-0.5 w-fit" />;
         // União: linha que só existe no original tem o texto vazio e a
         // marcação — nada a traduzir, então o diálogo não abre.
         const missing = row.missingInTranslated === true;
@@ -75,18 +81,21 @@ export function buildTranslatedColumn({
           !missing && entry ? drafts.isDivergent(version, entry.kind, entry.id, row, '') : false;
         if (missing) {
           return (
-            <div
-              className="text-cell translated-cell px-2"
-              title="Linha inexistente no arquivo traduzido"
-            >
-              <span className={MISSING_SIDE}>—</span>
+            <div className="flex min-w-0 flex-col">
+              {identity}
+              <div
+                className="text-cell translated-cell px-2"
+                title="Linha inexistente no arquivo traduzido"
+              >
+                <span className={MISSING_SIDE}>—</span>
+              </div>
             </div>
           );
         }
         // Ref dedupada (link): texto da def em cor própria, com o
         // original dela no tooltip. O clique abre o editor NA DEF —
         // a tradução é registrada no arquivo da def, nunca aqui.
-        const link = divergentDraft ? undefined : refLinks[rowKey(row)];
+        const link = divergentDraft ? undefined : refLinkOf(refLinks, row);
         if (link) {
           const defText = linkedValueOf(row) ?? link.text ?? '';
           // Fallback: original ausente (def sem pristine em data/)
@@ -95,15 +104,18 @@ export function buildTranslatedColumn({
           const original = link.original || link.text || '';
           const defTranslated = defText !== '' && defText !== original;
           return (
-            <LinkedCell
-              defText={defText}
-              original={original}
-              defTranslated={defTranslated}
-              readOnly={readOnly}
-              marks={matchesByRow.get(rowKey(row))}
-              onOpen={readOnly ? undefined : () => actions.openLinked(row)}
-              onEditAsDivergent={() => actions.openLinked(row, true)}
-            />
+            <div className="flex min-w-0 flex-col">
+              {identity}
+              <LinkedCell
+                defText={defText}
+                original={original}
+                defTranslated={defTranslated}
+                readOnly={readOnly}
+                marks={matchesByRow.get(rowKey(row))}
+                onOpen={readOnly ? undefined : () => actions.openLinked(row)}
+                onEditAsDivergent={() => actions.openLinked(row, true)}
+              />
+            </div>
           );
         }
         const displayed = String(info.getValue() ?? '');
@@ -127,15 +139,18 @@ export function buildTranslatedColumn({
                 })
             : undefined;
         return (
-          <EditableCell
-            displayed={displayed}
-            edited={edited}
-            canRevert={canRevert}
-            marks={matchesByRow.get(rowKey(row))}
-            onOpen={readOnly ? undefined : () => actions.openDialog(row)}
-            onRevert={() => actions.revertToOriginal(row)}
-            onDelete={onDelete}
-          />
+          <div className="flex min-w-0 flex-col">
+            {identity}
+            <EditableCell
+              displayed={displayed}
+              edited={edited}
+              canRevert={canRevert}
+              marks={matchesByRow.get(rowKey(row))}
+              onOpen={readOnly ? undefined : () => actions.openDialog(row)}
+              onRevert={() => actions.revertToOriginal(row)}
+              onDelete={onDelete}
+            />
+          </div>
         );
       },
     },

@@ -159,7 +159,7 @@ export function useEntryFind(view: EntryView): EntryFind {
       if (!target) continue;
       // Cópias linkadas da mesma DEF (e a própria DEF) caibam num ÚNICO
       // alvo: a def é editada uma vez só, com todos os seus matches.
-      const key = `${target.kind}|${target.id}|${target.row.index}:${target.row.name ?? ''}`;
+      const key = `${target.kind}|${target.id}|${rowKey(target.row)}`;
       const group = groups.get(key);
       if (group) {
         // O link exibe o MESMO texto da def → ranges idênticos; deduplica.

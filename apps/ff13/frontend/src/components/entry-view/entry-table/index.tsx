@@ -11,6 +11,7 @@ import { Table } from '@/components/ui/table';
 import { editDraft, rowKey, useEditDraft } from '@/lib/ffx/edit-draft';
 import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { DEDUP_VIEW_KINDS } from '@/lib/ffx/hash-ref';
+import { rowMatchesIdentity } from '@/lib/ffx/row-identity';
 import type { EntryView } from '../entry-view-store';
 import { useEntryTableColumns } from './use-entry-table-columns';
 import { useEntryTableHotkeys } from './use-entry-table-hotkeys';
@@ -79,10 +80,14 @@ export const EntryTable = memo(function EntryTable({
   // vez de começar no topo, a tabela foca e centraliza a ocorrência encontrada.
   useEffect(() => {
     if (!pendingTableRowFocus || loading || !selectedEntry || rows.length === 0) return;
-    const key = rowKey({
-      index: pendingTableRowFocus.index,
-      name: pendingTableRowFocus.name,
-    });
+    // O match do backend vem em index/name; a row aberta pode ser v4 (gtk1),
+    // então resolve a identidade nova pela row antes de cair no legado.
+    const target = rows.find((r) =>
+      rowMatchesIdentity(r, pendingTableRowFocus.index, pendingTableRowFocus.name),
+    );
+    const key = target
+      ? rowKey(target)
+      : rowKey({ index: pendingTableRowFocus.index, name: pendingTableRowFocus.name });
     const row = rowRefs.current.get(key) ?? rowRefs.current.get(rowKey(rows[0]));
     actions.consumeTableRowFocus();
     if (!row) return;

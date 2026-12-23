@@ -43,6 +43,9 @@ func TestPreviewAndImportFileFilterByKind(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PreviewImport: %v", err)
 	}
+	if summary.FormatVersion != 4 {
+		t.Fatalf("format_version=%d, queria 4 (artefato v4/gtk1)", summary.FormatVersion)
+	}
 	if summary.EntryCount != 2 || summary.ChangedTexts != 2 {
 		t.Fatalf("preview = entry %d / changed %d, esperado 2/2 (uma execução por áudio)", summary.EntryCount, summary.ChangedTexts)
 	}

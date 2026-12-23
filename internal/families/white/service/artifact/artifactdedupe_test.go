@@ -217,11 +217,11 @@ func TestArtifactDedupeV1ForcedUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DedupeArtifact v1: %v", err)
 	}
-	if out.FromVersion != 1 || out.ToVersion != 3 {
-		t.Fatalf("versões v1: %d -> %d, want 1 -> 3 forçado", out.FromVersion, out.ToVersion)
+	if out.FromVersion != 1 || out.ToVersion != 4 {
+		t.Fatalf("versões v1: %d -> %d, want 1 -> 4 forçado", out.FromVersion, out.ToVersion)
 	}
-	if v := detectedJSONVersion(t, out.Output); v != 3 {
-		t.Fatalf("saída v1 detectada v%d, want v3", v)
+	if v := detectedJSONVersion(t, out.Output); v != 4 {
+		t.Fatalf("saída v1 detectada v%d, want v4", v)
 	}
 }
 

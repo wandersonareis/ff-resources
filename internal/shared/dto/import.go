@@ -56,20 +56,44 @@ type ImportUsage struct {
 	Over  bool   `json:"over"`
 }
 
+// ImportPlatformCoverage é a cobertura de UM artefato multi por plataforma:
+// linhas do artefato, aplicadas, conflitos (common com hash diferente do
+// pristine ativo) e puladas. Common marca a plataforma reservada "common".
+type ImportPlatformCoverage struct {
+	Platform  string `json:"platform"`
+	Common    bool   `json:"common,omitempty"`
+	Rows      int    `json:"rows"`
+	Applied   int    `json:"applied"`
+	Conflicts int    `json:"conflicts,omitempty"`
+	Skipped   int    `json:"skipped,omitempty"`
+}
+
 // ImportSummary é o resumo exibido no modal antes de aplicar a importação.
 type ImportSummary struct {
-	Path         string   `json:"path"`
-	Format       string   `json:"format"` // "json" | "strings" | "ztr" | "bin"
-	Kind         string   `json:"kind"`
-	Version      string   `json:"version"`
-	SourceLang   string   `json:"source_lang,omitempty"`
-	TargetLang   string   `json:"target_lang,omitempty"`
-	Sources      []string `json:"sources,omitempty"`
-	Variant      string   `json:"variant,omitempty"`
-	Languages    []string `json:"languages"`
-	EntryCount   int      `json:"entry_count"`
-	TotalIndices int      `json:"total_indices"`
-	ChangedTexts int      `json:"changed_texts"`
+	Path    string `json:"path"`
+	Format  string `json:"format"` // "json" | "strings" | "ztr" | "bin"
+	Kind    string `json:"kind"`
+	Version string `json:"version"`
+	// FormatVersion é a versão do FORMATO do artefato detectada na leitura
+	// (1–4; 0/ausente = v1 legado). A UI usa >=4 para a identidade gtk1 e
+	// <4 para o caminho de compatibilidade da SourceKey. Em lote com versões
+	// misturadas é a MAIOR detectada, para nunca rotular um v4 como legado.
+	FormatVersion int      `json:"format_version,omitempty"`
+	SourceLang    string   `json:"source_lang,omitempty"`
+	TargetLang    string   `json:"target_lang,omitempty"`
+	Sources       []string `json:"sources,omitempty"`
+	Variant       string   `json:"variant,omitempty"`
+	Languages     []string `json:"languages"`
+	EntryCount    int      `json:"entry_count"`
+	TotalIndices  int      `json:"total_indices"`
+	ChangedTexts  int      `json:"changed_texts"`
+	// ---- artefato multi (gtk1 v4) ----
+	// Platform é a plataforma ATIVA usada no import (config/UI). Pode ser
+	// multi/vazia no metadata do artefato; a decisão é sempre desta.
+	Platform string `json:"platform,omitempty"`
+	// Platforms é a cobertura por plataforma (linhas, common, aplicadas,
+	// conflitos, puladas) quando o artefato traz linhas gtk1.
+	Platforms []ImportPlatformCoverage `json:"platforms,omitempty"`
 
 	// ---- import por UNIDADE (texto/binário) ----
 	// Unit é o id da unidade alvo ("<dir>/<base>").

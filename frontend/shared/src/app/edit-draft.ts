@@ -2,6 +2,7 @@ import { useSelector } from '@tanstack/react-store';
 import { createStore } from '@tanstack/store';
 import type { PrunedRowView } from '../api/appTypes';
 import * as dto from '../dto';
+import { isTextKey } from '../lib/textkey';
 import type { EntryKind } from './display-names';
 
 type GameVersionId = string;
@@ -24,13 +25,28 @@ function chunkOfEntry(entry: dto.FileEntry): number | null {
 }
 
 /**
- * Chave de linha no rascunho: o par posicional (Index + Name) — a mesma do
- * backend nos mapas de refs. A identidade estável (`key`, SourceKey do
- * pristine) viaja no payload para a poda casar por chave no save, mas a
- * identidade interna do rascunho continua posicional.
+ * Chave de linha no rascunho: a identidade `gtk1` da row (`key`) quando ela
+ * traz uma chave gtk1 válida (artefatos v4) e, no legado (artefatos v1–v3 e
+ * views posicionais), o par (Index + Name) — a mesma chave dos mapas de refs
+ * do backend. A identidade estável viaja no payload para a poda casar por
+ * chave no save.
  */
-export function rowKey(row: Pick<dto.TextRow, 'index' | 'name'>): string {
+export function rowKey(row: Pick<dto.TextRow, 'index' | 'name' | 'key'>): string {
+  if (row.key && isTextKey(row.key)) return row.key;
   return `${row.index}:${row.name ?? ''}`;
+}
+
+/**
+ * Alias legado de um rowKey: `RefLink` endereça a def por `${index}:${name}`
+ * (dto.RowKey), mas o rascunho de uma row v4 vive sob a chave gtk1. Devolve o
+ * par posicional quando a string tem esse formato.
+ */
+function legacyRowIdentity(rKey: string): { index: number; name: string } | null {
+  const separator = rKey.indexOf(':');
+  if (separator <= 0) return null;
+  const index = Number(rKey.slice(0, separator));
+  if (!Number.isInteger(index)) return null;
+  return { index, name: rKey.slice(separator + 1) };
 }
 
 interface DraftState {
@@ -172,7 +188,7 @@ class EditDraftStore {
     const state = this.states.get(key);
     if (!state) return;
 
-    const rKey = rowKey(row);
+    const rKey = this.resolveRowKey(state, rowKey(row));
     const baseRow = state.entry.rows.find((candidate) => rowKey(candidate) === rKey);
     const original = baseRow?.text?.[lang] ?? row.text?.[lang] ?? '';
     let byLang = state.edits.get(rKey);
@@ -196,6 +212,41 @@ class EditDraftStore {
     this.touch(key, state.edits.size > 0 || state.deleted.size > 0);
   }
 
+  /**
+   * Promove a tradução de uma row no rascunho: o texto do target vira o texto
+   * do source e o target é limpo. É o mesmo fluxo do `setCell` (gate de tags e
+   * divergência inclusive) e NADA é salvo: a promoção só entra no payload do
+   * save normal. A identidade (`row.key`) e o hash (`row.hash`) da row não
+   * mudam — só os textos dos slots.
+   *
+   * O target sai da edição já feita no rascunho ou do texto atual da row; sem
+   * target (ou com source e target no mesmo slot) devolve false e não mexe em
+   * nada.
+   */
+  promoteTranslation(
+    version: GameVersionId,
+    kind: EntryKind,
+    id: string,
+    row: dto.TextRow,
+    sourceLang: string,
+    targetLang: string,
+    source = '',
+  ): boolean {
+    if (sourceLang === targetLang) return false;
+    const key = draftKey(version, kind, id, source);
+    const state = this.states.get(key);
+    if (!state) return false;
+    const rKey = this.resolveRowKey(state, rowKey(row));
+    const targetText = state.edits.get(rKey)?.get(targetLang) ?? row.text?.[targetLang] ?? '';
+    if (targetText === '') return false;
+
+    this.setCell(version, kind, id, row, sourceLang, targetText, source);
+    // Limpa o target promovido: o conteúdo agora vive no source e o texto
+    // antigo não pode vazar no save.
+    this.setCell(version, kind, id, row, targetLang, '', source);
+    return true;
+  }
+
   /** Valor editado da célula (undefined = sem edição). */
   editOf(
     version: GameVersionId,
@@ -216,7 +267,7 @@ class EditDraftStore {
     source = '',
   ): boolean {
     const state = this.states.get(draftKey(version, kind, id, source));
-    const rKey = rowKey(row);
+    const rKey = this.resolveRowKey(state, rowKey(row));
     return !!state?.divergentRows.has(rKey) && (state.edits.get(rKey)?.size ?? 0) > 0;
   }
 
@@ -233,10 +284,8 @@ class EditDraftStore {
     lang: string,
     source = '',
   ): string | undefined {
-    return this.states
-      .get(draftKey(version, kind, id, source))
-      ?.edits.get(rKey)
-      ?.get(lang);
+    const state = this.states.get(draftKey(version, kind, id, source));
+    return state?.edits.get(this.resolveRowKey(state, rKey))?.get(lang);
   }
 
   isDirty(version: GameVersionId, kind: EntryKind, id: string, source = ''): boolean {
@@ -552,6 +601,23 @@ class EditDraftStore {
       out.set(state.version, byRoot);
     }
     return out;
+  }
+
+  /**
+   * Compatibilidade de identidade: um `RefLink` ainda endereça a def por
+   * `${index}:${name}` (dto.RowKey). Quando a row correspondente na base já
+   * carrega uma chave gtk1, o rascunho vive sob ela; resolve o alias legado
+   * para não perder a edição/link. Sem par posicional, devolve o próprio rKey.
+   */
+  private resolveRowKey(state: DraftState | undefined, rKey: string): string {
+    if (!state || state.edits.has(rKey)) return rKey;
+    const legacy = legacyRowIdentity(rKey);
+    if (!legacy) return rKey;
+    const match = state.entry.rows.find(
+      (row) =>
+        row.index === legacy.index && (row.name ?? '') === legacy.name && rowKey(row) !== rKey,
+    );
+    return match ? rowKey(match) : rKey;
   }
 
   private merge(state: DraftState): dto.FileEntry {

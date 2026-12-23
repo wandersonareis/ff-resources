@@ -473,7 +473,7 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 		// Um dos lados sem rows: a união é o outro lado inteiro, marcado
 		// como ausente do lado que faltou (sem relatório — o chamador já
 		// decide o que fazer com um original inexistente).
-		return unionSingleSide(current, orig), divergeDiag{
+		return unionSingleSide(ref, current, orig), divergeDiag{
 			ref:      ref,
 			dataRows: len(orig.Rows),
 			modsRows: len(current.Rows),
@@ -497,16 +497,21 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 	var onlyInMods []DiagRow
 	var onlyInData []DiagRow
 
-	// Identidade estável (hash do `us` pristine + ocorrência no arquivo
-	// completo, a mesma contagem do export v3) das rows do original. Vai
-	// para as rows casadas e para as só-no-original: é a chave que o payload
-	// do editor devolve e que a poda do save usa para casar sem confiar só
-	// no índice.
+	// Identidade estável das rows do original: a chave gtk1 da exibição
+	// (mesma TextRowKeyOf do export v4), ancorada no `us` PRISTINE. Vai para
+	// as rows casadas e para as só-no-original: é a chave que o payload do
+	// editor devolve e que a poda do save usa para casar sem confiar só no
+	// índice. A SourceKey legada continua como fallback (row sem gtk1).
 	origKeys := make(map[rowKey]string, len(orig.Rows))
 	{
 		counts := make(map[string]int, len(orig.Rows))
 		for _, r := range orig.Rows {
-			if k := common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts); k != "" {
+			legacy := common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts)
+			k := displayTextKey(ref.version, orig, r)
+			if k == "" {
+				k = legacy
+			}
+			if k != "" {
 				origKeys[rowKey{r.Index, r.Name}] = k
 			}
 		}
@@ -656,7 +661,7 @@ func rowsAlreadyMerged(rows []dto.TextRow) bool {
 
 // unionSingleSide devolve a união quando um dos lados não tem rows: o lado
 // existente inteiro, marcado como ausente do outro.
-func unionSingleSide(current, orig dto.FileEntry) dto.FileEntry {
+func unionSingleSide(ref entryRef, current, orig dto.FileEntry) dto.FileEntry {
 	if len(current.Rows) == 0 && len(orig.Rows) == 0 {
 		return current
 	}
@@ -665,7 +670,11 @@ func unionSingleSide(current, orig dto.FileEntry) dto.FileEntry {
 		counts := make(map[string]int, len(orig.Rows))
 		for _, r := range orig.Rows {
 			cp := r
-			cp.Key = common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts)
+			legacy := common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts)
+			cp.Key = displayTextKey(ref.version, orig, r)
+			if cp.Key == "" {
+				cp.Key = legacy
+			}
 			cp.Original = copyTextMap(r.Text)
 			cp.Text = nil
 			cp.Hash = nil
@@ -682,6 +691,20 @@ func unionSingleSide(current, orig dto.FileEntry) dto.FileEntry {
 	}
 	current.Rows = rows
 	return current
+}
+
+// displayTextKey devolve a chave gtk1 de uma row de EXIBIÇÃO com a mesma
+// identidade do export v4 (common.TextRowKeyOf): title/version/platform/path/
+// variant da entrada, order = Index e raw = Name. O locale é o padrão (us) e o
+// xxh64 sai do texto da row passada — quem chama passa a row do PRISTINE para
+// a chave não mudar quando a tradução muda. "" quando a chave não valida (o
+// chamador cai na SourceKey legada).
+func displayTextKey(version common.GameVersion, entry dto.FileEntry, row dto.TextRow) string {
+	key, err := common.TextRowKeyOf(version, entry, row, common.DefaultLocalization)
+	if err != nil {
+		return ""
+	}
+	return key.String()
 }
 
 // copyTextMap copia o mapa de texto de uma row: os entries vêm do cache do

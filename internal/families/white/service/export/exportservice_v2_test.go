@@ -11,11 +11,11 @@ import (
 	"ffresources/internal/shared/dto"
 )
 
-// TestExportArtifactBatchTabularV3 fecha o ciclo dos formatos do FF13:
-// json/csv/xlsx exportam v3 (JSON com metadata; CSV/XLSX com a linha do alvo e
-// os booleanos source/target) e a releitura pelo formatter devolve Source
-// (data/) e Target (mods/) — sem o alvo entrar em Text.
-func TestExportArtifactBatchTabularV3(t *testing.T) {
+// TestExportArtifactBatchTabularV4 fecha o ciclo dos formatos do FF13:
+// json/csv/xlsx exportam v4 (JSON com metadata; CSV/XLSX com key gtk1, text e
+// divergent) e a releitura pelo formatter devolve Source (data/) e Target
+// (mods/) — sem o alvo entrar em Text.
+func TestExportArtifactBatchTabularV4(t *testing.T) {
 	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
@@ -40,15 +40,20 @@ func TestExportArtifactBatchTabularV3(t *testing.T) {
 			}
 			if format == "json" {
 				out := string(raw)
-				if !strings.Contains(out, `"format_version": 3`) ||
+				if !strings.Contains(out, `"format_version": 4`) ||
 					!strings.Contains(out, `"source_lang": "us"`) ||
 					!strings.Contains(out, `"target_lang": "br"`) {
-					t.Fatalf("declaração v3 ausente:\n%s", out)
+					t.Fatalf("declaração v4 ausente:\n%s", out)
 				}
 			}
 			if format == "csv" {
-				if !strings.Contains(string(raw), "row_key") {
-					t.Fatalf("header v3 sem a coluna row_key:\n%s", raw)
+				if !strings.HasPrefix(string(raw), "key,text,divergent") {
+					t.Fatalf("header v4 inesperado:\n%s", raw)
+				}
+				for _, forbidden := range []string{"row_key", "source", "target"} {
+					if strings.Contains(strings.SplitN(string(raw), "\n", 2)[0], forbidden) {
+						t.Fatalf("header v4 não pode ter %q:\n%s", forbidden, raw)
+					}
 				}
 			}
 			f, ok := formatters.Get(format)
@@ -59,8 +64,19 @@ func TestExportArtifactBatchTabularV3(t *testing.T) {
 			if err != nil {
 				t.Fatalf("reler %s: %v", format, err)
 			}
-			entry, ok := c["txtres/txtres"]
-			if !ok || len(entry.Rows) != 1 {
+			var entry dto.FileEntry
+			for _, e := range c {
+				// O path do gtk1 é a unidade interna, sem a part (part1 é
+				// campo próprio da chave): o metadata v4 não a duplica.
+				// No JSON a metadata ainda traz o prefixo da part; nos
+				// tabulares só o path.
+				if e.Metadata.ID == "txtres/txtres" ||
+					e.Metadata.Key == "txtres/txtres" ||
+					strings.HasSuffix(e.Metadata.Key, "/txtres/txtres") {
+					entry = e
+				}
+			}
+			if len(entry.Rows) != 1 {
 				t.Fatalf("entrada txtres/txtres: %+v", c)
 			}
 			row := entry.Rows[0]

@@ -73,7 +73,9 @@ func findArtifactEntry(part, unitID string, c dto.Collection) (dto.FileEntry, st
 	}
 	for id, e := range c {
 		key := strings.ToLower(strings.TrimSpace(e.Metadata.Key))
+		// v4 tabular: o metadata.key é o path interno da unidade, sem part.
 		if strings.TrimSpace(e.Metadata.ID) == unitID ||
+			key == strings.ToLower(unitID) ||
 			key == strings.ToLower(part+"/"+unitID) ||
 			strings.HasSuffix(key, "/"+strings.ToLower(unitID)) {
 			return e, id, true
@@ -108,6 +110,10 @@ func (s *TextService) previewImportNodeText(part, unitID, path, ext string, opts
 		summary.Errors = append(summary.Errors, err.Error())
 		return summary, nil
 	}
+	// Versão do FORMATO do artefato para o aviso de identidade na UI
+	// (gtk1 na v4 × SourceKey no legado). O binário pronto (ztr/bin) não tem
+	// gramática de artefato: fica 0 e o aviso não aparece.
+	summary.FormatVersion = artifactFormatVersion(path)
 	summary.Kind = v.Kind
 	summary.Rows = v.Rows
 	summary.UnitKeys = v.UnitKeys
@@ -353,10 +359,22 @@ func (s *TextService) applyImportNodeText(part, unitID, path string, summary dto
 	}
 	lintOpts := FF13LintOptions(part, unit.Kind, unit)
 	lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
-		return LintTextRowFF13(unitID, path, row, lintOpts)
+		return LintTextRowFF13(part, unit, unitID, path, row, lintOpts)
 	}
 	m := matchTextRows(unitID, entry.Rows, content, opts.SkipIdentical, lintRow)
-	summary.Skipped = append(summary.Skipped, m.lint...)
+	// Só a Issue bloqueante é row ignorada; aviso não bloqueante foi
+	// aplicado e entra como aviso.
+	var lintWarnings []dto.ImportRowIssue
+	for _, issue := range m.lint {
+		if issue.Blocking {
+			summary.Skipped = append(summary.Skipped, issue)
+			continue
+		}
+		lintWarnings = append(lintWarnings, issue)
+	}
+	if len(lintWarnings) > 0 {
+		summary.Warnings = append(summary.Warnings, lintIssueMessages(unitID, lintWarnings)...)
+	}
 	summary.ChangedTexts = m.changed
 	if len(summary.Entries) > 0 {
 		summary.Entries[0].ChangedTexts = m.changed

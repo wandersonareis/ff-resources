@@ -345,8 +345,8 @@ func TestSplitVersionPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe upgrade: %v", err)
 	}
-	if planUp.Items[0].ToVersion != 3 {
-		t.Fatalf("upgrade to=%d, want 3", planUp.Items[0].ToVersion)
+	if planUp.Items[0].ToVersion != 4 {
+		t.Fatalf("upgrade to=%d, want 4", planUp.Items[0].ToVersion)
 	}
 }
 
@@ -473,8 +473,8 @@ func TestSplitV1ForcedUpgradeWithWarning(t *testing.T) {
 		t.Fatalf("probe v1: %v", err)
 	}
 	item := plan.Items[0]
-	if item.FromVersion != 1 || item.ToVersion != 3 {
-		t.Fatalf("v1: from=%d to=%d, want 1->3 forçado", item.FromVersion, item.ToVersion)
+	if item.FromVersion != 1 || item.ToVersion != 4 {
+		t.Fatalf("v1: from=%d to=%d, want 1->4 forçado", item.FromVersion, item.ToVersion)
 	}
 	found := false
 	for _, w := range item.Warnings {
@@ -494,8 +494,8 @@ func TestSplitV1ForcedUpgradeWithWarning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("relendo saída v1: %v", err)
 	}
-	if info.FormatVersion != 3 {
-		t.Fatalf("saída v1 deveria ser v3, detectada v%d", info.FormatVersion)
+	if info.FormatVersion != 4 {
+		t.Fatalf("saída v1 deveria ser v4, detectada v%d", info.FormatVersion)
 	}
 }
 
@@ -527,7 +527,7 @@ func TestJoinMixedVersionsBlockedUnlessUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatalf("probe upgrade: %v", err)
 	}
-	if planUp.Status != formatters.JoinStatusReady || planUp.ToVersion != 3 {
-		t.Fatalf("upgrade deveria liberar em v3: status=%s to=%d detalhe=%s", planUp.Status, planUp.ToVersion, planUp.Detail)
+	if planUp.Status != formatters.JoinStatusReady || planUp.ToVersion != 4 {
+		t.Fatalf("upgrade deveria liberar em v4: status=%s to=%d detalhe=%s", planUp.Status, planUp.ToVersion, planUp.Detail)
 	}
 }

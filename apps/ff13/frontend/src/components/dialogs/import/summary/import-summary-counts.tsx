@@ -1,6 +1,13 @@
+import { ImportVersionNotice } from '@ff-resources/ui';
 import type * as dto from '@ff-resources/ui/dto';
 import { Badge } from '@/components/ui/badge';
 
+/**
+ * Versão do FORMATO do artefato (1–4) declarada pelo backend no resumo
+ * (`dto.ImportSummary.format_version`). Ausente/0 = não declarada (ex.:
+ * binário pronto) e o aviso de identidade não aparece; nunca inventamos
+ * "legado" para um artefato que pode ser v4.
+ */
 export function ImportSummaryCounts({
   summary,
   kindLabel,
@@ -8,6 +15,8 @@ export function ImportSummaryCounts({
   summary: dto.ImportSummary;
   kindLabel: string;
 }) {
+  const formatVersion = summary.format_version;
+  const hasFormatVersion = typeof formatVersion === 'number' && formatVersion > 0;
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -30,6 +39,7 @@ export function ImportSummaryCounts({
           <span className="text-muted-foreground">idiomas: {summary.languages.join(', ')}</span>
         ) : null}
       </div>
+      {hasFormatVersion ? <ImportVersionNotice formatVersion={formatVersion} /> : null}
       <p className="text-xs break-all text-muted-foreground">{summary.path}</p>
     </>
   );

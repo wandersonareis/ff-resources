@@ -20,8 +20,13 @@ const (
 	// idiomas; a tradução é uma linha própria do idioma alvo.
 	V2 Version = 2
 	// V3 é a v2 + a coluna `row_key` no fim (chave estável do texto-fonte,
-	// hash do `us` + ocorrência). O app grava v3; v1/v2 continuam legíveis.
+	// hash do `us` + ocorrência).
 	V3 Version = 3
+	// V4 é a gramática atual: a chave gtk1 na primeira coluna e o texto na
+	// segunda. O gtk1 já carrega path/order/hash/raw/locale/par, então
+	// id/name/index/lang/hash/source/target/row_key saem. `divergent`
+	// continua por linha. v1/v2/v3 permanecem legíveis.
+	V4 Version = 4
 )
 
 // HeaderV1 é o header da gramática antiga (source/target de texto no meio).
@@ -38,6 +43,18 @@ var HeaderV2 = []string{
 // pelo leitor v2; a coluna nova é o único acréscimo).
 var HeaderV3 = []string{
 	"key", "id", "name", "index", "lang", "hash", "text", "divergent", "source", "target", "row_key",
+}
+
+// HeaderV4 é a gramática atual: uma linha por (row, idioma) com a chave gtk1
+// na primeira coluna e o texto na segunda. `divergent` (edição só desta
+// cópia) fica na terceira; colunas extras são toleradas na leitura.
+//
+//	key       - gtk1 da linha (carrega title/version/platform/part/locale/
+//	            path/variant/order/xxh64/raw e o par src/dst quando existe)
+//	text      - texto literal do idioma da chave (sem dedup "$hash")
+//	divergent - "true" quando a edição diverge das cópias do mesmo hash
+var HeaderV4 = []string{
+	"key", "text", "divergent",
 }
 
 // Índices comuns às duas versões.
@@ -66,14 +83,30 @@ const (
 	ColRowKey = 10
 	// ColCountV3 é o número de colunas da v3.
 	ColCountV3 = 11
+
+	// V4
+	ColV4Key       = 0
+	ColV4Text      = 1
+	ColV4Divergent = 2
+	// ColCountV4 é o número de colunas da v4 (colunas extras toleradas).
+	ColCountV4 = 3
 )
 
 // Detect escolhe a gramática pelo header (nomes E ordem), nunca pelo valor das
 // células: source/target são texto no v1 e boolean no v2, então o valor é
 // ambíguo (um texto legítimo "true"/"false" no v1 seria lido como v2). Colunas
-// extras depois das 10 conhecidas são toleradas: um leitor v2 lê um arquivo v3
-// ignorando a coluna row_key.
+// extras depois das conhecidas são toleradas: um leitor v2 lê um arquivo v3
+// ignorando a coluna row_key, e a v4 aceita colunas extras depois de
+// key/text[/divergent].
 func Detect(header []string) (Version, error) {
+	if len(header) >= 2 &&
+		strings.TrimSpace(header[0]) == HeaderV4[0] &&
+		strings.TrimSpace(header[1]) == HeaderV4[1] {
+		if len(header) < ColCountV4 || strings.TrimSpace(header[ColV4Divergent]) == HeaderV4[ColV4Divergent] {
+			return V4, nil
+		}
+		return 0, fmt.Errorf("invalid header: v4 espera as colunas %v", HeaderV4)
+	}
 	if len(header) < ColCount {
 		return 0, fmt.Errorf("invalid header: expected at least %d columns, got %d", ColCount, len(header))
 	}
@@ -86,7 +119,7 @@ func Detect(header []string) (Version, error) {
 	if headerMatches(header, HeaderV1) {
 		return V1, nil
 	}
-	return 0, fmt.Errorf("invalid header: expected the v1, v2 or v3 columns")
+	return 0, fmt.Errorf("invalid header: expected the v1, v2, v3 or v4 columns")
 }
 
 func headerMatches(got, want []string) bool {

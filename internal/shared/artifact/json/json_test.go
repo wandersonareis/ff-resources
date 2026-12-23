@@ -74,7 +74,7 @@ func TestJSONEventsFormatterShapesOutput(t *testing.T) {
 		t.Fatalf("marshal: %v", err)
 	}
 	out := string(raw)
-	for _, want := range []string{`"rows"`, `"metadata"`, `"format_version": 3`, `"source_lang": "us"`, `"target_lang": "br"`, `"key"`, `"id"`, `"source"`, "ev001", "Tom & Jerry"} {
+	for _, want := range []string{`"rows"`, `"metadata"`, `"format_version": 4`, `"source_lang": "us"`, `"target_lang": "br"`, `"key"`, `"id"`, `"source"`, "ev001", "Tom & Jerry"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("expected output to contain %s:\n%s", want, out)
 		}

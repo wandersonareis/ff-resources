@@ -1,9 +1,5 @@
 import { createStore, useSelector } from '@tanstack/react-store';
-import {
-  invalidateLocalConfig,
-  type LocalConfigSnapshot,
-  loadLocalConfig,
-} from '@/lib/parts/local-config';
+import { type LocalConfigSnapshot, loadLocalConfig } from '@/lib/parts/local-config';
 
 /**
  * Store reativo da PLATAFORMA ativa (TanStack Store, mesmo padrão do
@@ -20,6 +16,11 @@ import {
  * consumidor reage.
  */
 
+/**
+ * Plataforma ATIVA do backend. `win32` é o identificador interno do
+ * filesystem/filelist do Steam; a identidade do artefato (gtk1/metadata) e a
+ * UI usam `steam` (ver `artifactPlatformLabel`).
+ */
 export type Platform = 'win32' | 'ps3' | 'x360';
 
 interface PlatformState {
@@ -29,6 +30,20 @@ interface PlatformState {
 export const platformStore = createStore<PlatformState>({
   platform: 'win32',
 });
+
+/**
+ * Leitura em voo compartilhada: AppShell e o modal de config da MESMA janela
+ * pedem a plataforma ao mesmo tempo e só UMA consulta ao backend acontece.
+ * (A janela filha é outro contexto JS: lá o primeiro pedido é dela.)
+ */
+let pendingLoad: Promise<Platform> | null = null;
+
+/**
+ * Geração do valor: um apply explícito (escolha do usuário) invalida uma
+ * leitura em voo, que não pode sobrescrever a escolha com o valor antigo
+ * do disco.
+ */
+let generation = 0;
 
 /** Plataforma ativa (seletor para componentes). */
 export function usePlatform(): Platform {
@@ -61,19 +76,38 @@ export function onPlatformChanged(listener: (platform: Platform) => void): () =>
  */
 export function applyPlatform(platform: string): Platform {
   const next = normalizePlatform(platform);
+  generation += 1;
   platformStore.setState(() => ({ platform: next }));
   return next;
 }
 
-/** Carrega a plataforma do disco (mount). */
-export async function initPlatform(): Promise<Platform> {
-  try {
-    const cfg = await loadLocalConfig();
-    invalidateLocalConfig();
-    return applyPlatform(cfg.platform ?? 'win32');
-  } catch {
-    return 'win32';
-  }
+/**
+ * Garante a plataforma PERSISTIDA no store (idempotente).
+ *
+ * O store nasce no default `win32`: renderizar o select/chip antes da
+ * leitura mostraria Steam mesmo com x360 no ff13.config.json. O AppShell
+ * chama no boot da janela principal e o diálogo de configurações chama no
+ * mount (modal E janela filha `/w/#config`, que não passa pelo AppShell).
+ * Chamadas concorrentes compartilham a mesma promise e o cache do config,
+ * então a leitura não é duplicada.
+ *
+ * Falha de leitura (config ausente/backend fora): mantém o valor atual do
+ * store como fallback seguro em vez de rejeitar.
+ */
+export function ensurePlatformLoaded(): Promise<Platform> {
+  if (pendingLoad) return pendingLoad;
+  const startedAt = generation;
+  pendingLoad = loadLocalConfig()
+    .then((cfg) => {
+      // Uma escolha explícita durante a leitura vence o disco.
+      if (startedAt !== generation) return platformStore.state.platform;
+      return applyPlatform(cfg.platform ?? 'win32');
+    })
+    .catch(() => platformStore.state.platform)
+    .finally(() => {
+      pendingLoad = null;
+    });
+  return pendingLoad;
 }
 
 /** Normaliza qualquer vindo do backend/UI para o domínio. */
@@ -95,6 +129,23 @@ export function platformChipLabel(platform: Platform): string {
       return 'PS3';
     case 'x360':
       return 'Xbox 360';
+    default:
+      return 'Steam';
+  }
+}
+
+/**
+ * Rótulo de uma plataforma de ARTEFATO (steam/win32/pc/windows → Steam).
+ * Nunca exibe o token cru do backend.
+ */
+export function artifactPlatformLabel(value: string): string {
+  switch (value.trim().toLowerCase()) {
+    case 'ps3':
+      return 'PS3';
+    case 'x360':
+      return 'Xbox 360';
+    case 'common':
+      return 'Comum';
     default:
       return 'Steam';
   }

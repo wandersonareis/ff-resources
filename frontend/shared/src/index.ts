@@ -26,6 +26,10 @@ export {
 export { OperationResultHost } from './components/dialogs/operation-result-host';
 /* Import de texto compartilhado (FFX e FF13). */
 export { ImportFormatSelector } from './components/import/format-selector';
+/* Identidade do artefato no resumo de import (v4 gtk1 × legado SourceKey). */
+export { ImportVersionNotice } from './components/import/version-notice';
+/* Identidade gtk1 de uma linha de texto (artefatos v4). */
+export { TextKeyBadge } from './components/textkey-badge';
 /* Primitivas de UI (shadcn) compartilhadas por FFX e FF13. */
 export * from './components/ui/alert';
 export * from './components/ui/badge';
@@ -47,6 +51,14 @@ export * from './components/ui/sonner';
 export * from './components/ui/table';
 export * from './components/ui/tabs';
 export * from './components/ui/tooltip';
+/* Versão dos artefatos de texto (v4 = gtk1; v1–v3 legados via SourceKey). */
+export {
+  ARTIFACT_VERSION_CURRENT,
+  artifactVersion,
+  artifactVersionLabel,
+  artifactVersionLabelOrUnknown,
+  isLegacyArtifactVersion,
+} from './lib/artifact-version';
 export {
   IMPORT_FORMAT_LABELS,
   importFormatLabel,

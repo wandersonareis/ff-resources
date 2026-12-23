@@ -1,7 +1,8 @@
 import * as dto from '@ff-resources/ui/dto';
 import type { EntryKind } from '@/lib/ffx/display-names';
-import { editDraft, rowKey } from '@/lib/ffx/edit-draft';
+import { editDraft } from '@/lib/ffx/edit-draft';
 import { linkedRowText } from '@/lib/ffx/hash-ref';
+import { refLinkOf } from '@/lib/ffx/row-identity';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
 import type { GameVersionId } from './game-version';
@@ -38,7 +39,7 @@ export interface TranslatedTextDeps {
  * inclusive. O "$hash" do backend nunca é pintado. `undefined` = não é ref.
  */
 export function linkedValueOf(row: dto.TextRow, deps: TranslatedTextDeps): string | undefined {
-  const link = deps.refLinks[rowKey(row)];
+  const link = refLinkOf(deps.refLinks, row);
   if (!link) return undefined;
   const entry = deps.entry;
   if (!entry) return link.text ?? '';
@@ -83,7 +84,7 @@ export function translatedEditTarget(
   if (!entry) return null;
   const divergent = editDraft.isDivergent(deps.version, entry.kind, entry.id, row, '');
   if (!divergent) {
-    const link = deps.refLinks[rowKey(row)];
+    const link = refLinkOf(deps.refLinks, row);
     if (link) {
       // Def da MESMA entrada ou sem origem anotada: a row é a própria def,
       // endereçada pelo índice/nome do link (caso exista na tabela ou não).

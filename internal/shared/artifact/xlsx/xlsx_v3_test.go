@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"testing"
 
+	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/artifact/tabular"
 	"ffresources/internal/shared/dto"
 
@@ -28,7 +29,9 @@ func v3KeyCollection() dto.Collection {
 // O header gravado é o v3 (row_key no fim) e a célula carrega a chave da row;
 // a releitura devolve o mesmo Key.
 func TestV3WritesAndReadsRowKey(t *testing.T) {
-	raw, err := NewXLSXFormatter().Marshal(v3KeyCollection())
+	opts := formatters.DefaultOptions()
+	opts.WriteVersion = formatters.Version3
+	raw, err := NewXLSXFormatter().MarshalOptions(v3KeyCollection(), opts)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

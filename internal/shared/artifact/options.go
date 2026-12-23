@@ -49,12 +49,26 @@ type Options struct {
 	// usuário no select da janela do conversor — existe porque formatos
 	// como PO não declaram plataforma e a "ativa" pode não ser a da origem.
 	PlatformOverride string
-	// WriteVersion é a gramática de escrita pedida: 0 (ou 3) = gramática
-	// atual; 2 = gramática v2. Só as ferramentas avulsas de reestruturação
-	// (separar/unir) e o atalho dedupe/resolver setam o campo — export e
-	// conversor nunca setam, então gravar versão antiga só acontece
-	// nessas telas, por escolha explícita (manter versão da entrada).
+	// App identifica a família/jogo dono do artefato (ex.: "FFX", "FF13").
+	// Entra como title da chave gtk1 no upgrade padrão de conversões
+	// legadas (ver DefaultRowKey); o shared não conhece os valores.
+	App string
+	// Version é a versão do jogo (ex.: "ffx", "ffx2", "hd"), usada como
+	// version da chave gtk1 no upgrade padrão de conversões legadas.
+	Version string
+	// WriteVersion é a gramática de escrita pedida, por constante:
+	// VersionCurrent (0 também vale) = v4 com gtk1; Version3 = mantém a
+	// gramática v3 (SourceKey legada); Version2 = v2. Só as ferramentas
+	// avulsas de reestruturação (separar/unir) e o atalho dedupe/resolver
+	// setam o campo a partir de KeepVersion/OutputVersion — export e
+	// conversor sempre gravam a atual.
 	WriteVersion int
+	// RowKey constrói a chave gtk1 de uma linha na escrita v4 quando a
+	// origem não traz gtk1 (conversão de artefato v1/v2/v3): recebe a
+	// entrada, a row e o idioma da linha emitida (fonte, alvo ou
+	// referência, canônico) e devolve a chave. Nil = DefaultRowKey, o
+	// upgrade padrão determinístico (limitações documentadas lá).
+	RowKey RowKeyFunc
 	// ArtifactKeyPrefixes são os prefixos de dto.Metadata.Key que o app
 	// chamador aceita como "artefato meu" (ex.: FFX "ffx/", "ffx2/"; FF13
 	// "part1/", "part2/", "part3/"). Vazio = sem guarda (o formato é
@@ -71,6 +85,20 @@ type Options struct {
 	VariantFor func(part string) string
 }
 
+// Gramáticas de escrita aceitas por Options.WriteVersion. Cada formatter
+// decide explicitamente o que grava: a atual (v4, identidade gtk1), a v3
+// (SourceKey legada) ou a v2. O valor 0 é o mesmo que VersionCurrent.
+const (
+	// VersionCurrent é a gramática atual: v4.
+	VersionCurrent = 4
+	// Version4 grava a v4 (gtk1) explicitamente.
+	Version4 = 4
+	// Version3 mantém a gramática v3 (chave SourceKey legada).
+	Version3 = 3
+	// Version2 mantém a gramática v2.
+	Version2 = 2
+)
+
 // DefaultOptions mantém o comportamento dos helpers antigos: fonte "us",
 // alvo "br"/pt-BR (rótulo do slot de tradução no artefato), identidade
 // posicional e dedup ligado. As famílias passam o perfil explícito; estes
@@ -84,6 +112,12 @@ func DefaultOptions() Options {
 		Ordered:             true,
 		ReservedKeyPrefixes: []string{"ffx", "ffx2", "lastmiss", "eternalcalm"},
 	}
+}
+
+// withWriteVersion devolve o perfil com a gramática de escrita trocada.
+func (o Options) withWriteVersion(v int) Options {
+	o.WriteVersion = v
+	return o
 }
 
 // Source devolve o idioma fonte normalizado.

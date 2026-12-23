@@ -8,14 +8,14 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/artifact"
 	_ "ffresources/internal/shared/artifact/csv"
 	_ "ffresources/internal/shared/artifact/json"
 	_ "ffresources/internal/shared/artifact/strings"
 	_ "ffresources/internal/shared/artifact/xlsx"
+	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // artifactSample monta uma collection mínima com os casos difíceis de

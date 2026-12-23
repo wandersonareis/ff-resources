@@ -359,6 +359,15 @@ func (c *Controller) onExportTextScreen() {
 	}
 }
 
+// onExportMulti é Texto ▸ Exportar multi-escopo…: só abre a janela filha
+// compartilhada (/w/#multi-export) - a seleção de versões/plataformas, o
+// formato e o resumo do export vivem na tela.
+func (c *Controller) onExportMulti() {
+	if err := appwindows.Open("multi-export"); err != nil {
+		c.errBox("Exportar multi-escopo", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
+
 // onImportText é Texto ▸ Importar ▸ <kind> ▸ Importar JSON|Strings|CSV|XLSX|PO.
 func (c *Controller) onImportText(kind string, format appcore.ArtifactFormat) {
 	label := kindLabel(kind)

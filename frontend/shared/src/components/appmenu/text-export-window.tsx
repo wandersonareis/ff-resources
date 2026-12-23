@@ -2,6 +2,7 @@
 
 import { Download, FileText, FolderOpen, HelpCircle, Loader2 } from 'lucide-react';
 import { getCurrentApi } from '../../api/registry';
+import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Label } from '../ui/label';
@@ -33,7 +34,9 @@ export function TextExportWindowContent() {
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-hidden p-4 text-sm">
       <p className="text-muted-foreground">
         Exporta cada binário de texto apontado para ao lado dele, com o nome do próprio binário + a
-        extensão do formato escolhido. A árvore do app não é tocada.
+        extensão do formato escolhido. A saída é v{ex.version} (chave gtk1); artefatos legados
+        (v1–v3) continuam importáveis pelo caminho de compatibilidade SourceKey. A árvore do app não
+        é tocada.
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -146,6 +149,9 @@ export function TextExportWindowContent() {
       )}
 
       <div className="flex shrink-0 flex-wrap items-center gap-4">
+        <Badge variant="outline" title="Versão gravada no artefato exportado (identidade gtk1)">
+          v{ex.version} · gtk1
+        </Badge>
         <label className="flex items-center gap-1.5 text-xs">
           Formato
           <select
