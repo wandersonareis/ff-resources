@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyConfigSnapshot } from '@/lib/ffx/config-store';
+import { loadLocalConfig } from '@/lib/parts/local-config';
 import { applyPlatform } from '@/lib/parts/platform-store';
 import { ConfigDialogContent } from './config-dialog';
 
@@ -88,6 +89,7 @@ beforeEach(() => {
   EnsureGameRootResolved.mockResolvedValue(undefined);
   DetectAndApplyGameRoot.mockReset();
   toastError.mockReset();
+  vi.mocked(loadLocalConfig).mockClear();
   for (const key of Object.keys(roots)) delete roots[key];
   localStorage.removeItem('ff13.skipIdenticalText');
   applyConfigSnapshot({ enable_mods: true, game_version: 'part1' });
@@ -95,6 +97,11 @@ beforeEach(() => {
   // 'ps3' para os seguintes sem este reset.
   applyPlatform('win32');
 });
+
+/** Snapshot devolvido pelo binding LocalConfig nos testes. */
+function platformSnapshot(platform: string) {
+  return { path: 'ff13.config.json', platform, roots, binaries: {} };
+}
 
 describe('ConfigDialogContent: validação da instalação', () => {
   it('caminho vazio não valida e não pinta erro', async () => {
@@ -116,6 +123,28 @@ describe('ConfigDialogContent: validação da instalação', () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it('mostra a plataforma persistida (x360) mesmo com o store no default', async () => {
+    // Janela filha /w/#config: store recém-criado no default win32, sem o
+    // bootstrap do AppShell. O select tem de mostrar o valor do config.
+    applyPlatform('win32');
+    vi.mocked(loadLocalConfig).mockResolvedValueOnce(platformSnapshot('x360'));
+    ValidateGameRoot.mockResolvedValue({
+      part: 'part1',
+      root: '',
+      configured: false,
+      ok: true,
+      errors: [],
+    });
+
+    render(<ConfigDialogContent />);
+
+    const select = screen.getByLabelText('Plataforma');
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue('x360');
+    expect(screen.getByRole('option', { name: 'Xbox 360 • atual' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Steam (PC) • atual' })).not.toBeInTheDocument();
+  });
+
   it('troca de plataforma persiste a escolha no backend', async () => {
     ValidateGameRoot.mockResolvedValue({
       part: 'part1',
@@ -127,14 +156,55 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     render(<ConfigDialogContent />);
 
-    fireEvent.change(screen.getByLabelText('Plataforma'), { target: { value: 'ps3' } });
+    const select = screen.getByLabelText('Plataforma');
+    await waitFor(() => expect(select).toBeEnabled());
+    fireEvent.change(select, { target: { value: 'ps3' } });
 
     await waitFor(() => expect(SetPlatform).toHaveBeenCalledWith('ps3'));
   });
 
-  it('checkbox de pular linhas idênticas começa desmarcado e alterna', () => {
+  it('trocar para Steam atualiza o select e move o marcador', async () => {
+    vi.mocked(loadLocalConfig).mockResolvedValueOnce(platformSnapshot('x360'));
+    ValidateGameRoot.mockResolvedValue({
+      part: 'part1',
+      root: '',
+      configured: false,
+      ok: true,
+      errors: [],
+    });
+
+    render(<ConfigDialogContent />);
+
+    const select = screen.getByLabelText('Plataforma');
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue('x360');
+
+    fireEvent.change(select, { target: { value: 'win32' } });
+
+    await waitFor(() => expect(select).toHaveValue('win32'));
+    expect(SetPlatform).toHaveBeenCalledWith('win32');
+    expect(screen.getByRole('option', { name: 'Steam (PC) • atual' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Xbox 360 • atual' })).not.toBeInTheDocument();
+  });
+
+  it('falha ao ler o config mantém o select utilizável com o fallback', async () => {
+    applyPlatform('win32');
+    vi.mocked(loadLocalConfig).mockRejectedValueOnce(new Error('config indisponível'));
+
+    render(<ConfigDialogContent />);
+
+    const select = screen.getByLabelText('Plataforma');
+    await waitFor(() => expect(select).toBeEnabled());
+    expect(select).toHaveValue('win32');
+    expect(screen.getByRole('option', { name: 'Steam (PC) • atual' })).toBeInTheDocument();
+  });
+
+  it('checkbox de pular linhas idênticas começa desmarcado e alterna', async () => {
     localStorage.removeItem('ff13.skipIdenticalText');
     render(<ConfigDialogContent />);
+    // Espera a carga assíncrona da plataforma: sem isso o setState do efeito
+    // cai fora do act do teste.
+    await waitFor(() => expect(screen.getByLabelText('Plataforma')).toBeEnabled());
 
     const checkbox = screen.getByRole('checkbox', { name: /Pular linhas idênticas/ });
     expect(checkbox).not.toBeChecked();

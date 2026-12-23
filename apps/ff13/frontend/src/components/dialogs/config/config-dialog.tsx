@@ -58,6 +58,7 @@ export function ConfigDialogContent() {
     setTargetDraft,
     part,
     platform,
+    platformReady,
     installedRoot,
     validation,
     hasValidationError,
@@ -75,6 +76,7 @@ export function ConfigDialogContent() {
       <ConfigPathsSection
         part={part}
         platform={platform}
+        platformReady={platformReady}
         installedRoot={installedRoot}
         validation={validation}
         hasValidationError={hasValidationError}
