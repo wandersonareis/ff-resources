@@ -46,6 +46,14 @@ func (c *Controller) onJoin() {
 	}
 }
 
+// onExportMulti é Texto ▸ Exportar multi-escopo…: janela filha compartilhada
+// (/w/#multi-export) com a seleção de versões × plataformas × variantes.
+func (c *Controller) onExportMulti() {
+	if err := appwindows.Open("multi-export"); err != nil {
+		fail("Exportar multi-escopo", err)
+	}
+}
+
 // onPopulateData é Arquivo ▸ Popular dados…: só abre a janela filha
 // compartilhada (/w/#populate) — a part é escolhida dentro da tela.
 func (c *Controller) onPopulateData() {

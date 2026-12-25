@@ -1,5 +1,16 @@
-import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const wailsListeners = vi.hoisted(() => new Map<string, (event: { data: unknown }) => void>());
+vi.mock('@wailsio/runtime', () => ({
+  Events: {
+    On: (name: string, callback: (event: { data: unknown }) => void) => {
+      wailsListeners.set(name, callback);
+      return () => wailsListeners.delete(name);
+    },
+  },
+}));
+
 import { ProgressModal } from '@/components/progress/progress-modal';
 import { clearProgressBatch, progressStarted } from '@/lib/ffx/progress-store';
 
@@ -41,5 +52,38 @@ describe('ProgressModal — largura reservada da contagem', () => {
     expect(screen.getByText('301/301')).toHaveClass('invisible');
     const count = screen.getByText('5/301');
     expect(count).toHaveClass('col-start-1', 'row-start-1');
+  });
+
+  it('ignora batches destinados a uma janela filha (ex.: multi-export)', () => {
+    render(<ProgressModal />);
+    act(() =>
+      wailsListeners.get('ProgressStart')?.({
+        data: {
+          title: 'Exportando multi-escopo (Strings)…',
+          window: 'multi-export',
+          steps: [],
+          current: 0,
+          done: false,
+          issueCount: 0,
+        },
+      }),
+    );
+    expect(screen.queryByText('Exportando multi-escopo (Strings)…')).toBeNull();
+  });
+
+  it('abre para batch da janela principal (sem window)', () => {
+    render(<ProgressModal />);
+    act(() =>
+      wailsListeners.get('ProgressStart')?.({
+        data: {
+          title: 'Exportando textos (JSON)…',
+          steps: [],
+          current: 0,
+          done: false,
+          issueCount: 0,
+        },
+      }),
+    );
+    expect(screen.getByText('Exportando textos (JSON)…')).toBeInTheDocument();
   });
 });

@@ -218,7 +218,7 @@ func Load(kind string, version common.GameVersion, id string) (*File, error) {
 
 // ReadLocalizedStringsFrom lê as strings direto da árvore indicada, sem
 // tocar no store (é o caminho do ORIGINAL / .vbf).
-func ReadLocalizedStringsFrom(kind string, id string, version common.GameVersion, src common.FileSource) ([]*event.LocalizedFieldStringObject, error) {
+func ReadLocalizedStringsFrom(kind string, id string, version common.GameVersion, src common.FileSource, langs ...string) ([]*event.LocalizedFieldStringObject, error) {
 	rel, ok := RelPath(kind, id)
 	if !ok {
 		return nil, fmt.Errorf("%s: id desconhecido %q", kind, id)
@@ -227,7 +227,7 @@ func ReadLocalizedStringsFrom(kind string, id string, version common.GameVersion
 		// Silencioso: a lista estática evita decode sem log/erro.
 		return nil, nil
 	}
-	strings_ := event.ReadLocalizedStringFilesFrom(rel, version, src)
+	strings_ := event.ReadLocalizedStringFilesFrom(rel, version, src, langs...)
 	if len(strings_) == 0 {
 		return nil, fmt.Errorf("%s: %s sem conteúdo para %s", kind, id, src)
 	}

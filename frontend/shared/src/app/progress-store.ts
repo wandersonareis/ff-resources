@@ -30,6 +30,8 @@ export interface ProgressBatch {
   issueCount: number;
   written?: number;
   destination?: string;
+  /** Janela filha dona do batch (ex.: "multi-export"); vazio = principal. */
+  window?: string;
 }
 
 /**

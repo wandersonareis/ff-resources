@@ -75,7 +75,7 @@ func (s *MetadataService) projectTargets(kind string, version common.GameVersion
 // collectionFromSource monta a Collection do kind lendo da FONTE indicada
 // (data/, mods/ ou .vbf), sem tocar na store. ids vazio = universo do kind
 // (mesmo contrato do GetCollection); ids dado = só os pedidos.
-func (s *MetadataService) collectionFromSource(kind string, version common.GameVersion, ids []string, src common.FileSource, r progress.Reporter) (dto.Collection, error) {
+func (s *MetadataService) collectionFromSource(kind string, version common.GameVersion, ids []string, src common.FileSource, r progress.Reporter, langs ...string) (dto.Collection, error) {
 	r = progress.OrNop(r)
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	targets, err := s.exportIDs(kind, version, ids)
@@ -87,7 +87,7 @@ func (s *MetadataService) collectionFromSource(kind string, version common.GameV
 	// recorta os chunks pedidos (loadOriginalFrom por chunk releria o binário
 	// inteiro para cada um).
 	if kind == KindMacro {
-		c, err := builders.BuildMacroDTOFromSource(version, src, r)
+		c, err := builders.BuildMacroDTOFromSource(version, src, r, langs...)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +107,7 @@ func (s *MetadataService) collectionFromSource(kind string, version common.GameV
 	out := make(dto.Collection, len(targets))
 	for _, id := range targets {
 		r.Step(id)
-		entry, ok, err := s.loadOriginalFrom(kind, id, version, src)
+		entry, ok, err := s.loadOriginalFrom(kind, id, version, src, langs...)
 		if err != nil {
 			if src != common.SourceMods {
 				common.LogVerbose("export %s: %s ausente em %s: %v", kind, id, src, err)

@@ -3,13 +3,43 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const exportMulti = vi.hoisted(() => vi.fn());
 const notifyError = vi.hoisted(() => vi.fn());
+const langsMock = vi.hoisted(() => ({
+  available: [
+    { code: 'us', name: 'English' },
+    { code: 'fr', name: 'French' },
+  ],
+  checked: new Set(['fr']),
+  toggle: vi.fn(),
+  langsOf: vi.fn(() => ['us', 'fr']),
+}));
 
 vi.mock('@/bindings/ffresources/apps/ffx/backend/service/textservice', () => ({
   ExportMultiText: exportMulti,
 }));
 
 vi.mock('@/lib/ffx/error-handler', () => ({ sendErrorNotification: notifyError }));
+vi.mock('@/lib/ffx/export-langs', () => ({
+  DEFAULT_LANG: 'us',
+  useExportLangs: () => ({
+    revision: 0,
+    available: langsMock.available,
+    checked: langsMock.checked,
+    loaded: true,
+  }),
+  exportLangs: {
+    langsOf: langsMock.langsOf,
+    toggle: langsMock.toggle,
+  },
+}));
 
+// A janela filha carrega a config ativa no mount; nos testes o store é a
+// fonte (sem chamar bindings).
+vi.mock('@/lib/ffx/config-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ffx/config-store')>();
+  return { ...actual, loadConfigSnapshot: vi.fn(async () => {}) };
+});
+
+import { applyConfigSnapshot } from '@/lib/ffx/config-store';
 import { MultiExportWindowContent } from './multi-export-window';
 
 afterEach(cleanup);
@@ -31,28 +61,53 @@ beforeEach(() => {
   exportMulti.mockReset();
   exportMulti.mockResolvedValue(exportResult());
   notifyError.mockReset();
+  langsMock.toggle.mockReset();
+  langsMock.langsOf.mockClear();
+  langsMock.langsOf.mockReturnValue(['us', 'fr']);
+  applyConfigSnapshot({ game_version: 'ffx', platform: 'steam', enable_mods: true });
 });
 
 describe('MultiExportWindowContent', () => {
-  it('renderiza versões, plataformas, formato e o dedupe só com merge ligado', () => {
+  it('seleciona só a versão e a plataforma ativas por padrão', () => {
     render(<MultiExportWindowContent />);
 
     expect(screen.getByText('Versões')).toBeInTheDocument();
     expect(screen.getByText('Plataformas')).toBeInTheDocument();
-    expect(screen.getByLabelText('FFX')).toBeInTheDocument();
-    expect(screen.getByLabelText('FFX Eternal Calm')).toBeInTheDocument();
-    expect(screen.getByLabelText('Steam')).toBeInTheDocument();
-    expect(screen.getByLabelText('NSW')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'FFX' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Steam' })).toHaveAttribute('aria-pressed', 'true');
+    for (const label of ['FFX Eternal Calm', 'FFX-2', 'FFX-2 Last Mission', 'PS3', 'PS4', 'NSW']) {
+      expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
+    }
     expect(screen.getByLabelText('Formato')).toHaveValue('json');
-
+    expect(screen.queryByLabelText('Unir em um arquivo')).toBeNull();
     expect(screen.queryByLabelText('Deduplicar plataformas (common)')).toBeNull();
-    fireEvent.click(screen.getByLabelText('Unir em um arquivo'));
-    expect(screen.getByLabelText('Deduplicar plataformas (common)')).toBeInTheDocument();
+    expect(screen.getByLabelText('Dedupe de conteúdo')).toBeChecked();
+    expect(screen.getByLabelText('Dedupe de conteúdo')).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Idiomas: Todos' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Ajuda sobre o export multi-escopo' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Exporta o texto da mesma árvore/)).toBeNull();
+    // FFX não tem seleção de áudio.
+    expect(screen.queryByLabelText('Inglês')).toBeNull();
+    expect(screen.queryByLabelText('Japonês')).toBeNull();
+  });
+
+  it('usa a versão e a plataforma ativas persistidas como seleção inicial', () => {
+    applyConfigSnapshot({ game_version: 'ffx2', platform: 'ps3', enable_mods: true });
+    render(<MultiExportWindowContent />);
+
+    expect(screen.getByRole('button', { name: 'FFX-2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'PS3' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'FFX' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Steam' })).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('valida a seleção vazia sem chamar o backend', () => {
     render(<MultiExportWindowContent />);
 
+    fireEvent.click(screen.getByRole('button', { name: 'FFX' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Steam' }));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent(
@@ -61,23 +116,22 @@ describe('MultiExportWindowContent', () => {
     expect(exportMulti).not.toHaveBeenCalled();
   });
 
-  it('envia versões/plataformas/formato/merge/dedupe e mostra o resumo', async () => {
+  it('envia a combinação selecionada e mostra o resumo', async () => {
     render(<MultiExportWindowContent />);
 
-    fireEvent.click(screen.getByLabelText('FFX'));
-    fireEvent.click(screen.getByLabelText('PS3'));
+    // Padrão: ffx × steam. Soma FFX-2 e PS3 e troca o formato.
+    fireEvent.click(screen.getByRole('button', { name: 'FFX-2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'PS3' }));
     fireEvent.change(screen.getByLabelText('Formato'), { target: { value: 'csv' } });
-    fireEvent.click(screen.getByLabelText('Unir em um arquivo'));
-    fireEvent.click(screen.getByLabelText('Deduplicar plataformas (common)'));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     await waitFor(() => expect(exportMulti).toHaveBeenCalledTimes(1));
     expect(exportMulti).toHaveBeenCalledWith({
-      versions: ['ffx'],
-      platforms: ['ps3'],
+      versions: ['ffx', 'ffx2'],
+      platforms: ['steam', 'ps3'],
+      languages: ['us', 'fr'],
+      disable_dedupe: false,
       format: 'csv',
-      merge: true,
-      dedupe_platforms: true,
     });
 
     expect(await screen.findByText('Arquivos: 1')).toBeInTheDocument();
@@ -90,12 +144,41 @@ describe('MultiExportWindowContent', () => {
     expect(screen.getByText('F:\\mods\\exports\\text_us-br_ffx_steam.json')).toBeInTheDocument();
   });
 
+  it('permite desmarcar o dedupe de conteúdo e escolher idiomas', async () => {
+    render(<MultiExportWindowContent />);
+
+    fireEvent.click(screen.getByLabelText('Dedupe de conteúdo'));
+    expect(screen.getByLabelText('Dedupe de conteúdo')).not.toBeChecked();
+
+    const langsTrigger = screen.getByRole('button', { name: 'Idiomas: Todos' });
+    fireEvent.pointerDown(langsTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(langsTrigger);
+    fireEvent.click(await screen.findByRole('menuitemcheckbox', { name: /French/ }));
+    expect(langsMock.toggle).toHaveBeenCalledWith('fr');
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
+    await waitFor(() =>
+      expect(exportMulti).toHaveBeenCalledWith(
+        expect.objectContaining({
+          languages: ['us', 'fr'],
+          disable_dedupe: true,
+        }),
+      ),
+    );
+  });
+
+  it('mostra o texto de ajuda no popover do ícone', async () => {
+    render(<MultiExportWindowContent />);
+    fireEvent.click(screen.getByRole('button', { name: 'Ajuda sobre o export multi-escopo' }));
+    expect(await screen.findByText(/Exporta o texto da mesma árvore/)).toBeInTheDocument();
+  });
+
   it('erro do backend aparece no alerta e dispara a notificação', async () => {
     exportMulti.mockRejectedValueOnce(new Error('fonte não configurada'));
     render(<MultiExportWindowContent />);
 
-    fireEvent.click(screen.getByLabelText('FFX'));
-    fireEvent.click(screen.getByLabelText('Steam'));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('fonte não configurada');

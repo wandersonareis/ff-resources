@@ -732,6 +732,12 @@ O store real ainda é **v1**:
   `VERBOSE_MODE=1` força debug.
 - A rotação mantém arquivos de 5 MB, 10 backups e retenção de 30 dias. O nome
   inclui timestamp e um sufixo curto da sessão.
+- **Logs por ação do appmenu** (`internal/shared/logging.ActionLogService`):
+  cada ação (por enquanto o export multi) grava um `.log` próprio em `logs/`,
+  separado do log de sessão do app, no mesmo formato JSON Lines
+  (`action.summary`/`action.details`). O resumo é sempre gravado; os detalhes
+  completos (arquivos, divergências, warnings) só com `VERBOSE_MODE=1` — o
+  modo normal fica leve.
 - **`internal/platform/uilog`** mantém o buffer de 10.000 entradas, recebe os
   eventos estruturados do núcleo e alimenta a janela de logs dos dois apps.
   A janela permite filtrar por nível, evento e texto e mostrar IDs, duração,
@@ -826,6 +832,35 @@ concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
   no nome: `…_<part>_<plataforma>.<ext>`, convenção compartilhada
   `shared/artifact`). Se o destino já
   existe, o menu pergunta antes de sobrescrever.
+- **Exportar multi-escopo**: `Texto ▸ Exportar multi-escopo…` abre a janela
+  filha `/w/#multi-export` (versões do jogo × plataformas × áudio — FF13 mostra
+  Inglês/Japonês, com a sigla real resolvida por part×plataforma no backend;
+  FFX não tem áudio). Abre com só a versão e a plataforma ativas selecionadas.
+  Grava **um artefato por kind** com todas as versões × plataformas × áudios
+  selecionados fundidos; o dedupe de plataforma (common/specific) é sempre
+  ativo no backend, enquanto o dedupe de conteúdo v2 é selecionável e nasce
+  marcado (`disable_dedupe` no request desliga o passe e o colapso `$hash`); sem
+  “Unir em um arquivo”. Formato e idiomas de localização ficam no grid (o
+  `ExportLangsMenu` mora em `frontend/shared` e é reusado pelo header; `languages`
+  vazio = todos, e o usuário pode escolher um subconjunto). O nome segue o padrão
+  do app e traz as versões e plataformas selecionadas unidas por hífen, sem o
+  token `multi` (ex.: `..._part1-part2-part3_en_steam-ps3-x360.json`). A janela
+  mostra uma tela de loading com os passos do progresso compartilhado
+  (preparação por plataforma, leitura por versão×plataforma em ordem
+  plataforma-major, dedupe de plataforma, dedupe de conteúdo e gravação por
+  kind). No FFX cada plataforma é preparada uma única vez (index + temp tree) e
+  todas as versões selecionadas leem dela; os events são descobertos só com
+  `Discover` e lidos direto da fonte, sem carga dupla no store global. No FF13
+  os white bins ficam abertos num `whitebin.ReaderCache` por export (leitura por
+  `ReadAt`) e o loop também é plataforma-major. Em ambos, `languages` filtra a
+  leitura dos arquivos de localização (mantendo o idioma fonte/default para
+  tamanho das rows e chave gtk1). Como o Wails entrega eventos customizados a
+  todas as webviews, cada
+  snapshot leva `window: "multi-export"` e o `ProgressModal` da janela principal
+  ignora batches de janelas filhas (o modal de conclusão não fica escondido
+  atrás da janela modal). Fica no menu nativo por ser operação global,
+  independente da aba visível; o dropdown Exportar do header fica com o
+  export/import contextual da versão ativa.
 - **Importar texto**: `part > kind > formato` abre o artefato e aplica somente as
   unidades daquele kind (`TextImportOptions.Kinds`; nil/vazio mantém o
   comportamento da UI). `Lote de translated/text (todos os tipos)` usa

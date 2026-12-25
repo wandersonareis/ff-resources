@@ -256,12 +256,18 @@ func UnitScope(id string) (dir, base string, err error) {
 // BuildResolvedUnit monta a unidade a partir dos arquivos coletados e
 // valida o primario (sem "_us" a unidade não é editável).
 func BuildResolvedUnit(id, dir, base string, files map[string]UnitFile, p parts.Part) (*TextUnit, error) {
+	return BuildResolvedUnitSource(id, dir, base, files, p, config.DefaultLanguage())
+}
+
+// BuildResolvedUnitSource é BuildResolvedUnit com o idioma fonte explícito
+// (evita reler a config por unidade em varreduras em lote).
+func BuildResolvedUnitSource(id, dir, base string, files map[string]UnitFile, p parts.Part, sourceLang string) (*TextUnit, error) {
 	if len(files) == 0 {
 		return nil, fmt.Errorf("unidade de texto não encontrada: %s", id)
 	}
-	u := BuildUnit(dir, base, files, "", p.TextKind(id))
+	u := BuildUnitSource(dir, base, files, "", p.TextKind(id), sourceLang)
 	if u.Primary == "" {
-		return nil, fmt.Errorf("unidade de texto sem arquivo _%s: %s", config.DefaultLanguage(), id)
+		return nil, fmt.Errorf("unidade de texto sem arquivo _%s: %s", sourceLang, id)
 	}
 	return u, nil
 }
@@ -269,11 +275,17 @@ func BuildResolvedUnit(id, dir, base string, files map[string]UnitFile, p parts.
 // ReadUnitFile le o arquivo de uma unidade e devolve os BYTES DO TEXTO: o
 // .ztr solto ou o registro .ztr dentro do container WPD.
 func ReadUnitFile(u *TextUnit, lang string) ([]byte, error) {
+	return ReadUnitFileWithCache(u, lang, nil)
+}
+
+// ReadUnitFileWithCache é ReadUnitFile usando um cache de white bins aberto
+// (nil = comportamento antigo, abre/fecha o container por leitura).
+func ReadUnitFileWithCache(u *TextUnit, lang string, cache *whitebin.ReaderCache) ([]byte, error) {
 	f, ok := u.Sources[lang]
 	if !ok {
 		return nil, fmt.Errorf("arquivo ausente na unidade %s: %s", u.ID, lang)
 	}
-	raw, err := ReadSource(f.Source)
+	raw, err := ReadSourceWithCache(f.Source, cache)
 	if err != nil {
 		return nil, err
 	}
@@ -290,10 +302,18 @@ func ReadUnitFile(u *TextUnit, lang string) ([]byte, error) {
 // ReadSource le os bytes de um arquivo de unidade: em data/partN ou no
 // white bin (quando o arquivo não foi extraído para data/).
 func ReadSource(src UnitSource) ([]byte, error) {
+	return ReadSourceWithCache(src, nil)
+}
+
+// ReadSourceWithCache é ReadSource com um cache de white bins opcional.
+func ReadSourceWithCache(src UnitSource, cache *whitebin.ReaderCache) ([]byte, error) {
 	if src.IsDisk() {
 		return os.ReadFile(filepath.Join(src.Root, filepath.FromSlash(src.Rel)))
 	}
 	if src.Bin != "" {
+		if cache != nil {
+			return cache.ExtractBytes(src.Bin, src.VPath, src.Coll)
+		}
 		return whitebin.ExtractBytes(src.Bin, src.VPath, src.Coll)
 	}
 	return nil, fmt.Errorf("sem fonte para %s", src.Rel)

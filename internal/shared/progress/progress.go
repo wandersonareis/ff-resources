@@ -99,4 +99,8 @@ type BatchSnapshot struct {
 	IssueCount  int            `json:"issueCount"`
 	Written     int            `json:"written,omitempty"`
 	Destination string         `json:"destination,omitempty"`
+	// Window é a janela filha dona do batch (ex.: "multi-export"). Como os
+	// eventos Wails são broadcast para todas as webviews, o destino viaja no
+	// snapshot para a janela principal ignorar batches de janelas filhas.
+	Window string `json:"window,omitempty"`
 }

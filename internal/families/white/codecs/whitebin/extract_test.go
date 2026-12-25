@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync"
 	"testing"
 
 	"ffresources/internal/families/white/codecs/filelist"
@@ -287,6 +288,58 @@ func TestExtractBytesUnknownPath(t *testing.T) {
 	bin, coll := syntheticWhiteBin(t, map[string][]byte{"txtres/x_us.ztr": []byte("TEXTO")})
 	if _, err := whitebin.ExtractBytes(bin, "nao/existe.bin", coll); err == nil {
 		t.Fatal("esperava erro para caminho inexistente")
+	}
+}
+
+// TestReaderCacheSynthetic confere que o cache mantém o white bin aberto,
+// devolve os mesmos bytes em leituras repetidas e concorrentes, e fecha.
+func TestReaderCacheSynthetic(t *testing.T) {
+	payloads := map[string][]byte{
+		"txtres/a_us.ztr": []byte("TEXTO A DO WHITE BIN"),
+		"txtres/b_us.ztr": []byte("TEXTO B DO WHITE BIN, MAIOR"),
+	}
+	bin, coll := syntheticWhiteBin(t, payloads)
+	cache := whitebin.NewReaderCache()
+	defer func() {
+		if err := cache.Close(); err != nil {
+			t.Fatalf("Close: %v", err)
+		}
+	}()
+
+	for i := 0; i < 3; i++ {
+		for vpath, want := range payloads {
+			got, err := cache.ExtractBytes(bin, vpath, coll)
+			if err != nil {
+				t.Fatalf("ExtractBytes(%s): %v", vpath, err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Fatalf("%s: %q, quer %q", vpath, got, want)
+			}
+		}
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, len(payloads)*4)
+	for i := 0; i < 4; i++ {
+		for vpath, want := range payloads {
+			wg.Add(1)
+			go func(vpath string, want []byte) {
+				defer wg.Done()
+				got, err := cache.ExtractBytes(bin, vpath, coll)
+				if err != nil {
+					errs <- err
+					return
+				}
+				if !bytes.Equal(got, want) {
+					errs <- os.ErrInvalid
+				}
+			}(vpath, want)
+		}
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("leitura concorrente: %v", err)
 	}
 }
 

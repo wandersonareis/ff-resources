@@ -52,8 +52,8 @@ func BuildMacroDTO(version common.GameVersion, r progress.Reporter) (dto.Collect
 // BuildMacroDTOFromSource é BuildMacroDTO lendo os containers da árvore
 // indicada. SourceData entrega o dicionário pristine de data/ — é por ele
 // que se define a PRESENÇA dos chunks (árvore/coluna Original).
-func BuildMacroDTOFromSource(version common.GameVersion, src common.FileSource, r progress.Reporter) (dto.Collection, error) {
-	containers, err := macrodic.ReadMacroDictionaryContainersFrom(version, src)
+func BuildMacroDTOFromSource(version common.GameVersion, src common.FileSource, r progress.Reporter, langs ...string) (dto.Collection, error) {
+	containers, err := macrodic.ReadMacroDictionaryContainersFrom(version, src, langs...)
 	if err != nil {
 		return nil, err
 	}

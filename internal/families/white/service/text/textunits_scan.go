@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
@@ -101,10 +102,11 @@ func ScanDataRoots(roots []string, part parts.Part) ([]*core.TextUnit, []string,
 
 	units := make([]*core.TextUnit, 0, len(byDir))
 	inUnit := make(map[string]bool, len(allRels))
+	sourceLang := config.DefaultLanguage()
 	for dir, bases := range byDir {
 		for base, files := range bases {
 			id := core.UnitID(dir, base)
-			u := core.BuildUnit(dir, base, files, part.EntryType(id), part.TextKind(id))
+			u := core.BuildUnitSource(dir, base, files, part.EntryType(id), part.TextKind(id), sourceLang)
 			if u.Primary == "" {
 				loggingService.Warn("unidade de texto sem arquivo padrão ignorada")
 				// A unidade ignorada NAO e "fora do escopo": escondemos os

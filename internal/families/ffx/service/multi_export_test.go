@@ -12,11 +12,12 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/shared/hash"
+	loggingService "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/textkey"
 	"ffresources/testdata/ffx/tempdir"
 )
@@ -107,58 +108,27 @@ func artifactPlatforms(t *testing.T, path string) map[string]int {
 	return out
 }
 
-// 2 plataformas (steam+ps3) com merge=false: 2 artefatos com platform real.
-func TestExportMultiPerScopeReal(t *testing.T) {
-	tmp := setupMultiExport(t)
-	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello", "World"})
-	writeTreeEvent(t, filepath.Join(tmp, "tree_ps3"), common.PlatformPS3, common.GameVersionFFX, "azit0000", []string{"Hello", "World"})
-
-	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
-		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps3"},
-	})
-	if err != nil {
-		t.Fatalf("ExportMultiText: %v", err)
-	}
-	if len(res.Files) != 2 {
-		t.Fatalf("arquivos = %v, quer 2", res.Files)
-	}
-	for _, file := range res.Files {
-		seen := artifactPlatforms(t, file)
-		switch {
-		case strings.Contains(filepath.Base(file), "_steam."):
-			if seen["steam"] == 0 || seen["ps3"] != 0 {
-				t.Fatalf("%s: plataformas %v, quer só steam", filepath.Base(file), seen)
-			}
-			if got := artifactPlatform(t, file); got != "steam" {
-				t.Fatalf("metadata.platform = %q, quer steam", got)
-			}
-		case strings.Contains(filepath.Base(file), "_ps3."):
-			if seen["ps3"] == 0 || seen["steam"] != 0 {
-				t.Fatalf("%s: plataformas %v, quer só ps3", filepath.Base(file), seen)
-			}
-			if got := artifactPlatform(t, file); got != "ps3" {
-				t.Fatalf("metadata.platform = %q, quer ps3", got)
-			}
-		}
-	}
-}
-
-// merge=true + dedupePlatforms: linhas idênticas viram common; a exclusiva de
-// uma plataforma mantém a plataforma real; metadata.platform é multi.
-func TestExportMultiMergeCommon(t *testing.T) {
+// Um artefato por kind com as plataformas selecionadas SEMPRE fundidas e o
+// dedupe de plataforma aplicado: comuns viram common; específicas mantêm a
+// plataforma real; metadata.platform é multi; nome do app com versão +
+// plataformas selecionadas (sem "multi").
+func TestExportMultiPlatformsMergedReal(t *testing.T) {
 	tmp := setupMultiExport(t)
 	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello", "World"})
 	writeTreeEvent(t, filepath.Join(tmp, "tree_ps3"), common.PlatformPS3, common.GameVersionFFX, "azit0000", []string{"Hello", "World", "Só PS3"})
 
 	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
 		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps3"},
-		Merge: true, DedupePlatforms: true,
 	})
 	if err != nil {
 		t.Fatalf("ExportMultiText: %v", err)
 	}
 	if len(res.Files) != 1 {
-		t.Fatalf("arquivos = %v, quer 1", res.Files)
+		t.Fatalf("arquivos = %v, quer 1 artefato (kind events)", res.Files)
+	}
+	base := filepath.Base(res.Files[0])
+	if !strings.HasPrefix(base, "events_all_localizations_") || !strings.Contains(base, "_ffx_steam-ps3.") || strings.Contains(base, "_multi.") {
+		t.Fatalf("nome do artefato = %s, quer base events + _ffx_steam-ps3, sem multi", base)
 	}
 	if res.Common == 0 {
 		t.Fatalf("nenhuma linha common: %+v", res)
@@ -187,7 +157,6 @@ func TestExportMultiContentOnly(t *testing.T) {
 
 	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
 		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps3"},
-		Merge: true, DedupePlatforms: true,
 	})
 	if err != nil {
 		t.Fatalf("ExportMultiText: %v", err)
@@ -215,7 +184,6 @@ func TestExportMultiDivergence(t *testing.T) {
 
 	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
 		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps3"},
-		Merge: true, DedupePlatforms: true,
 	})
 	if err != nil {
 		t.Fatalf("ExportMultiText: %v", err)
@@ -262,28 +230,276 @@ func TestExportMultiMissingScope(t *testing.T) {
 	}
 }
 
-// Escopos incompatíveis (mesmo path/raw/order/locale em versões diferentes)
-// no merge: erro.
-func TestMergedScopeProblem(t *testing.T) {
-	base := textkey.Key{
-		Title: "ffx", Version: "ffx", Locale: "us", Path: "ffx/event/x",
-		Order: 0, Raw: "id1", Platform: "steam", XXH64: hash.Sum64Hex("Hello"),
+// Dedupe de conteúdo controlável: marcado (default) colapsa o texto repetido
+// em "$hash" no .strings; desmarcado (DisableDedupe) grava os dois literais.
+func TestExportMultiContentDedupeToggle(t *testing.T) {
+	tmp := setupMultiExport(t)
+	const phrase = "A long repeated sentence for dedup testing"
+	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX,
+		"azit0000", []string{phrase, phrase})
+
+	svc := NewMetadataService(nil)
+	run := func(disable bool) string {
+		t.Helper()
+		res, err := svc.ExportMultiText(MultiExportRequest{
+			Versions:      []string{"ffx"},
+			Platforms:     []string{"steam"},
+			DisableDedupe: disable,
+			Format:        "strings",
+		})
+		if err != nil {
+			t.Fatalf("ExportMultiText (disable=%v): %v", disable, err)
+		}
+		if len(res.Files) != 1 {
+			t.Fatalf("arquivos = %v, quer 1", res.Files)
+		}
+		raw, rerr := os.ReadFile(res.Files[0])
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		return string(raw)
 	}
-	other := base
-	other.Version = "ffx2"
-	c := dto.Collection{
-		"a": {Rows: []dto.TextRow{{Key: base.String()}}},
-		"b": {Rows: []dto.TextRow{{Key: other.String()}}},
+
+	enabled := run(false)
+	disabled := run(true)
+	if got := strings.Count(enabled, phrase); got != 1 {
+		t.Fatalf("dedupe ligado: texto literal aparece %d vez(es), quer 1\n%s", got, enabled)
 	}
-	if err := mergedScopeProblem(c); err == nil {
-		t.Fatal("versões diferentes no mesmo escopo deveriam ser erro")
+	if got := strings.Count(disabled, phrase); got != 2 {
+		t.Fatalf("dedupe desligado: texto literal aparece %d vez(es), quer 2\n%s", got, disabled)
 	}
-	// Mesmo jogo/versão: multi-plataforma é o eixo permitido.
-	c2 := dto.Collection{
-		"a": {Rows: []dto.TextRow{{Key: base.String()}}},
-		"b": {Rows: []dto.TextRow{{Key: strings.Replace(base.String(), "steam", "ps3", 1)}}},
+}
+
+// Todas as versões × todas as plataformas: um artefato por kind com tudo no
+// conteúdo (versão/plataforma distintas na chave gtk1) e no nome (versões e
+// plataformas selecionadas, sem o token "multi").
+func TestExportMultiAllVersionsPlatforms(t *testing.T) {
+	tmp := setupMultiExport(t)
+	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
+		for _, platform := range []common.Platform{common.PlatformSteam, common.PlatformPS3} {
+			root := filepath.Join(tmp, "tree_"+platform.String())
+			writeTreeEvent(t, root, platform, version, "azit0000", []string{"Hello"})
+		}
 	}
-	if err := mergedScopeProblem(c2); err != nil {
-		t.Fatalf("multi-plataforma do mesmo escopo não é incompatível: %v", err)
+
+	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
+		Versions:  []string{"ffx", "ffx2"},
+		Platforms: []string{"steam", "ps3"},
+	})
+	if err != nil {
+		t.Fatalf("ExportMultiText: %v", err)
+	}
+	if len(res.Files) != 1 {
+		t.Fatalf("arquivos = %v, quer 1", res.Files)
+	}
+	base := filepath.Base(res.Files[0])
+	if !strings.HasPrefix(base, "events_all_localizations_") ||
+		!strings.Contains(base, "_ffx_ffx2_steam-ps3.") || strings.Contains(base, "_multi.") {
+		t.Fatalf("nome do artefato = %s, quer base events + versões/plataformas selecionadas, sem multi", base)
+	}
+	if res.Common != 2 {
+		t.Fatalf("common = %d, quer 2 (uma por versão): %+v", res.Common, res)
+	}
+	versions := map[string]int{}
+	for _, entry := range readMultiArtifact(t, res.Files[0]) {
+		for _, row := range entry.Rows {
+			k, kerr := textkey.Parse(strings.TrimSpace(row.Key))
+			if kerr != nil {
+				t.Fatalf("chave não gtk1: %v", kerr)
+			}
+			versions[k.Version]++
+		}
+	}
+	if versions["ffx"] != 1 || versions["ffx2"] != 1 {
+		t.Fatalf("versões no artefato = %v, quer ffx/ffx2", versions)
+	}
+	// Ordem plataforma-major: todas as versões de uma plataforma antes de
+	// passar para a próxima.
+	wantScopes := []string{"ffx/steam", "ffx2/steam", "ffx/ps3", "ffx2/ps3"}
+	if len(res.Scopes) != len(wantScopes) {
+		t.Fatalf("scopes = %+v, quer %d", res.Scopes, len(wantScopes))
+	}
+	for i, want := range wantScopes {
+		got := res.Scopes[i].Version + "/" + res.Scopes[i].Platform
+		if got != want {
+			t.Fatalf("scope[%d] = %s, quer %s (ordem plataforma-major)", i, got, want)
+		}
+	}
+}
+
+// discoverMultiEventIDs descobre os ids só com ReadDir, sem carregar o store
+// global de events (o export multi lê cada event direto da fonte).
+func TestDiscoverMultiEventIDsWithoutStoreLoad(t *testing.T) {
+	tmp := setupMultiExport(t)
+	root := filepath.Join(tmp, "tree_steam")
+	writeTreeEvent(t, root, common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello"})
+
+	prevRoot, prevPlatform, prevVersion := common.GameFilesRoot, common.CurrentPlatform(), common.CurrentGameVersion()
+	common.SetGameFilesRoot(root)
+	common.SetCurrentPlatform(common.PlatformSteam)
+	common.SetCurrentGameVersion(common.GameVersionFFX)
+	InvalidateViewCaches()
+	t.Cleanup(func() {
+		common.SetGameFilesRoot(prevRoot)
+		common.SetCurrentPlatform(prevPlatform)
+		common.SetCurrentGameVersion(prevVersion)
+		InvalidateViewCaches()
+	})
+
+	ids, err := discoverMultiEventIDs(common.GameVersionFFX)
+	if err != nil {
+		t.Fatalf("discoverMultiEventIDs: %v", err)
+	}
+	if len(ids) != 1 || ids[0] != "azit0000" {
+		t.Fatalf("ids = %v, quer [azit0000]", ids)
+	}
+	if got := event.GetAllEventIDs(common.GameVersionFFX); len(got) != 0 {
+		t.Fatalf("descoberta não pode carregar o store global: %v", got)
+	}
+}
+
+// Macro: a Metadata.Key é compartilhada pelos chunks (o ID chunk_NN é a
+// identidade). O dedupe precisa separar as entries por chunk e preservar a
+// Metadata canônica (Key sem o sufixo e ID = chunk_NN), sem divergência.
+func TestDedupeMergedCollectionPreservesMacroChunkMetadata(t *testing.T) {
+	prevPlatform := common.CurrentPlatform()
+	t.Cleanup(func() { common.SetCurrentPlatform(prevPlatform) })
+
+	platforms := []common.Platform{common.PlatformSteam, common.PlatformPS3}
+	metaByPath := map[string]dto.Metadata{}
+	merged := dto.Collection{}
+	for _, chunk := range []int{0, 1} {
+		meta := dto.Metadata{Key: "ffx/menu/macrodic.dcp", ID: dto.MacroChunkID(chunk)}
+		metaByPath[common.TextRowKeyPath(meta)] = meta
+		for _, platform := range platforms {
+			common.SetCurrentPlatform(platform)
+			row := dto.TextRow{
+				Index:  0,
+				Name:   "name",
+				Source: "Same",
+				Target: "Mesmo",
+				Text:   map[string]string{"us": "Same", "br": "Mesmo"},
+			}
+			key, err := common.TextRowKeyOf(common.GameVersionFFX, dto.FileEntry{Metadata: meta}, row, common.DefaultLocalization)
+			if err != nil {
+				t.Fatalf("chunk_%02d/%s: TextRowKeyOf: %v", chunk, platform, err)
+			}
+			row.Key = key.String()
+			ek := platform.String() + "|ffx|" + meta.ID
+			entry := merged[ek]
+			entry.Metadata = meta
+			entry.Rows = append(entry.Rows, row)
+			merged[ek] = entry
+		}
+	}
+
+	out, stats, _, _, err := dedupeMergedCollection(merged, platforms, metaByPath, true, nil)
+	if err != nil {
+		t.Fatalf("dedupeMergedCollection: %v", err)
+	}
+	if stats.Divergences != 0 {
+		t.Fatalf("divergências = %d, quer 0 (chunks distintos não colidem)", stats.Divergences)
+	}
+	if stats.Common != 2 {
+		t.Fatalf("common = %d, quer 2 (uma por chunk)", stats.Common)
+	}
+	if len(out) != 2 {
+		t.Fatalf("entries = %d, quer 2 (uma por chunk): %v", len(out), out)
+	}
+	ids := map[string]bool{}
+	for _, entry := range out {
+		if entry.Metadata.Key != "ffx/menu/macrodic.dcp" {
+			t.Fatalf("Metadata.Key = %q, quer a key canônica sem #chunk", entry.Metadata.Key)
+		}
+		ids[entry.Metadata.ID] = true
+	}
+	if !ids["chunk_00"] || !ids["chunk_01"] {
+		t.Fatalf("IDs de chunk perdidos: %v", ids)
+	}
+}
+
+// O export multi grava o log da ação em um .log próprio (separado do log do
+// app): modo normal só com o resumo; VERBOSE_MODE=1 com os detalhes completos.
+func TestExportMultiWritesActionLogFile(t *testing.T) {
+	tmp := setupMultiExport(t)
+	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello"})
+	logDir := tempdir.TempDir(t)
+	loggingService.ResetForTest(logDir)
+	t.Cleanup(func() { loggingService.ResetForTest(tempdir.TempDir(t)) })
+
+	svc := NewMetadataService(nil)
+	export := func() {
+		t.Helper()
+		if _, err := svc.ExportMultiText(MultiExportRequest{Versions: []string{"ffx"}, Platforms: []string{"steam"}}); err != nil {
+			t.Fatalf("ExportMultiText: %v", err)
+		}
+	}
+	actionLogs := func() []string {
+		t.Helper()
+		entries, err := os.ReadDir(logDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range entries {
+			name := e.Name()
+			if strings.HasPrefix(name, "ffx-export-multi-") && strings.HasSuffix(name, ".log") {
+				out = append(out, filepath.Join(logDir, name))
+			}
+		}
+		return out
+	}
+	linesOf := func(path string) []string {
+		t.Helper()
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var lines []string
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.TrimSpace(line) != "" {
+				lines = append(lines, line)
+			}
+		}
+		return lines
+	}
+
+	t.Setenv("VERBOSE_MODE", "0")
+	export()
+	logs := actionLogs()
+	if len(logs) != 1 {
+		t.Fatalf("logs de ação = %v, quer 1", logs)
+	}
+	normal := linesOf(logs[0])
+	if len(normal) != 1 {
+		t.Fatalf("modo normal deveria ter 1 linha (resumo), achei %d:\n%s", len(normal), strings.Join(normal, "\n"))
+	}
+	if !strings.Contains(normal[0], `"event":"action.summary"`) ||
+		!strings.Contains(normal[0], `"action":"export-multi"`) {
+		t.Fatalf("resumo do export multi ausente: %s", normal[0])
+	}
+	if strings.Contains(normal[0], `"event":"action.details"`) || strings.Contains(normal[0], "events_all_localizations") {
+		t.Fatalf("detalhes não podem entrar no modo normal: %s", normal[0])
+	}
+
+	t.Setenv("VERBOSE_MODE", "1")
+	export()
+	logs = actionLogs()
+	if len(logs) != 2 {
+		t.Fatalf("logs de ação após verbose = %v, quer 2 arquivos separados", logs)
+	}
+	foundDetails := false
+	for _, path := range logs {
+		lines := linesOf(path)
+		if len(lines) < 2 {
+			continue
+		}
+		if strings.Contains(lines[1], `"event":"action.details"`) &&
+			strings.Contains(lines[1], "events_all_localizations") {
+			foundDetails = true
+		}
+	}
+	if !foundDetails {
+		t.Fatalf("log verbose sem os detalhes completos: %v", logs)
 	}
 }

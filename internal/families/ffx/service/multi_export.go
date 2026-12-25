@@ -1,9 +1,10 @@
 package services
 
-// EXPORT MULTI do FFX: lê a mesma árvore de texto em VÁRIAS versões×plataformas
-// e grava um artefato por escopo ou um único artefato multi. A chave é gtk1 v4
-// (common.TextRowKey) carimbada com a plataforma REAL do escopo e o
-// PlatformDedupe (modo common) reduz linhas portáveis a "common".
+// EXPORT MULTI do FFX: lê a mesma árvore de texto em VÁRIAS versões×
+// plataformas e grava UM artefato por KIND. Plataformas são fundidas sempre
+// via PlatformDedupe (modo common); o dedupe de conteúdo é controlado por
+// DisableDedupe (default ligado). O nome do artefato segue o padrão do app e
+// carrega as versões e plataformas selecionadas (nunca o token "multi").
 //
 // O FFX não tem parts nem variantes de áudio: Part e Variant ficam vazios (o
 // variant só aparece se a Metadata.Key o trouxer). As versões ffx/eternalcalm
@@ -11,29 +12,36 @@ package services
 // próprio (version).
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
+	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/codecs/reader"
 	"ffresources/internal/families/ffx/populate"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/interactions"
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/logging"
 	"ffresources/internal/shared/progress"
 	"ffresources/internal/shared/textkey"
 )
 
 // MultiExportRequest é a seleção do export multi. Campos vazios = todos os
-// disponíveis/configurados.
+// disponíveis/configurados; Languages filtra os idiomas de localização
+// exportados (vazio = todos) e DisableDedupe desliga o dedupe de conteúdo
+// (default ligado).
 type MultiExportRequest struct {
-	Versions        []string `json:"versions,omitempty"`
-	Platforms       []string `json:"platforms,omitempty"`
-	Format          string   `json:"format,omitempty"`
-	Merge           bool     `json:"merge,omitempty"`
-	DedupePlatforms bool     `json:"dedupe_platforms,omitempty"`
+	Versions      []string `json:"versions,omitempty"`
+	Platforms     []string `json:"platforms,omitempty"`
+	Languages     []string `json:"languages,omitempty"`
+	DisableDedupe bool     `json:"disable_dedupe,omitempty"`
+	Format        string   `json:"format,omitempty"`
 }
 
 // MultiExportScope é o desfecho de UMA combinação versão×plataforma.
@@ -62,6 +70,29 @@ type MultiExportResult struct {
 	Divergences int                `json:"divergences"`
 	Skipped     int                `json:"skipped"`
 	Warnings    []string           `json:"warnings"`
+}
+
+// normalizeExportLanguages limpa a seleção de idiomas de localização (vazio =
+// todos). Códigos do backend são minúsculos; mantém a ordem e remove
+// duplicatas.
+func normalizeExportLanguages(sel []string) []string {
+	if len(sel) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(sel))
+	seen := make(map[string]bool, len(sel))
+	for _, raw := range sel {
+		lang := strings.ToLower(strings.TrimSpace(raw))
+		if lang == "" || seen[lang] {
+			continue
+		}
+		seen[lang] = true
+		out = append(out, lang)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // normalizeMultiFormat normaliza o formato pedido ("" = json).
@@ -124,13 +155,88 @@ type multiScopeKey struct {
 	platform common.Platform
 }
 
-// ExportMultiText exporta a seleção multi de texto do FFX. merge=false grava
-// um artefato por escopo; merge=true junta tudo (e, com DedupePlatforms,
-// reduz linhas portáveis a common).
-func (s *MetadataService) ExportMultiText(req MultiExportRequest) (MultiExportResult, error) {
-	res := MultiExportResult{
-		Files: []string{}, Scopes: []MultiExportScope{}, Warnings: []string{},
+// platformMulti é a plataforma do metadata de um artefato multi (documento
+// que mistura plataformas; nunca uma única carimbada).
+const platformMulti = "multi"
+
+// joinedPlatformNames é o token de NOME do artefato para as plataformas
+// selecionadas (nunca o literal "multi"): ex. "steam-ps3".
+func joinedPlatformNames(platforms []common.Platform) string {
+	names := make([]string, 0, len(platforms))
+	for _, p := range platforms {
+		names = append(names, p.String())
 	}
+	return strings.Join(names, "-")
+}
+
+func versionLabel(version common.GameVersion) string {
+	switch version {
+	case common.GameVersionFFX:
+		return "FFX"
+	case common.GameVersionEternalCalm:
+		return "FFX Eternal Calm"
+	case common.GameVersionFFX2:
+		return "FFX-2"
+	case common.GameVersionLastMiss:
+		return "FFX-2 Last Mission"
+	default:
+		return version.String()
+	}
+}
+
+func multiPlatformLabel(platform common.Platform) string {
+	switch platform {
+	case common.PlatformPS3:
+		return "PS3"
+	case common.PlatformPS4:
+		return "PS4"
+	case common.PlatformNSW:
+		return "NSW"
+	default:
+		return "Steam"
+	}
+}
+
+// multiKindBase é a base física canônica do kind no nome do artefato,
+// espelhando os nomes do export normal do FFX.
+func multiKindBase(kind string) string {
+	switch kind {
+	case KindEvents:
+		return "events"
+	case KindObjects:
+		return "objects"
+	case KindMacro:
+		return "macro_dictionary"
+	case KindHelp:
+		return "help"
+	case KindLockit:
+		return "lockit"
+	}
+	if base, ok := tableBulkNames[kind]; ok {
+		return base
+	}
+	return kind
+}
+
+func multiKindSubdir(kind string) string {
+	if kind == KindMacro {
+		return "macrodic"
+	}
+	return ""
+}
+
+func multiKindLabel(kind string) string {
+	if label, ok := kindStepLabels[kind]; ok {
+		return label
+	}
+	return kind
+}
+
+// ExportMultiText exporta a seleção multi de texto do FFX. Gera UM artefato
+// por kind; cada artefato reúne todas as versões × plataformas selecionadas,
+// com dedupe de plataforma e dedupe de conteúdo sempre ativos.
+func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExportResult, retErr error) {
+	res = MultiExportResult{Files: []string{}, Scopes: []MultiExportScope{}, Warnings: []string{}}
 	format, err := normalizeMultiFormat(req.Format)
 	if err != nil {
 		return res, err
@@ -143,177 +249,400 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (MultiExportRe
 	if len(versions) == 0 || len(platforms) == 0 {
 		return res, fmt.Errorf("nenhuma seleção válida de versão/plataforma")
 	}
+	languages := normalizeExportLanguages(req.Languages)
 
 	var cfg interactions.IAppConfig
 	if svc := interactions.NewInteractionService(); svc != nil {
 		cfg = svc.FFXAppConfig()
 	}
 
-	collections := map[multiScopeKey]dto.Collection{}
-	var skipReasons []string
-	var scopes []multiScopeKey
+	// Steps declarados antes de começar: preparação por plataforma, leitura
+	// por versão×plataforma (plataforma-major), dedupe de plataforma, dedupe
+	// de conteúdo e gravação por kind.
+	var kindList []string
+	seenKind := map[string]bool{}
 	for _, version := range versions {
-		for _, platform := range platforms {
-			sc := multiScopeKey{version: version, platform: platform}
-			scopes = append(scopes, sc)
-			out := MultiExportScope{Version: version.String(), Platform: platform.String()}
-			coll, reason, rerr := s.readMultiScope(cfg, version, platform)
-			switch {
-			case rerr != nil:
-				out.Error = rerr.Error()
-				res.Scopes = append(res.Scopes, out)
-			case len(coll) == 0:
-				out.Skipped = 1
-				out.Reason = reason
-				res.Skipped++
-				skipReasons = append(skipReasons, fmt.Sprintf("%s/%s: %s", version, platform, reason))
-				res.Scopes = append(res.Scopes, out)
-			default:
-				collections[sc] = coll
-				out.Rows = collectionRows(coll)
-				res.Rows += out.Rows
-				res.Scopes = append(res.Scopes, out)
+		for _, kind := range searchKindsFor(version) {
+			if !seenKind[kind] {
+				seenKind[kind] = true
+				kindList = append(kindList, kind)
 			}
 		}
 	}
-	if len(collections) == 0 {
-		return res, fmt.Errorf("nenhuma combinação válida na seleção: %s", strings.Join(skipReasons, "; "))
+	type multiReadSpec struct {
+		version common.GameVersion
+		label   string
+		step    int
 	}
-
-	if !req.Merge {
-		for _, sc := range scopes {
-			coll, ok := collections[sc]
-			if !ok {
-				continue
-			}
-			file, werr := s.writeMultiExportArtifact(format, sc.platform.String(),
-				[]string{sc.version.String()}, coll, common.TextArtifactOptions(sc.version, nil))
-			if werr != nil {
-				res.Warnings = append(res.Warnings, fmt.Sprintf("%s/%s: %v", sc.version, sc.platform, werr))
-				continue
-			}
-			res.Files = append(res.Files, file)
-			for i := range res.Scopes {
-				if res.Scopes[i].Version == sc.version.String() && res.Scopes[i].Platform == sc.platform.String() {
-					res.Scopes[i].File = file
-				}
-			}
+	type multiPlatformRead struct {
+		platform  common.Platform
+		prepLabel string
+		prepStep  int
+		reads     []multiReadSpec
+	}
+	platformReads := make([]multiPlatformRead, 0, len(platforms))
+	labels := make([]string, 0, len(platforms)*(len(versions)+1)+2+len(kindList))
+	for _, platform := range platforms {
+		pr := multiPlatformRead{
+			platform:  platform,
+			prepLabel: fmt.Sprintf("Preparando %s", multiPlatformLabel(platform)),
+			prepStep:  len(labels),
 		}
-		return res, nil
+		labels = append(labels, pr.prepLabel)
+		for _, version := range versions {
+			label := fmt.Sprintf("Lendo %s · %s", versionLabel(version), multiPlatformLabel(platform))
+			pr.reads = append(pr.reads, multiReadSpec{version: version, label: label, step: len(labels)})
+			labels = append(labels, label)
+		}
+		platformReads = append(platformReads, pr)
+	}
+	dedupeStepIdx := len(labels)
+	labels = append(labels, "Dedupe de plataforma (gtk1)", "Dedupe de conteúdo (v2)")
+	kindStepAt := map[string]int{}
+	for _, kind := range kindList {
+		kindStepAt[kind] = len(labels)
+		labels = append(labels, "Gravando "+multiKindLabel(kind))
+	}
+	batch := s.progress.WithWindow("multi-export").NewBatch(fmt.Sprintf("Exportando multi-escopo (%s)…", exportFormatLabel(format)))
+	defer func() {
+		if retErr != nil {
+			batch.Fail()
+		}
+		batch.End()
+	}()
+	steps := batch.Steps(labels...)
+	if steps == nil {
+		steps = make([]*progress.Step, len(labels))
 	}
 
-	// merge=true: junta preservando a plataforma real de cada linha (as chaves
-	// já foram carimbadas no escopo, nunca com a ativa de outra plataforma).
-	merged := dto.Collection{}
-	metaByPath := map[string]dto.Metadata{}
-	for _, sc := range scopes {
-		coll, ok := collections[sc]
-		if !ok {
+	collections := map[multiScopeKey]map[string]dto.Collection{}
+	var skipReasons []string
+	var rawRows int
+	recordScope := func(version common.GameVersion, platform common.Platform, st *progress.Step, byKind map[string]dto.Collection, reason string, rerr error) {
+		out := MultiExportScope{Version: version.String(), Platform: platform.String()}
+		switch {
+		case rerr != nil:
+			st.Fail(rerr.Error())
+			out.Error = rerr.Error()
+			res.Scopes = append(res.Scopes, out)
+		case len(byKind) == 0:
+			out.Skipped = 1
+			out.Reason = reason
+			if out.Reason == "" {
+				out.Reason = "sem texto na árvore"
+			}
+			res.Skipped++
+			skipReasons = append(skipReasons, fmt.Sprintf("%s/%s: %s", version, platform, out.Reason))
+			res.Scopes = append(res.Scopes, out)
+		default:
+			collections[multiScopeKey{version: version, platform: platform}] = byKind
+			rows := 0
+			for _, c := range byKind {
+				rows += collectionRows(c)
+			}
+			out.Rows = rows
+			rawRows += rows
+			res.Scopes = append(res.Scopes, out)
+		}
+	}
+	readStart := time.Now()
+	for _, pr := range platformReads {
+		prepStep := steps[pr.prepStep]
+		prepStep.Begin(pr.prepLabel, 0)
+		root, cleanup, reason := multiPlatformRoot(cfg, pr.platform, prepStep)
+		if root == "" {
+			prepStep.End()
+			for _, rd := range pr.reads {
+				st := steps[rd.step]
+				st.Begin(rd.label, 0)
+				st.End()
+				recordScope(rd.version, pr.platform, st, nil, reason, nil)
+			}
 			continue
 		}
-		for _, id := range coll.SortedKeys() {
-			entry := coll[id]
-			if entry.Metadata.Key != "" {
-				if _, ok := metaByPath[entry.Metadata.Key]; !ok {
-					metaByPath[entry.Metadata.Key] = entry.Metadata
-				}
+		func() {
+			defer cleanup()
+			restore := enterMultiPlatform(root, pr.platform)
+			defer restore()
+			prepared := map[common.GameVersion]bool{}
+			for _, rd := range pr.reads {
+				st := steps[rd.step]
+				byKind, rreason, rerr := s.readMultiScopes(root, rd.version, pr.platform, languages, prepared, st, rd.label)
+				recordScope(rd.version, pr.platform, st, byKind, rreason, rerr)
 			}
-			merged[sc.platform.String()+"|"+sc.version.String()+"|"+id] = entry
-		}
+		}()
+		prepStep.End()
 	}
-	if err := mergedScopeProblem(merged); err != nil {
-		return res, err
+	common.LogVerbose("export multi: leitura %s (%d escopo(s) com dados)", time.Since(readStart), len(collections))
+	if len(collections) == 0 {
+		retErr = fmt.Errorf("nenhuma combinação válida na seleção: %s", strings.Join(skipReasons, "; "))
+		return res, retErr
 	}
 
-	opts := common.TextArtifactOptions(common.GameVersionFFX, nil)
-	opts.Platform = platformMulti
-	if req.DedupePlatforms {
-		deduped, stats, warnings, derr := dedupeMergedCollection(merged, platforms, metaByPath, true)
+	type kindSource struct {
+		version  common.GameVersion
+		platform common.Platform
+		coll     dto.Collection
+	}
+	kindSources := map[string][]kindSource{}
+	for sc, byKind := range collections {
+		for kind, coll := range byKind {
+			kindSources[kind] = append(kindSources[kind], kindSource{
+				version: sc.version, platform: sc.platform, coll: coll,
+			})
+		}
+	}
+	for kind := range kindSources {
+		if _, ok := kindStepAt[kind]; ok {
+			continue
+		}
+		kindList = append(kindList, kind)
+		kindStepAt[kind] = len(labels)
+		labels = append(labels, "Gravando "+multiKindLabel(kind))
+		steps = append(steps, batch.Step(labels[len(labels)-1]))
+	}
+
+	// 1) Dedupe de plataforma por kind.
+	dedupeStart := time.Now()
+	pStep := steps[dedupeStepIdx]
+	pStep.Begin("Dedupe de plataforma (gtk1)", rawRows)
+	tickPlatform := func() { pStep.Step("") }
+	kindMerged := map[string]dto.Collection{}
+	allDivergences := make([]multiExportDivergenceLog, 0)
+	for _, kind := range kindList {
+		sources := kindSources[kind]
+		if len(sources) == 0 {
+			continue
+		}
+		merged := dto.Collection{}
+		metaByPath := map[string]dto.Metadata{}
+		for _, src := range sources {
+			for _, id := range src.coll.SortedKeys() {
+				entry := src.coll[id]
+				if entry.Metadata.Key != "" {
+					path := common.TextRowKeyPath(entry.Metadata)
+					if _, ok := metaByPath[path]; !ok {
+						metaByPath[path] = entry.Metadata
+					}
+				}
+				merged[src.platform.String()+"|"+src.version.String()+"|"+id] = entry
+			}
+		}
+		deduped, stats, detail, warnings, derr := dedupeMergedCollection(merged, platforms, metaByPath, true, tickPlatform)
 		if derr != nil {
-			return res, derr
+			pStep.Fail(derr.Error())
+			retErr = derr
+			return res, retErr
 		}
-		merged = deduped
-		res.Common = stats.Common
-		res.Specific = stats.Specific
-		res.ContentOnly = stats.ContentOnly
-		res.Divergences = stats.Divergences
+		res.Common += stats.Common
+		res.Specific += stats.Specific
+		res.ContentOnly += stats.ContentOnly
+		res.Divergences += stats.Divergences
 		res.Warnings = append(res.Warnings, warnings...)
-	} else {
-		for _, entry := range merged {
-			res.Specific += len(entry.Rows)
+		for _, d := range detail.Divergences {
+			allDivergences = append(allDivergences, multiExportDivergenceLog{Kind: kind, IdentityDivergence: d})
+		}
+		kindMerged[kind] = deduped
+	}
+	pStep.End()
+
+	// 2) Dedupe de conteúdo v2 (opcional; default ligado). O step continua
+	// declarado mesmo quando desligado para o roteiro de progresso ser estável.
+	contentRows := 0
+	if !req.DisableDedupe {
+		for _, kind := range kindList {
+			contentRows += collectionRows(kindMerged[kind])
 		}
 	}
+	cStep := steps[dedupeStepIdx+1]
+	cStep.Begin("Dedupe de conteúdo (v2)", contentRows)
+	tickContent := func() { cStep.Step("") }
+	if !req.DisableDedupe {
+		for _, kind := range kindList {
+			coll := kindMerged[kind]
+			if len(coll) == 0 {
+				continue
+			}
+			_, warnings := formatters.DedupeContentCollection(coll, common.DefaultLocalization, common.DefaultTargetLocalization, tickContent)
+			res.Warnings = append(res.Warnings, warnings...)
+		}
+	}
+	cStep.End()
+	common.LogVerbose("export multi: dedupe %s", time.Since(dedupeStart))
 
+	// 3) Grava um artefato por kind.
+	writeStart := time.Now()
 	qualifiers := make([]string, 0, len(versions))
 	for _, v := range versions {
 		qualifiers = append(qualifiers, v.String())
 	}
-	file, werr := s.writeMultiExportArtifact(format, platformMulti, qualifiers, merged, opts)
-	if werr != nil {
-		return res, werr
+	namePlatform := joinedPlatformNames(platforms)
+	metaPlatform := platformMulti
+	if len(platforms) == 1 {
+		metaPlatform = platforms[0].String()
 	}
-	res.Files = append(res.Files, file)
-	res.Rows = collectionRows(merged)
+	res.Rows = 0
+	for _, kind := range kindList {
+		coll := kindMerged[kind]
+		wStep := steps[kindStepAt[kind]]
+		if len(coll) == 0 {
+			wStep.Begin("Gravando "+multiKindLabel(kind), 0)
+			wStep.End()
+			continue
+		}
+		wStep.Begin("Gravando "+multiKindLabel(kind), len(coll))
+		for _, id := range coll.SortedKeys() {
+			wStep.Step(id)
+		}
+		opts := common.TextArtifactOptions(common.GameVersionFFX, languages)
+		opts.Platform = metaPlatform
+		opts.DisableDedup = req.DisableDedupe
+		file, werr := s.writeMultiExportArtifact(format, metaPlatform, namePlatform,
+			multiKindSubdir(kind), multiKindBase(kind), qualifiers, coll, opts)
+		if werr != nil {
+			wStep.Fail(werr.Error())
+			retErr = werr
+			return res, retErr
+		}
+		wStep.End()
+		res.Files = append(res.Files, file)
+		res.Rows += collectionRows(coll)
+	}
+	common.LogVerbose("export multi: gravação %s (%d arquivo(s))", time.Since(writeStart), len(res.Files))
+
+	// Log por ação: arquivo .log próprio (separado do log de sessão do app),
+	// no formato JSON Lines do app. O resumo vai sempre; em VERBOSE_MODE=1 o
+	// arquivo recebe também os detalhes completos (arquivos, divergências,
+	// warnings).
+	actionLog, logSetupErr := loggingService.NewActionLogService("export-multi")
+	if logSetupErr != nil {
+		common.LogWarning("export multi: falha ao abrir log de ação: %v", logSetupErr)
+	} else {
+		defer func() { _ = actionLog.Close() }()
+		scopes := make([]map[string]any, 0, len(res.Scopes))
+		for _, sc := range res.Scopes {
+			scopes = append(scopes, map[string]any{
+				"version":      sc.Version,
+				"platform":     sc.Platform,
+				"rows":         sc.Rows,
+				"common":       sc.Common,
+				"specific":     sc.Specific,
+				"content_only": sc.ContentOnly,
+				"divergences":  sc.Divergences,
+				"skipped":      sc.Skipped,
+				"reason":       sc.Reason,
+				"error":        sc.Error,
+			})
+		}
+		summary := map[string]any{
+			"files":        len(res.Files),
+			"rows":         res.Rows,
+			"common":       res.Common,
+			"specific":     res.Specific,
+			"content_only": res.ContentOnly,
+			"divergences":  res.Divergences,
+			"skipped":      res.Skipped,
+			"scopes":       scopes,
+			"warnings":     len(res.Warnings),
+		}
+		var details map[string]any
+		if actionLog.Verbose() {
+			details = map[string]any{
+				"files":       res.Files,
+				"warnings":    res.Warnings,
+				"divergences": allDivergences,
+			}
+		}
+		if err := actionLog.Record(summary, details); err != nil {
+			common.LogWarning("export multi: falha ao gravar log de ação: %v", err)
+		} else {
+			common.LogVerbose("export multi: log de ação gravado em %s", actionLog.Path())
+		}
+	}
 	return res, nil
 }
 
-// platformMulti é a plataforma do metadata de um artefato multi (documento
-// que mistura plataformas; nunca uma única carimbada).
-const platformMulti = "multi"
-
-// readMultiScope lê TODO o texto de (versão, plataforma) na árvore daquela
-// plataforma e devolve a Collection com as chaves gtk1 já carimbadas.
-func (s *MetadataService) readMultiScope(cfg interactions.IAppConfig, version common.GameVersion, platform common.Platform) (dto.Collection, string, error) {
-	root, cleanup, reason := multiPlatformRoot(cfg, platform)
-	if root == "" {
-		return nil, reason, nil
+// readMultiScopes lê TODOS os kinds de (versão, plataforma) na árvore já
+// preparada da plataforma e devolve as Collections com as chaves gtk1 já
+// carimbadas. A plataforma é preparada uma vez por export (platform-major);
+// aqui só trocamos a versão ativa e preparamos os charsets/macros dela.
+func (s *MetadataService) readMultiScopes(root string, version common.GameVersion, platform common.Platform, languages []string, prepared map[common.GameVersion]bool, st *progress.Step, label string) (map[string]dto.Collection, string, error) {
+	common.SetCurrentGameVersion(version)
+	if isGameTreeDir(root) {
+		common.ReopenPsarcForRoot(root, version)
 	}
-	defer cleanup()
-
-	restore := enterMultiScope(root, platform, version)
-	defer restore()
-
-	if err := ensureVersionReady(version); err != nil {
-		return nil, "", err
+	cv := common.CharsetVersion(version)
+	if !prepared[cv] {
+		if err := reader.PrepareVersion(cv); err != nil {
+			st.Begin(label, 0)
+			st.End()
+			return nil, "", err
+		}
+		prepared[cv] = true
 	}
-	_ = s.ensureAllEventsLoaded(version)
 
-	out := dto.Collection{}
+	kinds := searchKindsFor(version)
+	st.Begin(label, len(kinds))
+	out := map[string]dto.Collection{}
 	var kindErrors []string
-	for _, kind := range searchKindsFor(version) {
-		c, err := s.collectionFromSource(kind, version, nil, originalSource, progress.Nop())
+	for _, kind := range kinds {
+		var ids []string
+		if kind == KindEvents {
+			eventIDs, derr := discoverMultiEventIDs(version)
+			if derr != nil {
+				kindErrors = append(kindErrors, fmt.Sprintf("%s: %v", kind, derr))
+				st.Step(kind)
+				continue
+			}
+			ids = eventIDs
+		}
+		c, err := s.collectionFromSource(kind, version, ids, originalSource, progress.Nop(), languages...)
+		st.Step(kind)
 		if err != nil {
 			kindErrors = append(kindErrors, fmt.Sprintf("%s: %v", kind, err))
 			continue
 		}
-		for id, entry := range c {
-			if prev, ok := out[id]; ok {
-				if prev.Metadata.Key != entry.Metadata.Key {
-					return nil, "", fmt.Errorf("id %q colide entre %q e %q",
-						id, prev.Metadata.Key, entry.Metadata.Key)
-				}
-				entry.Rows = append(prev.Rows, entry.Rows...)
-				dto.SortRows(entry.Rows)
-			}
-			out[id] = entry
+		if len(c) == 0 {
+			continue
 		}
+		if err := stampMultiScopeKeys(c, version, platform); err != nil {
+			st.Fail(err.Error())
+			st.End()
+			return nil, "", err
+		}
+		out[kind] = c
 	}
+	st.End()
 	if len(out) == 0 {
 		if len(kindErrors) > 0 {
 			return nil, strings.Join(kindErrors, "; "), nil
 		}
 		return nil, "sem texto na árvore", nil
 	}
-	if err := stampMultiScopeKeys(out, version, platform); err != nil {
-		return nil, "", err
-	}
 	return out, "", nil
 }
 
-// enterMultiScope troca os globals para a árvore do escopo (plataforma/versão
-// reais) e devolve a restauração. O estado derivado da árvore é invalidado nos
-// dois sentidos para a leitura não herdar cache de outra plataforma.
-func enterMultiScope(root string, platform common.Platform, version common.GameVersion) func() {
+// discoverMultiEventIDs descobre o universo de events da versão SÓ com
+// ReadDir (sem carregar o store global): o export multi lê cada event direto
+// da fonte, então não precisa da carga completa que o fluxo da árvore usa.
+func discoverMultiEventIDs(version common.GameVersion) ([]string, error) {
+	b := event.NewEventsBinaryFile(version)
+	if err := b.Discover(); err != nil {
+		if errors.Is(err, event.ErrEventsTreeMissing) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	ids := filterEventIDsForVersion(b.Discovered, version)
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// enterMultiPlatform troca os globals para a árvore da plataforma (já
+// preparada) e devolve a restauração. O estado derivado da árvore é
+// invalidado uma vez por plataforma, não por versão: as versões da mesma
+// plataforma compartilham o temp tree e os caches de charsets/macros.
+func enterMultiPlatform(root string, platform common.Platform) func() {
 	prevRoot := common.GameFilesRoot
 	prevPlatform := common.CurrentPlatform()
 	prevVersion := common.CurrentGameVersion()
@@ -321,9 +650,12 @@ func enterMultiScope(root string, platform common.Platform, version common.GameV
 
 	common.SetCurrentPlatform(platform)
 	common.SetGameFilesRoot(root)
-	common.SetCurrentGameVersion(version)
 	common.DisableMods = true
-	common.ReopenPsarcForRoot(root, version)
+	if isGameTreeDir(root) {
+		common.ReopenPsarcForRoot(root, prevVersion)
+	} else {
+		common.ClosePsarcArchive()
+	}
 	InvalidateViewCaches()
 
 	return func() {
@@ -349,7 +681,7 @@ func isGameTreeDir(dir string) bool {
 // multiPlatformRoot resolve a árvore de texto da plataforma: a pasta
 // configurada (NSW prioriza o dump do romfs) ou, se ela for um container/dump,
 // uma extração temporária só do texto servível.
-func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform) (root string, cleanup func(), reason string) {
+func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform, st *progress.Step) (root string, cleanup func(), reason string) {
 	cleanup = func() {}
 	configured := ""
 	if cfg != nil {
@@ -375,7 +707,7 @@ func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform) (r
 	if isGameTreeDir(root) {
 		return root, cleanup, ""
 	}
-	dir, why := materializeTextTree(platform, root)
+	dir, why := materializeTextTree(platform, root, st)
 	if dir == "" {
 		return "", cleanup, why
 	}
@@ -384,7 +716,7 @@ func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform) (r
 
 // materializeTextTree extrai só os arquivos de texto servíveis de um
 // container/dump para um diretório temporário (leitura pura da fonte).
-func materializeTextTree(platform common.Platform, root string) (string, string) {
+func materializeTextTree(platform common.Platform, root string, st *progress.Step) (string, string) {
 	ix, err := populate.BuildIndex(platform, []string{root}, []string{root})
 	if err != nil {
 		return "", fmt.Sprintf("sem índice de textos: %v", err)
@@ -396,11 +728,18 @@ func materializeTextTree(platform common.Platform, root string) (string, string)
 	}
 	keys := ix.Keys()
 	sort.Strings(keys)
-	written := 0
+	servable := make([]string, 0, len(keys))
 	for _, rel := range keys {
 		if !IsServableRel(rel) || strings.HasSuffix(strings.ToLower(rel), ".dds.phyre") {
 			continue
 		}
+		servable = append(servable, rel)
+	}
+	if st != nil {
+		st.SetTotal(len(servable))
+	}
+	written := 0
+	for _, rel := range servable {
 		ref, ok := ix.Lookup(rel)
 		if !ok {
 			continue
@@ -417,6 +756,9 @@ func materializeTextTree(platform common.Platform, root string) (string, string)
 			continue
 		}
 		written++
+		if st != nil {
+			st.Step(rel)
+		}
 	}
 	if written == 0 {
 		_ = os.RemoveAll(dir)
@@ -446,8 +788,11 @@ func stampMultiScopeKeys(c dto.Collection, version common.GameVersion, platform 
 }
 
 // writeMultiExportArtifact grava UMA Collection no formato pedido e devolve o
-// caminho. platform é a plataforma real do escopo (ou "multi").
-func (s *MetadataService) writeMultiExportArtifact(format, platform string, qualifiers []string, coll dto.Collection, opts formatters.Options) (string, error) {
+// caminho. platform é a plataforma real do escopo (ou "multi" no metadata/
+// hook); namePlatform é o token do NOME (versões/plataformas selecionadas, ex.
+// "steam-ps3") — nunca o literal "multi". opts.DisableDedup é preservado (o
+// caller decide pelo request).
+func (s *MetadataService) writeMultiExportArtifact(format, platform, namePlatform, subdir, base string, qualifiers []string, coll dto.Collection, opts formatters.Options) (string, error) {
 	if len(coll) == 0 {
 		return "", fmt.Errorf("coleção vazia")
 	}
@@ -461,12 +806,13 @@ func (s *MetadataService) writeMultiExportArtifact(format, platform string, qual
 	}
 	opts.Platform = platform
 	return formatters.ExportText(formatters.ExportTextRequest{
-		Root: root,
+		Root:   root,
+		Subdir: subdir,
 		Name: formatters.ArtifactNameSpec{
-			Base:       "text",
+			Base:       base,
 			LangSuffix: langSuffix,
 			Qualifiers: qualifiers,
-			Platform:   platform,
+			Platform:   namePlatform,
 		},
 		Format:     format,
 		Collection: coll,
@@ -482,11 +828,22 @@ type multiDedupeStats struct {
 	Divergences int
 }
 
+// multiDedupeDetail carrega os detalhes (só gravados no log em modo verbose).
+type multiDedupeDetail struct {
+	Divergences []textkey.IdentityDivergence `json:"divergences,omitempty"`
+}
+
+// multiExportDivergenceLog é uma divergência tagueada com o kind de origem.
+type multiExportDivergenceLog struct {
+	Kind string `json:"kind"`
+	textkey.IdentityDivergence
+}
+
 // dedupeMergedCollection aplica o PlatformDedupe (modo common quando common é
 // true) por (title, version, locale) e remonta a Collection: linhas portáveis
 // viram UMA row com platform common; específicas, ContentOnly e divergências
-// mantêm a plataforma real.
-func dedupeMergedCollection(c dto.Collection, platforms []common.Platform, metaByPath map[string]dto.Metadata, commonMode bool) (dto.Collection, multiDedupeStats, []string, error) {
+// mantêm a plataforma real. tick (opcional) é chamado por row processada.
+func dedupeMergedCollection(c dto.Collection, platforms []common.Platform, metaByPath map[string]dto.Metadata, commonMode bool, tick func()) (dto.Collection, multiDedupeStats, multiDedupeDetail, []string, error) {
 	var st multiDedupeStats
 	var warnings []string
 	names := make([]string, 0, len(platforms))
@@ -494,7 +851,7 @@ func dedupeMergedCollection(c dto.Collection, platforms []common.Platform, metaB
 		names = append(names, p.String())
 	}
 	if len(names) == 0 {
-		return c, st, warnings, nil
+		return c, st, multiDedupeDetail{}, warnings, nil
 	}
 
 	type scope struct{ title, version, locale string }
@@ -504,6 +861,9 @@ func dedupeMergedCollection(c dto.Collection, platforms []common.Platform, metaB
 	alwaysKeep := map[string]bool{}
 	for _, ek := range c.SortedKeys() {
 		for _, row := range c[ek].Rows {
+			if tick != nil {
+				tick()
+			}
 			k, kerr := textkey.Parse(strings.TrimSpace(row.Key))
 			if kerr != nil {
 				continue
@@ -537,11 +897,13 @@ func dedupeMergedCollection(c dto.Collection, platforms []common.Platform, metaB
 
 	commonRows := map[string]dto.TextRow{}
 	specificKeys := map[string]bool{}
+	detail := multiDedupeDetail{}
 	for _, d := range groups {
 		result := d.Result()
 		st.Common += len(result.Common)
 		st.ContentOnly += len(result.ContentOnly)
 		st.Divergences += len(result.Divergences)
+		detail.Divergences = append(detail.Divergences, result.Divergences...)
 		for _, cm := range result.Common {
 			id := cm.Key
 			id.Platform = ""
@@ -570,11 +932,13 @@ func dedupeMergedCollection(c dto.Collection, platforms []common.Platform, metaB
 		if kerr != nil {
 			return
 		}
-		ek := kind + "|" + k.Path
+		ek := kind + "|" + k.Version + "|" + k.Part + "|" + k.Path
 		entry := out[ek]
 		if entry.Metadata.Key == "" {
 			meta := metaByPath[k.Path]
-			meta.Key = k.Path
+			if meta.Key == "" {
+				meta.Key = k.Path
+			}
 			entry.Metadata = meta
 		}
 		entry.Metadata.RowCount = len(entry.Rows) + 1
@@ -601,7 +965,7 @@ func dedupeMergedCollection(c dto.Collection, platforms []common.Platform, metaB
 			return textkey.Compare(ka, kb) < 0
 		})
 	}
-	return out, st, warnings, nil
+	return out, st, detail, warnings, nil
 }
 
 // rowPlatform devolve a plataforma da chave gtk1 da row ("" se ilegível).
@@ -611,33 +975,6 @@ func rowPlatform(row dto.TextRow) string {
 		return ""
 	}
 	return k.Platform
-}
-
-// mergedScopeProblem valida que a mesma identidade (path/raw/order/locale/
-// variant) não mistura jogo/versão/part no artefato unido: multi-plataforma é
-// o único eixo permitido no merge.
-func mergedScopeProblem(c dto.Collection) error {
-	type id struct {
-		path, raw, locale, variant string
-		order                      uint64
-	}
-	seen := map[id]string{}
-	for _, ek := range c.SortedKeys() {
-		for _, row := range c[ek].Rows {
-			k, err := textkey.Parse(strings.TrimSpace(row.Key))
-			if err != nil {
-				continue
-			}
-			key := id{path: k.Path, raw: k.Raw, locale: k.Locale, variant: k.Variant, order: k.Order}
-			scope := strings.Join([]string{k.Title, k.Version, k.Part}, "|")
-			if prev, ok := seen[key]; ok && prev != scope {
-				return fmt.Errorf(
-					"escopos incompatíveis no artefato multi: %s mistura %s e %s", k.Path, prev, scope)
-			}
-			seen[key] = scope
-		}
-	}
-	return nil
 }
 
 // collectionRows conta as rows de uma Collection.

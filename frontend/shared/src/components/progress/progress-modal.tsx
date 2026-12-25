@@ -19,6 +19,14 @@ import { Progress } from '../ui/progress';
 import { ProgressBatchResult } from './progress-batch-result';
 import { ProgressStepRow } from './progress-step-row';
 
+// Eventos Wails chegam a todas as janelas: batches destinados a uma janela
+// filha (ex.: multi-export) são renderizados lá dentro; abrir o modal na
+// janela principal o deixaria escondido atrás da janela modal filha.
+function isChildWindowBatch(data: unknown): boolean {
+  const batch = data as ProgressBatch | null;
+  return Boolean(batch?.window);
+}
+
 /**
  * O modal de progresso: escuta os eventos do wails (ProgressStart abre,
  * ProgressUpdate ticka, ProgressEnd congela no resultado) e renderiza o
@@ -30,13 +38,17 @@ export function ProgressModal() {
   // Fechamento é do usuário: a caixa fica aberta no estado de resultado
   // até o Fechar (ou o clique fora, liberado só quando concluído).
   const [dismissed, setDismissed] = useState(false);
-
   useWailsEvent('ProgressStart', (data) => {
+    if (isChildWindowBatch(data)) return;
     setDismissed(false);
     progressStarted(data as ProgressBatch);
   });
-  useWailsEvent('ProgressUpdate', (data) => progressUpdated(data as ProgressBatch));
-  useWailsEvent('ProgressEnd', (data) => progressEnded(data as ProgressBatch));
+  useWailsEvent('ProgressUpdate', (data) => {
+    if (!isChildWindowBatch(data)) progressUpdated(data as ProgressBatch);
+  });
+  useWailsEvent('ProgressEnd', (data) => {
+    if (!isChildWindowBatch(data)) progressEnded(data as ProgressBatch);
+  });
 
   // Batch novo (start) reseta o fechado; store limpa quando fecha.
   useEffect(() => {

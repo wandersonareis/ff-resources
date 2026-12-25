@@ -34,12 +34,12 @@ func ReadMacroDictionaryContainers(version common.GameVersion) (map[string]*Macr
 // ReadMacroDictionaryContainersFrom é ReadMacroDictionaryContainers lendo da
 // árvore indicada. SourceData entrega o macrodic pristine de data/ (coluna
 // Original); o chamador NÃO deve publicar no datastore.
-func ReadMacroDictionaryContainersFrom(version common.GameVersion, src common.FileSource) (map[string]*MacroDictionaryBinaryFile, error) {
+func ReadMacroDictionaryContainersFrom(version common.GameVersion, src common.FileSource, langs ...string) (map[string]*MacroDictionaryBinaryFile, error) {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("charset maps not loaded: %w", err)
 	}
 	result := make(map[string]*MacroDictionaryBinaryFile)
-	for _, loc := range DefaultFirstLocalizations() {
+	for _, loc := range common.FilterLocalizationCodes(DefaultFirstLocalizations(), langs) {
 		path := filepath.Join(common.GetLocalizationRootForVersion(version, loc), "menu", "macrodic.dcp")
 		accessor, err := common.NewFileAccessorFrom(path, src)
 		if err != nil {

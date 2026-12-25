@@ -109,20 +109,21 @@ func Load(l Layout) (*LockitFile, error) {
 // LoadFrom é Load lendo os binários da árvore indicada. SourceData entrega o
 // lockit pristine de data/ (coluna Original); o resultado NÃO é registrado
 // no DataStore.
-func LoadFrom(l Layout, src common.FileSource) (*LockitFile, error) {
+func LoadFrom(l Layout, src common.FileSource, selectedLangs ...string) (*LockitFile, error) {
 	if len(l.Languages) == 0 {
 		l.Languages = common.SupportedLanguageCodes()
 	}
 	if err := ffxencoding.PrepareVersionCharsets(common.CharsetVersion(l.Version)); err != nil {
 		return nil, fmt.Errorf("lockit %s: preparar charsets: %w", l.Stem, err)
 	}
+	languages := common.FilterLocalizationCodes(l.Languages, selectedLangs)
 
-	rawByLang := make(map[string][][]byte, len(l.Languages))
+	rawByLang := make(map[string][][]byte, len(languages))
 	var langs []string
 	n := -1
 	terminated := true
 
-	for _, lang := range l.Languages {
+	for _, lang := range languages {
 		data, err := readFile(l.RelPath(lang), src)
 		if err != nil {
 			if os.IsNotExist(err) {

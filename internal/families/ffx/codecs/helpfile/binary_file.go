@@ -389,9 +389,9 @@ func ReadHelpFileFrom(version common.GameVersion, localization, name string, src
 // ReadHelpPanelFrom monta o painel completo (todas as localizações com
 // arquivo) lendo da árvore indicada, SEM registrar no store. É o caminho do
 // ORIGINAL: ReadHelpPanelFrom(version, name, common.SourceData).
-func ReadHelpPanelFrom(version common.GameVersion, name string, src common.FileSource) *HelpKeyedStringFile {
+func ReadHelpPanelFrom(version common.GameVersion, name string, src common.FileSource, langs ...string) *HelpKeyedStringFile {
 	panel := NewHelpKeyedStringFile(name)
-	for _, loc := range sortedSupportedLocalizations() {
+	for _, loc := range common.FilterLocalizationCodes(sortedSupportedLocalizations(), langs) {
 		f, err := ReadHelpFileFrom(version, loc, name, src)
 		if err != nil {
 			continue

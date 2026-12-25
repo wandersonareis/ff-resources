@@ -1,5 +1,82 @@
 # Não lançado
 
+## FF13/FFX — Log por ação do appmenu (export multi em .log separado)
+
+- **Serviço reutilizável**: `internal/shared/logging.ActionLogService` abre um
+  arquivo `.log` próprio por ação (ex.: `export-multi`) em `logs/`, separado do
+  log de sessão do app, no mesmo formato JSON Lines do app (eventos
+  `action.summary`/`action.details`, com os campos base de sessão/app).
+- **Export multi**: passou a usar o serviço nos dois apps. O resumo é gravado
+  sempre; os detalhes completos (arquivos, divergências, warnings) só em
+  `VERBOSE_MODE=1`, mantendo o modo normal leve. Preparado para as demais
+  funções do appmenu adotarem o mesmo log separado.
+
+## FF13/FFX — Export multi-escopo mais rápido (plataforma-major, cache e filtro na leitura)
+
+- **FFX — plataforma-major e materialização única**: o export multi agora
+  prepara cada plataforma uma vez (um `populate.BuildIndex` + extração para o
+  temp tree) e lê todas as versões selecionadas daquela plataforma antes de
+  passar para a próxima. Antes o mesmo container era reindexado/reextraído uma
+  vez por versão (4× por plataforma com todas as versões). O progresso ganhou o
+  passo `Preparando <plataforma>` e a ordem dos passos virou plataforma-major.
+- **FFX — events sem carga dupla**: o multi-export descobre os IDs de event só
+  com `Discover` (ReadDir) e lê cada event direto da fonte; não carrega mais o
+  store global inteiro só para obter a lista de IDs e reler tudo em seguida.
+  A invalidação de caches passou a ser uma vez por plataforma, não por versão.
+- **FFX/FF13 — filtro de idiomas na leitura**: `languages` agora também corta a
+  leitura dos arquivos de localização (events, help, lockit, macro, tabelas no
+  FFX; unidades do FF13), mantendo o idioma fonte/default para tamanho das rows
+  e chave gtk1. O filtro de saída do artefato continua igual.
+- **FF13 — white bins abertos por export**: novo `whitebin.ReaderCache` mantém
+  os containers abertos e lê por `ReadAt` durante o export, eliminando
+  open/close por arquivo de texto; o loop também virou plataforma-major.
+- **FF13 — leitura de idiomas sob demanda**: `pristineEntryRows` só lê o idioma
+  primário + os idiomas selecionados em `languages` (vazio = todos).
+- **FF13 — config uma vez por varredura**: `ScanDataRoots` e a resolução de
+  unidades do filelist leem o idioma fonte/default uma vez por lote (não mais
+  `appconfig.Load()` por unidade) e `config.GameRootFor` não toca mais a
+  plataforma global quando recebe uma plataforma explícita.
+
+## FF13/FFX — Exportar multi-escopo no appmenu (por kind, dedupes e idiomas)
+
+- **Tela movida para o menu nativo**: `Texto ▸ Exportar multi-escopo…` abre a
+  janela filha `/w/#multi-export` (mesmo spec e padrão do FFX). Saíram do app o
+  diálogo, o store de módulo e a entrada do dropdown Exportar do header; o
+  dropdown fica só com o export/import contextual da versão ativa.
+- **Seleção em chips**: versões do jogo (FFXIII/FFXIII-2/LRFFXIII) e
+  plataformas (Steam/PS3/Xbox 360) em chips com o mesmo azul da checkbox
+  marcada (`bg-primary` + texto de contraste); os áudios do FF13 continuam em
+  checkboxes (vazio = todos). A janela do FFX também usa os mesmos chips
+  (`ChipToggleGroup` compartilhado em `frontend/shared`). O texto explicativo do
+  topo virou um ícone de ajuda (popover) no canto superior direito.
+- **Um artefato por kind, sempre unindo a seleção**: o export multi grava um
+  arquivo por tipo de texto (`resident`, `zone`, `event`, `scenario`/`ac` no
+  FF13; `events`, `objects`, `macro_dictionary`, `help`, `lockit`, etc. no FFX)
+  com todas as versões × plataformas × áudios selecionados fundidos. Saíram
+  “Unir em um arquivo” e o dedupe de plataforma opcional.
+- **Dedupe**: o de plataforma (common para portáveis; específicas, ContentOnly e
+  divergências mantêm a plataforma real de origem) é sempre executado no
+  backend, sem controle do usuário; o de conteúdo (v2) é selecionável, **marcado
+  por padrão** (`disable_dedupe` desliga o passe v2 e o colapso `$hash` dos
+  formatters).
+- **Áudio (FF13)**: checkboxes **Inglês/Japonês** (sigla u/c/a/v resolvida por
+  part×plataforma no backend); o FFX não tem seleção de áudio.
+- **Formato e idiomas no grid**: o dropdown Formato foi para o grid; o seletor
+  de idiomas de exportação virou o `ExportLangsMenu` compartilhado
+  (`frontend/shared`) e é usado no header e no export multi. Enviar
+  `languages` filtra os idiomas de localização (vazio = todos) e o usuário pode
+  deixar todos marcados (“Todos”) ou escolher um subconjunto.
+- **Nome do artefato sem `multi`**: o token de plataforma do nome é a seleção
+  real unida por hífen (ex.: `..._part1_en_steam-ps3.json`; com todas as
+  versões/plataformas, `..._part1-part2-part3_en_steam-ps3-x360.json`), no FF13
+  e no FFX.
+- **Progresso sem modal duplicado**: a janela mostra a tela de loading com os
+  passos do progresso compartilhado (leitura por versão×plataforma, dedupe de
+  plataforma, dedupe de conteúdo e gravação por kind). Os snapshots carregam
+  `window: "multi-export"`; o `ProgressModal` da janela principal ignora
+  batches destinados a janelas filhas, evitando o modal de conclusão escondido
+  atrás da janela modal do export multi.
+
 ## FFX — Encoding CJK: repetições auditadas e slots mortos corrigidos
 
 - **Auditoria das tabelas de encoding CJK** (`scripts/cjk_encoding_audit`,

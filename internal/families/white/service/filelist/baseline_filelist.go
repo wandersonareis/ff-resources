@@ -71,16 +71,23 @@ func ResolveFilelistTextUnitBaselineVariant(part, id, variant string) (*core.Tex
 }
 
 func ResolveFilelistTextUnitFrom(part, id string, sources *core.SourceIndex, variant ...string) (*core.TextUnit, error) {
+	v := ""
+	if len(variant) > 0 {
+		v = variant[0]
+	}
+	return ResolveFilelistTextUnitFromSource(part, id, sources, v, config.DefaultLanguage())
+}
+
+// ResolveFilelistTextUnitFromSource é ResolveFilelistTextUnitFrom com o
+// idioma fonte explícito (o export multi lê a config uma vez por export, não
+// uma vez por unidade).
+func ResolveFilelistTextUnitFromSource(part, id string, sources *core.SourceIndex, variant, sourceLang string) (*core.TextUnit, error) {
 	p := parts.Get(part)
 	dir, base, err := core.UnitScope(id)
 	if err != nil {
 		return nil, err
 	}
-	v := ""
-	if len(variant) > 0 {
-		v = variant[0]
-	}
-	src := sources.UnitsOfVariant(id, v)
+	src := sources.UnitsOfVariant(id, variant)
 	if len(src) == 0 {
 		return nil, fmt.Errorf("filelist: unidade %s não encontrada", id)
 	}
@@ -92,5 +99,5 @@ func ResolveFilelistTextUnitFrom(part, id string, sources *core.SourceIndex, var
 			Source:    s,
 		}
 	}
-	return core.BuildResolvedUnit(id, dir, base, files, p)
+	return core.BuildResolvedUnitSource(id, dir, base, files, p, sourceLang)
 }

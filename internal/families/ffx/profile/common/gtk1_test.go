@@ -90,3 +90,32 @@ func TestTextKeyTitleCoversExpansions(t *testing.T) {
 		}
 	}
 }
+
+// Chunks diferentes do macro compartilham Metadata.Key; o gtk1 precisa do
+// chunk no path para rows com mesmo Index/Name de chunks distintos não
+// colidirem como divergência espúria.
+func TestTextRowKeyOfMacroDistinguishesChunks(t *testing.T) {
+	withPlatform(t, PlatformSteam)
+	row := dto.TextRow{Index: 0, Name: "name", Text: map[string]string{"us": "Same"}}
+	chunk := func(n int) dto.FileEntry {
+		return dto.FileEntry{Metadata: dto.Metadata{
+			Key: "ffx/menu/macrodic.dcp",
+			ID:  dto.MacroChunkID(n),
+		}}
+	}
+
+	a, err := TextRowKeyOf(GameVersionFFX, chunk(0), row, "us")
+	if err != nil {
+		t.Fatalf("chunk_00: %v", err)
+	}
+	b, err := TextRowKeyOf(GameVersionFFX, chunk(1), row, "us")
+	if err != nil {
+		t.Fatalf("chunk_01: %v", err)
+	}
+	if a.Path != "ffx/menu/macrodic.dcp#chunk_00" || b.Path != "ffx/menu/macrodic.dcp#chunk_01" {
+		t.Fatalf("path sem chunk: %q / %q", a.Path, b.Path)
+	}
+	if a.String() == b.String() {
+		t.Fatalf("chunks diferentes colidiram na mesma chave: %q", a.String())
+	}
+}

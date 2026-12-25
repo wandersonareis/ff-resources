@@ -297,9 +297,11 @@ func GameRootFor(part, platform string) string {
 	if err != nil || cfg == nil {
 		return ""
 	}
-	p := Platform().String()
+	p := ""
 	if strings.TrimSpace(platform) != "" {
 		p = common.ParsePlatform(platform).String()
+	} else {
+		p = Platform().String()
 	}
 	return cfg.RootFor(NormalizePart(part), p)
 }

@@ -146,11 +146,11 @@ func ReadLocalizedStringFiles(path string, version common.GameVersion) []*Locali
 // no slot editável (caso nagi0000: us=361, jp em mods=363). Idiomas além do
 // comprimento do `us` são truncados aqui; sem arquivo `us` na fonte, vale
 // o máximo entre os presentes (comportamento anterior).
-func ReadLocalizedStringFilesFrom(path string, version common.GameVersion, src common.FileSource) []*LocalizedFieldStringObject {
+func ReadLocalizedStringFilesFrom(path string, version common.GameVersion, src common.FileSource, langs ...string) []*LocalizedFieldStringObject {
 	byLang := make(map[string][]*FieldString)
 	usCount := -1
 	maxCount := 0
-	for _, key := range SortedSupportedLocalizations() {
+	for _, key := range common.FilterLocalizationCodes(SortedSupportedLocalizations(), langs) {
 		fullPath := filepath.Join(common.GetLocalizationRootForVersion(version, key), path)
 		localizedStrings := ReadStringFileFrom(fullPath, key, version, src)
 		if localizedStrings == nil {
@@ -198,12 +198,12 @@ func EventRelPath(eventId string) (string, error) {
 
 // ReadLocalizedEventStringsFrom lê as strings do evento direto da árvore
 // indicada, sem tocar no store global.
-func ReadLocalizedEventStringsFrom(eventId string, version common.GameVersion, src common.FileSource) ([]*LocalizedFieldStringObject, error) {
+func ReadLocalizedEventStringsFrom(eventId string, version common.GameVersion, src common.FileSource, langs ...string) ([]*LocalizedFieldStringObject, error) {
 	relPath, err := EventRelPath(eventId)
 	if err != nil {
 		return nil, err
 	}
-	localizedStrings := ReadLocalizedStringFilesFrom(relPath, version, src)
+	localizedStrings := ReadLocalizedStringFilesFrom(relPath, version, src, langs...)
 	if localizedStrings == nil {
 		return nil, fmt.Errorf("failed to read localized strings for event %s", eventId)
 	}

@@ -73,3 +73,4 @@ apps/*/frontend/bindings/
 
 # Config local do FF13: criado com placeholders pelo app/testes, nunca versionado.
 ff13.config.json
+graphify-out/

@@ -51,6 +51,21 @@ function ImageImportWindowContent() {
   );
 }
 
+/** O corpo do export multi-escopo só carrega quando esta janela abre. */
+const LazyMultiExportWindowContent = lazy(() =>
+  import('@/components/appmenu/multi-export-window').then((module) => ({
+    default: module.MultiExportWindowContent,
+  })),
+);
+
+function MultiExportWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyMultiExportWindowContent />
+    </Suspense>
+  );
+}
+
 /** O corpo do popular dados só carrega quando esta janela abre. */
 const LazyPopulateWindowContent = lazy(() =>
   import('@/components/window/populate-window').then((module) => ({
@@ -110,6 +125,7 @@ const WINDOWS: Record<
   populate: { title: 'Popular dados', Content: PopulateWindowContent },
   'image-extract': { title: 'Extrair imagens', Content: ImageExtractWindowContent },
   'image-import': { title: 'Importar imagens', Content: ImageImportWindowContent },
+  'multi-export': { title: 'Exportar multi-escopo', Content: MultiExportWindowContent },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,

@@ -29,11 +29,40 @@ type Emitter struct {
 	warn func(string)
 	// emit é a seam de publicação (tests capturam sem wails).
 	emit func(event string, snap BatchSnapshot)
+	// targetWindow restringe a publicação à janela filha (ex.: "multi-export");
+	// vazio = broadcast global (AppShell/ProgressModal).
+	targetWindow string
 }
 
 // NewEmitter cria a ponte. warn pode ser nil (Issues sem toast).
 func NewEmitter(warn func(string)) *Emitter {
 	return &Emitter{warn: warn, emit: emitWails}
+}
+
+// WithWindow devolve uma cópia do emitter cujos snapshots carregam o nome da
+// janela filha dona do batch (ex.: "multi-export"). O Wails entrega eventos
+// customizados a todas as webviews (WebviewWindow.EmitEvent só carimba o
+// Sender), então o destino vai no próprio snapshot para o ProgressModal da
+// janela principal ignorar batches de janelas filhas.
+func (e *Emitter) WithWindow(name string) *Emitter {
+	if e == nil {
+		return nil
+	}
+	cp := *e
+	cp.targetWindow = name
+	return &cp
+}
+
+func (e *Emitter) publish(event string, snap BatchSnapshot) {
+	if e.targetWindow != "" {
+		if app := application.Get(); app != nil {
+			if w, ok := app.Window.GetByName(e.targetWindow); ok {
+				w.EmitEvent(event, snap)
+				return
+			}
+		}
+	}
+	e.emit(event, snap)
 }
 
 func emitWails(event string, snap BatchSnapshot) {
@@ -54,7 +83,7 @@ func (e *Emitter) NewBatch(title string) *Batch {
 		return nil
 	}
 	b := &Batch{em: e, title: title, started: true}
-	b.em.emit("ProgressStart", b.snapshotLocked())
+	b.em.publish("ProgressStart", b.snapshotLocked())
 	return b
 }
 
@@ -137,7 +166,7 @@ func (b *Batch) StepsWithTotals(specs ...StepSpec) []*Step {
 			event = "ProgressStart"
 			b.started = true
 		}
-		b.em.emit(event, b.snapshotLocked())
+		b.em.publish(event, b.snapshotLocked())
 	}
 	return out
 }
@@ -184,7 +213,7 @@ func (b *Batch) End() {
 		return
 	}
 	b.ended = true
-	b.em.emit("ProgressEnd", b.snapshotLocked())
+	b.em.publish("ProgressEnd", b.snapshotLocked())
 }
 
 // currentLocked devolve o índice da ação corrente: o último step que saiu
@@ -223,6 +252,7 @@ func (b *Batch) snapshotLocked() BatchSnapshot {
 		IssueCount:  issues,
 		Written:     b.written,
 		Destination: b.destination,
+		Window:      b.em.targetWindow,
 	}
 }
 
@@ -234,7 +264,7 @@ func (b *Batch) publishLocked(force bool) {
 		return
 	}
 	b.lastHit = now
-	b.em.emit("ProgressUpdate", b.snapshotLocked())
+	b.em.publish("ProgressUpdate", b.snapshotLocked())
 }
 
 // Step é o canal (Reporter) de UMA ação do batch. nil-receiver-safe: sem

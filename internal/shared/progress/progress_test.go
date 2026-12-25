@@ -39,6 +39,30 @@ func (c *captured) last() BatchSnapshot {
 	return c.snaps[len(c.snaps)-1]
 }
 
+// WithWindow devolve uma cópia que tenta a janela alvo e cai no emit normal
+// quando a janela não existe (testes/CLI/sem app Wails).
+func TestEmitterWithWindowFallsBackToEmit(t *testing.T) {
+	em, cap := newTestEmitter(nil)
+	scoped := em.WithWindow("multi-export")
+	if scoped == em {
+		t.Fatal("WithWindow deveria devolver uma cópia")
+	}
+	batch := scoped.NewBatch("Escopo")
+	batch.End()
+	if cap.count("ProgressStart") != 1 || cap.count("ProgressEnd") != 1 {
+		t.Fatalf("eventos = %v, quer start/end no fallback", cap.events)
+	}
+	if got := cap.last().Window; got != "multi-export" {
+		t.Fatalf("Window do snapshot = %q, quer multi-export", got)
+	}
+	// Batch normal (janela principal) não carrega destino.
+	em2, cap2 := newTestEmitter(nil)
+	em2.NewBatch("Main").End()
+	if got := cap2.last().Window; got != "" {
+		t.Fatalf("Window do batch principal = %q, quer vazio", got)
+	}
+}
+
 // O padrão é INDETERMINADO: NewBatch publica ProgressStart sem steps (o
 // modal abre com barra indeterminada) e End encerra; só quem declara
 // Steps/StepsWithTotals sai disso e publica os passos.

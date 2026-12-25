@@ -256,8 +256,8 @@ func (s *MetadataService) originalMacroEntry(id string, version common.GameVersi
 // macroEntryFrom monta a entrada de um chunk do dicionário lendo da fonte
 // indicada, SEM cache — é o caminho do .vbf, onde o binário vem do overlay
 // e varia a cada escopo (o cache é só do pristine de data/).
-func (s *MetadataService) macroEntryFrom(id string, version common.GameVersion, src common.FileSource) (dto.FileEntry, bool, error) {
-	c, err := builders.BuildMacroDTOFromSource(version, src, nil)
+func (s *MetadataService) macroEntryFrom(id string, version common.GameVersion, src common.FileSource, langs ...string) (dto.FileEntry, bool, error) {
+	c, err := builders.BuildMacroDTOFromSource(version, src, nil, langs...)
 	if err != nil {
 		return dto.FileEntry{}, false, err
 	}
@@ -268,13 +268,13 @@ func (s *MetadataService) macroEntryFrom(id string, version common.GameVersion, 
 // loadOriginalFrom monta a entrada pristine da FONTE dada para o kind,
 // sem registrar nada em store nenhum (os stores continuam refletindo a
 // visão traduzida/normal). originalSource = coluna Original de data/.
-func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameVersion, src common.FileSource) (dto.FileEntry, bool, error) {
+func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameVersion, src common.FileSource, langs ...string) (dto.FileEntry, bool, error) {
 	if kind == KindMacro {
-		return s.macroEntryFrom(id, version, src)
+		return s.macroEntryFrom(id, version, src, langs...)
 	}
 	switch kind {
 	case KindEvents:
-		strs, err := event.ReadLocalizedEventStringsFrom(id, version, src)
+		strs, err := event.ReadLocalizedEventStringsFrom(id, version, src, langs...)
 		if err != nil {
 			return dto.FileEntry{}, false, err
 		}
@@ -317,7 +317,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 			if l.ID() != id {
 				continue
 			}
-			f, err := lockit.LoadFrom(l, src)
+			f, err := lockit.LoadFrom(l, src, langs...)
 			if err != nil {
 				return dto.FileEntry{}, false, fmt.Errorf("lockit %s: %w", id, err)
 			}
@@ -334,7 +334,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 		return dto.FileEntry{}, false, nil
 
 	case KindHelp:
-		panel := helpfile.ReadHelpPanelFrom(version, id, src)
+		panel := helpfile.ReadHelpPanelFrom(version, id, src, langs...)
 		if panel == nil {
 			return dto.FileEntry{}, false, nil
 		}
@@ -345,7 +345,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 		return entry, true, nil
 
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
-		strs, err := eventtable.ReadLocalizedStringsFrom(kind, id, version, src)
+		strs, err := eventtable.ReadLocalizedStringsFrom(kind, id, version, src, langs...)
 		if err != nil {
 			return dto.FileEntry{}, false, err
 		}

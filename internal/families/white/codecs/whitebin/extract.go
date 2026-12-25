@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"ffresources/internal/families/white/codecs/filelist"
 )
@@ -123,12 +124,6 @@ func ExtractFile(whiteBinPath, outDir, virtualPath string, coll *filelist.Collec
 // filelist, todas as ocorrências são lidas na ordem da coleção e a ÚLTIMA
 // vence (é o mesmo arquivo que o ExtractFile deixaria no disco).
 func ExtractBytes(whiteBinPath, virtualPath string, coll *filelist.Collection) ([]byte, error) {
-	vpath := normalizePath(virtualPath)
-	refs := coll.FindByPath(vpath)
-	if len(refs) == 0 {
-		return nil, fmt.Errorf("arquivo não encontrado no filelist: %s", vpath)
-	}
-
 	f, err := os.Open(whiteBinPath)
 	if err != nil {
 		return nil, err
@@ -139,7 +134,93 @@ func ExtractBytes(whiteBinPath, virtualPath string, coll *filelist.Collection) (
 	if err != nil {
 		return nil, err
 	}
-	binSize := info.Size()
+	return extractBytesFrom(f, info.Size(), virtualPath, coll)
+}
+
+// ReaderCache mantém os white bins abertos durante uma operação (ex.: export
+// multi) e lê por ReadAt, sem abrir/fechar o arquivo a cada arquivo de texto.
+// É seguro para uso concorrente: o mapa é protegido por mutex e ReadAt pode
+// ser chamado por várias goroutines no mesmo *os.File.
+type ReaderCache struct {
+	mu    sync.Mutex
+	files map[string]cachedWhiteBin
+}
+
+type cachedWhiteBin struct {
+	f    *os.File
+	size int64
+}
+
+// NewReaderCache cria um cache vazio de white bins.
+func NewReaderCache() *ReaderCache {
+	return &ReaderCache{files: map[string]cachedWhiteBin{}}
+}
+
+// Close fecha todos os white bins abertos pelo cache.
+func (c *ReaderCache) Close() error {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	files := c.files
+	c.files = map[string]cachedWhiteBin{}
+	c.mu.Unlock()
+	var firstErr error
+	for _, e := range files {
+		if err := e.f.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	return firstErr
+}
+
+func (c *ReaderCache) open(path string) (*os.File, int64, error) {
+	key := filepath.Clean(path)
+	c.mu.Lock()
+	if e, ok := c.files[key]; ok {
+		c.mu.Unlock()
+		return e.f, e.size, nil
+	}
+	c.mu.Unlock()
+
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		_ = f.Close()
+		return nil, 0, err
+	}
+	c.mu.Lock()
+	if e, ok := c.files[key]; ok {
+		c.mu.Unlock()
+		_ = f.Close()
+		return e.f, e.size, nil
+	}
+	c.files[key] = cachedWhiteBin{f: f, size: info.Size()}
+	c.mu.Unlock()
+	return f, info.Size(), nil
+}
+
+// ExtractBytes é ExtractBytes usando o arquivo já aberto no cache.
+func (c *ReaderCache) ExtractBytes(whiteBinPath, virtualPath string, coll *filelist.Collection) ([]byte, error) {
+	if c == nil {
+		return ExtractBytes(whiteBinPath, virtualPath, coll)
+	}
+	f, size, err := c.open(whiteBinPath)
+	if err != nil {
+		return nil, err
+	}
+	return extractBytesFrom(f, size, virtualPath, coll)
+}
+
+func extractBytesFrom(f *os.File, binSize int64, virtualPath string, coll *filelist.Collection) ([]byte, error) {
+	vpath := normalizePath(virtualPath)
+	refs := coll.FindByPath(vpath)
+	if len(refs) == 0 {
+		return nil, fmt.Errorf("arquivo não encontrado no filelist: %s", vpath)
+	}
 
 	var out []byte
 	for _, ref := range refs {

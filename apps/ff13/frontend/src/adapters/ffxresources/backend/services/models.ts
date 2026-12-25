@@ -36,18 +36,21 @@ export interface TextSearchResult {
 /**
  * Seleção do export multi-escopo. Campos vazios = todos os disponíveis:
  * `parts` vazio = part1..part3; `platforms` vazio = as configuradas;
- * `variants` vazio = as siglas de áudio de cada part.
+ * `audio_langs` vazio = todos os áudios de cada part.
+ *
+ * Sempre gera um artefato por kind com todas as versões/plataformas/áudios
+ * selecionados fundidos; `audio_langs` é semântico ("en"/"ja"), nunca a sigla
+ * interna da part. `languages` filtra os idiomas de localização (vazio =
+ * todos); `disable_dedupe` desliga o dedupe de conteúdo (default ligado).
  */
 export interface MultiExportRequest {
   parts?: string[];
   platforms?: string[];
-  variants?: string[];
+  audio_langs?: string[];
+  languages?: string[];
+  disable_dedupe?: boolean;
   /** json (default) | strings | csv | xlsx | po. */
   format?: string;
-  /** Junta tudo num artefato só em vez de um por escopo. */
-  merge?: boolean;
-  /** Só com merge: reduz linhas portáveis à plataforma comum. */
-  dedupe_platforms?: boolean;
 }
 
 /** Desfecho de UMA combinação part×plataforma×variante. */

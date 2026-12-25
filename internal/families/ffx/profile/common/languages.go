@@ -1,6 +1,9 @@
 package common
 
-import "sort"
+import (
+	"sort"
+	"strings"
+)
 
 var (
 	SupportedLanguages = map[string]string{
@@ -63,4 +66,30 @@ func LanguageCodeToCharset(languageCode string) string {
 func IsSupportedLanguage(languageCode string) bool {
 	_, ok := SupportedLanguages[languageCode]
 	return ok
+}
+
+// FilterLocalizationCodes devolve o subconjunto de all (na ordem de all)
+// selecionado por selected, sempre mantendo DefaultLocalization quando ela
+// existe em all. selected vazio = todos. É o filtro de LEITURA do export
+// multi: o idioma fonte continua sendo lido para dar o tamanho das rows e a
+// chave gtk1; o filtro de saída do artefato continua sendo Options.Languages.
+func FilterLocalizationCodes(all, selected []string) []string {
+	if len(selected) == 0 {
+		return all
+	}
+	want := make(map[string]bool, len(selected)+1)
+	for _, raw := range selected {
+		code := strings.ToLower(strings.TrimSpace(raw))
+		if code != "" {
+			want[code] = true
+		}
+	}
+	want[DefaultLocalization] = true
+	out := make([]string, 0, len(want))
+	for _, code := range all {
+		if want[code] {
+			out = append(out, code)
+		}
+	}
+	return out
 }

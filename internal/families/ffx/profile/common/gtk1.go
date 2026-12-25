@@ -39,6 +39,22 @@ func TextRowKey(version GameVersion) formatters.RowKeyFunc {
 	}
 }
 
+// TextRowKeyPath devolve o path da chave gtk1 para a metadata de uma entrada:
+// a Metadata.Key canônica (sem o segmento de variante) ou o ID quando a key
+// falta. Para macro, a Key é compartilhada por todos os chunks (a identidade
+// é o ID chunk_NN), então o chunk entra no path (#chunk_NN) para rows de
+// chunks diferentes com o mesmo Index não colidirem no dedupe de plataforma.
+func TextRowKeyPath(meta dto.Metadata) string {
+	path, _, _ := dto.VariantOfKey(strings.TrimSpace(meta.Key))
+	if path == "" {
+		path = strings.TrimSpace(meta.ID)
+	}
+	if _, ok := dto.ChunkIndexFromID(meta.ID); ok {
+		path = path + "#" + meta.ID
+	}
+	return path
+}
+
 // TextRowKeyOf monta e valida a chave gtk1 de uma row do FFX:
 //
 //	title    = TextKeyTitle (árvore base: ffx/ffx2)
@@ -70,6 +86,7 @@ func TextRowKeyOf(version GameVersion, entry dto.FileEntry, row dto.TextRow, loc
 	if path == "" {
 		path = strings.TrimSpace(entry.Metadata.ID)
 	}
+	path = TextRowKeyPath(entry.Metadata)
 	order := row.Index
 	if order < 0 {
 		order = 0

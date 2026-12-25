@@ -5,7 +5,6 @@ import type * as dto from '@ff-resources/ui/dto';
 import { Events } from '@wailsio/runtime';
 import { ChevronDown, Download, FileUp, FolderInput, ListChecks, Upload } from 'lucide-react';
 import { lazy, Suspense, useCallback, useState } from 'react';
-import { ExportMultiMenuItem } from '@/components/header/export-multi-menu-item';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -261,7 +260,6 @@ export function ExportImportControls({ version }: { version: GameVersionId }) {
             Exportar
             <span className="ml-auto pl-3 text-xs opacity-60">todos os tipos</span>
           </DropdownMenuItem>
-          <ExportMultiMenuItem />
           <DropdownMenuSeparator />
           <DropdownMenuLabel className="text-muted-foreground">Escopo</DropdownMenuLabel>
           {servedKinds.map((kind) => (

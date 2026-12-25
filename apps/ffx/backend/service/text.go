@@ -36,10 +36,11 @@ func (s *TextService) ExportEntry(kind, id string, version common.GameVersion, l
 	return s.meta.ExportEntry(kind, version, id, langs)
 }
 
-// ExportMultiText exporta a seleção multi de versões×plataformas do FFX:
-// merge=false grava um artefato por escopo; merge=true une tudo (e, com
-// DedupePlatforms, reduz as linhas portáveis à plataforma common). Devolve o
-// resumo com os arquivos gravados em mods/exports e as contagens por escopo.
+// ExportMultiText exporta a seleção multi de versões×plataformas do FFX: as
+// plataformas selecionadas sempre saem fundidas no mesmo artefato, com dedupe
+// de plataforma (linhas portáveis viram common); merge=false grava um artefato
+// por versão e merge=true une tudo num só. Devolve o resumo com os arquivos
+// gravados em mods/exports e as contagens por escopo.
 func (s *TextService) ExportMultiText(req services.MultiExportRequest) (services.MultiExportResult, error) {
 	if s.meta == nil {
 		return services.MultiExportResult{}, fmt.Errorf("metadata service not initialized")

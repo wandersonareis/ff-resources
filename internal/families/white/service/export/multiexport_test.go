@@ -1,8 +1,10 @@
 package export
 
-// Testes do export multi: escopo por plataforma, merge com common, ContentOnly
-// (order diferente), divergência de hash, combinação inexistente e escopos
-// incompatíveis. Tudo em raiz temporária; nenhum mod real é tocado.
+// Testes do export multi: um artefato por kind com todas as versões ×
+// plataformas × idiomas de áudio selecionados, dedupe de plataforma (common/
+// specific), ContentOnly (order diferente), divergência de hash, combinação
+// inexistente e nomes com versões/plataformas reais (sem "multi"). Tudo em
+// raiz temporária; nenhum mod real é tocado.
 
 import (
 	"encoding/json"
@@ -12,10 +14,10 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/shared/hash"
 	"ffresources/internal/shared/textkey"
 )
 
@@ -94,44 +96,145 @@ func artifactPlatforms(t *testing.T, path string) map[string]int {
 	return out
 }
 
-// 1 part × 2 plataformas × 1 variante, merge=false: 2 artefatos, cada um com a
-// plataforma REAL do escopo (nunca a ativa carimbada).
-func TestExportMultiPerScope(t *testing.T) {
+func artifactParts(t *testing.T, path string) map[string]int {
+	t.Helper()
+	c := readMultiArtifact(t, path)
+	out := map[string]int{}
+	for _, entry := range c {
+		for _, row := range entry.Rows {
+			k, err := textkey.Parse(strings.TrimSpace(row.Key))
+			if err != nil {
+				t.Fatalf("chave não gtk1 em %s: %v", filepath.Base(path), err)
+			}
+			out[k.Part]++
+		}
+	}
+	return out
+}
+
+func artifactVariants(t *testing.T, path string) map[string]int {
+	t.Helper()
+	c := readMultiArtifact(t, path)
+	out := map[string]int{}
+	for _, entry := range c {
+		for _, row := range entry.Rows {
+			k, err := textkey.Parse(strings.TrimSpace(row.Key))
+			if err != nil {
+				t.Fatalf("chave não gtk1 em %s: %v", filepath.Base(path), err)
+			}
+			out[k.Variant]++
+		}
+	}
+	return out
+}
+
+// Um artefato por kind com as plataformas selecionadas fundidas e o dedupe de
+// plataforma sempre aplicado: comuns viram common; exclusivas mantêm a
+// plataforma real; nome traz versão/plataformas reais e o base do kind.
+func TestExportMultiPlatformsMerged(t *testing.T) {
 	root := setupMultiExport(t)
 	const unitID = "txtres/resident/book/txtres"
-	writeMultiUnit(t, root, "win32", "part1", unitID, []string{"id1", "id2"}, []string{"Hello", "World"})
-	writeMultiUnit(t, root, "ps3", "part1", unitID, []string{"id1", "id2"}, []string{"Hello", "World"})
+	writeMultiUnit(t, root, "win32", "part1", unitID, []string{"id1", "id2", "id4"}, []string{"Hello", "World", "Só Steam"})
+	writeMultiUnit(t, root, "ps3", "part1", unitID, []string{"id1", "id2", "id3"}, []string{"Hello", "World", "Só PS3"})
 
 	svc := ExportService{}
 	res, err := svc.ExportMultiText(MultiExportRequest{
-		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, Variants: []string{"u"},
+		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, AudioLangs: []string{"en"},
+	})
+	if err != nil {
+		t.Fatalf("ExportMultiText: %v", err)
+	}
+	if len(res.Files) != 1 {
+		t.Fatalf("arquivos = %v, quer 1 artefato (kind resident)", res.Files)
+	}
+	base := filepath.Base(res.Files[0])
+	if !strings.HasPrefix(base, "resident_all_localizations_") || !strings.Contains(base, "_part1_en_steam-ps3.") || strings.Contains(base, "_multi.") {
+		t.Fatalf("nome do artefato = %s, quer base resident + _part1_en_steam-ps3, sem multi", base)
+	}
+	if got := artifactPlatform(t, res.Files[0]); got != "multi" {
+		t.Fatalf("metadata.platform = %q, quer multi", got)
+	}
+	if res.Common != 2 || res.Specific != 2 {
+		t.Fatalf("common=%d specific=%d, quer 2/2: %+v", res.Common, res.Specific, res)
+	}
+	seen := artifactPlatforms(t, res.Files[0])
+	if seen["common"] != 2 || seen["steam"] != 1 || seen["ps3"] != 1 {
+		t.Fatalf("plataformas = %v, quer common=2 steam=1 ps3=1", seen)
+	}
+}
+
+// Inglês/Japonês são semânticos: a sigla real é resolvida por part
+// (part1 u/c, part3 steam a/v) e o nome usa en/ja, nunca a sigla.
+func TestExportMultiAudioLanguages(t *testing.T) {
+	root := setupMultiExport(t)
+	const part1Unit = "txtres/resident/book/txtres"
+	const part3Unit = "txtres/resident/book/txtres"
+	writeMultiUnit(t, root, "win32", "part1", part1Unit, []string{"id1"}, []string{"Hello"})
+	writeMultiUnit(t, root, "win32", "part3", part3Unit, []string{"id1"}, []string{"Hello"})
+
+	svc := ExportService{}
+	res, err := svc.ExportMultiText(MultiExportRequest{
+		Parts:      []string{"part1", "part3"},
+		Platforms:  []string{"win32"},
+		AudioLangs: []string{"en", "ja"},
+	})
+	if err != nil {
+		t.Fatalf("ExportMultiText: %v", err)
+	}
+	if len(res.Files) != 1 {
+		t.Fatalf("arquivos = %v, quer 1", res.Files)
+	}
+	base := filepath.Base(res.Files[0])
+	if !strings.Contains(base, "_part1-part3_en-ja_steam.") {
+		t.Fatalf("nome = %s, quer token semântico en-ja", base)
+	}
+	variants := artifactVariants(t, res.Files[0])
+	// part1: u/c; part3 steam: a/v.
+	for _, want := range []string{"u", "c", "a", "v"} {
+		if variants[want] == 0 {
+			t.Fatalf("variantes no artefato = %v, quer %q presente", variants, want)
+		}
+	}
+}
+
+// Kinds diferentes geram artefatos separados, cada um com toda a seleção.
+func TestExportMultiSeparatedByKind(t *testing.T) {
+	root := setupMultiExport(t)
+	const residentUnit = "txtres/resident/book/txtres"
+	const eventUnit = "txtres/event/ev_aaea_010/txtres"
+	writeMultiUnit(t, root, "win32", "part1", residentUnit, []string{"id1"}, []string{"Resident"})
+	writeMultiUnit(t, root, "win32", "part1", eventUnit, []string{"id1"}, []string{"Event"})
+
+	svc := ExportService{}
+	res, err := svc.ExportMultiText(MultiExportRequest{
+		Parts: []string{"part1"}, Platforms: []string{"win32"}, AudioLangs: []string{"en"},
 	})
 	if err != nil {
 		t.Fatalf("ExportMultiText: %v", err)
 	}
 	if len(res.Files) != 2 {
-		t.Fatalf("arquivos = %v, quer 2", res.Files)
+		t.Fatalf("arquivos = %v, quer 2 (resident e event)", res.Files)
 	}
+	names := map[string]bool{}
 	for _, file := range res.Files {
-		seen := artifactPlatforms(t, file)
-		switch {
-		case strings.Contains(filepath.Base(file), "_steam."):
-			if seen["steam"] == 0 || seen["ps3"] != 0 {
-				t.Fatalf("%s: plataformas %v, quer só steam", filepath.Base(file), seen)
-			}
-			if got := artifactPlatform(t, file); got != "steam" {
-				t.Fatalf("metadata.platform = %q, quer steam", got)
-			}
-		case strings.Contains(filepath.Base(file), "_ps3."):
-			if seen["ps3"] == 0 || seen["steam"] != 0 {
-				t.Fatalf("%s: plataformas %v, quer só ps3", filepath.Base(file), seen)
-			}
+		names[filepath.Base(file)] = true
+	}
+	hasResident, hasEvent := false, false
+	for name := range names {
+		if strings.HasPrefix(name, "resident_all_localizations_") && strings.Contains(name, "_part1_en_steam.") {
+			hasResident = true
 		}
+		if strings.HasPrefix(name, "event_all_localizations_") && strings.Contains(name, "_part1_en_steam.") {
+			hasEvent = true
+		}
+	}
+	if !hasResident || !hasEvent {
+		t.Fatalf("nomes = %v, quer resident_* e event_*", names)
 	}
 }
 
-// merge=true + dedupePlatforms: linhas idênticas viram common; a exclusiva de
-// uma plataforma mantém a plataforma real; metadata.platform é multi.
+// Comuns viram common; a exclusiva de uma plataforma mantém a plataforma
+// real; metadata.platform é multi.
 func TestExportMultiMergeCommon(t *testing.T) {
 	root := setupMultiExport(t)
 	const unitID = "txtres/resident/book/txtres"
@@ -140,14 +243,16 @@ func TestExportMultiMergeCommon(t *testing.T) {
 
 	svc := ExportService{}
 	res, err := svc.ExportMultiText(MultiExportRequest{
-		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, Variants: []string{"u"},
-		Merge: true, DedupePlatforms: true,
+		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, AudioLangs: []string{"en"},
 	})
 	if err != nil {
 		t.Fatalf("ExportMultiText: %v", err)
 	}
 	if len(res.Files) != 1 {
 		t.Fatalf("arquivos = %v, quer 1", res.Files)
+	}
+	if base := filepath.Base(res.Files[0]); !strings.Contains(base, "_part1_en_steam-ps3.") || strings.Contains(base, "_multi.") {
+		t.Fatalf("nome do artefato = %s, quer _part1_en_steam-ps3 e sem multi", base)
 	}
 	if res.Common == 0 {
 		t.Fatalf("nenhuma linha common: %+v", res)
@@ -176,8 +281,7 @@ func TestExportMultiContentOnly(t *testing.T) {
 
 	svc := ExportService{}
 	res, err := svc.ExportMultiText(MultiExportRequest{
-		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, Variants: []string{"u"},
-		Merge: true, DedupePlatforms: true,
+		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, AudioLangs: []string{"en"},
 	})
 	if err != nil {
 		t.Fatalf("ExportMultiText: %v", err)
@@ -203,8 +307,7 @@ func TestExportMultiDivergence(t *testing.T) {
 
 	svc := ExportService{}
 	res, err := svc.ExportMultiText(MultiExportRequest{
-		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, Variants: []string{"u"},
-		Merge: true, DedupePlatforms: true,
+		Parts: []string{"part1"}, Platforms: []string{"win32", "ps3"}, AudioLangs: []string{"en"},
 	})
 	if err != nil {
 		t.Fatalf("ExportMultiText: %v", err)
@@ -226,7 +329,7 @@ func TestExportMultiMissingScope(t *testing.T) {
 
 	svc := ExportService{}
 	res, err := svc.ExportMultiText(MultiExportRequest{
-		Parts: []string{"part1"}, Platforms: []string{"win32", "x360"}, Variants: []string{"u"},
+		Parts: []string{"part1"}, Platforms: []string{"win32", "x360"}, AudioLangs: []string{"en"},
 	})
 	if err != nil {
 		t.Fatalf("x360 ausente não pode ser erro fatal com win32 válido: %v", err)
@@ -246,34 +349,164 @@ func TestExportMultiMissingScope(t *testing.T) {
 
 	// Sem nenhuma combinação válida: erro.
 	if _, err := svc.ExportMultiText(MultiExportRequest{
-		Parts: []string{"part1"}, Platforms: []string{"x360"}, Variants: []string{"u"},
+		Parts: []string{"part1"}, Platforms: []string{"x360"}, AudioLangs: []string{"en"},
 	}); err == nil {
 		t.Fatal("nenhuma combinação válida deveria ser erro")
 	}
 }
 
-// Escopos incompatíveis (mesmo path/raw/order/locale em parts diferentes) no
-// merge: erro.
-func TestMergedScopeProblem(t *testing.T) {
-	base := textkey.Key{
-		Title: "ff13", Version: "hd", Part: "part1", Locale: "us", Path: "txtres/x",
-		Order: 0, Raw: "id1", Platform: "steam", XXH64: hash.Sum64Hex("Hello"),
+// Dedupe de conteúdo controlável: marcado (default) colapsa o texto repetido
+// em "$hash" no .strings; desmarcado (DisableDedupe) grava os dois literais.
+func TestExportMultiContentDedupeToggle(t *testing.T) {
+	root := setupMultiExport(t)
+	const unitID = "txtres/resident/book/txtres"
+	const phrase = "A long repeated sentence for dedup testing"
+	writeMultiUnit(t, root, "win32", "part1", unitID,
+		[]string{"id1", "id2"}, []string{phrase, phrase})
+
+	svc := ExportService{}
+	run := func(disable bool) string {
+		t.Helper()
+		res, err := svc.ExportMultiText(MultiExportRequest{
+			Parts:         []string{"part1"},
+			Platforms:     []string{"win32"},
+			AudioLangs:    []string{"en"},
+			DisableDedupe: disable,
+			Format:        "strings",
+		})
+		if err != nil {
+			t.Fatalf("ExportMultiText (disable=%v): %v", disable, err)
+		}
+		if len(res.Files) != 1 {
+			t.Fatalf("arquivos = %v, quer 1", res.Files)
+		}
+		raw, rerr := os.ReadFile(res.Files[0])
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		return string(raw)
 	}
-	other := base
-	other.Part = "part2"
-	c := dto.Collection{
-		"a": {Rows: []dto.TextRow{{Key: base.String()}}},
-		"b": {Rows: []dto.TextRow{{Key: other.String()}}},
+
+	enabled := run(false)
+	disabled := run(true)
+	if got := strings.Count(enabled, phrase); got != 1 {
+		t.Fatalf("dedupe ligado: texto literal aparece %d vez(es), quer 1\n%s", got, enabled)
 	}
-	if err := mergedScopeProblem(c); err == nil {
-		t.Fatal("parts diferentes no mesmo escopo deveriam ser erro")
+	if got := strings.Count(disabled, phrase); got != 2 {
+		t.Fatalf("dedupe desligado: texto literal aparece %d vez(es), quer 2\n%s", got, disabled)
 	}
-	// Mesmo jogo/versão/part: ok.
-	c2 := dto.Collection{
-		"a": {Rows: []dto.TextRow{{Key: base.String()}}},
-		"b": {Rows: []dto.TextRow{{Key: strings.Replace(base.String(), "steam", "ps3", 1)}}},
+}
+
+// Filtro de idiomas: a seleção (Languages) corta as referências extras no
+// artefato; vazio = todos os idiomas da row.
+func TestExportMultiLanguagesFilter(t *testing.T) {
+	root := setupMultiExport(t)
+	const unitID = "txtres/resident/book/txtres"
+	sub := common.DataSubdir(common.ParsePlatform("win32"))
+	ids := []string{"id1"}
+	servicetest.WriteFile(t, filepath.Join(root, "data", sub, "part1", unitID+"_us.ztr"),
+		testZtrBlob(t, ids, []string{"Hello"}))
+	servicetest.WriteFile(t, filepath.Join(root, "data", sub, "part1", unitID+"_fr.ztr"),
+		testZtrBlob(t, ids, []string{"Bonjour"}))
+
+	svc := ExportService{}
+	run := func(langs []string) string {
+		t.Helper()
+		res, err := svc.ExportMultiText(MultiExportRequest{
+			Parts:      []string{"part1"},
+			Platforms:  []string{"win32"},
+			AudioLangs: []string{"en"},
+			Languages:  langs,
+		})
+		if err != nil {
+			t.Fatalf("ExportMultiText (langs=%v): %v", langs, err)
+		}
+		raw, rerr := os.ReadFile(res.Files[0])
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		return string(raw)
 	}
-	if err := mergedScopeProblem(c2); err != nil {
-		t.Fatalf("multi-plataforma do mesmo escopo não é incompatível: %v", err)
+
+	if all := run(nil); !strings.Contains(all, "Bonjour") {
+		t.Fatalf("sem filtro deveria incluir a referência fr:\n%s", all)
+	}
+	if usOnly := run([]string{"us"}); strings.Contains(usOnly, "Bonjour") {
+		t.Fatalf("Languages=[us] não pode incluir a referência fr:\n%s", usOnly)
+	}
+}
+
+// Todas as versões × todas as plataformas: um artefato por kind com tudo no
+// conteúdo (part/plataforma distintos na chave gtk1) e no nome (versões e
+// plataformas selecionadas, sem o token "multi").
+func TestExportMultiAllVersionsPlatforms(t *testing.T) {
+	root := setupMultiExport(t)
+	const unitID = "txtres/resident/book/txtres"
+	for _, part := range []string{"part1", "part2", "part3"} {
+		for _, platform := range []string{"win32", "ps3", "x360"} {
+			writeMultiUnit(t, root, platform, part, unitID, []string{"id1"}, []string{"Hello"})
+		}
+	}
+
+	svc := ExportService{}
+	res, err := svc.ExportMultiText(MultiExportRequest{
+		Parts:      []string{"part1", "part2", "part3"},
+		Platforms:  []string{"win32", "ps3", "x360"},
+		AudioLangs: []string{"en"},
+	})
+	if err != nil {
+		t.Fatalf("ExportMultiText: %v", err)
+	}
+	if len(res.Files) != 1 {
+		t.Fatalf("arquivos = %v, quer 1", res.Files)
+	}
+	base := filepath.Base(res.Files[0])
+	if !strings.HasPrefix(base, "resident_all_localizations_") ||
+		!strings.Contains(base, "_part1-part2-part3_en_steam-ps3-x360.") || strings.Contains(base, "_multi.") {
+		t.Fatalf("nome do artefato = %s, quer versões e plataformas selecionadas, sem multi", base)
+	}
+	if res.Common != 3 {
+		t.Fatalf("common = %d, quer 3 (uma por part): %+v", res.Common, res)
+	}
+	parts := artifactParts(t, res.Files[0])
+	// O part3 usa a no Steam e u no console: o inglês vira uma linha common
+	// no console + uma específica do Steam (o gtk1 carrega a variante bruta).
+	if parts["part1"] != 1 || parts["part2"] != 1 || parts["part3"] != 2 {
+		t.Fatalf("parts no artefato = %v, quer part1=1 part2=1 part3=2", parts)
+	}
+	if seen := artifactPlatforms(t, res.Files[0]); seen["common"] != 3 {
+		t.Fatalf("plataformas = %v, quer common=3", seen)
+	}
+	// Ordem plataforma-major: todas as parts de uma plataforma antes de
+	// passar para a próxima.
+	wantScopes := []string{
+		"part1/steam", "part2/steam", "part3/steam",
+		"part1/ps3", "part2/ps3", "part3/ps3",
+		"part1/x360", "part2/x360", "part3/x360",
+	}
+	if len(res.Scopes) != len(wantScopes) {
+		t.Fatalf("scopes = %+v, quer %d", res.Scopes, len(wantScopes))
+	}
+	for i, want := range wantScopes {
+		got := res.Scopes[i].Part + "/" + res.Scopes[i].Platform
+		if got != want {
+			t.Fatalf("scope[%d] = %s, quer %s (ordem plataforma-major)", i, got, want)
+		}
+	}
+}
+
+// multiLocalizationSet: vazio = todos; seleção = só os pedidos + o primário.
+func TestMultiLocalizationSet(t *testing.T) {
+	unit := &core.TextUnit{Files: map[string]string{"us": "a_us.ztr", "fr": "a_fr.ztr", "jp": "a_jp.ztr"}}
+	if got := multiLocalizationSet(unit, "us", nil); len(got) != 3 {
+		t.Fatalf("sem seleção deveria ler todos: %v", got)
+	}
+	onlyUS := multiLocalizationSet(unit, "us", []string{"us"})
+	if !onlyUS["us"] || onlyUS["fr"] || onlyUS["jp"] {
+		t.Fatalf("seleção us: %v", onlyUS)
+	}
+	onlyFR := multiLocalizationSet(unit, "us", []string{"fr"})
+	if !onlyFR["us"] || !onlyFR["fr"] || onlyFR["jp"] {
+		t.Fatalf("seleção fr deveria manter us + fr: %v", onlyFR)
 	}
 }

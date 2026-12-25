@@ -37,6 +37,10 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	for _, p := range menuParts {
 		c.addTextExportMenu(p.id, exportMenu)
 	}
+	// Exportar multi-escopo: janela filha (/w/#multi-export) com a seleção de
+	// versões do jogo × plataformas × variantes; independe da aba visível.
+	textoMenu.Add("Exportar multi-escopo…").
+		OnClick(func(*application.Context) { c.onExportMulti() })
 	importMenu := textoMenu.AddSubmenu("Importar")
 	for _, p := range menuParts {
 		c.addTextImportMenu(p.id, importMenu)
