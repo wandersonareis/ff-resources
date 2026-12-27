@@ -2,17 +2,9 @@ package common
 
 import (
 	"os"
-	"path/filepath"
 
 	"ffresources/internal/shared/logging"
 )
-
-func GetExecDir() string {
-	exePath, _ := os.Executable()
-	currentDirectory := filepath.Dir(exePath)
-
-	return currentDirectory
-}
 
 func SetVerboseMode(enabled bool) {
 	if enabled {

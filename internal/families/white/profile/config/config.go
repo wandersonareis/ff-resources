@@ -81,16 +81,31 @@ func rawRoot(kind string) (string, error) {
 		root = strings.TrimSpace(os.Getenv("FF_RESOURCES_MODS"))
 	}
 	if root == "" {
-		exe, err := os.Executable()
+		data, err := defaultDataDir()
 		if err != nil {
 			return "", fmt.Errorf("localizando o executável: %w", err)
 		}
-		root = filepath.Join(filepath.Dir(exe), "data")
+		root = data
 		if kind == "mods" {
 			root = filepath.Join(root, "mods")
 		}
 	}
 	return root, nil
+}
+
+// defaultDataDir devolve a raiz base de dados (sem subpasta de plataforma)
+// quando FF_RESOURCES_DATA/FF_RESOURCES_MODS não está definido: no Linux é a
+// pasta gravável do usuário (o diretório do AppImage/.deb é read-only); nas
+// demais plataformas, `<pasta do executável>/data`.
+func defaultDataDir() (string, error) {
+	if base := userDataBase(); base != "" {
+		return filepath.Join(base, "data"), nil
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(exe), "data"), nil
 }
 
 // DataRoot devolve a raiz de dados do FF13. Steam mantém o layout histórico
@@ -128,11 +143,11 @@ func isDataPlatformSubdir(dir string) bool {
 func dataBaseFor(platform common.Platform) string {
 	base := strings.TrimSpace(os.Getenv("FF_RESOURCES_DATA"))
 	if base == "" {
-		exe, err := os.Executable()
+		data, err := defaultDataDir()
 		if err != nil {
 			return ""
 		}
-		base = filepath.Join(filepath.Dir(exe), "data")
+		base = data
 	}
 	base = filepath.Clean(base)
 	sub := common.DataSubdir(platform)
@@ -240,11 +255,11 @@ func PlatformPartRoot(platform, kind, part string, disc ...string) string {
 		dir = strings.TrimSpace(os.Getenv("FF_RESOURCES_MODS"))
 	}
 	if dir == "" {
-		exe, err := os.Executable()
+		data, err := defaultDataDir()
 		if err != nil {
 			return ""
 		}
-		dir = filepath.Join(filepath.Dir(exe), "data")
+		dir = data
 		if kind == "mods" {
 			dir = filepath.Join(dir, "mods")
 		}

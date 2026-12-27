@@ -95,6 +95,12 @@ func ResolvePath() string {
 	if p := findUp(FileName, "."); p != "" {
 		return p
 	}
+	if base := platformBaseDir(); base != "" {
+		candidate := filepath.Join(base, FileName)
+		if st, err := os.Stat(candidate); err == nil && !st.IsDir() {
+			return candidate
+		}
+	}
 	if exe, err := os.Executable(); err == nil {
 		if p := findUp(FileName, filepath.Dir(exe)); p != "" {
 			return p
@@ -128,7 +134,11 @@ func findUp(name, start string) string {
 func Load() (*Config, string, error) {
 	path := ResolvePath()
 	if path == "" {
-		path = filepath.Join(".", FileName)
+		if base := platformBaseDir(); base != "" {
+			path = filepath.Join(base, FileName)
+		} else {
+			path = filepath.Join(".", FileName)
+		}
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -178,8 +188,12 @@ func Load() (*Config, string, error) {
 	return cfg, path, nil
 }
 
-// execDir devolve a pasta do executável — a raiz do layout de dados.
+// execDir devolve a raiz do layout de dados: no Linux usa a pasta do usuário
+// (o diretório do executável costuma ser read-only em AppImage/.deb).
 func execDir() string {
+	if base := platformDataBaseDir(); base != "" {
+		return base
+	}
 	exe, err := os.Executable()
 	if err != nil {
 		return ""

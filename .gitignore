@@ -32,8 +32,13 @@ frontend/coverage/
 package-lock.json
 npm-debug.log*
 
+# Artefatos do create:appimage (cópias do binário/ícone e cache do linuxdeploy)
+apps/*/build/linux/appimage/*
+!apps/*/build/linux/appimage/build.sh
+# .desktop gerado pelo generate:dotdesktop (wails3) a cada build
+apps/*/build/linux/*.desktop
+
 # Task (Wails v3) e artefatos diversos
-.task/
 .task/
 coverage/
 logs/

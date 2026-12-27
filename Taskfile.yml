@@ -201,6 +201,64 @@ tasks:
     cmds:
       - task: build:launcher
 
+  # Linux (Docker): binarios ELF em apps/<app>/bin/<nome> (spira/pulse/launcher).
+  # O Taskfile linux do app escolhe build:docker fora do Linux; no Linux com
+  # compilador nativo ainda pode rodar nativo, mas o caminho suportado aqui e
+  # a imagem wails-cross (task --dir apps/<app> setup:docker).
+  build:linux:ffx:
+    desc: "build Linux do FFX via Docker (saida: apps/ffx/bin/spira)"
+    run: once
+    cmds:
+      - task --dir apps/ffx linux:build
+
+  build:linux:ff13:
+    desc: "build Linux do FF13 via Docker (saida: apps/ff13/bin/pulse)"
+    run: once
+    cmds:
+      - task --dir apps/ff13 linux:build
+
+  build:linux:launcher:
+    desc: "build Linux do launcher via Docker (saida: apps/launcher/bin/launcher)"
+    run: once
+    cmds:
+      - task --dir apps/launcher linux:build
+
+  build:linux:
+    desc: "build dos tres apps para Linux (Docker; saida em apps/<app>/bin/)"
+    run: once
+    cmds:
+      - task: build:linux:ffx
+      - task: build:linux:ff13
+      - task: build:linux:launcher
+
+  # Pacotes Linux: .deb dos tres apps + AppImage so do FFX e FF13 (o launcher
+  # nao gera AppImage). Saidas em apps/<app>/bin/.
+  package:linux:ffx:
+    desc: "build Linux + .deb + AppImage do FFX (apps/ffx/bin/)"
+    run: once
+    cmds:
+      - task --dir apps/ffx linux:package:deb:appimage
+
+  package:linux:ff13:
+    desc: "build Linux + .deb + AppImage do FF13 (apps/ff13/bin/)"
+    run: once
+    cmds:
+      - task --dir apps/ff13 linux:package:deb:appimage
+
+  package:linux:launcher:
+    desc: "build Linux + .deb do launcher (sem AppImage; apps/launcher/bin/)"
+    run: once
+    cmds:
+      - task --dir apps/launcher linux:create:deb
+
+  package:linux:
+    desc: "build Linux + .deb dos tres apps + AppImage de FFX e FF13"
+    run: once
+    cmds:
+      - task: package:linux:ffx
+      - task: package:linux:ff13
+      - task: package:linux:launcher
+
   # Server mode (HTTP, sem GUI): binarios apps/<app>/bin/<app>-server.exe.
   # `build:server` gera o binario de producao (-tags server,production);
   # `run:server` ja faz o build DEV=true como dependencia e sobe o server.

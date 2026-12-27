@@ -1,6 +1,28 @@
 # Não lançado
 
-## FF13/FFX — Log por ação do appmenu (export multi em .log separado)
+## Build e pacotes Linux (Docker) - .deb e AppImage
+
+- **Build Linux via Docker nos três apps**: `task build:linux` gera
+  `apps/ffx/bin/spira`, `apps/ff13/bin/pulse` e `apps/launcher/bin/launcher`
+  usando a imagem `wails-cross` (`golang:1.27-trixie` + `wails3` + `file` +
+  `dpkg-dev`), montando a raiz do monorepo em `/app` e compilando em
+  `/app/apps/<app>`.
+- **`task package:linux`**: além dos três ELFs, gera `.deb` dos três apps
+  (`spira.deb`, `pulse.deb`, `launcher.deb` com `.desktop`, ícone e
+  `/usr/local/bin/<app>` em 0755) e AppImage só de FFX/FF13
+  (`spira-x86_64.AppImage`, `pulse-x86_64.AppImage`); o launcher não gera
+  AppImage. O launcher ganhou `build/linux/manifest.json` (sem `.exe`, apps
+  resolvidos no PATH) e o `.deb` o instala em `/usr/local/bin/manifest.json`.
+- **Dados graváveis no Linux**: com o executável read-only (`.deb`/AppImage),
+  o FFX usa `~/.local/share/ff-resources/ffx`, o FF13 usa
+  `~/.local/share/ff-resources/ff13/data` e config
+  `~/.config/ff-resources/ff13` (respeitando `XDG_DATA_HOME`/
+  `XDG_CONFIG_HOME`). Windows permanece portátil, sem instalador.
+- **Launcher em Linux**: `appExePath` procura o executável ao lado, no mesmo
+  diretório e no `PATH` (`exec.LookPath`), encontrando `spira`/`pulse`
+  instalados pelos pacotes `.deb`.
+
+## FF13/FFX - Log por ação do appmenu (export multi em .log separado)
 
 - **Serviço reutilizável**: `internal/shared/logging.ActionLogService` abre um
   arquivo `.log` próprio por ação (ex.: `export-multi`) em `logs/`, separado do

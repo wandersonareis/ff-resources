@@ -254,15 +254,27 @@ func findApp(appID string) (*launcher.AppEntry, error) {
 	return nil, fmt.Errorf("app %q não está no manifest.json", appID)
 }
 
-// appExePath resolve o executável do app e valida que ele existe.
+// appExePath resolve o executável do app e valida que ele existe. No layout
+// portátil/Windows o caminho é relativo à pasta do launcher (ffx/spira.exe);
+// no Linux instalado por .deb os apps ficam no PATH (/usr/local/bin/spira).
 func appExePath(entry *launcher.AppEntry) (string, error) {
 	dir, err := exeDir()
 	if err != nil {
 		return "", fmt.Errorf("não foi possível localizar o launcher: %w", err)
 	}
 	path := filepath.Join(dir, filepath.FromSlash(entry.Exe))
-	if _, err := os.Stat(path); err != nil {
-		return "", fmt.Errorf("%s não está instalado (%s)", entry.Title, entry.Exe)
+	if _, err := os.Stat(path); err == nil {
+		return path, nil
 	}
-	return path, nil
+	if base := filepath.Base(filepath.FromSlash(entry.Exe)); base != "" && base != "." && base != string(filepath.Separator) {
+		// No .deb os apps ficam no mesmo diretório do launcher (/usr/local/bin).
+		beside := filepath.Join(dir, base)
+		if _, err := os.Stat(beside); err == nil {
+			return beside, nil
+		}
+		if found, err := exec.LookPath(base); err == nil {
+			return found, nil
+		}
+	}
+	return "", fmt.Errorf("%s não está instalado (%s)", entry.Title, entry.Exe)
 }

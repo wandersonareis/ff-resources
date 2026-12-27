@@ -3,26 +3,28 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "scratch.exe"
+name: "spira"
 arch: ${GOARCH}
 platform: "linux"
-version: "0.1.0"
+version: "1.2.0"
 section: "default"
 priority: "extra"
-maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "A scratch application"
-vendor: "My Company"
-homepage: "https://wails.io"
+maintainer: "FF Resources"
+description: "FFX resource editor"
+vendor: "FF Resources"
+homepage: "https://github.com/ff-resources"
 license: "MIT"
 release: "1"
 
 contents:
-  - src: "./bin/scratch.exe"
-    dst: "/usr/local/bin/scratch.exe"
+  - src: "./bin/spira"
+    dst: "/usr/local/bin/spira"
+    file_info:
+      mode: 0755
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/scratch.exe.png"
-  - src: "./build/linux/scratch.exe.desktop"
-    dst: "/usr/share/applications/scratch.exe.desktop"
+    dst: "/usr/share/icons/hicolor/128x128/apps/spira.png"
+  - src: "./build/linux/spira.desktop"
+    dst: "/usr/share/applications/spira.desktop"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:

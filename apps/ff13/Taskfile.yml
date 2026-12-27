@@ -12,9 +12,9 @@ vars:
   # Versões injetadas por -ldflags no build de release: o train (raiz) é o
   # que o updater compara com a tag; o app é o que a UI exibe.
   RELEASE_VERSION:
-    sh: go run ../../scripts/readversion ../../VERSION
+    sh: 'GOOS= GOARCH= CGO_ENABLED=0 go run ../../scripts/readversion ../../VERSION'
   APP_VERSION:
-    sh: go run ../../scripts/readversion VERSION
+    sh: 'GOOS= GOARCH= CGO_ENABLED=0 go run ../../scripts/readversion VERSION'
 
 includes:
   common: ./build/Taskfile.yml

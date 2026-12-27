@@ -1,0 +1,31 @@
+{
+  "apps": [
+    {
+      "id": "ffx",
+      "instance_id": "com.ffresources.ffx",
+      "title": "FFX Series",
+      "subtitle": "FINAL FANTASY X · X-2 HD Remaster",
+      "exe": "ffx/spira",
+      "cover": "covers/ffx-series.webp",
+      "profiles": [
+        { "id": "ffx", "display": "FFX" },
+        { "id": "ffx2", "display": "FFX-2" },
+        { "id": "eternalcalm", "display": "Eternal Calm" },
+        { "id": "lastmiss", "display": "Last Mission" }
+      ]
+    },
+    {
+      "id": "ff13",
+      "instance_id": "com.ffresources.ff13",
+      "title": "FFXIII Series",
+      "subtitle": "FINAL FANTASY XIII Trilogy",
+      "exe": "ff13/pulse",
+      "cover": "covers/ff13-series.webp",
+      "profiles": [
+        { "id": "part1", "display": "FINAL FANTASY XIII" },
+        { "id": "part2", "display": "FINAL FANTASY XIII-2" },
+        { "id": "part3", "display": "LRFFXIII" }
+      ]
+    }
+  ]
+}

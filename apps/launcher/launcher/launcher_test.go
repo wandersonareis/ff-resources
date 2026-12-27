@@ -3,6 +3,8 @@ package launcher
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 
 	"ffresources/internal/shared/apppresence"
@@ -51,6 +53,29 @@ func TestManifestRaizValido(t *testing.T) {
 			continue
 		}
 		t.Errorf("app desconhecido no manifest: %q", app.ID)
+	}
+}
+
+// TestManifestLinuxValido valida o manifest instalado pelo .deb do launcher
+// (build/linux/manifest.json): mesma lista do manifest da raiz, só sem o
+// sufixo .exe nos caminhos dos apps (os binários Linux são spira/pulse).
+func TestManifestLinuxValido(t *testing.T) {
+	root, err := LoadManifest(filepath.Join("..", "..", "..", "manifest.json"))
+	if err != nil {
+		t.Fatalf("LoadManifest raiz: %v", err)
+	}
+	linux, err := LoadManifest(filepath.Join("..", "build", "linux", "manifest.json"))
+	if err != nil {
+		t.Fatalf("LoadManifest Linux: %v", err)
+	}
+	if len(linux.Apps) != len(root.Apps) {
+		t.Fatalf("manifest Linux tem %d apps, raiz tem %d", len(linux.Apps), len(root.Apps))
+	}
+	for i, want := range root.Apps {
+		want.Exe = strings.TrimSuffix(want.Exe, ".exe")
+		if !reflect.DeepEqual(linux.Apps[i], want) {
+			t.Errorf("app %q divergente no manifest Linux: %+v, esperava %+v", want.ID, linux.Apps[i], want)
+		}
 	}
 }
 

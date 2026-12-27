@@ -124,6 +124,27 @@ task build:ff13 GOOS=linux
 > `task dev:launcher` mantém os cards desativados e não exige os builds dos
 > jogos: `stage:launcher:dev` copia só o manifesto e as capas.
 
+### Linux (Docker)
+
+No Windows/macOS o build Linux usa a imagem `wails-cross` (Docker Desktop).
+As saídas vão para `apps/<app>/bin/`:
+
+```powershell
+task --dir apps/ffx setup:docker   # uma vez: constrói a imagem wails-cross
+task build:linux                   # ELF dos 3 apps: spira, pulse, launcher
+task package:linux                 # + .deb dos 3 + AppImage de spira/pulse
+```
+
+- Só `spira` e `pulse` geram AppImage (`spira-x86_64.AppImage`,
+  `pulse-x86_64.AppImage`); o launcher tem apenas `.deb`.
+- No Linux o executável instalado é read-only (`.deb`/AppImage), então dados
+  e config vão para o home do usuário: FFX em
+  `~/.local/share/ff-resources/ffx`; FF13 em
+  `~/.local/share/ff-resources/ff13/data` e config em
+  `~/.config/ff-resources/ff13` (respeitando `XDG_DATA_HOME`/
+  `XDG_CONFIG_HOME`).
+- Windows continua apenas portátil (zips com `.exe`), sem instalador.
+
 ## Estrutura
 
 ```

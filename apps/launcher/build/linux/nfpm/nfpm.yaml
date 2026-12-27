@@ -3,26 +3,32 @@
 #
 # The lines below are called `modelines`. See `:help modeline`
 
-name: "scratch.exe"
+name: "launcher"
 arch: ${GOARCH}
 platform: "linux"
-version: "0.1.0"
+version: "1.2.0"
 section: "default"
 priority: "extra"
-maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
-description: "A scratch application"
-vendor: "My Company"
-homepage: "https://wails.io"
+maintainer: "FF Resources"
+description: "FF Resources launcher"
+vendor: "FF Resources"
+homepage: "https://github.com/ff-resources"
 license: "MIT"
 release: "1"
 
 contents:
-  - src: "./bin/scratch.exe"
-    dst: "/usr/local/bin/scratch.exe"
+  - src: "./bin/launcher"
+    dst: "/usr/local/bin/launcher"
+    file_info:
+      mode: 0755
   - src: "./build/appicon.png"
-    dst: "/usr/share/icons/hicolor/128x128/apps/scratch.exe.png"
-  - src: "./build/linux/scratch.exe.desktop"
-    dst: "/usr/share/applications/scratch.exe.desktop"
+    dst: "/usr/share/icons/hicolor/128x128/apps/launcher.png"
+  - src: "./build/linux/launcher.desktop"
+    dst: "/usr/share/applications/launcher.desktop"
+  # Manifest Linux (sem .exe): o launcher procura manifest.json ao lado do
+  # executável; os apps vêm dos pacotes spira/pulse (no PATH, /usr/local/bin).
+  - src: "./build/linux/manifest.json"
+    dst: "/usr/local/bin/manifest.json"
 
 # Default dependencies for the GTK4 + WebKitGTK 6.0 stack (Ubuntu 24.04+ / Debian 13+)
 depends:
@@ -49,32 +55,3 @@ scripts:
   # You can also add preremove, postremove if needed
   # preremove: "./build/linux/nfpm/scripts/preremove.sh"
   # postremove: "./build/linux/nfpm/scripts/postremove.sh"
-
-# If you build your app with -tags gtk3 (legacy WebKit2GTK 4.1 stack — supported through v3.0.x, removed in v3.1),
-# replace the depends/overrides above with these:
-#
-# depends:
-#   - libgtk-3-0
-#   - libwebkit2gtk-4.1-0
-# overrides:
-#   rpm:
-#     depends:
-#       - gtk3
-#       - webkit2gtk4.1
-#   archlinux:
-#     depends:
-#       - gtk3
-#       - webkit2gtk-4.1
-#
-# replaces:
-#   - foobar
-# provides:
-#   - bar
-# recommends:
-#   - whatever
-# suggests:
-#   - something-else
-# conflicts:
-#   - not-foo
-#   - not-bar
-# changelog: "changelog.yaml"
