@@ -9,6 +9,8 @@ package export
 
 import (
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -79,6 +81,15 @@ type MultiExportResult struct {
 	Divergences int                `json:"divergences"`
 	Skipped     int                `json:"skipped"`
 	Warnings    []string           `json:"warnings"`
+}
+
+// MultiExportPlatformStatus informa se a plataforma tem fonte de texto
+// pronta para o export multi. Platform usa a identidade do artefato
+// (steam/ps3/x360), a mesma dos chips e do request.
+type MultiExportPlatformStatus struct {
+	Platform  string `json:"platform"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 func normalizeMultiFormat(format string) (string, error) {
@@ -473,6 +484,58 @@ func multiPlatformLabel(platform string) string {
 	default:
 		return "Steam"
 	}
+}
+
+// MultiExportPlatformAvailability informa, por plataforma configurável, se
+// existe fonte de texto para o export multi. É uma checagem leve: árvore
+// data/ (da plataforma ou common) com algum arquivo em qualquer part OU
+// instalação configurada com discos reconhecíveis. Sem fonte, a UI desativa
+// o chip em vez de deixar escolher um escopo que seria pulado.
+func (s *ExportService) MultiExportPlatformAvailability() []MultiExportPlatformStatus {
+	platforms := common.ConfigurablePlatforms()
+	out := make([]MultiExportPlatformStatus, 0, len(platforms))
+	for _, platform := range platforms {
+		status := MultiExportPlatformStatus{Platform: common.ArtifactPlatform(platform)}
+		if platformHasExportData(platform) {
+			status.Available = true
+		} else {
+			status.Reason = "sem dados do jogo nesta plataforma"
+		}
+		out = append(out, status)
+	}
+	return out
+}
+
+func platformHasExportData(platform common.Platform) bool {
+	for _, part := range []string{"part1", "part2", "part3"} {
+		for _, root := range config.DataReadRootsFor(platform, part) {
+			if dirHasAnyFile(root) {
+				return true
+			}
+		}
+		if root := config.GameRootFor(part, platform.String()); root != "" &&
+			len(config.ResolveDiscosFor(part, root, platform)) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// dirHasAnyFile para na primeira entrada de arquivo (diretório inexistente ou
+// vazio devolve false).
+func dirHasAnyFile(dir string) bool {
+	found := false
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil || d == nil {
+			return nil
+		}
+		if !d.IsDir() {
+			found = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	return found
 }
 
 // ExportMultiText exporta a seleção multi. Gera UM artefato por kind; cada

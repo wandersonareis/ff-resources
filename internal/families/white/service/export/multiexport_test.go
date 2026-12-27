@@ -128,6 +128,38 @@ func artifactVariants(t *testing.T, path string) map[string]int {
 	return out
 }
 
+// TestMultiExportPlatformAvailability cobre a consulta leve que a janela
+// multi usa para desativar chips: dados em data/<plataforma>/partN tornam a
+// plataforma disponível; plataforma sem dados/instalação fica indisponível.
+func TestMultiExportPlatformAvailability(t *testing.T) {
+	root := setupMultiExport(t)
+	const unitID = "txtres/resident/book/txtres"
+	writeMultiUnit(t, root, "win32", "part1", unitID, []string{"id1"}, []string{"Hello"})
+	writeMultiUnit(t, root, "ps3", "part1", unitID, []string{"id1"}, []string{"Hello"})
+
+	svc := ExportService{}
+	got := svc.MultiExportPlatformAvailability()
+	if len(got) != 3 {
+		t.Fatalf("status = %+v, quer as 3 plataformas configuráveis", got)
+	}
+	want := map[string]bool{"steam": true, "ps3": true, "x360": false}
+	for _, st := range got {
+		exp, ok := want[st.Platform]
+		if !ok {
+			t.Fatalf("plataforma inesperada %q", st.Platform)
+		}
+		if st.Available != exp {
+			t.Errorf("status %q = %+v, quer available=%v", st.Platform, st, exp)
+		}
+		if !exp && st.Reason == "" {
+			t.Errorf("status %q indisponível sem motivo", st.Platform)
+		}
+		if exp && st.Reason != "" {
+			t.Errorf("status %q disponível com motivo %q", st.Platform, st.Reason)
+		}
+	}
+}
+
 // Um artefato por kind com as plataformas selecionadas fundidas e o dedupe de
 // plataforma sempre aplicado: comuns viram common; exclusivas mantêm a
 // plataforma real; nome traz versão/plataformas reais e o base do kind.

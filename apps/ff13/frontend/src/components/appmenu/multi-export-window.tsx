@@ -2,20 +2,26 @@
 
 import {
   ChipToggleGroup,
+  type ChipToggleOption,
   ExportLangsMenu,
   MultiExportProgressPanel,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SelectMenu,
 } from '@ff-resources/ui';
 import { getCurrentApi, hasCurrentApi } from '@ff-resources/ui/api/registry';
 import { CircleHelp, Download } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  MultiExportPlatformStatus,
   MultiExportRequest,
   MultiExportResult,
 } from '@/adapters/ffxresources/backend/services/models';
-import { ExportMultiText } from '@/adapters/ffxresources/textservice';
+import {
+  ExportMultiText,
+  MultiExportPlatformAvailability,
+} from '@/adapters/ffxresources/textservice';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,12 +50,12 @@ const AUDIO_LANGS: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'ja', label: 'Japonês' },
 ];
 
-const FORMATS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'json', label: 'JSON' },
-  { value: 'strings', label: '.strings' },
-  { value: 'csv', label: 'CSV' },
-  { value: 'xlsx', label: 'XLSX' },
-  { value: 'po', label: 'PO' },
+const FORMATS: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'json', label: 'JSON' },
+  { id: 'strings', label: '.strings' },
+  { id: 'csv', label: 'CSV' },
+  { id: 'xlsx', label: 'XLSX' },
+  { id: 'po', label: 'PO' },
 ];
 
 function toggleInSet(prev: ReadonlySet<string>, id: string): ReadonlySet<string> {
@@ -160,6 +166,9 @@ export function MultiExportWindowContent() {
   );
   // Vazio = todos os áudios de cada part (decisão do backend).
   const [audioLangs, setAudioLangs] = useState<string[]>([]);
+  const [platformAvailability, setPlatformAvailability] = useState<
+    Readonly<Record<string, { available: boolean; reason?: string }>>
+  >({});
   const [dedupeContent, setDedupeContent] = useState(true);
   const [format, setFormat] = useState('json');
   const { available: availableLangs, checked: checkedLangs, defaultLang } = useExportLangs();
@@ -169,20 +178,58 @@ export function MultiExportWindowContent() {
   const touchedSelection = useRef(false);
 
   // A janela filha não passa pelo AppShell: carrega a config/plataforma ativa
-  // do backend e aplica como seleção inicial (se o usuário ainda não mexeu).
+  // e a disponibilidade das plataformas, e aplica como seleção inicial (se o
+  // usuário ainda não mexeu). Plataforma sem jogo/dados válidos fica
+  // desativada e nunca é escolhida por padrão.
   useEffect(() => {
     let alive = true;
-    void Promise.all([loadConfigSnapshot(), ensurePlatformLoaded()]).then(() => {
-      if (!alive || touchedSelection.current) return;
+    void Promise.all([
+      loadConfigSnapshot(),
+      ensurePlatformLoaded(),
+      MultiExportPlatformAvailability().catch(() => [] as MultiExportPlatformStatus[]),
+    ]).then(([, , statuses]) => {
+      if (!alive) return;
+      const byId: Record<string, { available: boolean; reason?: string }> = {};
+      for (const status of statuses ?? []) {
+        byId[status.platform] = { available: status.available, reason: status.reason };
+      }
+      setPlatformAvailability(byId);
       const version = activeVersionId(configStore.state.gameVersion);
-      const platform = activePlatformId(platformStore.state.platform);
-      setVersions((prev) => (prev.size === 1 && prev.has(version) ? prev : new Set([version])));
-      setPlatforms((prev) => (prev.size === 1 && prev.has(platform) ? prev : new Set([platform])));
+      const activePlatform = activePlatformId(platformStore.state.platform);
+      setVersions((prev) =>
+        touchedSelection.current || (prev.size === 1 && prev.has(version))
+          ? prev
+          : new Set([version]),
+      );
+      setPlatforms((prev) => {
+        if (!touchedSelection.current) {
+          const availableIds = PLATFORMS.filter((p) => byId[p.id]?.available !== false).map(
+            (p) => p.id,
+          );
+          const chosen = availableIds.includes(activePlatform) ? activePlatform : availableIds[0];
+          return chosen ? new Set([chosen]) : new Set<string>();
+        }
+        const allowed = new Set([...prev].filter((id) => byId[id]?.available !== false));
+        return allowed.size === prev.size ? prev : allowed;
+      });
     });
     return () => {
       alive = false;
     };
   }, []);
+
+  const platformItems: ChipToggleOption[] = PLATFORMS.map((platform) => {
+    const status = platformAvailability[platform.id];
+    if (status && !status.available) {
+      return {
+        ...platform,
+        disabled: true,
+        title: status.reason || 'Sem dados do jogo nesta plataforma.',
+      };
+    }
+    return platform;
+  });
+  const hasUnavailablePlatform = platformItems.some((platform) => platform.disabled);
 
   const validation =
     versions.size === 0
@@ -271,9 +318,14 @@ export function MultiExportWindowContent() {
             <div className="col-start-2 row-start-1">
               <ChipToggleGroup
                 legend="Plataformas"
-                items={PLATFORMS}
+                items={platformItems}
                 selected={platforms}
                 disabled={busy}
+                hint={
+                  hasUnavailablePlatform
+                    ? 'Plataformas sem dados do jogo ficam desativadas.'
+                    : undefined
+                }
                 onToggle={(id) => {
                   touchedSelection.current = true;
                   setPlatforms((prev) => toggleInSet(prev, id));
@@ -324,19 +376,15 @@ export function MultiExportWindowContent() {
 
             <div className="col-start-1 row-start-3 space-y-1.5">
               <Label htmlFor="multi-export-format">Formato</Label>
-              <select
+              <SelectMenu
                 id="multi-export-format"
-                className="border-input bg-background h-8 w-full max-w-48 rounded-md border px-2 text-sm"
+                label="Formato"
                 value={format}
+                options={FORMATS}
                 disabled={busy}
-                onChange={(event) => setFormat(event.currentTarget.value)}
-              >
-                {FORMATS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setFormat}
+                triggerClassName="max-w-48"
+              />
             </div>
 
             <div className="col-start-2 row-start-3 space-y-1.5">

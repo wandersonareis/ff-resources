@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const exportMultiText = vi.hoisted(() => vi.fn());
+const platformAvailability = vi.hoisted(() => vi.fn());
 const langsMock = vi.hoisted(() => ({
   available: [
     { code: 'us', name: 'English' },
@@ -15,6 +16,7 @@ const langsMock = vi.hoisted(() => ({
 
 vi.mock('@/adapters/ffxresources/textservice', () => ({
   ExportMultiText: exportMultiText,
+  MultiExportPlatformAvailability: platformAvailability,
 }));
 vi.mock('@/lib/ffx/export-langs', () => ({
   useExportLangs: () => ({
@@ -73,6 +75,8 @@ const RESULT: MultiExportResult = {
 
 beforeEach(() => {
   exportMultiText.mockReset();
+  platformAvailability.mockReset();
+  platformAvailability.mockResolvedValue([]);
   langsMock.toggle.mockReset();
   langsMock.langsOf.mockClear();
   langsMock.langsOf.mockReturnValue(['us', 'fr']);
@@ -96,7 +100,7 @@ describe('MultiExportWindowContent', () => {
     expect(screen.queryByLabelText('Unir em um arquivo')).toBeNull();
     expect(screen.getByLabelText('Dedupe de conteúdo')).toBeChecked();
     expect(screen.getByLabelText('Dedupe de conteúdo')).toBeEnabled();
-    expect(screen.getByLabelText('Formato')).toHaveValue('json');
+    expect(screen.getByRole('button', { name: 'Formato: JSON' })).toHaveTextContent('JSON');
     expect(screen.getByRole('button', { name: 'Idiomas: Todos' })).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Ajuda sobre o export multi-escopo' }),
@@ -118,6 +122,28 @@ describe('MultiExportWindowContent', () => {
     expect(screen.getByRole('button', { name: 'PS3' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'FFXIII' })).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByRole('button', { name: 'Steam' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('desativa plataformas sem dados e escolhe a primeira disponível', async () => {
+    platformAvailability.mockResolvedValue([
+      { platform: 'steam', available: false, reason: 'sem dados do jogo nesta plataforma' },
+      { platform: 'ps3', available: true },
+      { platform: 'x360', available: false, reason: 'sem dados do jogo nesta plataforma' },
+    ]);
+    render(<MultiExportWindowContent />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'PS3' })).toHaveAttribute('aria-pressed', 'true'),
+    );
+    expect(screen.getByRole('button', { name: 'Steam' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Steam' })).toHaveAttribute(
+      'title',
+      'sem dados do jogo nesta plataforma',
+    );
+    expect(screen.getByRole('button', { name: 'Xbox 360' })).toBeDisabled();
+    expect(
+      screen.getByText('Plataformas sem dados do jogo ficam desativadas.'),
+    ).toBeInTheDocument();
   });
 
   it('valida versão vazia sem chamar o backend', () => {
@@ -147,7 +173,10 @@ describe('MultiExportWindowContent', () => {
     expect(ps3).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByLabelText('Inglês'));
     fireEvent.click(screen.getByLabelText('Japonês'));
-    fireEvent.change(screen.getByLabelText('Formato'), { target: { value: 'csv' } });
+    const formatTrigger = screen.getByRole('button', { name: 'Formato: JSON' });
+    fireEvent.pointerDown(formatTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(formatTrigger);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'CSV' }));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     await waitFor(() =>

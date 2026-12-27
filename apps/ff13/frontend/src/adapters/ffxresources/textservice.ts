@@ -4,6 +4,7 @@
 // FF13Service(part, ...). Este módulo traduz os dois mundos e mantém a UI
 // independente dos bindings gerados pelo Wails.
 import type {
+  MultiExportPlatformStatus,
   MultiExportRequest,
   MultiExportResult,
 } from '@/adapters/ffxresources/backend/services/models';
@@ -148,6 +149,24 @@ export async function ExportMultiText(request: MultiExportRequest): Promise<Mult
     scopes: res.scopes ?? [],
     warnings: res.warnings ?? [],
   };
+}
+
+/**
+ * Disponibilidade das plataformas para o export multi (chips desativados sem
+ * jogo/dados válidos). Bindings antigos sem o método devolvem [] (todas
+ * disponíveis), mantendo a janela utilizável.
+ */
+export async function MultiExportPlatformAvailability(): Promise<MultiExportPlatformStatus[]> {
+  const svc = ff13 as typeof ff13 & {
+    MultiExportPlatformAvailability?: () => Promise<MultiExportPlatformStatus[]>;
+  };
+  if (typeof svc.MultiExportPlatformAvailability !== 'function') return [];
+  const res = await svc.MultiExportPlatformAvailability();
+  return (res ?? []).map((status) => ({
+    platform: status.platform,
+    available: Boolean(status.available),
+    reason: status.reason,
+  }));
 }
 
 /** Destino padrão do import de texto: converte para mods/. */

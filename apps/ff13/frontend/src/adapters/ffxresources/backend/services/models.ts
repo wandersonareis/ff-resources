@@ -82,3 +82,10 @@ export interface MultiExportResult {
   skipped: number;
   warnings: string[];
 }
+
+/** Disponibilidade de uma plataforma para o export multi (chips). */
+export interface MultiExportPlatformStatus {
+  platform: string;
+  available: boolean;
+  reason?: string;
+}
