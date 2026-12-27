@@ -1,4 +1,3 @@
-import { SelectMenu } from '@ff-resources/ui';
 import { FolderOpen, Search } from 'lucide-react';
 import type { GameRootValidation } from '@/adapters/ffxresources/configservice';
 import { Button } from '@/components/ui/button';
@@ -26,7 +25,7 @@ export function ConfigPathsSection({
 }: {
   part: string;
   platform: string;
-  /** Plataforma persistida já carregada no store (senão o select espera). */
+  /** Plataforma persistida já carregada no store (senão os botões esperam). */
   platformReady: boolean;
   installedRoot: string;
   validation: GameRootValidation | null;
@@ -38,30 +37,30 @@ export function ConfigPathsSection({
   return (
     <div className="flex flex-col gap-3 pt-2 min-w-0">
       <div className="grid gap-1.5">
-        <Label htmlFor="Platform">Plataforma</Label>
-        {/* Enquanto a plataforma persistida não chega, o seletor fica
-            desabilitado com placeholder: nunca exibe o default do store
-            (Steam) no lugar do valor real do ff13.config.json. DropdownMenu
-            (não <select> nativo): no Linux/WebKitGTK o popup nativo abre
-            branco no tema escuro. */}
-        <SelectMenu
-          id="Platform"
-          label="Plataforma"
-          value={platformReady ? platform : ''}
-          options={
-            platformReady
-              ? PLATFORM_OPTIONS.map((option) => ({
-                  id: option.value,
-                  label: option.value === platform ? `${option.label} • atual` : option.label,
-                }))
-              : [{ id: '', label: 'Carregando…' }]
-          }
-          disabled={!platformReady}
-          onChange={(value) => {
-            if (value) void onPlatformChange(value);
-          }}
-          triggerClassName="max-w-40"
-        />
+        <Label>Plataforma</Label>
+        {/* Botões (como no FFX): a plataforma atual fica preenchida
+            (variant default) e as demais em outline. Enquanto a plataforma
+            persistida não chega, todos ficam desabilitados — nunca marca o
+            default do store (Steam) no lugar do valor real do
+            ff13.config.json. */}
+        <div className="flex flex-wrap gap-2">
+          {PLATFORM_OPTIONS.map((option) => {
+            const selected = platformReady && platform === option.value;
+            return (
+              <Button
+                key={option.value}
+                type="button"
+                size="sm"
+                variant={selected ? 'default' : 'outline'}
+                aria-pressed={selected}
+                disabled={!platformReady}
+                onClick={() => void onPlatformChange(option.value)}
+              >
+                {option.label}
+              </Button>
+            );
+          })}
+        </div>
         <p className="text-xs text-muted-foreground">
           Os dados originais e as traduções ficam separados por plataforma.
         </p>

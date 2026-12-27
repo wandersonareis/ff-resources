@@ -60,9 +60,9 @@ export function useConfigDialog() {
 
   // Config local (ff13.config.json): raiz de instalação da aba ativa. A
   // leitura vem do backend; o botão de executável grava a raiz da part.
-  // A plataforma PERSISTIDA é carregada no store ANTES do select renderizar
-  // (o store nasce em win32 e a janela filha /w/#config não passa pelo
-  // AppShell): sem isso o select mostraria Steam com x360 no config. O
+  // A plataforma PERSISTIDA é carregada no store ANTES dos botões
+  // renderizarem (o store nasce em win32 e a janela filha /w/#config não passa
+  // pelo AppShell): sem isso os botões mostrariam Steam com x360 no config. O
   // ensure deduplica a leitura com a do AppShell e mantém o default como
   // fallback quando a config não pode ser lida.
   const [local, setLocal] = useState<LocalConfigSnapshot | null>(null);
@@ -85,7 +85,7 @@ export function useConfigDialog() {
     };
   }, []);
   const part = config.gameVersion;
-  // A plataforma ativa vem do store (fonte única): o combo, o chip e a árvore
+  // A plataforma ativa vem do store (fonte única): os botões, o chip e a árvore
   // leem o mesmo valor, então não há divergência entre telas.
   const platform = usePlatformStore();
   const installedRoot = localRoot(local, part, platform);

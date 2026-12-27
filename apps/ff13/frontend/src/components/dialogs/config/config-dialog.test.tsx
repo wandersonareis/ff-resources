@@ -125,7 +125,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
   it('mostra a plataforma persistida (x360) mesmo com o store no default', async () => {
     // Janela filha /w/#config: store recém-criado no default win32, sem o
-    // bootstrap do AppShell. O seletor tem de mostrar o valor do config.
+    // bootstrap do AppShell. Os botões têm de marcar o valor do config.
     applyPlatform('win32');
     vi.mocked(loadLocalConfig).mockResolvedValueOnce(platformSnapshot('x360'));
     ValidateGameRoot.mockResolvedValue({
@@ -138,17 +138,17 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     render(<ConfigDialogContent />);
 
-    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    expect(trigger).toHaveTextContent('Xbox 360 • atual');
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.click(trigger);
-    expect(
-      await screen.findByRole('menuitemradio', { name: 'Xbox 360 • atual' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('menuitemradio', { name: 'Steam (PC) • atual' }),
-    ).not.toBeInTheDocument();
+    const xbox = screen.getByRole('button', { name: 'Xbox 360' });
+    await waitFor(() => expect(xbox).toBeEnabled());
+    expect(xbox).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Steam (PC)' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: 'PlayStation 3' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 
   it('troca de plataforma persiste a escolha no backend', async () => {
@@ -162,16 +162,19 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     render(<ConfigDialogContent />);
 
-    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'PlayStation 3' }));
+    const ps3 = screen.getByRole('button', { name: 'PlayStation 3' });
+    await waitFor(() => expect(ps3).toBeEnabled());
+    fireEvent.click(ps3);
 
     await waitFor(() => expect(SetPlatform).toHaveBeenCalledWith('ps3'));
+    await waitFor(() => expect(ps3).toHaveAttribute('aria-pressed', 'true'));
+    expect(screen.getByRole('button', { name: 'Steam (PC)' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 
-  it('trocar para Steam atualiza o seletor e move o marcador', async () => {
+  it('trocar para Steam atualiza os botões e move o marcador', async () => {
     vi.mocked(loadLocalConfig).mockResolvedValueOnce(platformSnapshot('x360'));
     ValidateGameRoot.mockResolvedValue({
       part: 'part1',
@@ -183,40 +186,32 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     render(<ConfigDialogContent />);
 
-    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    expect(trigger).toHaveTextContent('Xbox 360 • atual');
+    const steam = screen.getByRole('button', { name: 'Steam (PC)' });
+    const xbox = screen.getByRole('button', { name: 'Xbox 360' });
+    await waitFor(() => expect(xbox).toBeEnabled());
+    expect(xbox).toHaveAttribute('aria-pressed', 'true');
+    expect(steam).toHaveAttribute('aria-pressed', 'false');
 
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.click(trigger);
-    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Steam (PC)' }));
+    fireEvent.click(steam);
 
-    await waitFor(() => expect(trigger).toHaveTextContent('Steam (PC) • atual'));
+    await waitFor(() => expect(steam).toHaveAttribute('aria-pressed', 'true'));
+    expect(xbox).toHaveAttribute('aria-pressed', 'false');
     expect(SetPlatform).toHaveBeenCalledWith('win32');
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.click(trigger);
-    expect(
-      await screen.findByRole('menuitemradio', { name: 'Steam (PC) • atual' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('menuitemradio', { name: 'Xbox 360 • atual' }),
-    ).not.toBeInTheDocument();
   });
 
-  it('falha ao ler o config mantém o seletor utilizável com o fallback', async () => {
+  it('falha ao ler o config mantém os botões utilizáveis com o fallback', async () => {
     applyPlatform('win32');
     vi.mocked(loadLocalConfig).mockRejectedValueOnce(new Error('config indisponível'));
 
     render(<ConfigDialogContent />);
 
-    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
-    await waitFor(() => expect(trigger).toBeEnabled());
-    expect(trigger).toHaveTextContent('Steam (PC) • atual');
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.click(trigger);
-    expect(
-      await screen.findByRole('menuitemradio', { name: 'Steam (PC) • atual' }),
-    ).toBeInTheDocument();
+    const steam = screen.getByRole('button', { name: 'Steam (PC)' });
+    await waitFor(() => expect(steam).toBeEnabled());
+    expect(steam).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Xbox 360' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 
   it('checkbox de pular linhas idênticas começa desmarcado e alterna', async () => {
@@ -224,7 +219,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
     render(<ConfigDialogContent />);
     // Espera a carga assíncrona da plataforma: sem isso o setState do efeito
     // cai fora do act do teste.
-    await waitFor(() => expect(screen.getByRole('button', { name: /^Plataforma:/ })).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Steam (PC)' })).toBeEnabled());
 
     const checkbox = screen.getByRole('checkbox', { name: /Pular linhas idênticas/ });
     expect(checkbox).not.toBeChecked();
