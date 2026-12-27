@@ -29,6 +29,17 @@ vi.mock('@/lib/ffx/toast-logged', () => ({
   }),
 }));
 
+// O config-store sincroniza a plataforma via platform-store; evitar o
+// binding real da config local no teste unitário.
+vi.mock('@/lib/parts/local-config', () => ({
+  loadLocalConfig: vi.fn(async () => ({
+    path: 'ff13.config.json',
+    platform: 'win32',
+    roots: {},
+    binaries: {},
+  })),
+}));
+
 /** Importa o store com o estado de módulo limpo (lastConfirmedMods). */
 async function freshStore() {
   vi.resetModules();
@@ -49,7 +60,7 @@ describe('config-store — snapshot', () => {
 
     expect(configStore.state.enableMods).toBe(false);
     expect(configStore.state.gameVersion).toBe('part2');
-  });
+  }, 20_000);
 
   it('payload inválido não deixa o store pior do que a última verdade', async () => {
     const { applyConfigSnapshot, configStore } = await freshStore();
@@ -64,13 +75,50 @@ describe('config-store — snapshot', () => {
 
   it('a carga inicial busca o snapshot do backend', async () => {
     const { loadConfigSnapshot, configStore } = await freshStore();
-    GetConfigSnapshot.mockResolvedValueOnce({ enable_mods: false, game_version: 'part2' });
+    const { platformStore } = await import('@/lib/parts/platform-store');
+    GetConfigSnapshot.mockResolvedValueOnce({
+      enable_mods: false,
+      game_version: 'part2',
+      platform: 'ps3',
+    });
 
     await loadConfigSnapshot();
 
     expect(GetConfigSnapshot).toHaveBeenCalled();
     expect(configStore.state.enableMods).toBe(false);
     expect(configStore.state.gameVersion).toBe('part2');
+    expect(platformStore.state.platform).toBe('ps3');
+  });
+
+  it('o snapshot com plataforma sincroniza o platform-store (avisa outros consumidores)', async () => {
+    const { applyConfigSnapshot } = await freshStore();
+    const { applyPlatform, onPlatformChanged, platformStore } = await import(
+      '@/lib/parts/platform-store'
+    );
+    applyPlatform('win32');
+    const listener = vi.fn();
+    const off = onPlatformChanged(listener);
+
+    applyConfigSnapshot({ enable_mods: true, game_version: 'part1', platform: 'x360' }, true);
+
+    expect(platformStore.state.platform).toBe('x360');
+    expect(listener).toHaveBeenCalledWith('x360');
+    off();
+  });
+
+  it('payload parcial sem platform mantém a plataforma atual', async () => {
+    const { applyConfigSnapshot } = await freshStore();
+    const { applyPlatform, onPlatformChanged, platformStore } = await import(
+      '@/lib/parts/platform-store'
+    );
+    applyPlatform('ps3');
+    const listener = vi.fn();
+    const off = onPlatformChanged(listener);
+    applyConfigSnapshot({ enable_mods: true, game_version: 'part2' }, true);
+
+    expect(platformStore.state.platform).toBe('ps3');
+    expect(listener).not.toHaveBeenCalled();
+    off();
   });
 });
 

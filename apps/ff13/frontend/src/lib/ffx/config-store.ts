@@ -8,6 +8,7 @@ import {
 import { exportLangs } from '@/lib/ffx/export-langs';
 import { setSourceLang } from '@/lib/ffx/save-all';
 import { loggedToast as toast } from '@/lib/ffx/toast-logged';
+import { applyPlatform } from '@/lib/parts/platform-store';
 
 /**
  * Store reativo do config do app (TanStack Store, mesmo padrão do
@@ -29,10 +30,11 @@ export interface AppConfig {
   targetLanguage: string;
 }
 
-/** Payload cru do evento/consulta — chaves snake_case do DTO Go. */
+/** Payload cru do evento/consulta - chaves snake_case do DTO Go. */
 interface AppConfigWire {
   enable_mods?: boolean;
   game_version?: string;
+  platform?: string;
   default_language?: string;
   target_language?: string;
 }
@@ -99,6 +101,12 @@ export function applyConfigSnapshot(raw: unknown, fromEvent = false): void {
   const nextMods = Boolean(s.enable_mods);
   const nextSource = (s.default_language ?? 'us').trim().toLowerCase() || 'us';
   const nextTarget = (s.target_language ?? 'br').trim().toLowerCase() || 'br';
+  // O snapshot do backend traz a plataforma ativa (win32/ps3/x360), mas um
+  // payload parcial (teste/legado) pode omitir: aí o platform-store mantém o
+  // valor atual em vez de resetar para o default. A fonte de verdade da UI é
+  // o platform-store; applyPlatform avisa os assinantes (coldReload da aba).
+  const rawPlatform = typeof s.platform === 'string' ? s.platform.trim().toLowerCase() : '';
+  if (rawPlatform) applyPlatform(rawPlatform);
   configStore.setState(() => ({
     enableMods: nextMods,
     gameVersion: s.game_version ?? '',

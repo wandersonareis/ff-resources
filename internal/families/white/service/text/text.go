@@ -273,6 +273,7 @@ func (TextService) ConfigSnapshot() dto.AppConfigSnapshot {
 		return dto.AppConfigSnapshot{
 			EnableMods:      config.EnableModsEnabled(),
 			GameVersion:     part,
+			Platform:        config.Platform().String(),
 			DefaultLanguage: config.DefaultLanguage(),
 			TargetLanguage:  config.TargetLanguage(),
 		}
@@ -283,6 +284,7 @@ func (TextService) ConfigSnapshot() dto.AppConfigSnapshot {
 		TranslateLocation: mods,
 		EnableMods:        config.EnableModsEnabled(),
 		GameVersion:       part,
+		Platform:          config.Platform().String(),
 		DefaultLanguage:   config.DefaultLanguage(),
 		TargetLanguage:    config.TargetLanguage(),
 	}
