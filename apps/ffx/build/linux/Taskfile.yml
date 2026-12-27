@@ -155,13 +155,14 @@ tasks:
       DOCKER_MOUNTS:
         sh: 'cd "{{.ROOT_DIR}}/../.." && wails3 tool docker-mounts'
 
-  package:deb:appimage:
-    summary: Creates the .deb and AppImage packages (single build)
+  package:deb:rpm:appimage:
+    summary: Creates the .deb, .rpm and AppImage packages (single build)
     deps:
       - task: build
       - task: generate:dotdesktop
     cmds:
       - task: generate:deb
+      - task: generate:rpm
       - task: create:appimage
 
   create:deb:

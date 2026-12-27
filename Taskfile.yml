@@ -231,28 +231,28 @@ tasks:
       - task: build:linux:ff13
       - task: build:linux:launcher
 
-  # Pacotes Linux: .deb dos tres apps + AppImage so do FFX e FF13 (o launcher
-  # nao gera AppImage). Saidas em apps/<app>/bin/.
+  # Pacotes Linux: .deb e .rpm dos tres apps + AppImage so do FFX e FF13 (o
+  # launcher nao gera AppImage). Saidas em apps/<app>/bin/.
   package:linux:ffx:
-    desc: "build Linux + .deb + AppImage do FFX (apps/ffx/bin/)"
+    desc: "build Linux + .deb + .rpm + AppImage do FFX (apps/ffx/bin/)"
     run: once
     cmds:
-      - task --dir apps/ffx linux:package:deb:appimage
+      - task --dir apps/ffx linux:package:deb:rpm:appimage
 
   package:linux:ff13:
-    desc: "build Linux + .deb + AppImage do FF13 (apps/ff13/bin/)"
+    desc: "build Linux + .deb + .rpm + AppImage do FF13 (apps/ff13/bin/)"
     run: once
     cmds:
-      - task --dir apps/ff13 linux:package:deb:appimage
+      - task --dir apps/ff13 linux:package:deb:rpm:appimage
 
   package:linux:launcher:
-    desc: "build Linux + .deb do launcher (sem AppImage; apps/launcher/bin/)"
+    desc: "build Linux + .deb + .rpm do launcher (sem AppImage; apps/launcher/bin/)"
     run: once
     cmds:
-      - task --dir apps/launcher linux:create:deb
+      - task --dir apps/launcher linux:package:deb:rpm
 
   package:linux:
-    desc: "build Linux + .deb dos tres apps + AppImage de FFX e FF13"
+    desc: "build Linux + .deb e .rpm dos tres apps + AppImage de FFX e FF13"
     run: once
     cmds:
       - task: package:linux:ffx

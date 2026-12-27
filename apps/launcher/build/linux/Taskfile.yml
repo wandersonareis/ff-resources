@@ -109,13 +109,22 @@ tasks:
         sh: 'cd "{{.ROOT_DIR}}/../.." && wails3 tool docker-mounts'
 
   package:
-    summary: Packages the application for Linux (.deb; sem AppImage do launcher)
+    summary: Packages the application for Linux (.deb/.rpm; sem AppImage do launcher)
     deps:
       - task: build
     cmds:
       - task: create:deb
       - task: create:rpm
       - task: create:aur
+
+  package:deb:rpm:
+    summary: Creates the .deb and .rpm packages (single build)
+    deps:
+      - task: build
+      - task: generate:dotdesktop
+    cmds:
+      - task: generate:deb
+      - task: generate:rpm
 
   create:deb:
     summary: Creates a deb package
