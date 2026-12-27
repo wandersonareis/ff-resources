@@ -9,6 +9,12 @@ vars:
   # by `wails3 build GOOS=...` (or the GOOS env var) for cross-compilation. The
   # tasks below dispatch to the matching platform Taskfile via this variable.
   GOOS: '{{.GOOS | default OS}}'
+  # Versões do release train (raiz) e do app, usadas nos pacotes Linux e
+  # disponíveis no mesmo formato dos outros apps.
+  RELEASE_VERSION:
+    sh: 'GOOS= GOARCH= CGO_ENABLED=0 go run ../../scripts/readversion ../../VERSION'
+  APP_VERSION:
+    sh: 'GOOS= GOARCH= CGO_ENABLED=0 go run ../../scripts/readversion VERSION'
 
 includes:
   common: ./build/Taskfile.yml

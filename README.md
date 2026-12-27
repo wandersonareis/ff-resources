@@ -132,11 +132,11 @@ As saídas vão para `apps/<app>/bin/`:
 ```powershell
 task --dir apps/ffx setup:docker   # uma vez: constrói a imagem wails-cross
 task build:linux                   # ELF dos 3 apps: spira, pulse, launcher
-task package:linux                 # + .deb dos 3 + AppImage de spira/pulse
+task package:linux                 # + .deb e .rpm dos 3 + AppImage de spira/pulse
 ```
 
 - Só `spira` e `pulse` geram AppImage (`spira-x86_64.AppImage`,
-  `pulse-x86_64.AppImage`); o launcher tem apenas `.deb`.
+  `pulse-x86_64.AppImage`); o launcher tem apenas `.deb` e `.rpm`.
 - No Linux o executável instalado é read-only (`.deb`/AppImage), então dados
   e config vão para o home do usuário: FFX em
   `~/.local/share/ff-resources/ffx`; FF13 em

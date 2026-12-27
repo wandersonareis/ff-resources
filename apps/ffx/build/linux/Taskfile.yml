@@ -91,7 +91,7 @@ tasks:
           Docker image '{{.CROSS_IMAGE}}' not found.
           Build it first: wails3 task setup:docker
     cmds:
-      - docker run --rm -v "{{.REPO_PATH}}:/app" {{.DOCKER_MOUNTS}} -w /app/apps/ffx -e APP_NAME="{{.APP_NAME}}" {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} "{{.CROSS_IMAGE}}" linux {{.DOCKER_ARCH}}
+      - docker run --rm -v "{{.REPO_PATH}}:/app" {{.DOCKER_MOUNTS}} -w /app/apps/ffx -e APP_NAME="{{.APP_NAME}}" -e RELEASE_VERSION="{{.RELEASE_VERSION}}" -e APP_VERSION="{{.APP_VERSION}}" {{if .EXTRA_TAGS}}-e EXTRA_TAGS="{{.EXTRA_TAGS}}"{{end}} {{if eq .OBFUSCATED "true"}}-e OBFUSCATED=true{{end}} {{if .GARBLE_ARGS}}-e GARBLE_ARGS="{{.GARBLE_ARGS}}"{{end}} "{{.CROSS_IMAGE}}" linux {{.DOCKER_ARCH}}
       - cmd: docker run --rm -v "{{.REPO_PATH}}:/app" alpine chown -R $(id -u):$(id -g) /app/apps/ffx/bin
         platforms: [linux, darwin]
       - mkdir -p {{.BIN_DIR}}
@@ -191,16 +191,22 @@ tasks:
 
   generate:deb:
     summary: Creates a deb package
+    env:
+      RELEASE_VERSION: '{{.RELEASE_VERSION}}'
     cmds:
       - wails3 tool package -name "{{.APP_NAME}}" -format deb -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
 
   generate:rpm:
     summary: Creates a rpm package
+    env:
+      RELEASE_VERSION: '{{.RELEASE_VERSION}}'
     cmds:
       - wails3 tool package -name "{{.APP_NAME}}" -format rpm -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
 
   generate:aur:
     summary: Creates a arch linux packager package
+    env:
+      RELEASE_VERSION: '{{.RELEASE_VERSION}}'
     cmds:
       - wails3 tool package -name "{{.APP_NAME}}" -format archlinux -config ./build/linux/nfpm/nfpm.yaml -out {{.ROOT_DIR}}/bin
 

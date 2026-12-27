@@ -6,7 +6,7 @@
 name: "spira"
 arch: ${GOARCH}
 platform: "linux"
-version: "1.2.0"
+version: "${RELEASE_VERSION}"
 section: "default"
 priority: "extra"
 maintainer: "FF Resources"

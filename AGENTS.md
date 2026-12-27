@@ -92,7 +92,7 @@ task --list
 | `build:server:ffx` / `build:server:ff13` | Binário modo server (HTTP, sem GUI) |
 | `run:server:ffx` / `run:server:ff13` | Sobe o modo server (build DEV como dependência) |
 | `build:linux` / `build:linux:<app>` | Build Linux via Docker (`wails-cross`): ELF em `apps/<app>/bin/<nome>` |
-| `package:linux` / `package:linux:<app>` | Build Linux + `.deb` dos três apps + AppImage só de ffx/ff13 em `apps/<app>/bin/` |
+| `package:linux` / `package:linux:<app>` | Build Linux + `.deb` e `.rpm` dos três apps + AppImage só de ffx/ff13 em `apps/<app>/bin/` |
 | `bundle` | `build` + `scripts/bundle.ps1` → `dist/` — **distribuição** |
 | `compile` | Só `go build ./...`: confere erros de compilação, **não** gera app |
 | `test` | `go test ./...` (depende de `testdata/ffx` e do fixture em `apps/ff13/bin/data`) |
