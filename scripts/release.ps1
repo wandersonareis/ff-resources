@@ -32,7 +32,9 @@ param(
     # Publica como draft (não aparece no /releases/latest até publicar).
     [switch]$Draft,
     # Reutiliza os binários já buildados (não roda wails3 build).
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # Não constrói/anexa os pacotes Linux (.deb/.rpm/AppImage/portátil).
+    [switch]$SkipLinux
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,6 +137,16 @@ if (-not $SkipBuild) {
     }
 }
 
+# 1b) Build dos pacotes Linux (Docker) dos apps do lote.
+if (-not $SkipLinux -and -not $SkipBuild) {
+    foreach ($a in $selected) {
+        Write-Host "release: build Linux $a (Docker)"
+        Push-Location $root
+        try { & wails3 task "package:linux:$a" } finally { Pop-Location }
+        if ($LASTEXITCODE -ne 0) { throw "package:linux:$a falhou" }
+    }
+}
+
 # 2) Zip de cada app do lote.
 foreach ($a in $selected) {
     $cfg = $appMap[$a]
@@ -150,6 +162,49 @@ foreach ($a in $selected) {
     Compress-Archive -LiteralPath $exe -DestinationPath $zipPath -CompressionLevel Optimal
     Write-Host "release: $zipName (app $a $appVersion)"
     $assets.Add($zipPath)
+}
+
+# 2b) Pacotes Linux versionados: .deb/.rpm dos três apps, AppImage de
+#     FFX/FF13 e o portátil (zip de entrada única, usado pelo auto-update e
+#     por quem quer rodar sem instalar).
+if (-not $SkipLinux) {
+    foreach ($a in $selected) {
+        $cfg = $appMap[$a]
+        $binDir = Join-Path $root (Join-Path $cfg.Dir 'bin')
+        $asset = $cfg.Asset
+        $linuxAssets = @(
+            @{ Src = (Join-Path $binDir "$asset.deb"); Name = "$asset-$version-linux-amd64.deb" },
+            @{ Src = (Join-Path $binDir "$asset.rpm"); Name = "$asset-$version-linux-amd64.rpm" }
+        )
+        if ($a -eq 'ffx' -or $a -eq 'ff13') {
+            $linuxAssets += @{
+                Src  = (Join-Path $binDir "$asset-x86_64.AppImage")
+                Name = "$asset-$version-linux-amd64.AppImage"
+            }
+        }
+        foreach ($item in $linuxAssets) {
+            if (-not (Test-Path -LiteralPath $item.Src)) {
+                throw "pacote Linux ausente: $($item.Src) (rode task package:linux:$a)"
+            }
+            $dest = Join-Path $releaseDir $item.Name
+            if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force }
+            Copy-Item -LiteralPath $item.Src -Destination $dest -Force
+            Write-Host "release: $($item.Name)"
+            $assets.Add($dest)
+        }
+        $portableSrc = Join-Path $binDir $asset
+        if (-not (Test-Path -LiteralPath $portableSrc)) {
+            throw "binário Linux ausente: $portableSrc (rode task package:linux:$a)"
+        }
+        $portableName = "$asset-$version-portable-linux-amd64.zip"
+        $portableZip = Join-Path $releaseDir $portableName
+        if (Test-Path -LiteralPath $portableZip) { Remove-Item -LiteralPath $portableZip -Force }
+        # -LiteralPath no arquivo gera um zip de UMA entrada de topo (o binário),
+        # requisito do updater do Wails.
+        Compress-Archive -LiteralPath $portableSrc -DestinationPath $portableZip -CompressionLevel Optimal
+        Write-Host "release: $portableName"
+        $assets.Add($portableZip)
+    }
 }
 
 # 3) Suite: o launcher + os apps atuais + manifest/assets. Serve para quem

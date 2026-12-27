@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -133,6 +134,10 @@ func StartupCheck(app *application.App) {
 	if v := CurrentVersion(); v == "" || v == "dev" {
 		return
 	}
+	if err := installSupportIssue(); err != nil {
+		loggingService.Debug("updater: check de startup desativado: %s", err)
+		return
+	}
 
 	go func() {
 		time.Sleep(startupDelay)
@@ -162,6 +167,9 @@ func CheckNow() error {
 	if app == nil {
 		return errors.New("updater: aplicativo ainda não inicializado")
 	}
+	if err := installSupportIssue(); err != nil {
+		return err
+	}
 	renderTheme()
 	return app.Updater.CheckAndInstall(context.Background())
 }
@@ -176,9 +184,12 @@ func Restart() error {
 	return app.Updater.Restart(context.Background())
 }
 
-// prefixAssetMatcher aceita só o zip do app (prefixo) e da plataforma/arch
-// correntes. Sem isso, um release com spira+pulse poderia baixar o zip do
-// outro app (os dois contêm windows-amd64 no nome).
+// prefixAssetMatcher aceita só o asset do app (prefixo) e da plataforma/arch
+// correntes. Sem isso, um release com spira+pulse poderia baixar o arquivo do
+// outro app (os dois contêm windows-amd64/linux-amd64 no nome). No Linux o
+// matcher escolhe o artefato compatível com o modo de execução: AppImage
+// quando roda de AppImage e portátil (.zip/.tar.gz/.tgz) nos demais casos;
+// .deb/.rpm nunca são baixados (o updater não instala pacotes do sistema).
 func prefixAssetMatcher(prefix string) github.AssetMatcher {
 	prefix = strings.ToLower(strings.TrimSpace(prefix)) + "-"
 	return func(req updater.CheckRequest, assets []github.ReleaseAsset) int {
@@ -196,10 +207,39 @@ func prefixAssetMatcher(prefix string) github.AssetMatcher {
 				!(wantArch == "amd64" && strings.Contains(name, "x64")) {
 				continue
 			}
+			if wantOS == "linux" && !linuxUpdateAsset(name) {
+				continue
+			}
 			return i
 		}
 		return -1
 	}
+}
+
+// linuxUpdateAsset filtra os assets que o updater do Wails consegue instalar
+// no Linux. O helper troca o arquivo alvo (ou o $APPIMAGE) pelo payload
+// baixado; pacotes .deb/.rpm/.apk são ignorados.
+func linuxUpdateAsset(name string) bool {
+	switch {
+	case strings.HasSuffix(name, ".deb"),
+		strings.HasSuffix(name, ".rpm"),
+		strings.HasSuffix(name, ".pkg.tar.zst"),
+		strings.HasSuffix(name, ".apk"):
+		return false
+	case runningFromAppImage():
+		return strings.HasSuffix(name, ".appimage")
+	default:
+		return strings.HasSuffix(name, ".zip") ||
+			strings.HasSuffix(name, ".tar.gz") ||
+			strings.HasSuffix(name, ".tgz")
+	}
+}
+
+// runningFromAppImage reporta se o processo foi iniciado de dentro de um
+// AppImage (o runtime exporta APPIMAGE e APPDIR). Nesse caso o alvo do swap
+// é o arquivo .AppImage, não o executável montado em $APPDIR.
+func runningFromAppImage() bool {
+	return os.Getenv("APPIMAGE") != "" && os.Getenv("APPDIR") != ""
 }
 
 // noAssetIsUpToDate trata "release sem asset do meu app" como "sem

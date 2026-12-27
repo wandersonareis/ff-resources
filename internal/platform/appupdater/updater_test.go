@@ -69,3 +69,50 @@ func TestNoAssetIsUpToDate(t *testing.T) {
 		t.Fatal("erro que não é de asset deveria propagar")
 	}
 }
+
+func TestPrefixAssetMatcherLinuxPickPortableAndSkipPackages(t *testing.T) {
+	t.Setenv("APPIMAGE", "")
+	t.Setenv("APPDIR", "")
+	m := prefixAssetMatcher("spira")
+	assets := []github.ReleaseAsset{
+		{Name: "spira-2.5.0-linux-amd64.deb"},
+		{Name: "spira-2.5.0-linux-amd64.rpm"},
+		{Name: "spira-2.5.0-linux-amd64.AppImage"},
+		{Name: "spira-2.5.0-portable-windows-amd64.zip"},
+		{Name: "spira-2.5.0-portable-linux-amd64.zip"},
+	}
+	idx := m(updater.CheckRequest{Platform: "linux", Arch: "amd64"}, assets)
+	if idx != 4 {
+		t.Fatalf("índice = %d, quer 4 (portable-linux-amd64.zip)", idx)
+	}
+}
+
+func TestPrefixAssetMatcherLinuxAppImagePicksAppImage(t *testing.T) {
+	t.Setenv("APPIMAGE", "/home/user/spira.AppImage")
+	t.Setenv("APPDIR", "/tmp/.mount_spira")
+	m := prefixAssetMatcher("spira")
+	assets := []github.ReleaseAsset{
+		{Name: "spira-2.5.0-linux-amd64.deb"},
+		{Name: "spira-2.5.0-linux-amd64.rpm"},
+		{Name: "spira-2.5.0-portable-linux-amd64.zip"},
+		{Name: "spira-2.5.0-linux-amd64.AppImage"},
+		{Name: "pulse-2.5.0-linux-amd64.AppImage"},
+	}
+	idx := m(updater.CheckRequest{Platform: "linux", Arch: "amd64"}, assets)
+	if idx != 3 {
+		t.Fatalf("índice = %d, quer 3 (AppImage do spira)", idx)
+	}
+}
+
+func TestPrefixAssetMatcherLinuxAppImageDoesNotPickPortable(t *testing.T) {
+	t.Setenv("APPIMAGE", "/home/user/spira.AppImage")
+	t.Setenv("APPDIR", "/tmp/.mount_spira")
+	m := prefixAssetMatcher("spira")
+	assets := []github.ReleaseAsset{
+		{Name: "spira-2.5.0-portable-linux-amd64.zip"},
+		{Name: "spira-2.5.0-linux-amd64.deb"},
+	}
+	if idx := m(updater.CheckRequest{Platform: "linux", Arch: "amd64"}, assets); idx != -1 {
+		t.Fatalf("índice = %d, quer -1 (AppImage não pode trocar por zip/deb)", idx)
+	}
+}

@@ -32,12 +32,24 @@ spira-<train>-portable-windows-amd64.zip     # FFX (spira.exe)
 pulse-<train>-portable-windows-amd64.zip     # FF13 (pulse.exe)
 launcher-<train>-portable-windows-amd64.zip  # launcher
 ff-resources-suite.zip                       # launcher + apps + manifest + assets
-SHA256SUMS                                   # hash de cada zip publicado
+
+spira-<train>-linux-amd64.deb                # FFX (Docker, Linux x86_64)
+spira-<train>-linux-amd64.rpm                # FFX
+spira-<train>-linux-amd64.AppImage           # FFX (só ffx/ff13)
+spira-<train>-portable-linux-amd64.zip       # FFX (binário único; auto-update)
+pulse-<train>-...                            # FF13 (mesmos formatos Linux)
+launcher-<train>-linux-amd64.deb/.rpm        # launcher (sem AppImage)
+launcher-<train>-portable-linux-amd64.zip    # launcher
+
+SHA256SUMS                                   # hash de todos os assets publicados
 ```
 
 - O updater de cada app só aceita o próprio prefixo (`spira-`, `pulse-`,
   `launcher-`). A suite não tem prefixo e é ignorada pelo updater.
 - Release sem o asset do app = “sem atualização” para aquele app.
+- Os assets Linux são gerados por padrão no `scripts/release.ps1` (build
+  Docker `package:linux:<app>`); `-SkipLinux` omite, `-SkipBuild` reaproveita
+  os binários/pacotes já existentes em `apps/<app>/bin`.
 - Link fixo para quem ainda não tem nada:
   `https://github.com/wandersonareis/ff-resources/releases/latest/download/ff-resources-suite.zip`
 
@@ -58,10 +70,36 @@ task release:dry       # monta zips/hashes do FF13 sem publicar
 ```
 
 A script (`scripts/release.ps1`) builda os apps do lote com as versões,
-zipa cada um, monta a suite, gera `SHA256SUMS` e publica com
-`gh release create v<train>`. Use `-DryRun` para não publicar,
-`-Draft` para publicar como rascunho (não aparece no `/releases/latest` até
-publicar) e `-SkipBuild` para reutilizar binários.
+zipa cada um, builda os pacotes Linux (Docker), monta a suite, gera
+`SHA256SUMS` e publica com `gh release create v<train>`. Use `-DryRun` para
+não publicar, `-Draft` para publicar como rascunho (não aparece no
+`/releases/latest` até publicar), `-SkipBuild` para reutilizar binários e
+`-SkipLinux` para não incluir os pacotes Linux.
+
+## Auto-update no Linux
+
+O updater do Wails (mesmo fluxo do Windows) funciona no Linux conforme o
+formato instalado:
+
+- **AppImage** (`spira-<train>-linux-amd64.AppImage`): o alvo do swap é o
+  próprio arquivo apontado por `$APPIMAGE`; funciona quando o AppImage está
+  num diretório com escrita do usuário (o caso normal em `~/Downloads`,
+  `~/Applications`, etc.). O matcher escolhe `.AppImage` quando `APPIMAGE` e
+  `APPDIR` estão definidos.
+- **Portátil** (`spira-<train>-portable-linux-amd64.zip`, zip de uma entrada
+  de topo com o binário): atualiza um executável em diretório gravável do
+  usuário. O matcher escolhe `.zip`/`.tar.gz`/`.tgz` quando não está rodando
+  de AppImage.
+- **`.deb`/`.rpm`**: **não** têm auto-update — o pacote instala em
+  `/usr/local/bin` (root) e o helper do Wails cria o staging e troca o
+  binário ao lado do alvo, o que exige escrita nesse diretório. Nesse caso o
+  check de startup fica desligado e “Procurar atualizações” mostra um aviso
+  orientando atualizar pelo gerenciador de pacotes. Os assets `.deb`/`.rpm`
+  são ignorados pelo matcher do updater.
+
+O app precisa ter sido buildado com a versão injetada (`-ldflags`
+`main.currentVersion`/`main.appVersion`, que o `build:docker` já faz); sem
+isso `currentVersion` fica `dev` e o check de startup não roda.
 
 ## Dependência entre apps
 

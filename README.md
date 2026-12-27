@@ -144,6 +144,9 @@ task package:linux                 # + .deb e .rpm dos 3 + AppImage de spira/pul
   `~/.config/ff-resources/ff13` (respeitando `XDG_DATA_HOME`/
   `XDG_CONFIG_HOME`).
 - Windows continua apenas portátil (zips com `.exe`), sem instalador.
+- No Linux o auto-update funciona no AppImage e no binário portátil em pasta
+  gravável do usuário; instalações `.deb`/`.rpm` são atualizadas pelo
+  gerenciador de pacotes (o app avisa em “Procurar atualizações”).
 
 ## Estrutura
 

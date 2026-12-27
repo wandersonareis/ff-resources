@@ -63,7 +63,17 @@
   `XDG_CONFIG_HOME`). Windows permanece portátil, sem instalador.
 - **Launcher em Linux**: `appExePath` procura o executável ao lado, no mesmo
   diretório e no `PATH` (`exec.LookPath`), encontrando `spira`/`pulse`
-  instalados pelos pacotes `.deb`.
+  instalados pelos pacotes `.deb`/`.rpm`.
+- **Release Linux**: `scripts/release.ps1` publica `.deb`, `.rpm`, AppImage
+  (FFX/FF13) e portáteis `linux-amd64` versionados junto dos zips Windows,
+  com todos os assets no `SHA256SUMS` (`-SkipLinux` omite).
+- **Auto-update no Linux**: o matcher do updater escolhe `.AppImage` quando
+  roda de AppImage e `.zip`/`.tar.gz`/`.tgz` portáteis nos demais casos,
+  ignorando `.deb`/`.rpm`; o AppImage é trocado pelo próprio arquivo
+  `$APPIMAGE` e o portátil em pasta gravável do usuário. Em instalação
+  `.deb`/`.rpm` (binário em `/usr/local/bin` sem escrita) o check de startup
+  fica desligado e “Procurar atualizações” mostra um aviso para atualizar pelo
+  gerenciador de pacotes.
 
 ## FF13/FFX - Log por ação do appmenu (export multi em .log separado)
 
@@ -652,8 +662,11 @@
 - **Fora do escopo**: sobrescrever a árvore do jogo (o repack sempre escreve
   fora dela) e o `MetaMenu.psarc`/`ffx_GameLauncher.elf`.
 
-## FFX — tradução portátil entre Steam e PS3
+## FFX — tradução portátil entre todas as plataformas (chave gtk1)
 
+- **Portabilidade entre todas as plataformas suportadas** (Steam, PS3, PS4 e
+  NSW), não apenas Steam×PS3: a chave `gtk1` (identidade lógica independente
+  do índice) e o dedupe de plataforma valem para qualquer par de plataformas.
 - **Artefatos v3 em todos os formatos** (JSON, PO, `.strings`, CSV, XLSX): a
   row deixa de depender do índice e ganha a chave estável
   `<hash do us>#<ocorrência>[|<name>]` (`common.SourceKey`), atribuída no
