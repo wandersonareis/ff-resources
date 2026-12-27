@@ -276,24 +276,26 @@ if (-not $SkipLinux) {
     }
 }
 
-# 3) Suite: o launcher + os apps atuais + manifest/assets. Serve para quem
-#    ainda não tem nada; os updaters ignoram (nome sem prefixo de app).
+# 3) Suite Windows: launcher.exe + os apps atuais + manifest/assets. Serve para
+#    quem ainda não tem nada; os updaters ignoram (nome sem prefixo de app).
+#    Monta por allowlist (não copia a pasta bin inteira, que pode ter logs,
+#    data/config de teste ou artefatos Linux antigos).
 if (-not (Test-Path -LiteralPath $suiteDir)) { New-Item -ItemType Directory -Force -Path $suiteDir | Out-Null }
 Get-ChildItem -LiteralPath $suiteDir -Force | Remove-Item -Recurse -Force
-& wails3 task stage:launcher
-if ($LASTEXITCODE -ne 0) { throw "stage:launcher falhou" }
-$launcherBin = Join-Path $root 'apps/launcher/bin'
-if (-not (Test-Path -LiteralPath (Join-Path $launcherBin 'launcher.exe'))) {
-    throw "launcher.exe ausente: $launcherBin (rode task build:launcher)"
+$launcherExe = Join-Path $root 'apps/launcher/bin/launcher.exe'
+$ffxExe = Join-Path $root 'apps/ffx/bin/spira.exe'
+$ff13Exe = Join-Path $root 'apps/ff13/bin/pulse.exe'
+foreach ($src in @($launcherExe, $ffxExe, $ff13Exe)) {
+    if (-not (Test-Path -LiteralPath $src)) { throw "binário ausente para a suíte: $src" }
 }
-# Allowlist: a pasta bin do launcher pode conter artefatos Linux antigos
-# (launcher ELF/.deb/.rpm) que NÃO entram na suíte Windows.
-foreach ($item in @('launcher.exe', 'manifest.json', 'assets', 'ffx', 'ff13')) {
-    $src = Join-Path $launcherBin $item
-    if (-not (Test-Path -LiteralPath $src)) {
-        throw "item ausente para a suíte Windows: $src"
-    }
-    Copy-Item -LiteralPath $src -Destination $suiteDir -Recurse -Force
+New-Item -ItemType Directory -Force -Path (Join-Path $suiteDir 'ffx'), (Join-Path $suiteDir 'ff13') | Out-Null
+Copy-Item -LiteralPath $launcherExe -Destination (Join-Path $suiteDir 'launcher.exe') -Force
+Copy-Item -LiteralPath $ffxExe -Destination (Join-Path $suiteDir 'ffx/spira.exe') -Force
+Copy-Item -LiteralPath $ff13Exe -Destination (Join-Path $suiteDir 'ff13/pulse.exe') -Force
+Copy-Item -LiteralPath (Join-Path $root 'manifest.json') -Destination (Join-Path $suiteDir 'manifest.json') -Force
+$rootAssets = Join-Path $root 'assets'
+if (Test-Path -LiteralPath $rootAssets) {
+    Copy-Item -LiteralPath $rootAssets -Destination (Join-Path $suiteDir 'assets') -Recurse -Force
 }
 Copy-Item -LiteralPath $versionFile -Destination (Join-Path $suiteDir 'VERSION') -Force
 
