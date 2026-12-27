@@ -53,6 +53,7 @@ export * from './components/ui/popover';
 export * from './components/ui/progress';
 export * from './components/ui/resizable';
 export * from './components/ui/scroll-area';
+export * from './components/ui/select-menu';
 export * from './components/ui/separator';
 export * from './components/ui/sheet';
 export * from './components/ui/sonner';

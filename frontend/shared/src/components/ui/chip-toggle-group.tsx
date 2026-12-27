@@ -2,7 +2,14 @@
 
 import { cn } from '../../lib/utils';
 
-export type ChipToggleOption = { id: string; label: string };
+export type ChipToggleOption = {
+  id: string;
+  label: string;
+  /** Desativa só este chip (ex.: plataforma sem jogo/dados válidos). */
+  disabled?: boolean;
+  /** Texto nativo de ajuda exibido no hover (ex.: motivo de indisponível). */
+  title?: string;
+};
 
 /**
  * Grupo de chips alternáveis (seleção múltipla). Cada chip é um botão com
@@ -31,12 +38,14 @@ export function ChipToggleGroup({
       <div className="flex flex-wrap gap-1.5">
         {items.map((item) => {
           const active = selected.has(item.id);
+          const itemDisabled = disabled || Boolean(item.disabled);
           return (
             <button
               key={item.id}
               type="button"
               aria-pressed={active}
-              disabled={disabled}
+              disabled={itemDisabled}
+              title={item.title}
               onClick={() => onToggle(item.id)}
               className={cn(
                 'inline-flex cursor-pointer items-center rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50',
