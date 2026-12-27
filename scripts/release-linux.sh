@@ -6,7 +6,7 @@
 #      Go >= go.mod; Bun; wails3 na versão pinada do go.mod), se faltar.
 #   2. Builda ffx/ff13/launcher para Linux (binários em apps/<app>/bin/).
 #   3. Monta os artefatos do release Linux em dist/release-linux/<train>-linux-<arch>/:
-#        <asset>-<train>-portable-linux-<arch>.zip   (1 por app, p/ o updater)
+#        <asset>-<train>-portable-linux-<arch>.zip   (só FFX/FF13; o launcher não sai solto)
 #        ff-resources-suite-linux-<arch>.zip         (launcher + apps + manifest Linux)
 #        SHA256SUMS, README-LINUX.txt
 #   4. Smoke test: tenta executar o launcher montado (timeout; GUI viva = ok).
@@ -180,6 +180,8 @@ if [ "$SKIP_PACKAGE" -eq 0 ]; then
   info "empacotando portable + suíte em $STAGE"
   mkdir -p "$STAGE"
   for app in "${BUILT[@]}"; do
+    # O launcher não é publicado solto: só existe na suíte (todos os apps).
+    [ "$app" = "launcher" ] && continue
     name="$(bin_name "$app")"
     src="$BUILD_ROOT/apps/$app/bin/$name"; [ "$CROSS" -eq 1 ] && src="$src-linux-arm64"
     zip -q -j "$STAGE/$name-$TRAIN-portable-linux-$TARGET_ARCH.zip" "$src"

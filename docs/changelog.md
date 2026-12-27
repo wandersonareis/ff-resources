@@ -304,11 +304,11 @@
   `libwebkitgtk-6.0` dessas distros não linka `libavif` — enquanto o WebView2
   do Windows decodifica; as imagens sumiam nos builds Linux e voltam com WebP
   nos dois motores.
-- **`scripts/release-linux.sh`**: etapa Linux do release no WSL/Linux —
+- **`scripts/release-linux.sh`**: etapa Linux do release no WSL/Linux -
   instala as dependências de build (GTK4/WebKitGTK 6.0, Go/Bun/wails3 pinados),
-  builda os três apps e monta zips portable + suíte Linux em
-  `dist/release-linux/` com `SHA256SUMS`, sem publicar (a publicação segue no
-  `release.ps1` do Windows).
+  builda os três apps e monta zips portable só dos apps (FFX/FF13) + suíte
+  Linux (launcher + apps) em `dist/release-linux/` com `SHA256SUMS`, sem
+  publicar (a publicação segue no `release.ps1` do Windows).
 
 ## Compartilhado — Export uniforme: `exports/` única, plataforma no nome
 
