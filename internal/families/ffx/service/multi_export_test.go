@@ -108,6 +108,76 @@ func artifactPlatforms(t *testing.T, path string) map[string]int {
 	return out
 }
 
+// TestMultiExportPlatformAvailability cobre a consulta leve que a janela
+// multi usa para desativar chips: árvore extraída (ffx_ps2/), container/dump
+// apontado (PSARC/partes) e pasta vazia/inexistente/sem configuração.
+func TestMultiExportPlatformAvailability(t *testing.T) {
+	tmp := setupMultiExport(t)
+	// Steam: árvore extraída local (marcador ffx_ps2).
+	if err := os.MkdirAll(filepath.Join(tmp, "tree_steam", "ffx_ps2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// PS3: container PSARC solto na pasta configurada.
+	if err := os.WriteFile(filepath.Join(tmp, "tree_ps3", "FFX_Data.psarc"), []byte("psarc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// PS4: dump com partes PSARC.
+	ps4Dir := filepath.Join(tmp, "tree_ps4")
+	if err := os.MkdirAll(ps4Dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ps4Dir, "FFX_Data_P1.psarc"), []byte("parte"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg := interactions.NewInteractionService().FFXAppConfig()
+	cfg.SetPlatformLocation(common.PlatformPS4, ps4Dir)
+
+	svc := NewMetadataService(nil)
+	got := svc.MultiExportPlatformAvailability()
+	if len(got) != 4 {
+		t.Fatalf("status = %+v, quer as 4 plataformas configuráveis", got)
+	}
+	want := map[string]struct {
+		available bool
+		hasReason bool
+	}{
+		"steam": {true, false},
+		"ps3":   {true, false},
+		"ps4":   {true, false},
+		"nsw":   {false, true}, // GameExeLocation/NSW vazios = não configurada
+	}
+	for _, st := range got {
+		exp, ok := want[st.Platform]
+		if !ok {
+			t.Fatalf("plataforma inesperada %q", st.Platform)
+		}
+		if st.Available != exp.available || (st.Reason != "") != exp.hasReason {
+			t.Errorf("status %q = %+v, quer available=%v reason?=%v", st.Platform, st, exp.available, exp.hasReason)
+		}
+	}
+
+	// Sem árvore (pasta vazia) Steam fica indisponível; pasta inexistente no PS3 idem.
+	emptyDir := filepath.Join(tmp, "empty")
+	if err := os.MkdirAll(emptyDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg.SetPlatformLocation(common.PlatformSteam, emptyDir)
+	cfg.SetPlatformLocation(common.PlatformPS3, filepath.Join(tmp, "nao-existe"))
+	cfg.SetPlatformLocation(common.PlatformPS4, emptyDir)
+	got = svc.MultiExportPlatformAvailability()
+	for _, st := range got {
+		if st.Available || st.Reason == "" {
+			t.Errorf("status %q sem fonte = %+v, quer indisponível com motivo", st.Platform, st)
+		}
+	}
+	if got[0].Reason != "sem jogo ou dados válidos na pasta apontada" {
+		t.Errorf("motivo Steam = %q", got[0].Reason)
+	}
+	if !strings.Contains(got[1].Reason, "fonte inexistente") {
+		t.Errorf("motivo PS3 = %q, quer fonte inexistente", got[1].Reason)
+	}
+}
+
 // Um artefato por kind com as plataformas selecionadas SEMPRE fundidas e o
 // dedupe de plataforma aplicado: comuns viram common; específicas mantêm a
 // plataforma real; metadata.platform é multi; nome do app com versão +

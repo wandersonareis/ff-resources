@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const exportMulti = vi.hoisted(() => vi.fn());
+const platformAvailability = vi.hoisted(() => vi.fn());
 const notifyError = vi.hoisted(() => vi.fn());
 const langsMock = vi.hoisted(() => ({
   available: [
@@ -15,6 +16,7 @@ const langsMock = vi.hoisted(() => ({
 
 vi.mock('@/bindings/ffresources/apps/ffx/backend/service/textservice', () => ({
   ExportMultiText: exportMulti,
+  MultiExportPlatformAvailability: platformAvailability,
 }));
 
 vi.mock('@/lib/ffx/error-handler', () => ({ sendErrorNotification: notifyError }));
@@ -60,6 +62,8 @@ const exportResult = (overrides: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   exportMulti.mockReset();
   exportMulti.mockResolvedValue(exportResult());
+  platformAvailability.mockReset();
+  platformAvailability.mockResolvedValue([]);
   notifyError.mockReset();
   langsMock.toggle.mockReset();
   langsMock.langsOf.mockClear();
@@ -78,7 +82,7 @@ describe('MultiExportWindowContent', () => {
     for (const label of ['FFX Eternal Calm', 'FFX-2', 'FFX-2 Last Mission', 'PS3', 'PS4', 'NSW']) {
       expect(screen.getByRole('button', { name: label })).toHaveAttribute('aria-pressed', 'false');
     }
-    expect(screen.getByLabelText('Formato')).toHaveValue('json');
+    expect(screen.getByRole('button', { name: 'Formato: JSON' })).toHaveTextContent('JSON');
     expect(screen.queryByLabelText('Unir em um arquivo')).toBeNull();
     expect(screen.queryByLabelText('Deduplicar plataformas (common)')).toBeNull();
     expect(screen.getByLabelText('Dedupe de conteúdo')).toBeChecked();
@@ -103,6 +107,56 @@ describe('MultiExportWindowContent', () => {
     expect(screen.getByRole('button', { name: 'Steam' })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  it('desabilita plataformas sem jogo/dados válidos e escolhe a primeira disponível', async () => {
+    platformAvailability.mockResolvedValue([
+      {
+        platform: 'steam',
+        available: false,
+        reason: 'sem jogo ou dados válidos na pasta apontada',
+      },
+      { platform: 'ps3', available: false, reason: 'fonte não configurada' },
+      { platform: 'ps4', available: true },
+      { platform: 'nsw', available: false, reason: 'fonte não configurada' },
+    ]);
+    render(<MultiExportWindowContent />);
+
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'PS4' })).toHaveAttribute('aria-pressed', 'true'),
+    );
+    expect(screen.getByRole('button', { name: 'Steam' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Steam' })).toHaveAttribute(
+      'title',
+      'sem jogo ou dados válidos na pasta apontada',
+    );
+    expect(screen.getByRole('button', { name: 'PS3' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'NSW' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'PS4' })).toBeEnabled();
+    expect(
+      screen.getByText('Plataformas sem jogo ou dados válidos ficam desativadas.'),
+    ).toBeInTheDocument();
+  });
+
+  it('sem nenhuma plataforma disponível, exportar valida a seleção vazia', async () => {
+    platformAvailability.mockResolvedValue(
+      ['steam', 'ps3', 'ps4', 'nsw'].map((platform) => ({
+        platform,
+        available: false,
+        reason: 'fonte não configurada',
+      })),
+    );
+    render(<MultiExportWindowContent />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Steam' })).toBeDisabled());
+    for (const label of ['PS3', 'PS4', 'NSW']) {
+      expect(screen.getByRole('button', { name: label })).toBeDisabled();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Marque ao menos uma versão e uma plataforma',
+    );
+    expect(exportMulti).not.toHaveBeenCalled();
+  });
+
   it('valida a seleção vazia sem chamar o backend', () => {
     render(<MultiExportWindowContent />);
 
@@ -122,7 +176,10 @@ describe('MultiExportWindowContent', () => {
     // Padrão: ffx × steam. Soma FFX-2 e PS3 e troca o formato.
     fireEvent.click(screen.getByRole('button', { name: 'FFX-2' }));
     fireEvent.click(screen.getByRole('button', { name: 'PS3' }));
-    fireEvent.change(screen.getByLabelText('Formato'), { target: { value: 'csv' } });
+    const formatTrigger = screen.getByRole('button', { name: 'Formato: JSON' });
+    fireEvent.pointerDown(formatTrigger, { button: 0, ctrlKey: false });
+    fireEvent.click(formatTrigger);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'CSV' }));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     await waitFor(() => expect(exportMulti).toHaveBeenCalledTimes(1));

@@ -48,6 +48,15 @@ func (s *TextService) ExportMultiText(req services.MultiExportRequest) (services
 	return s.meta.ExportMultiText(req)
 }
 
+// MultiExportPlatformAvailability informa quais plataformas têm jogo/dados
+// válidos para o export multi (a janela desabilita as indisponíveis).
+func (s *TextService) MultiExportPlatformAvailability() []services.MultiExportPlatformStatus {
+	if s.meta == nil {
+		return []services.MultiExportPlatformStatus{}
+	}
+	return s.meta.MultiExportPlatformAvailability()
+}
+
 // ImportEntry lê o artefato JSON padrão da entrada em mods/exports e aplica o
 // DTO de volta no binário. Devolve o caminho lido.
 func (s *TextService) ImportEntry(kind, id string, version common.GameVersion) ([]string, error) {

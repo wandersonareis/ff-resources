@@ -2,17 +2,23 @@
 
 import {
   ChipToggleGroup,
+  type ChipToggleOption,
   ExportLangsMenu,
   MultiExportProgressPanel,
   Popover,
   PopoverContent,
   PopoverTrigger,
+  SelectMenu,
 } from '@ff-resources/ui';
 import { getCurrentApi, hasCurrentApi } from '@ff-resources/ui/api/registry';
 import { CircleHelp, Download } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ExportMultiText } from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
+import {
+  ExportMultiText,
+  MultiExportPlatformAvailability,
+} from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
 import type {
+  MultiExportPlatformStatus,
   MultiExportRequest,
   MultiExportResult,
 } from '@/bindings/ffresources/internal/families/ffx/service/models';
@@ -86,6 +92,9 @@ export function MultiExportWindowContent() {
   const [platforms, setPlatforms] = useState<ReadonlySet<string>>(
     () => new Set<string>([activePlatformId(configStore.state.platform)]),
   );
+  const [platformAvailability, setPlatformAvailability] = useState<
+    Readonly<Record<string, { available: boolean; reason?: string }>>
+  >({});
   const [dedupeContent, setDedupeContent] = useState(true);
   const [format, setFormat] = useState('json');
   const { available: availableLangs, checked: checkedLangs } = useExportLangs();
@@ -94,21 +103,58 @@ export function MultiExportWindowContent() {
   const [result, setResult] = useState<MultiExportResult | null>(null);
   const touchedSelection = useRef(false);
 
-  // A janela filha não passa pelo AppShell: carrega a config ativa do backend
-  // e aplica como seleção inicial (se o usuário ainda não mexeu).
+  // A janela filha não passa pelo AppShell: carrega a config ativa e a
+  // disponibilidade das plataformas do backend, e aplica como seleção
+  // inicial (se o usuário ainda não mexeu). Plataforma sem jogo/dados
+  // válidos fica desativada e nunca é escolhida por padrão.
   useEffect(() => {
     let alive = true;
-    void loadConfigSnapshot().then(() => {
-      if (!alive || touchedSelection.current) return;
+    void Promise.all([
+      loadConfigSnapshot(),
+      MultiExportPlatformAvailability().catch(() => [] as MultiExportPlatformStatus[]),
+    ]).then(([, statuses]) => {
+      if (!alive) return;
+      const byId: Record<string, { available: boolean; reason?: string }> = {};
+      for (const status of statuses ?? []) {
+        byId[status.platform] = { available: status.available, reason: status.reason };
+      }
+      setPlatformAvailability(byId);
       const version = activeVersionId(configStore.state.gameVersion);
-      const platform = activePlatformId(configStore.state.platform);
-      setVersions((prev) => (prev.size === 1 && prev.has(version) ? prev : new Set([version])));
-      setPlatforms((prev) => (prev.size === 1 && prev.has(platform) ? prev : new Set([platform])));
+      const activePlatform = activePlatformId(configStore.state.platform);
+      setVersions((prev) =>
+        touchedSelection.current || (prev.size === 1 && prev.has(version))
+          ? prev
+          : new Set([version]),
+      );
+      setPlatforms((prev) => {
+        if (!touchedSelection.current) {
+          const availableIds = PLATFORMS.filter((p) => byId[p.id]?.available !== false).map(
+            (p) => p.id,
+          );
+          const chosen = availableIds.includes(activePlatform) ? activePlatform : availableIds[0];
+          return chosen ? new Set([chosen]) : new Set<string>();
+        }
+        const allowed = new Set([...prev].filter((id) => byId[id]?.available !== false));
+        return allowed.size === prev.size ? prev : allowed;
+      });
     });
     return () => {
       alive = false;
     };
   }, []);
+
+  const platformItems: ChipToggleOption[] = PLATFORMS.map((platform) => {
+    const status = platformAvailability[platform.id];
+    if (status && !status.available) {
+      return {
+        ...platform,
+        disabled: true,
+        title: status.reason || 'Sem jogo ou dados válidos.',
+      };
+    }
+    return platform;
+  });
+  const hasUnavailablePlatform = platformItems.some((platform) => platform.disabled);
 
   const close = () => {
     if (hasCurrentApi()) void getCurrentApi().closeWindow?.('multi-export');
@@ -186,9 +232,14 @@ export function MultiExportWindowContent() {
             <div className="col-start-2 row-start-1">
               <ChipToggleGroup
                 legend="Plataformas"
-                items={PLATFORMS}
+                items={platformItems}
                 selected={platforms}
                 disabled={busy}
+                hint={
+                  hasUnavailablePlatform
+                    ? 'Plataformas sem jogo ou dados válidos ficam desativadas.'
+                    : undefined
+                }
                 onToggle={(id) => {
                   touchedSelection.current = true;
                   setPlatforms((prev) => toggleInSet(prev, id));
@@ -198,19 +249,15 @@ export function MultiExportWindowContent() {
 
             <div className="col-start-1 row-start-2 space-y-1.5">
               <Label htmlFor="multi-export-format">Formato</Label>
-              <select
+              <SelectMenu
                 id="multi-export-format"
-                className="border-input bg-background h-8 w-full max-w-48 rounded-md border px-2 text-sm"
+                label="Formato"
                 value={format}
+                options={FORMATS}
                 disabled={busy}
-                onChange={(e) => setFormat(e.target.value)}
-              >
-                {FORMATS.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.label}
-                  </option>
-                ))}
-              </select>
+                onChange={setFormat}
+                triggerClassName="max-w-48"
+              />
             </div>
 
             <div className="col-start-2 row-start-2 space-y-1.5">

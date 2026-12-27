@@ -72,6 +72,16 @@ type MultiExportResult struct {
 	Warnings    []string           `json:"warnings"`
 }
 
+// MultiExportPlatformStatus diz se a plataforma tem fonte de texto pronta
+// para o export multi (árvore extraída ou container/dump apontado). A UI usa
+// isto para desativar os chips sem fonte em vez de deixar escolher um escopo
+// que o backend pularia.
+type MultiExportPlatformStatus struct {
+	Platform  string `json:"platform"`
+	Available bool   `json:"available"`
+	Reason    string `json:"reason,omitempty"`
+}
+
 // normalizeExportLanguages limpa a seleção de idiomas de localização (vazio =
 // todos). Códigos do backend são minúsculos; mantém a ordem e remove
 // duplicatas.
@@ -678,11 +688,39 @@ func isGameTreeDir(dir string) bool {
 	return err == nil && st.IsDir()
 }
 
-// multiPlatformRoot resolve a árvore de texto da plataforma: a pasta
-// configurada (NSW prioriza o dump do romfs) ou, se ela for um container/dump,
-// uma extração temporária só do texto servível.
-func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform, st *progress.Step) (root string, cleanup func(), reason string) {
-	cleanup = func() {}
+// MultiExportPlatformAvailability informa, para cada plataforma configurável,
+// se existe uma fonte de texto pronta para o export multi. É uma checagem
+// LEVE (sem materializar containers): a mesma raiz que o export usaria mais a
+// presença de árvore extraída (ffx_ps2/) ou de container/dump reconhecido
+// (VBF/PSARC reais na pasta/data). Sem fonte, a UI desativa o chip.
+func (s *MetadataService) MultiExportPlatformAvailability() []MultiExportPlatformStatus {
+	var cfg interactions.IAppConfig
+	if svc := interactions.NewInteractionService(); svc != nil {
+		cfg = svc.FFXAppConfig()
+	}
+	platforms := common.ConfigurablePlatforms()
+	out := make([]MultiExportPlatformStatus, 0, len(platforms))
+	for _, platform := range platforms {
+		status := MultiExportPlatformStatus{Platform: platform.String()}
+		root, reason := multiPlatformConfiguredRoot(cfg, platform)
+		switch {
+		case root == "":
+			status.Reason = reason
+		case isGameTreeDir(root):
+			status.Available = true
+		case len(populate.FindSources(platform, root)) > 0:
+			status.Available = true
+		default:
+			status.Reason = "sem jogo ou dados válidos na pasta apontada"
+		}
+		out = append(out, status)
+	}
+	return out
+}
+
+// multiPlatformConfiguredRoot resolve a raiz configurada da plataforma e a
+// normaliza (EffectiveRoot). Devolve reason quando não há fonte/pasta.
+func multiPlatformConfiguredRoot(cfg interactions.IAppConfig, platform common.Platform) (root, reason string) {
 	configured := ""
 	if cfg != nil {
 		if platform == common.PlatformNSW {
@@ -698,11 +736,23 @@ func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform, st
 		configured = filepath.Join(common.GetExecDir(), common.DirData, platform.String())
 	}
 	if configured == "" {
-		return "", cleanup, "fonte não configurada"
+		return "", "fonte não configurada"
 	}
 	root = common.EffectiveRoot(configured, platform)
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return "", cleanup, fmt.Sprintf("fonte inexistente: %s", root)
+		return "", fmt.Sprintf("fonte inexistente: %s", root)
+	}
+	return root, ""
+}
+
+// multiPlatformRoot resolve a árvore de texto da plataforma: a pasta
+// configurada (NSW prioriza o dump do romfs) ou, se ela for um container/dump,
+// uma extração temporária só do texto servível.
+func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform, st *progress.Step) (root string, cleanup func(), reason string) {
+	cleanup = func() {}
+	root, reason = multiPlatformConfiguredRoot(cfg, platform)
+	if root == "" {
+		return "", cleanup, reason
 	}
 	if isGameTreeDir(root) {
 		return root, cleanup, ""
