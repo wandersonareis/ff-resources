@@ -1,3 +1,4 @@
+import { SelectMenu } from '@ff-resources/ui';
 import { FolderOpen, Search } from 'lucide-react';
 import type { GameRootValidation } from '@/adapters/ffxresources/configservice';
 import { Button } from '@/components/ui/button';
@@ -5,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { isDesktop } from '@/lib/ffx/env';
 
-/** Opções do select: o valor é o mesmo da plataforma do backend. */
+/** Opções do seletor de plataforma (valor = token do backend). */
 const PLATFORM_OPTIONS = [
   { value: 'win32', label: 'Steam (PC)' },
   { value: 'ps3', label: 'PlayStation 3' },
@@ -38,27 +39,29 @@ export function ConfigPathsSection({
     <div className="flex flex-col gap-3 pt-2 min-w-0">
       <div className="grid gap-1.5">
         <Label htmlFor="Platform">Plataforma</Label>
-        {/* Enquanto a plataforma persistida não chega, o select fica
+        {/* Enquanto a plataforma persistida não chega, o seletor fica
             desabilitado com placeholder: nunca exibe o default do store
-            (Steam) no lugar do valor real do ff13.config.json. */}
-        <select
+            (Steam) no lugar do valor real do ff13.config.json. DropdownMenu
+            (não <select> nativo): no Linux/WebKitGTK o popup nativo abre
+            branco no tema escuro. */}
+        <SelectMenu
           id="Platform"
-          className="h-8 min-w-40 rounded-md border bg-background px-2"
+          label="Plataforma"
           value={platformReady ? platform : ''}
+          options={
+            platformReady
+              ? PLATFORM_OPTIONS.map((option) => ({
+                  id: option.value,
+                  label: option.value === platform ? `${option.label} • atual` : option.label,
+                }))
+              : [{ id: '', label: 'Carregando…' }]
+          }
           disabled={!platformReady}
-          aria-busy={!platformReady}
-          onChange={(event) => void onPlatformChange(event.target.value)}
-        >
-          {platformReady ? (
-            PLATFORM_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.value === platform ? `${option.label} • atual` : option.label}
-              </option>
-            ))
-          ) : (
-            <option value="">Carregando…</option>
-          )}
-        </select>
+          onChange={(value) => {
+            if (value) void onPlatformChange(value);
+          }}
+          triggerClassName="max-w-40"
+        />
         <p className="text-xs text-muted-foreground">
           Os dados originais e as traduções ficam separados por plataforma.
         </p>

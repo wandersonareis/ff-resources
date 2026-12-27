@@ -125,7 +125,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
   it('mostra a plataforma persistida (x360) mesmo com o store no default', async () => {
     // Janela filha /w/#config: store recém-criado no default win32, sem o
-    // bootstrap do AppShell. O select tem de mostrar o valor do config.
+    // bootstrap do AppShell. O seletor tem de mostrar o valor do config.
     applyPlatform('win32');
     vi.mocked(loadLocalConfig).mockResolvedValueOnce(platformSnapshot('x360'));
     ValidateGameRoot.mockResolvedValue({
@@ -138,11 +138,17 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     render(<ConfigDialogContent />);
 
-    const select = screen.getByLabelText('Plataforma');
-    await waitFor(() => expect(select).toBeEnabled());
-    expect(select).toHaveValue('x360');
-    expect(screen.getByRole('option', { name: 'Xbox 360 • atual' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Steam (PC) • atual' })).not.toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    expect(trigger).toHaveTextContent('Xbox 360 • atual');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByRole('menuitemradio', { name: 'Xbox 360 • atual' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitemradio', { name: 'Steam (PC) • atual' }),
+    ).not.toBeInTheDocument();
   });
 
   it('troca de plataforma persiste a escolha no backend', async () => {
@@ -156,14 +162,16 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     render(<ConfigDialogContent />);
 
-    const select = screen.getByLabelText('Plataforma');
-    await waitFor(() => expect(select).toBeEnabled());
-    fireEvent.change(select, { target: { value: 'ps3' } });
+    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'PlayStation 3' }));
 
     await waitFor(() => expect(SetPlatform).toHaveBeenCalledWith('ps3'));
   });
 
-  it('trocar para Steam atualiza o select e move o marcador', async () => {
+  it('trocar para Steam atualiza o seletor e move o marcador', async () => {
     vi.mocked(loadLocalConfig).mockResolvedValueOnce(platformSnapshot('x360'));
     ValidateGameRoot.mockResolvedValue({
       part: 'part1',
@@ -175,28 +183,40 @@ describe('ConfigDialogContent: validação da instalação', () => {
 
     render(<ConfigDialogContent />);
 
-    const select = screen.getByLabelText('Plataforma');
-    await waitFor(() => expect(select).toBeEnabled());
-    expect(select).toHaveValue('x360');
+    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    expect(trigger).toHaveTextContent('Xbox 360 • atual');
 
-    fireEvent.change(select, { target: { value: 'win32' } });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Steam (PC)' }));
 
-    await waitFor(() => expect(select).toHaveValue('win32'));
+    await waitFor(() => expect(trigger).toHaveTextContent('Steam (PC) • atual'));
     expect(SetPlatform).toHaveBeenCalledWith('win32');
-    expect(screen.getByRole('option', { name: 'Steam (PC) • atual' })).toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: 'Xbox 360 • atual' })).not.toBeInTheDocument();
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByRole('menuitemradio', { name: 'Steam (PC) • atual' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('menuitemradio', { name: 'Xbox 360 • atual' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('falha ao ler o config mantém o select utilizável com o fallback', async () => {
+  it('falha ao ler o config mantém o seletor utilizável com o fallback', async () => {
     applyPlatform('win32');
     vi.mocked(loadLocalConfig).mockRejectedValueOnce(new Error('config indisponível'));
 
     render(<ConfigDialogContent />);
 
-    const select = screen.getByLabelText('Plataforma');
-    await waitFor(() => expect(select).toBeEnabled());
-    expect(select).toHaveValue('win32');
-    expect(screen.getByRole('option', { name: 'Steam (PC) • atual' })).toBeInTheDocument();
+    const trigger = screen.getByRole('button', { name: /^Plataforma:/ });
+    await waitFor(() => expect(trigger).toBeEnabled());
+    expect(trigger).toHaveTextContent('Steam (PC) • atual');
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByRole('menuitemradio', { name: 'Steam (PC) • atual' }),
+    ).toBeInTheDocument();
   });
 
   it('checkbox de pular linhas idênticas começa desmarcado e alterna', async () => {
@@ -204,7 +224,7 @@ describe('ConfigDialogContent: validação da instalação', () => {
     render(<ConfigDialogContent />);
     // Espera a carga assíncrona da plataforma: sem isso o setState do efeito
     // cai fora do act do teste.
-    await waitFor(() => expect(screen.getByLabelText('Plataforma')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Plataforma:/ })).toBeEnabled());
 
     const checkbox = screen.getByRole('checkbox', { name: /Pular linhas idênticas/ });
     expect(checkbox).not.toBeChecked();

@@ -154,6 +154,10 @@
 /* LIGHT — code.html: canvas slate-50, painéis brancos, chrome slate-100,
    primary sky-500. */
 :root {
+  /* Controles nativos (select/dropdowns/scrollbars) seguem o tema claro;
+     sem color-scheme o WebKitGTK/Linux pinta os selects nativos de branco
+     mesmo com o app em .dark. */
+  color-scheme: light;
   --background: #f8fafc; /* slate-50  */
   --foreground: #1e293b; /* slate-800 */
   --card: #ffffff;
@@ -202,6 +206,9 @@
 /* DARK — code_dark.html: canvas slate-950, chrome #0b0f19, painéis
    slate-900, primary sky-400. */
 .dark {
+  /* Selects e controles nativos acompanham o tema escuro (Linux/WebKitGTK
+     e Windows/WebView2). */
+  color-scheme: dark;
   --background: #020617; /* slate-950 */
   --foreground: #e2e8f0; /* slate-200 */
   --card: #0f172a; /* slate-900 */
