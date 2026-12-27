@@ -1,5 +1,7 @@
 # Não lançado
 
+# 1.3.0
+
 ## FFX/FF13 - Export multi só com plataformas disponíveis, selects escuros e plataforma sincronizada
 
 - **Export multi (FFX e FF13)**: o backend informa a disponibilidade de cada
@@ -42,6 +44,11 @@
   usando a imagem `wails-cross` (`golang:1.27-trixie` + `wails3` + `file` +
   `dpkg-dev`), montando a raiz do monorepo em `/app` e compilando em
   `/app/apps/<app>`.
+- **Versões nos builds Docker**: o `build:docker` passa `RELEASE_VERSION` e
+  `APP_VERSION` (lidos de `VERSION`/`apps/<app>/VERSION`) ao `docker run` e o
+  `build.sh` da imagem injeta `-X main.currentVersion`/`-X main.appVersion`
+  nos ELFs do FFX e do FF13; os configs `nfpm.yaml` usam
+  `${RELEASE_VERSION}` em vez de versão fixa nos pacotes `.deb`/`.rpm`.
 - **`task package:linux`**: além dos três ELFs, gera `.deb` e `.rpm` dos três
   apps (`spira.deb`/`spira.rpm`, `pulse.deb`/`pulse.rpm`,
   `launcher.deb`/`launcher.rpm` com `.desktop`, ícone e `/usr/local/bin/<app>`
