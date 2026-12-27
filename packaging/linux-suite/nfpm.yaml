@@ -1,0 +1,63 @@
+# Pacote Linux de suíte: leva TODOS os apps (launcher + spira + pulse).
+# O launcher não é publicado solto: só existe nos pacotes de suíte.
+# Execute a partir da raiz do monorepo (os src são relativos à raiz).
+
+name: "ff-resources-suite"
+arch: ${GOARCH}
+platform: "linux"
+version: "${RELEASE_VERSION}"
+section: "default"
+priority: "extra"
+maintainer: "FF Resources"
+description: "FF Resources suite: FFX, FFXIII and launcher"
+vendor: "FF Resources"
+homepage: "https://github.com/ff-resources"
+license: "MIT"
+release: "1"
+
+contents:
+  - src: "./apps/ffx/bin/spira"
+    dst: "/usr/local/bin/spira"
+    file_info:
+      mode: 0755
+  - src: "./apps/ff13/bin/pulse"
+    dst: "/usr/local/bin/pulse"
+    file_info:
+      mode: 0755
+  - src: "./apps/launcher/bin/launcher"
+    dst: "/usr/local/bin/launcher"
+    file_info:
+      mode: 0755
+  - src: "./apps/launcher/build/linux/manifest.json"
+    dst: "/usr/local/bin/manifest.json"
+
+  - src: "./apps/ffx/build/appicon.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/spira.png"
+  - src: "./apps/ffx/build/linux/spira.desktop"
+    dst: "/usr/share/applications/spira.desktop"
+  - src: "./apps/ff13/build/appicon.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/pulse.png"
+  - src: "./apps/ff13/build/linux/pulse.desktop"
+    dst: "/usr/share/applications/pulse.desktop"
+  - src: "./apps/launcher/build/appicon.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/launcher.png"
+  - src: "./apps/launcher/build/linux/launcher.desktop"
+    dst: "/usr/share/applications/launcher.desktop"
+
+depends:
+  - libgtk-4-1
+  - libwebkitgtk-6.0-4
+
+overrides:
+  rpm:
+    depends:
+      - gtk4
+      - webkitgtk6.0
+
+  archlinux:
+    depends:
+      - gtk4
+      - webkitgtk-6.0
+
+scripts:
+  postinstall: "./apps/ffx/build/linux/nfpm/scripts/postinstall.sh"

@@ -21,17 +21,27 @@ A forma mais simples é baixar a suíte completa em
 
 | Arquivo | Conteúdo |
 |---|---|
-| `ff-resources-suite.zip` | launcher + `spira.exe` + `pulse.exe` + manifesto + capas |
+| `ff-resources-suite.zip` | suíte Windows: launcher + `spira.exe` + `pulse.exe` + manifesto + capas |
 | `spira-<versão>-portable-windows-amd64.zip` | só o editor do FFX |
 | `pulse-<versão>-portable-windows-amd64.zip` | só o editor do FFXIII |
-| `launcher-<versão>-portable-windows-amd64.zip` | só o launcher |
+| `ff-resources-suite-linux-amd64.zip` | suíte Linux portátil: launcher + `spira` + `pulse` + manifesto |
+| `ff-resources-suite-<versão>-linux-amd64.deb/.rpm` | suíte Linux instalável: launcher + `spira` + `pulse` |
+| `spira-<versão>-linux-amd64.deb/.rpm/.AppImage` + `spira-<versão>-portable-linux-amd64.zip` | só o editor do FFX no Linux |
+| `pulse-<versão>-linux-amd64.deb/.rpm/.AppImage` + `pulse-<versão>-portable-linux-amd64.zip` | só o editor do FFXIII no Linux |
 | `SHA256SUMS` | hashes dos pacotes publicados |
 
 Link fixo para a última suíte:
 [`ff-resources-suite.zip`](https://github.com/wandersonareis/ff-resources/releases/latest/download/ff-resources-suite.zip)
 
-> Os pacotes oficiais são portáteis para **Windows (amd64)**: descompacte e
-> execute. Os editores se atualizam sozinhos a partir dos releases.
+> O **launcher só existe nos pacotes de suíte** (que trazem todos os apps):
+> ele não é publicado solto no Windows nem no Linux. Os pacotes soltos
+> (portáteis, `.deb`, `.rpm`) são apenas dos editores FFX/FFXIII; os
+> **AppImage** são só por app, sem launcher e sem suíte.
+
+> Os pacotes Windows (amd64) são portáteis: descompacte e execute. No Linux há
+> pacotes `.deb`/`.rpm`, AppImage e portáteis; os editores se atualizam
+> sozinhos a partir dos releases (no Linux, AppImage/portátil; `.deb`/`.rpm`
+> pelo gerenciador de pacotes).
 
 ## Apps
 
@@ -132,11 +142,14 @@ As saídas vão para `apps/<app>/bin/`:
 ```powershell
 task --dir apps/ffx setup:docker   # uma vez: constrói a imagem wails-cross
 task build:linux                   # ELF dos 3 apps: spira, pulse, launcher
-task package:linux                 # + .deb e .rpm dos 3 + AppImage de spira/pulse
+task package:linux                 # pacotes soltos de spira/pulse + suítes com todos os apps
 ```
 
 - Só `spira` e `pulse` geram AppImage (`spira-x86_64.AppImage`,
-  `pulse-x86_64.AppImage`); o launcher tem apenas `.deb` e `.rpm`.
+  `pulse-x86_64.AppImage`), sem launcher e sem suíte.
+- O launcher **não é empacotado solto**: ele só vai nos pacotes de suíte
+  (`ff-resources-suite-linux-amd64.zip`, `ff-resources-suite-<ver>-linux-amd64.deb/.rpm`,
+  além de `ff-resources-suite.zip` no Windows), que trazem launcher + os dois apps.
 - No Linux o executável instalado é read-only (`.deb`/AppImage), então dados
   e config vão para o home do usuário: FFX em
   `~/.local/share/ff-resources/ffx`; FF13 em

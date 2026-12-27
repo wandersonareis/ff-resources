@@ -74,6 +74,33 @@ function Compare-Semver([string]$a, [string]$b) {
     return 0
 }
 
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+# Cria um zip com atributos Unix (exec bit) em vez de Compress-Archive: os
+# portáteis Linux precisam sair executáveis no unzip do Linux. Cada entrada é
+# um hashtable com Name, Source opcional e Mode (ex.: 0x81ED = 0100755).
+function New-ZipWithUnixModes([string]$ZipPath, [object[]]$Entries) {
+    if (Test-Path -LiteralPath $ZipPath) { Remove-Item -LiteralPath $ZipPath -Force }
+    $fs = [System.IO.File]::Open($ZipPath, [System.IO.FileMode]::CreateNew)
+    try {
+        $zip = New-Object System.IO.Compression.ZipArchive($fs, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            foreach ($e in $Entries) {
+                $entry = $zip.CreateEntry($e.Name, [System.IO.Compression.CompressionLevel]::Optimal)
+                $entry.ExternalAttributes = ([int]$e.Mode) -shl 16
+                if ($e.Source) {
+                    $in = [System.IO.File]::OpenRead($e.Source)
+                    try {
+                        $out = $entry.Open()
+                        try { $in.CopyTo($out) } finally { $out.Dispose() }
+                    } finally { $in.Dispose() }
+                }
+            }
+        } finally { $zip.Dispose() }
+    } finally { $fs.Dispose() }
+}
+
 $version = Read-Trimmed $versionFile
 Assert-Semver $version 'VERSION (train)'
 $tag = "v$version"
@@ -89,7 +116,10 @@ $selected = @()
 if (-not $SuiteOnly) {
     $selected = $Apps.Split(',') | ForEach-Object { $_.Trim().ToLower() } | Where-Object { $_ -ne '' } | Sort-Object -Unique
     foreach ($a in $selected) {
-        if (-not $appMap.ContainsKey($a)) { throw "app desconhecido: $a (use ffx, ff13, launcher)" }
+        if (-not $appMap.ContainsKey($a)) { throw "app desconhecido: $a (use ffx, ff13)" }
+        if ($a -eq 'launcher') {
+            throw "launcher não é publicado solto: ele existe apenas nos pacotes de suíte (todos os apps); use ffx/ff13 ou -SuiteOnly"
+        }
     }
     if ($selected.Count -eq 0) { throw "nenhum app selecionado (use -SuiteOnly para só a suite)" }
 }
@@ -137,13 +167,25 @@ if (-not $SkipBuild) {
     }
 }
 
-# 1b) Build dos pacotes Linux (Docker) dos apps do lote.
+# 1b) Build Linux (Docker): pacotes soltos só dos apps do lote (FFX/FF13) e
+#     ELFs necessários para a suíte (o launcher nunca é empacotado solto).
 if (-not $SkipLinux -and -not $SkipBuild) {
     foreach ($a in $selected) {
         Write-Host "release: build Linux $a (Docker)"
         Push-Location $root
         try { & wails3 task "package:linux:$a" } finally { Pop-Location }
         if ($LASTEXITCODE -ne 0) { throw "package:linux:$a falhou" }
+    }
+    foreach ($a in @('ffx', 'ff13', 'launcher')) {
+        $cfg = $appMap[$a]
+        $linuxBin = Join-Path $root (Join-Path $cfg.Dir (Join-Path 'bin' $cfg.Asset))
+        if (-not (Test-Path -LiteralPath $linuxBin)) {
+            $taskName = if ($a -eq 'launcher') { 'build:linux:launcher' } else { "build:linux:$a" }
+            Write-Host "release: build Linux $a (necessário para a suíte)"
+            Push-Location $root
+            try { & wails3 task $taskName } finally { Pop-Location }
+            if ($LASTEXITCODE -ne 0) { throw "$taskName falhou" }
+        }
     }
 }
 
@@ -164,8 +206,8 @@ foreach ($a in $selected) {
     $assets.Add($zipPath)
 }
 
-# 2b) Pacotes Linux versionados: .deb/.rpm dos três apps, AppImage de
-#     FFX/FF13 e o portátil (zip de entrada única, usado pelo auto-update e
+# 2b) Pacotes Linux versionados dos apps do lote (só FFX/FF13): .deb, .rpm,
+#     AppImage e o portátil (zip de entrada única, usado pelo auto-update e
 #     por quem quer rodar sem instalar).
 if (-not $SkipLinux) {
     foreach ($a in $selected) {
@@ -174,14 +216,9 @@ if (-not $SkipLinux) {
         $asset = $cfg.Asset
         $linuxAssets = @(
             @{ Src = (Join-Path $binDir "$asset.deb"); Name = "$asset-$version-linux-amd64.deb" },
-            @{ Src = (Join-Path $binDir "$asset.rpm"); Name = "$asset-$version-linux-amd64.rpm" }
+            @{ Src = (Join-Path $binDir "$asset.rpm"); Name = "$asset-$version-linux-amd64.rpm" },
+            @{ Src = (Join-Path $binDir "$asset-x86_64.AppImage"); Name = "$asset-$version-linux-amd64.AppImage" }
         )
-        if ($a -eq 'ffx' -or $a -eq 'ff13') {
-            $linuxAssets += @{
-                Src  = (Join-Path $binDir "$asset-x86_64.AppImage")
-                Name = "$asset-$version-linux-amd64.AppImage"
-            }
-        }
         foreach ($item in $linuxAssets) {
             if (-not (Test-Path -LiteralPath $item.Src)) {
                 throw "pacote Linux ausente: $($item.Src) (rode task package:linux:$a)"
@@ -198,12 +235,38 @@ if (-not $SkipLinux) {
         }
         $portableName = "$asset-$version-portable-linux-amd64.zip"
         $portableZip = Join-Path $releaseDir $portableName
-        if (Test-Path -LiteralPath $portableZip) { Remove-Item -LiteralPath $portableZip -Force }
-        # -LiteralPath no arquivo gera um zip de UMA entrada de topo (o binário),
-        # requisito do updater do Wails.
-        Compress-Archive -LiteralPath $portableSrc -DestinationPath $portableZip -CompressionLevel Optimal
+        # Zip com modo 0755: extrai executável no Linux (auto-update depende
+        # de uma entrada de topo; o helper preserva o modo do alvo).
+        New-ZipWithUnixModes -ZipPath $portableZip -Entries @(
+            @{ Name = $asset; Source = $portableSrc; Mode = 0x81ED }
+        )
         Write-Host "release: $portableName"
         $assets.Add($portableZip)
+    }
+}
+
+# 2c) Pacotes de suíte Linux: TODOS os apps (launcher + spira + pulse) em
+#     .deb, .rpm e zip portátil. O launcher só existe aqui; o AppImage não tem
+#     launcher nem pacote de suíte (só os AppImages por app de FFX/FF13).
+if (-not $SkipLinux) {
+    Push-Location $root
+    try { & wails3 task "package:linux:suite:pack" } finally { Pop-Location }
+    if ($LASTEXITCODE -ne 0) { throw "package:linux:suite:pack falhou" }
+    $linuxSuiteOut = Join-Path $root 'dist/linux-suite'
+    $suiteLinuxAssets = @(
+        @{ Src = (Join-Path $linuxSuiteOut 'ff-resources-suite.deb'); Name = "ff-resources-suite-$version-linux-amd64.deb" },
+        @{ Src = (Join-Path $linuxSuiteOut 'ff-resources-suite.rpm'); Name = "ff-resources-suite-$version-linux-amd64.rpm" },
+        @{ Src = (Join-Path $linuxSuiteOut 'ff-resources-suite-linux-amd64.zip'); Name = 'ff-resources-suite-linux-amd64.zip' }
+    )
+    foreach ($item in $suiteLinuxAssets) {
+        if (-not (Test-Path -LiteralPath $item.Src)) {
+            throw "pacote de suíte Linux ausente: $($item.Src) (rode task package:linux:suite)"
+        }
+        $dest = Join-Path $releaseDir $item.Name
+        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force }
+        Copy-Item -LiteralPath $item.Src -Destination $dest -Force
+        Write-Host "release: $($item.Name)"
+        $assets.Add($dest)
     }
 }
 

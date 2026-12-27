@@ -23,6 +23,8 @@ vars:
   STAGE_SCRIPT: scripts/stage-launcher.ps1
   BUNDLE_SCRIPT: scripts/bundle.ps1
   RELEASE_SCRIPT: scripts/release.ps1
+  RELEASE_VERSION:
+    sh: 'go run ./scripts/readversion VERSION'
 
 tasks:
   compile:
@@ -231,8 +233,9 @@ tasks:
       - task: build:linux:ff13
       - task: build:linux:launcher
 
-  # Pacotes Linux: .deb e .rpm dos tres apps + AppImage so do FFX e FF13 (o
-  # launcher nao gera AppImage). Saidas em apps/<app>/bin/.
+  # Pacotes Linux soltos: so os apps (FFX e FF13) em .deb, .rpm, AppImage e
+  # portatil. O launcher nao e publicado solto: ele so existe nos pacotes de
+  # suite (todos os apps), que tambem trazem .deb, .rpm e zip portatil.
   package:linux:ffx:
     desc: "build Linux + .deb + .rpm + AppImage do FFX (apps/ffx/bin/)"
     run: once
@@ -245,19 +248,59 @@ tasks:
     cmds:
       - task --dir apps/ff13 linux:package:deb:rpm:appimage
 
-  package:linux:launcher:
-    desc: "build Linux + .deb + .rpm do launcher (sem AppImage; apps/launcher/bin/)"
+  package:linux:suite:deb:
+    desc: "Gera ff-resources-suite.deb (launcher + spira + pulse) em dist/linux-suite/"
+    run: once
+    env:
+      RELEASE_VERSION: '{{.RELEASE_VERSION}}'
+    cmds:
+      - mkdir -p dist/linux-suite
+      - task --dir apps/ffx linux:generate:dotdesktop
+      - task --dir apps/ff13 linux:generate:dotdesktop
+      - task --dir apps/launcher linux:generate:dotdesktop
+      - wails3 tool package -name "ff-resources-suite" -format deb -config ./packaging/linux-suite/nfpm.yaml -out dist/linux-suite
+
+  package:linux:suite:rpm:
+    desc: "Gera ff-resources-suite.rpm (launcher + spira + pulse) em dist/linux-suite/"
+    run: once
+    env:
+      RELEASE_VERSION: '{{.RELEASE_VERSION}}'
+    cmds:
+      - mkdir -p dist/linux-suite
+      - task --dir apps/ffx linux:generate:dotdesktop
+      - task --dir apps/ff13 linux:generate:dotdesktop
+      - task --dir apps/launcher linux:generate:dotdesktop
+      - wails3 tool package -name "ff-resources-suite" -format rpm -config ./packaging/linux-suite/nfpm.yaml -out dist/linux-suite
+
+  package:linux:suite:zip:
+    desc: "Gera ff-resources-suite-linux-amd64.zip (launcher + spira + pulse) em dist/linux-suite/"
     run: once
     cmds:
-      - task --dir apps/launcher linux:package:deb:rpm
+      - mkdir -p dist/linux-suite
+      - go run ./scripts/linuxsuite -out dist/linux-suite/ff-resources-suite-linux-amd64.zip
+
+  package:linux:suite:pack:
+    desc: "Empacota a suite Linux a partir dos ELFs ja buildados (.deb, .rpm e zip)"
+    run: once
+    cmds:
+      - task: package:linux:suite:deb
+      - task: package:linux:suite:rpm
+      - task: package:linux:suite:zip
+
+  package:linux:suite:
+    desc: "build Linux dos tres apps + pacotes de suite Linux (todos os apps, com launcher)"
+    run: once
+    cmds:
+      - task: build:linux
+      - task: package:linux:suite:pack
 
   package:linux:
-    desc: "build Linux + .deb e .rpm dos tres apps + AppImage de FFX e FF13"
+    desc: "build Linux + pacotes dos apps (FFX/FF13) + pacotes de suite Linux (todos os apps, com launcher)"
     run: once
     cmds:
       - task: package:linux:ffx
       - task: package:linux:ff13
-      - task: package:linux:launcher
+      - task: package:linux:suite
 
   # Server mode (HTTP, sem GUI): binarios apps/<app>/bin/<app>-server.exe.
   # `build:server` gera o binario de producao (-tags server,production);
@@ -339,11 +382,6 @@ tasks:
     desc: "publica release com FFX + FF13 + suite"
     cmds:
       - powershell -NoProfile -ExecutionPolicy Bypass -File {{.RELEASE_SCRIPT}} -Apps ffx,ff13
-
-  release:launcher:
-    desc: "publica release com o launcher + suite"
-    cmds:
-      - powershell -NoProfile -ExecutionPolicy Bypass -File {{.RELEASE_SCRIPT}} -Apps launcher
 
   release:suite:
     desc: "publica so a suite (sem zips de app)"

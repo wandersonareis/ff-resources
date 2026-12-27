@@ -92,7 +92,7 @@ task --list
 | `build:server:ffx` / `build:server:ff13` | Binário modo server (HTTP, sem GUI) |
 | `run:server:ffx` / `run:server:ff13` | Sobe o modo server (build DEV como dependência) |
 | `build:linux` / `build:linux:<app>` | Build Linux via Docker (`wails-cross`): ELF em `apps/<app>/bin/<nome>` |
-| `package:linux` / `package:linux:<app>` | Build Linux + `.deb` e `.rpm` dos três apps + AppImage só de ffx/ff13 em `apps/<app>/bin/` |
+| `package:linux` / `package:linux:<app>` | Build Linux + pacotes soltos só de FFX/FF13 (`.deb`/`.rpm`/AppImage/portátil) + pacotes de suíte Linux (launcher + spira + pulse em `.deb`/`.rpm`/zip) em `dist/linux-suite/` |
 | `bundle` | `build` + `scripts/bundle.ps1` → `dist/` — **distribuição** |
 | `compile` | Só `go build ./...`: confere erros de compilação, **não** gera app |
 | `test` | `go test ./...` (depende de `testdata/ffx` e do fixture em `apps/ff13/bin/data`) |
@@ -106,7 +106,7 @@ task --list
 | `test:shared` | `bun run test` no `frontend/shared` (Vitest + coverage do pacote) |
 | `check:shared` | Biome + Oxlint + tsrs do `frontend/shared` |
 | `release:dry` | Monta zips/hashes do FF13 sem publicar |
-| `release:ffx` / `release:ff13` / `release:all` / `release:launcher` / `release:suite` | Publica release na tag `v<VERSION>` |
+| `release:ffx` / `release:ff13` / `release:all` / `release:suite` | Publica release na tag `v<VERSION>` (launcher só nas suítes) |
 
 ## Uso típico
 

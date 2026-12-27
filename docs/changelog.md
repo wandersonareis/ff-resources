@@ -49,13 +49,17 @@
   `build.sh` da imagem injeta `-X main.currentVersion`/`-X main.appVersion`
   nos ELFs do FFX e do FF13; os configs `nfpm.yaml` usam
   `${RELEASE_VERSION}` em vez de versão fixa nos pacotes `.deb`/`.rpm`.
-- **`task package:linux`**: além dos três ELFs, gera `.deb` e `.rpm` dos três
-  apps (`spira.deb`/`spira.rpm`, `pulse.deb`/`pulse.rpm`,
-  `launcher.deb`/`launcher.rpm` com `.desktop`, ícone e `/usr/local/bin/<app>`
-  em 0755) e AppImage só de FFX/FF13 (`spira-x86_64.AppImage`,
-  `pulse-x86_64.AppImage`); o launcher não gera AppImage. O launcher ganhou
-  `build/linux/manifest.json` (sem `.exe`, apps resolvidos no PATH) e o
-  `.deb`/`.rpm` o instalam em `/usr/local/bin/manifest.json`.
+- **`task package:linux`**: gera pacotes soltos só dos apps (`.deb`/`.rpm`
+  de `spira`/`pulse`, AppImage `spira-x86_64.AppImage`/`pulse-x86_64.AppImage`
+  e portátil) e os pacotes de **suíte Linux** com todos os apps
+  (`ff-resources-suite.deb`/`.rpm` e `ff-resources-suite-linux-amd64.zip`
+  com launcher + spira + pulse, manifest, `.desktop` e ícones). O launcher
+  ganhou `build/linux/manifest.json` (sem `.exe`, apps resolvidos no PATH) e
+  os pacotes de suíte o instalam em `/usr/local/bin/manifest.json`.
+- **Limitação do launcher/AppImage**: o launcher **não é publicado solto**
+  (Windows ou Linux) — só existe nos pacotes de suíte, que trazem todos os
+  apps. AppImage não tem launcher nem pacote de suíte: só AppImages por app
+  de FFX/FF13.
 - **Dados graváveis no Linux**: com o executável read-only (`.deb`/AppImage),
   o FFX usa `~/.local/share/ff-resources/ffx`, o FF13 usa
   `~/.local/share/ff-resources/ff13/data` e config
@@ -63,10 +67,13 @@
   `XDG_CONFIG_HOME`). Windows permanece portátil, sem instalador.
 - **Launcher em Linux**: `appExePath` procura o executável ao lado, no mesmo
   diretório e no `PATH` (`exec.LookPath`), encontrando `spira`/`pulse`
-  instalados pelos pacotes `.deb`/`.rpm`.
-- **Release Linux**: `scripts/release.ps1` publica `.deb`, `.rpm`, AppImage
-  (FFX/FF13) e portáteis `linux-amd64` versionados junto dos zips Windows,
-  com todos os assets no `SHA256SUMS` (`-SkipLinux` omite).
+  instalados pelos pacotes de suíte `.deb`/`.rpm`.
+- **Release Linux**: `scripts/release.ps1` publica os pacotes soltos só de
+  FFX/FF13 (`.deb`, `.rpm`, AppImage e portáteis `linux-amd64`) e os pacotes
+  de suíte Linux (`.deb`, `.rpm` e zip com launcher + spira + pulse), junto
+  dos zips Windows; o launcher não sai solto em nenhum formato e `-Apps
+  launcher` é rejeitado. Todos os assets entram no `SHA256SUMS` (`-SkipLinux`
+  omite os Linux).
 - **Auto-update no Linux**: o matcher do updater escolhe `.AppImage` quando
   roda de AppImage e `.zip`/`.tar.gz`/`.tgz` portáteis nos demais casos,
   ignorando `.deb`/`.rpm`; o AppImage é trocado pelo próprio arquivo

@@ -25,31 +25,42 @@ O build injeta as duas:
 
 ## Artefatos de um release
 
-Um zip por app incluído + a suite + os hashes:
+Builds soltos apenas para os apps (FFX e FF13); o **launcher só existe nos
+pacotes de suíte** (que trazem todos os apps). O AppImage não tem launcher nem
+pacote de suíte: só os AppImages por app.
 
 ```
 spira-<train>-portable-windows-amd64.zip     # FFX (spira.exe)
 pulse-<train>-portable-windows-amd64.zip     # FF13 (pulse.exe)
-launcher-<train>-portable-windows-amd64.zip  # launcher
-ff-resources-suite.zip                       # launcher + apps + manifest + assets
+ff-resources-suite.zip                       # suíte Windows: launcher + apps + manifest + assets
 
 spira-<train>-linux-amd64.deb                # FFX (Docker, Linux x86_64)
 spira-<train>-linux-amd64.rpm                # FFX
-spira-<train>-linux-amd64.AppImage           # FFX (só ffx/ff13)
+spira-<train>-linux-amd64.AppImage           # FFX (sem launcher/suíte)
 spira-<train>-portable-linux-amd64.zip       # FFX (binário único; auto-update)
 pulse-<train>-...                            # FF13 (mesmos formatos Linux)
-launcher-<train>-linux-amd64.deb/.rpm        # launcher (sem AppImage)
-launcher-<train>-portable-linux-amd64.zip    # launcher
+
+ff-resources-suite-linux-amd64.zip           # suíte Linux portátil: launcher + ffx/spira + ff13/pulse + manifest
+ff-resources-suite-<train>-linux-amd64.deb   # suíte Linux (.deb): launcher + spira + pulse + manifest/desktop/ícones
+ff-resources-suite-<train>-linux-amd64.rpm   # suíte Linux (.rpm): idem
 
 SHA256SUMS                                   # hash de todos os assets publicados
 ```
 
-- O updater de cada app só aceita o próprio prefixo (`spira-`, `pulse-`,
-  `launcher-`). A suite não tem prefixo e é ignorada pelo updater.
+- O updater de cada app só aceita o próprio prefixo (`spira-`, `pulse-`).
+  A suíte (e o launcher dentro dela) não tem prefixo e é ignorada pelo updater.
 - Release sem o asset do app = “sem atualização” para aquele app.
+- **Limitação**: o launcher **não é publicado solto** em nenhum formato
+  (Windows ou Linux). Ele só vai nos pacotes de suíte
+  (`ff-resources-suite.zip`, `ff-resources-suite-linux-amd64.zip`,
+  `ff-resources-suite-<train>-linux-amd64.deb`/`.rpm`), que trazem todos os
+  apps. Os pacotes soltos (`.deb`, `.rpm`, `AppImage`, portáteis e zips
+  Windows) são apenas `spira`/`pulse`; o AppImage não tem launcher nem pacote
+  de suíte. `-Apps launcher` é rejeitado pelo `release.ps1`.
 - Os assets Linux são gerados por padrão no `scripts/release.ps1` (build
-  Docker `package:linux:<app>`); `-SkipLinux` omite, `-SkipBuild` reaproveita
-  os binários/pacotes já existentes em `apps/<app>/bin`.
+  Docker `package:linux:<app>` + `package:linux:suite:pack`); `-SkipLinux`
+  omite todos os assets Linux (apps e suíte), `-SkipBuild` reaproveita
+  binários/pacotes existentes.
 - Link fixo para quem ainda não tem nada:
   `https://github.com/wandersonareis/ff-resources/releases/latest/download/ff-resources-suite.zip`
 
@@ -61,20 +72,19 @@ SHA256SUMS                                   # hash de todos os assets publicado
 4. Rode a task:
 
 ```powershell
-task release:ff13      # só FF13
-task release:ffx       # só FFX
-task release:all       # FFX + FF13
-task release:launcher  # launcher
-task release:suite     # só a suite (sem zips de app)
+task release:ff13      # só FF13 (os pacotes soltos) + suítes com todos os apps
+task release:ffx       # só FFX (os pacotes soltos) + suítes com todos os apps
+task release:all       # FFX + FF13 + suítes
+task release:suite     # só as suítes (Windows/Linux), sem builds soltos de app
 task release:dry       # monta zips/hashes do FF13 sem publicar
 ```
 
 A script (`scripts/release.ps1`) builda os apps do lote com as versões,
-zipa cada um, builda os pacotes Linux (Docker), monta a suite, gera
-`SHA256SUMS` e publica com `gh release create v<train>`. Use `-DryRun` para
-não publicar, `-Draft` para publicar como rascunho (não aparece no
-`/releases/latest` até publicar), `-SkipBuild` para reutilizar binários e
-`-SkipLinux` para não incluir os pacotes Linux.
+zipa cada um, builda os pacotes Linux (Docker), monta as suítes (Windows e
+Linux), gera `SHA256SUMS` e publica com `gh release create v<train>`. Use
+`-DryRun` para não publicar, `-Draft` para publicar como rascunho (não
+aparece no `/releases/latest` até publicar), `-SkipBuild` para reutilizar
+binários e `-SkipLinux` para não incluir os pacotes Linux.
 
 ## Auto-update no Linux
 
@@ -109,7 +119,7 @@ isso `currentVersion` fica `dev` e o check de startup não roda.
 | `apps/ff13` / `internal/families/white` | só `release:ff13` |
 | `internal/shared` / `internal/platform` | os apps que precisam herdar a mudança |
 | `frontend/shared` | os apps que usam a UI compartilhada |
-| launcher/manifest/assets | launcher/bundle (ainda sem updater) |
+| launcher/manifest/assets | suítes (Windows/Linux, todos os apps); o launcher não é publicado solto |
 
 Cada binário é autocontido: código compartilhado compilado no `spira.exe` não
 chega ao `pulse.exe` sem rebuild. Não é obrigatório rebuildar tudo para um
@@ -121,9 +131,9 @@ release; só os apps que devem receber a mudança.
   diminuir.
 - O train é global; os apps podem ficar em trains diferentes até serem
   incluídos num release.
-- A suite precisa dos binários dos dois jogos e do launcher. Se algum não
-  existir, a script builda (com o train atual) só para compor a suite; o zip
-  de app fora do lote não é publicado.
+- As suítes precisam dos binários dos dois jogos e do launcher. Se algum não
+  existir, a script builda (com o train atual) só para compor as suítes; o
+  asset de app fora do lote não é publicado.
 - Pré-release: publique com `-Prerelease` para testar; o `/latest` do GitHub
   ignora prereleases.
 - Rollback: publique uma versão **maior** com os binários anteriores; não
