@@ -49,6 +49,12 @@ $gitDir = Split-Path -Parent $gitExe
 if ($gitDir -and (($env:PATH -split ';') -notcontains $gitDir)) {
     $env:PATH = "$gitDir;$env:PATH"
 }
+# As tasks do Taskfile (package:linux:suite etc.) usam mkdir/uname/tail do
+# Git for Windows; garante o usr\bin no PATH também no Windows PowerShell.
+$gitUsrBin = Join-Path (Split-Path -Parent $gitDir) 'usr\bin'
+if ((Test-Path -LiteralPath $gitUsrBin) -and (($env:PATH -split ';') -notcontains $gitUsrBin)) {
+    $env:PATH = "$gitUsrBin;$env:PATH"
+}
 $releaseDir = Join-Path $root 'dist/release'
 $suiteDir = Join-Path $root 'dist/suite'
 $versionFile = Join-Path $root 'VERSION'
