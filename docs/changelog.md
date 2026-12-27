@@ -1,5 +1,28 @@
 # Não lançado
 
+## FFX/FF13 - Export multi só com plataformas disponíveis, selects escuros e plataforma sincronizada
+
+- **Export multi (FFX e FF13)**: o backend informa a disponibilidade de cada
+  plataforma (`MultiExportPlatformAvailability`) numa checagem leve — no FFX,
+  raiz configurada com árvore `ffx_ps2/` ou container/dump reconhecido
+  (VBF/PSARC/partes); no FF13, dados em `data/<plataforma>/partN` (ou
+  `data/common/partN`) ou instalação configurada com discos reconhecíveis. A
+  janela desativa os chips sem jogo/dados válidos (com o motivo no `title`),
+  nunca seleciona uma plataforma indisponível por padrão e cai na primeira
+  disponível quando a plataforma ativa não serve; `ChipToggleGroup` ganhou
+  `disabled`/`title` por item.
+- **Tema escuro nos seletores**: o `SelectMenu` compartilhado (mesmo
+  `DropdownMenu` Radix do seletor de idiomas, no tema do app) substituiu o
+  `<select>` nativo no formato do export multi (FFX e FF13) e na plataforma
+  do FF13; no Linux/WebKitGTK o popup nativo abria branco no tema escuro.
+  `color-scheme: light` em `:root` e `color-scheme: dark` em `.dark` nos dois
+  apps mantêm os demais controles nativos no tema certo.
+- **FF13 - troca de plataforma sem reabrir o app**: `TextService.ConfigSnapshot`
+  agora carrega `platform` e o `config-store` do FF13 sincroniza o
+  `platform-store` (`applyPlatform`) ao receber o snapshot; o eco
+  `AppConfigChanged` atualiza chip/aba na hora e a janela de config continua
+  refletindo o valor persistido.
+
 ## FFX/FF13 - Menu nativo apenas na janela principal no Linux
 
 - **Causa (Wails v3.1.0)**: no Linux o `run()` do WebviewWindow anexa o menu
@@ -12,19 +35,20 @@
   principal (`main`), marcando-a sem menu antes de nascer (inclusive as
   janelas do updater). O menu fica só na janela principal.
 
-## Build e pacotes Linux (Docker) - .deb e AppImage
+## Build e pacotes Linux (Docker) - .deb, .rpm e AppImage
 
 - **Build Linux via Docker nos três apps**: `task build:linux` gera
   `apps/ffx/bin/spira`, `apps/ff13/bin/pulse` e `apps/launcher/bin/launcher`
   usando a imagem `wails-cross` (`golang:1.27-trixie` + `wails3` + `file` +
   `dpkg-dev`), montando a raiz do monorepo em `/app` e compilando em
   `/app/apps/<app>`.
-- **`task package:linux`**: além dos três ELFs, gera `.deb` dos três apps
-  (`spira.deb`, `pulse.deb`, `launcher.deb` com `.desktop`, ícone e
-  `/usr/local/bin/<app>` em 0755) e AppImage só de FFX/FF13
-  (`spira-x86_64.AppImage`, `pulse-x86_64.AppImage`); o launcher não gera
-  AppImage. O launcher ganhou `build/linux/manifest.json` (sem `.exe`, apps
-  resolvidos no PATH) e o `.deb` o instala em `/usr/local/bin/manifest.json`.
+- **`task package:linux`**: além dos três ELFs, gera `.deb` e `.rpm` dos três
+  apps (`spira.deb`/`spira.rpm`, `pulse.deb`/`pulse.rpm`,
+  `launcher.deb`/`launcher.rpm` com `.desktop`, ícone e `/usr/local/bin/<app>`
+  em 0755) e AppImage só de FFX/FF13 (`spira-x86_64.AppImage`,
+  `pulse-x86_64.AppImage`); o launcher não gera AppImage. O launcher ganhou
+  `build/linux/manifest.json` (sem `.exe`, apps resolvidos no PATH) e o
+  `.deb`/`.rpm` o instalam em `/usr/local/bin/manifest.json`.
 - **Dados graváveis no Linux**: com o executável read-only (`.deb`/AppImage),
   o FFX usa `~/.local/share/ff-resources/ffx`, o FF13 usa
   `~/.local/share/ff-resources/ff13/data` e config
