@@ -282,7 +282,19 @@ if (-not (Test-Path -LiteralPath $suiteDir)) { New-Item -ItemType Directory -For
 Get-ChildItem -LiteralPath $suiteDir -Force | Remove-Item -Recurse -Force
 & wails3 task stage:launcher
 if ($LASTEXITCODE -ne 0) { throw "stage:launcher falhou" }
-Copy-Item -Path (Join-Path $root 'apps/launcher/bin/*') -Destination $suiteDir -Recurse -Force
+$launcherBin = Join-Path $root 'apps/launcher/bin'
+if (-not (Test-Path -LiteralPath (Join-Path $launcherBin 'launcher.exe'))) {
+    throw "launcher.exe ausente: $launcherBin (rode task build:launcher)"
+}
+# Allowlist: a pasta bin do launcher pode conter artefatos Linux antigos
+# (launcher ELF/.deb/.rpm) que NÃO entram na suíte Windows.
+foreach ($item in @('launcher.exe', 'manifest.json', 'assets', 'ffx', 'ff13')) {
+    $src = Join-Path $launcherBin $item
+    if (-not (Test-Path -LiteralPath $src)) {
+        throw "item ausente para a suíte Windows: $src"
+    }
+    Copy-Item -LiteralPath $src -Destination $suiteDir -Recurse -Force
+}
 Copy-Item -LiteralPath $versionFile -Destination (Join-Path $suiteDir 'VERSION') -Force
 
 $versions = [ordered]@{
