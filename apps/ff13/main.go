@@ -126,6 +126,10 @@ func main() {
 	// abaixo remove o menu das secundarias (filhas e updater), mantendo-o so
 	// na principal ("main").
 	appwindows.InstallMenuOnlyOnMain(app)
+	// A config do FF13 nasce na altura real do formulário (o fitContent só
+	// ajusta diferenças pequenas de quebra de linha/validação) em vez dos 560
+	// do catálogo compartilhado com o FFX (que usa altura fixa com rolagem).
+	appwindows.SetWindowHeight("config", 428)
 
 	// Create a new window with the necessary options.
 	// 'Title' is the title of the window.

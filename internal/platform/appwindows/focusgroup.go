@@ -199,7 +199,9 @@ func modalOpen(a *application.App) bool {
 		if !s.modal {
 			continue
 		}
-		if _, found := a.Window.GetByName(name); found {
+		// Reused modals (config) ficam no registry ocultas depois do close:
+		// só uma modal VISÍVEL bloqueia a principal.
+		if w, found := a.Window.GetByName(name); found && w.IsVisible() {
 			return true
 		}
 	}

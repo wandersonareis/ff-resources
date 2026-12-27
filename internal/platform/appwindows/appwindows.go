@@ -15,12 +15,14 @@
 //   - Spec sidebar (logs): janela companheira NÃO-MODAL na lateral direita
 //     da principal — o app segue usável com ela aberta, e o fechamento dela
 //     é anunciado (LogWindowClosed) para o checkbox da principal desmarcar.
-//   - Reuso da sidebar (doc: Multiple Windows ▸ "Reuse windows"): o X/Esc da
-//     janela de logs vira Hide, não destruição — o webview (scroll, tema,
-//     assinaturas UILog) e a geometria sobrevivem ao toggle; destruição de
-//     verdade só na saída do app (appClosing). As modais (config/about)
-//     NÃO reusam: AttachModal desabilita a principal e o re-enable só
-//     acontece no destroy — Hide congelaria o app.
+//   - Reuso (doc: Multiple Windows ▸ "Reuse windows"): o X/Esc da janela de
+//     logs vira Hide, não destruição — o webview (scroll, tema, assinaturas
+//     UILog) e a geometria sobrevivem ao toggle; destruição de verdade só na
+//     saída do app (appClosing). A config modal também reusa (spec.reuse):
+//     o close reabilita a principal, faz Hide e o próximo Open a desabilita
+//     de novo via AttachModal — sem isso, Hide congelaria a principal
+//     (AttachModal desabilita a owner e o re-enable do Wails só acontece no
+//     destroy). As demais modais (about etc.) seguem criar/destruir.
 //   - Grupo de foco (focusgroup.go): toda janela NÃO-MODAL entra nele.
 //     Clicar em qualquer uma traz as outras para a frente e propaga o foco
 //     (Restore/Focus via Wails — ver registerCompanion/propagateFocus).
@@ -56,8 +58,8 @@ var windowMu sync.Mutex
 
 // appClosing marca que a PRINCIPAL está fechando (saída do app). Enquanto
 // verdadeiro, as filhas são destruídas DE VERDADE no hook em bloco: o
-// Cancel() do reuso da sidebar ficaria segurando a janela oculta e o app
-// jamais sairia (o Windows só manda PostQuitMessage quando o windowMap
+// Cancel() do reuso (sidebar e config) ficaria segurando a janela oculta e o
+// app jamais sairia (o Windows só manda PostQuitMessage quando o windowMap
 // esvazia — application_windows.go, "DisableQuitOnLastWindowClosed").
 // Não há risco de flag preso num quit cancelado: ShouldQuit (QuitApp/menu)
 // é consultado por destroy() ANTES de qualquer WindowClosing, e fechar a
@@ -119,20 +121,36 @@ type spec struct {
 	// Hide com reuso — a geometria persiste e o evento logsClosedEvent
 	// desmarca o checkbox da principal.
 	sidebar bool
+	// topCenter: modal ancora no TOPO da janela principal e no centro
+	// horizontal dela (em vez de centralizar na tela). Vale para a tela de
+	// config, que pode crescer em altura com o conteúdo (FF13 fitContent):
+	// ancorada no topo, o crescimento desce para dentro da área útil em vez
+	// de empurrar o rodapé para fora da tela.
+	topCenter bool
+	// reuse: ao fechar (X/Esc/Close) a janela modal vira Hide em vez de
+	// destruição; a próxima Open reusa o mesmo webview (DOM/estado/scroll
+	// preservados, sem re-render nem reload de chunk). O hook de close do
+	// modal reabilita a principal e o próximo Open a desabilita de novo via
+	// AttachModal. Só a config usa hoje.
+	reuse bool
 }
 
 var specs = map[string]spec{
-	// MODAIS (config/about): criar/destruir por abertura — NÃO reusar com
-	// Hide. attachModal desabilita a principal (EnableWindow(parent, false))
-	// e o re-enable só acontece no destroy (webview_window_windows.go):
-	// esconder em vez de destruir deixaria a principal travada para sempre.
+	// MODAIS: about e demais criar/destruir por abertura. A config REUSA o
+	// webview (reuse: true): o hook de WindowClosing cancela o destroy, faz
+	// Hide e o hook do attach reabilita a principal; a próxima Open chama
+	// AttachModal de novo (desabilita a principal + mostra/foca). Sem esse
+	// ciclo manual, Hide deixaria a principal travada (attachModal desabilita
+	// a owner e o re-enable do Wails só acontece no destroy).
 	//
 	// Altura do config: o FFX usa altura fixa com ROLAGEM (o formulário tem
-	// mais campos do que cabem); no FF13 o WindowChrome (fitContent) ainda
-	// encolhe/cresce até o conteúdo depois do primeiro layout. minHght baixo
-	// para o redimensionamento do usuário não ser barrado pelo clamp nativo; o
-	// overflow-auto cobre a largura mínima (hints quebram mais linhas).
-	"config": {title: "Configurações", width: 720, height: 560, minWidth: 560, minHght: 360, modal: true},
+	// mais campos do que cabem); no FF13 o WindowChrome (fitContent) ajusta
+	// até o conteúdo depois do primeiro layout e o main.go sobrescreve a
+	// altura inicial com SetWindowHeight para nascer já perto do conteúdo.
+	// minHght baixo para o redimensionamento do usuário não ser barrado pelo
+	// clamp nativo; o overflow-auto cobre a largura mínima (hints quebram
+	// mais linhas).
+	"config": {title: "Configurações", width: 720, height: 560, minWidth: 560, minHght: 360, modal: true, topCenter: true, reuse: true},
 	// convert: janela do conversor de artefatos (conteúdo do pacote
 	// compartilhado de frontend, montado pelo host de cada app).
 	"convert": {title: "Conversor de artefatos", width: 680, height: 600, minWidth: 520, minHght: 420, modal: true},
@@ -169,6 +187,20 @@ var specs = map[string]spec{
 	// (reuso) a geometria persiste e restoreSidebar só valida se ela ainda
 	// está em alguma tela. Não é modal → participa do grupo de foco.
 	"logs": {title: "Logs", width: 480, height: 600, minWidth: 360, minHght: 280, sidebar: true},
+}
+
+// SetWindowHeight sobrescreve a altura inicial de uma spec. Chamado no
+// startup do app (antes do app.Run) quando a altura fixa do catálogo não
+// corresponde ao conteúdo daquele app — o FF13 usa para a config nascer já
+// na altura real do formulário (evita abrir grande e encolher no fitContent).
+func SetWindowHeight(name string, height int) {
+	if height <= 0 {
+		return
+	}
+	if s, ok := specs[name]; ok {
+		s.height = height
+		specs[name] = s
+	}
 }
 
 // InstallMenuOnlyOnMain registra no WindowManager que toda janela criada
@@ -215,6 +247,13 @@ func Open(name string) error {
 		}
 		w.Show()
 		w.Focus()
+		if s.modal && s.reuse {
+			// O close do modal reabilitou a principal; reanexa para
+			// desabilitá-la de novo enquanto a config estiver aberta.
+			if parent, ok := a.Window.GetByName(MainWindowName); ok {
+				parent.AttachModal(w)
+			}
+		}
 		return nil
 	}
 	opts := application.WebviewWindowOptions{
@@ -278,8 +317,25 @@ func Open(name string) error {
 	// não-bloqueante futura (com ou sem geometria própria) não cai mais no
 	// AttachModal por acidente.
 	if s.modal {
-		w.Center()
+		if s.topCenter {
+			positionTopCenterOfMain(a, w, s.width)
+		} else {
+			w.Center()
+		}
 		attachToMain(a, w)
+		if s.reuse {
+			// Registrado DEPOIS do hook do attachToMain: no fecho o hook do
+			// attach reabilita e foca a principal, e este cancela a destruição
+			// e oculta. Na saída do app (appClosing) não cancela — o default
+			// do Wails destrói a janela de verdade e o quit esvazia o mapa.
+			w.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+				if appClosing.Load() {
+					return
+				}
+				e.Cancel()
+				w.Hide()
+			})
+		}
 	}
 	return nil
 }
@@ -307,6 +363,43 @@ func Close(name string) error {
 
 // sidebarGap é a folga entre a borda direita da principal e a janela de logs.
 const sidebarGap = 8
+
+// positionTopCenterOfMain ancora a janela modal no topo da principal e no
+// centro horizontal dela: y = topo da principal, x = centro da principal menos
+// metade da largura da filha. Sem principal (ou sem tela conhecida para o
+// clamp) cai no Center() da tela. O clamp usa a área útil em DIPs da tela que
+// contém a principal — a janela nunca nasce acima/fora da área utilizável.
+func positionTopCenterOfMain(a *application.App, w application.Window, width int) {
+	main, ok := a.Window.GetByName(MainWindowName)
+	if !ok {
+		w.Center()
+		return
+	}
+	mx, my := main.Position()
+	mw, _ := main.Size()
+	x, y := topCenterPosition(mx, my, mw, width, workAreaAt(a, mx, my))
+	w.SetPosition(x, y)
+}
+
+// topCenterPosition é a conta pura do ancoramento topo-centro relativo à
+// principal, com clamp na área útil (Rect zerado = sem telas conhecidas: sem
+// clamp). Separada para ser testável sem janela nativa.
+func topCenterPosition(mainX, mainY, mainWidth, width int, wa application.Rect) (int, int) {
+	x := mainX + (mainWidth-width)/2
+	y := mainY
+	if wa.Width > 0 {
+		if x+width > wa.X+wa.Width {
+			x = wa.X + wa.Width - width
+		}
+		if x < wa.X {
+			x = wa.X
+		}
+		if y < wa.Y {
+			y = wa.Y
+		}
+	}
+	return x, y
+}
 
 // positionRightOfMain ancora a janela à direita da principal com a MESMA
 // ALTURA dela (efeito sidebar: nasce e termina junto com a principal — a
@@ -517,8 +610,8 @@ func ensureCloseChildrenHook(a *application.App) {
 	closeChildrenHook.Do(func() {
 		parent.RegisterHook(events.Common.WindowClosing, func(*application.WindowEvent) {
 			// Saída do app: desarma o Cancel() do reuso (appClosing) para a
-			// sidebar morrer de verdade aqui — oculta, ela sobreviveria ao
-			// fluxo e o quit não esvaziaria o windowMap.
+			// sidebar e a config ocultas morrerem de verdade aqui — elas
+			// sobreviveriam ao fluxo e o quit não esvaziaria o windowMap.
 			appClosing.Store(true)
 			for name := range specs {
 				if child, found := a.Window.GetByName(name); found {

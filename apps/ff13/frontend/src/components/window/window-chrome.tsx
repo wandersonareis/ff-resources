@@ -22,7 +22,11 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
  * do spec: o formulário é w-full e não tem largura natural). O ResizeObserver
  * reaplica quando o conteúdo muda de altura (binding que chega depois, texto
  * que quebra ao redimensionar) — a janela de config não tem o espaço morto
- * embaixo que o dimensionamento fixo deixava.
+ * embaixo que o dimensionamento fixo deixava. NÃO recentraliza: o Go ancora a
+ * janela no topo-centro da principal e o redimensionamento mantém o topo
+ * (crescer desce pela tela em vez de recentralizar e pular de lugar). O fit
+ * espera o conteúdo real existir — o Suspense lazy do config renderiza null
+ * no primeiro quadro e medir só o padding encolheria a janela a ~0px.
  */
 export function WindowChrome({
   title,
@@ -52,23 +56,24 @@ export function WindowChrome({
     const content = area?.firstElementChild;
     if (!area || !bar || !(content instanceof HTMLElement)) return;
 
-    const applyFit = (center: boolean): void => {
+    const applyFit = (): void => {
+      // Conteúdo lazy ainda não montado (Suspense fallback null): medir só o
+      // padding da casca encolheria a janela para quase zero. O observer
+      // reaplica quando o conteúdo real aparece e muda a altura.
+      if (content.childElementCount === 0) return;
       const barHeight = bar.getBoundingClientRect().height;
       const contentHeight = content.getBoundingClientRect().height;
       if (barHeight <= 0 || contentHeight <= 0) return;
       // Arredonda para cima: 1px de folga evita a barra de rolagem que
       // apareceria se a área cliente ficasse 1px menor que o conteúdo.
-      void Window.SetSize(area.getBoundingClientRect().width, Math.ceil(barHeight + contentHeight))
-        // O Go centralizou a janela no tamanho do SPEC; encolhida, ela
-        // ficaria fora do centro. Só o primeiro fit recentraliza — os
-        // seguintes vêm do usuário redimensionando e não podem pular a
-        // janela de volta para o meio da tela.
-        .then(() => (center ? Window.Center() : undefined))
-        .catch(() => undefined);
+      void Window.SetSize(
+        area.getBoundingClientRect().width,
+        Math.ceil(barHeight + contentHeight),
+      ).catch(() => undefined);
     };
 
-    applyFit(true);
-    const observer = new ResizeObserver(() => applyFit(false));
+    applyFit();
+    const observer = new ResizeObserver(applyFit);
     observer.observe(content);
     return () => observer.disconnect();
   }, [fitContent]);
