@@ -163,12 +163,34 @@ var specs = map[string]spec{
 	// parts × plataformas, formato e merge/common do export multi do FFX e do
 	// FF13). Conteúdo do frontend do app montado pelo host.
 	"multi-export": {title: "Exportar multi-escopo", width: 760, height: 680, minWidth: 560, minHght: 460, modal: true},
-	"about":       {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
+	"about":        {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas
 	// (reuso) a geometria persiste e restoreSidebar só valida se ela ainda
 	// está em alguma tela. Não é modal → participa do grupo de foco.
 	"logs": {title: "Logs", width: 480, height: 600, minWidth: 360, minHght: 280, sidebar: true},
+}
+
+// InstallMenuOnlyOnMain registra no WindowManager que toda janela criada
+// fora da principal nasça SEM barra de menu. No Linux o Wails v3.1.0 ignora
+// UseApplicationMenu e anexa o menu global (app.Menu.Set) a qualquer janela
+// com options.Linux.Menu nil (webview_window_linux.go, run()); SetMenu(nil)
+// na criação marca menuRemoved e a barra não é anexada - vale para as janelas
+// filhas (appwindows) e para a janela do updater. No Windows o
+// UseApplicationMenu já basta; nas demais plataformas é inofensivo.
+func InstallMenuOnlyOnMain(a *application.App) {
+	a.Window.OnCreate(func(w application.Window) {
+		if !windowKeepsApplicationMenu(w.Name()) {
+			w.SetMenu(nil)
+		}
+	})
+}
+
+// windowKeepsApplicationMenu diz se a janela criada deve mostrar o menu da
+// aplicação: só a principal (nome "main") tem menu; as filhas e a do updater
+// não têm menu próprio.
+func windowKeepsApplicationMenu(name string) bool {
+	return name == MainWindowName
 }
 
 // Open abre (ou foca, se já aberta) a janela filha pelo nome.

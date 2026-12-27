@@ -1,5 +1,17 @@
 # Não lançado
 
+## FFX/FF13 - Menu nativo apenas na janela principal no Linux
+
+- **Causa (Wails v3.1.0)**: no Linux o `run()` do WebviewWindow anexa o menu
+  global (`app.Menu.Set`) a qualquer janela sem menu explícito, ignorando
+  `UseApplicationMenu` (no Windows o flag é respeitado). Assim o appmenu
+  aparecia dentro das janelas filhas (export multi-escopo, config, logs,
+  Sobre etc.) e na janela do updater.
+- **Correção**: `appwindows.InstallMenuOnlyOnMain` registra um hook
+  `Window.OnCreate` que chama `SetMenu(nil)` em toda janela criada fora da
+  principal (`main`), marcando-a sem menu antes de nascer (inclusive as
+  janelas do updater). O menu fica só na janela principal.
+
 ## Build e pacotes Linux (Docker) - .deb e AppImage
 
 - **Build Linux via Docker nos três apps**: `task build:linux` gera

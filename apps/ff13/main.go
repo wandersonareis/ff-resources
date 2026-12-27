@@ -10,6 +10,7 @@ import (
 	ff13menu "ffresources/apps/ff13/backend/menu"
 	ff13service "ffresources/apps/ff13/backend/service"
 	"ffresources/internal/platform/appupdater"
+	"ffresources/internal/platform/appwindows"
 	"ffresources/internal/shared/apppresence"
 	logging "ffresources/internal/shared/logging"
 )
@@ -121,6 +122,10 @@ func main() {
 	// kind, imagens por container + DDS, dedupe/dupe de artefatos e Ajuda.
 	menuController := ff13menu.NewController(ff13Svc.Service)
 	app.Menu.Set(ff13menu.Build(app, menuController))
+	// No Linux o v3.1.0 anexa o menu da aplicacao a TODAS as janelas; o hook
+	// abaixo remove o menu das secundarias (filhas e updater), mantendo-o so
+	// na principal ("main").
+	appwindows.InstallMenuOnlyOnMain(app)
 
 	// Create a new window with the necessary options.
 	// 'Title' is the title of the window.

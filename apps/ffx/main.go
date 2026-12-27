@@ -139,6 +139,10 @@ func main() {
 	// event loop.
 	menuController := menu.NewController()
 	app.Menu.Set(menu.Build(app, menuController))
+	// No Linux o v3.1.0 anexa o menu da aplicacao a TODAS as janelas; o hook
+	// abaixo remove o menu das secundarias (filhas e updater), mantendo-o so
+	// na principal ("main").
+	appwindows.InstallMenuOnlyOnMain(app)
 
 	// Logo da janela Sobre: o go:embed do appwindows não alcança docs/,
 	// então quem embute é o main e injeta aqui (o Sobre é HTML puro — o
