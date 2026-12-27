@@ -18,6 +18,7 @@
 package appupdater
 
 import (
+	"errors"
 	"strings"
 	"sync"
 
@@ -27,6 +28,11 @@ import (
 
 // checksumAsset é o sidecar SHA-256 padrão publicado junto de cada release.
 const checksumAsset = "SHA256SUMS"
+
+// ErrInstallUnsupported identifica uma instalação que o updater do Wails não
+// consegue trocar sozinho (ex.: .deb/.rpm no Linux em /usr/local/bin sem
+// escrita). O menu usa errors.Is para mostrar o aviso ao usuário.
+var ErrInstallUnsupported = errors.New("auto-update indisponível nesta instalação")
 
 var (
 	stateMu sync.RWMutex

@@ -33,16 +33,16 @@ func updateTarget() (target string, appImage bool, err error) {
 func installSupportIssue() error {
 	target, _, err := updateTarget()
 	if err != nil {
-		return fmt.Errorf("updater: não foi possível localizar o executável: %w", err)
+		return fmt.Errorf("%w: não foi possível localizar o executável: %v", ErrInstallUnsupported, err)
 	}
 	dir := filepath.Dir(target)
 	f, err := os.CreateTemp(dir, ".ff-update-write-check-*")
 	if err != nil {
 		return fmt.Errorf(
-			"auto-update indisponível: %s está em %s, sem permissão de escrita; "+
+			"%w: %s está em %s, sem permissão de escrita; "+
 				"instalações .deb/.rpm são atualizadas pelo gerenciador de pacotes "+
 				"(use o AppImage ou um binário portátil em pasta do usuário para atualizar pelo app)",
-			filepath.Base(target), dir,
+			ErrInstallUnsupported, filepath.Base(target), dir,
 		)
 	}
 	name := f.Name()

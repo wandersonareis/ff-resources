@@ -459,6 +459,9 @@ func (c *Controller) onPopulateData() {
 func (c *Controller) onCheckUpdates() {
 	if err := appupdater.CheckNow(); err != nil {
 		loggingService.Error("menu: checagem de atualização falhou: %s", err)
+		if errors.Is(err, appupdater.ErrInstallUnsupported) {
+			c.errBox("Procurar atualizações", classifyError(err))
+		}
 	}
 }
 
