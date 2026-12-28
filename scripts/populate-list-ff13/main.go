@@ -34,6 +34,7 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/filelist"
 	sharedpop "ffresources/internal/shared/populate"
 
@@ -50,10 +51,6 @@ func main() {
 	flag.Parse()
 
 	platform := common.ParsePlatform(*platformStr)
-	// O marcador de disco (filelistu.<token>.bin) depende da plataforma
-	// CORRENTE global: sem isto, gerar para ps3/x360 com o processo em
-	// win32 não reconhece disco nenhum. Um processo é uma plataforma.
-	common.SetCurrentPlatform(platform)
 	switch strings.ToLower(strings.TrimSpace(*platformStr)) {
 	case "steam", "win32", "ps3", "x360":
 	default:
@@ -101,7 +98,8 @@ func run(platform common.Platform, part, root, steamData, out string, fromRefere
 	}
 	fmt.Printf("referência steam %s: %d caminhos em %s\n", part, len(refs), steamData)
 
-	ix, err := filelist.BuildPopulateIndex(part, root)
+	env := config.LoadEnvForPlatformPart(platform.String(), part)
+	ix, err := filelist.BuildPopulateIndex(env, part, root)
 	if err != nil {
 		return fmt.Errorf("indexando %s: %w", root, err)
 	}

@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // StringToStoredBytes/StringToByteSize têm de bater byte a byte com

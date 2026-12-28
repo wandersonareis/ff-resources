@@ -76,12 +76,12 @@ func splitEntriesCommon(entries []ListEntry) (platformEntries, commonEntries []L
 // payload dos containers: abre os containers só para indexar (índice em
 // memória) e confere existência/tamanho/hash dos destinos atuais. Com
 // opts.CommonDest preenchido, usa a divisão estrita plataforma × common.
-func PreviewList(platform common.Platform, opts ListOptions) (ListResult, error) {
+func PreviewList(env *common.Env, platform common.Platform, opts ListOptions) (ListResult, error) {
 	entries, err := resolveEntries(platform, opts)
 	if err != nil {
 		return ListResult{}, err
 	}
-	ix, err := BuildIndex(platform, opts.Roots, opts.LooseRoots)
+	ix, err := BuildIndex(env, platform, opts.Roots, opts.LooseRoots)
 	if err != nil {
 		return ListResult{}, err
 	}
@@ -97,7 +97,7 @@ func PreviewList(platform common.Platform, opts ListOptions) (ListResult, error)
 // plataforma em dest, lendo os bytes dos containers disponíveis. Arquivo
 // pristine no destino (tamanho+hash) é pulado sem tocar na fonte; arquivo
 // não-pristine é reparado; hash da fonte ≠ lista recusa a escrita.
-func PopulateList(platform common.Platform, dest string, opts ListOptions) (ListResult, error) {
+func PopulateList(env *common.Env, platform common.Platform, dest string, opts ListOptions) (ListResult, error) {
 	if strings.TrimSpace(dest) == "" {
 		return ListResult{}, fmt.Errorf("destino vazio")
 	}
@@ -105,7 +105,7 @@ func PopulateList(platform common.Platform, dest string, opts ListOptions) (List
 	if err != nil {
 		return ListResult{}, err
 	}
-	ix, err := BuildIndex(platform, opts.Roots, opts.LooseRoots)
+	ix, err := BuildIndex(env, platform, opts.Roots, opts.LooseRoots)
 	if err != nil {
 		return ListResult{}, err
 	}

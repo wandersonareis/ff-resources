@@ -1,12 +1,11 @@
 package filelist
 
 import (
-	"fmt"
-
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	logging "ffresources/internal/shared/logging"
+	"fmt"
 )
 
 // ExtractFilelistToData extrai arquivos de um índice do filelist para
@@ -22,18 +21,19 @@ import (
 //
 // force=false (padrão) pula o que já existe em data/; force=true sobrescreve.
 func (FilelistService) ExtractFilelistToData(part, root string, paths []string, force bool) (result core.FilelistExtractResult, retErr error) {
-	part = config.NormalizePart(part)
+	env := FilelistService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("filelist.extract", core.TextOperationFields(part, "filelist", "binary", "data", nil))
 	defer func() { op.Finish(retErr, core.CountsFromFilelistExtract(result)) }()
 	result = core.FilelistExtractResult{Root: root}
 
-	dataDir, err := config.PartRoot("data", part)
+	dataDir, err := env.PartRoot("data", part)
 	if err != nil {
 		return result, err
 	}
 
 	p := parts.Get(part)
-	idx, zone, err := ResolveFilelistIndex(p, root)
+	idx, zone, err := ResolveFilelistIndex(env, p, root)
 	if err != nil {
 		return result, err
 	}
@@ -48,7 +48,7 @@ func (FilelistService) ExtractFilelistToData(part, root string, paths []string, 
 		return result, fmt.Errorf("filelist: nenhum arquivo encontrado em %s", root)
 	}
 
-	extracted := extractIndexEntriesToDataBaseline(part, dataDir, zone, idx, selected, force)
+	extracted := extractIndexEntriesToDataBaseline(env, part, dataDir, zone, idx, selected, force)
 	extracted.Root = result.Root
 	extracted.Zone = result.Zone
 	return extracted, nil

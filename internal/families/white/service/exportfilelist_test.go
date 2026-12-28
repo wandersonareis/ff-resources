@@ -10,6 +10,7 @@ import (
 	"ffresources/internal/shared/dto"
 
 	"ffresources/internal/families/white/codecs/ztr"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/export"
 	"ffresources/internal/families/white/service/filelist"
@@ -64,8 +65,8 @@ func testZtrBlob(t *testing.T, ids []string, texts []string) []byte {
 func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 	t.Helper()
 	gameRoot, modsRoot = servicetest.SetupInsertEnv(t)
-	filelist.InvalidateAfterFilelistWrite("part1")
-	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite("part1") })
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
+	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1") })
 	return gameRoot, modsRoot
 }
 
@@ -91,7 +92,7 @@ func TestExportFilelistDecodeAndExtract(t *testing.T) {
 		t.Fatal(err)
 	}
 	// /data NÃO tem a unidade: o export precisa sair do white bin.
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &Service{}
 	paths, err := svc.ExportArtifactBatch(
@@ -120,7 +121,7 @@ func TestExportFilelistDecodeAndExtract(t *testing.T) {
 	if !ok {
 		t.Fatal("formatter json não registrado")
 	}
-	c, err := formatters.NewReader(f, artifact, export.ArtifactOptions(nil)).Read()
+	c, err := formatters.NewReader(f, artifact, export.ArtifactOptions(config.LoadEnv(), nil)).Read()
 	if err != nil {
 		t.Fatalf("lendo artefato: %v", err)
 	}
@@ -219,7 +220,7 @@ func TestExtractImageFilesFromFilelist(t *testing.T) {
 		testEntry("gui/test.win32.dds", 0, uint32(len(payload)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	filelistRef := core.EncodeImageRef(core.ImageRef{
 		Source:   "filelist",

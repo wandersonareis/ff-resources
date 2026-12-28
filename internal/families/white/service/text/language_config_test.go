@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/appconfig"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/images"
 	"ffresources/internal/families/white/service/servicetest"
@@ -38,7 +39,7 @@ func TestScanDataDirUsesConfiguredSource(t *testing.T) {
 		}
 	}
 
-	units, others, err := ScanDataDir(root, parts.Get("part1"))
+	units, others, err := ScanDataDir(config.LoadEnv(), root, parts.Get("part1"))
 	if err != nil {
 		t.Fatalf("ScanDataDir: %v", err)
 	}
@@ -68,7 +69,7 @@ func TestImageDataEntriesFiltersOnlyTaggedLanguages(t *testing.T) {
 		"gui/title_jp.win32.xgr": true,
 		"gui/title.win32.xgr":    true,
 	}
-	entries := images.ImageDataEntries("part1", all)
+	entries := images.ImageDataEntries(config.LoadEnv(), "part1", all)
 	got := map[string]bool{}
 	for _, e := range entries {
 		got[e.ID] = true

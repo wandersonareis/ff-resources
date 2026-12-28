@@ -161,13 +161,13 @@ func TestSteamCandidates(t *testing.T) {
 // TestStripContainerPrefix cobre o prefixo do Common_Data.vbf do NSW.
 func TestStripContainerPrefix(t *testing.T) {
 	cases := map[string]string{
-		"ffx_ps2/ffx/master/x.bin":                "ffx_ps2/ffx/master/x.bin",
-		"common_data/ffx_ps2/ffx/master/x.bin":    "ffx_ps2/ffx/master/x.bin",
-		"common_data/gamedata/comdata/nvn/x.bin":  "gamedata/comdata/nvn/x.bin",
-		"metamenu/gamedata/ps3data/menucredit/x":  "gamedata/ps3data/menucredit/x",
-		"ffx_data/gamedata/ps3data/lockit/x.bin":  "ffx_data/gamedata/ps3data/lockit/x.bin",
-		"qualquer/coisa.bin":                      "qualquer/coisa.bin",
-		"/ffx_ps2/ffx/master/x.bin":               "ffx_ps2/ffx/master/x.bin",
+		"ffx_ps2/ffx/master/x.bin":               "ffx_ps2/ffx/master/x.bin",
+		"common_data/ffx_ps2/ffx/master/x.bin":   "ffx_ps2/ffx/master/x.bin",
+		"common_data/gamedata/comdata/nvn/x.bin": "gamedata/comdata/nvn/x.bin",
+		"metamenu/gamedata/ps3data/menucredit/x": "gamedata/ps3data/menucredit/x",
+		"ffx_data/gamedata/ps3data/lockit/x.bin": "ffx_data/gamedata/ps3data/lockit/x.bin",
+		"qualquer/coisa.bin":                     "qualquer/coisa.bin",
+		"/ffx_ps2/ffx/master/x.bin":              "ffx_ps2/ffx/master/x.bin",
 	}
 	for in, want := range cases {
 		if got := stripContainerPrefix(in); got != want {

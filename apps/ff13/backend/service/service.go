@@ -11,9 +11,6 @@ import (
 	"ffresources/internal/families/white"
 	"ffresources/internal/families/white/profile/config"
 	whiteservice "ffresources/internal/families/white/service"
-	"ffresources/internal/families/white/service/core"
-	"ffresources/internal/families/white/service/filelist"
-	"ffresources/internal/families/white/service/text"
 	logging "ffresources/internal/shared/logging"
 )
 
@@ -42,19 +39,13 @@ func (FF13Service) LocalConfig() config.ConfigSnapshot { return config.Snapshot(
 
 // SetPlatform troca a plataforma ativa (win32/ps3/x360), persiste no config e
 // invalida os caches por plataforma.
-func (FF13Service) SetPlatform(platform string) (config.ConfigSnapshot, error) {
+func (s *FF13Service) SetPlatform(platform string) (config.ConfigSnapshot, error) {
 	if err := config.SetPlatform(platform); err != nil {
 		return config.ConfigSnapshot{}, err
 	}
-	filelist.InvalidateFilelistCaches()
-	for _, part := range []string{"part1", "part2", "part3"} {
-		filelist.InvalidateImageFileIndex(part)
-		core.InvalidateCollection(part)
-		core.InvalidateYkd(part)
-		text.InvalidateTextSearch(part)
-	}
+	s.Service.ReloadSession()
 	// O eco avisa as OUTRAS janelas (o chip de plataforma do header principal
 	// mora em outra árvore React que a janela de config).
-	whiteservice.Service{}.EmitAppConfigChanged()
+	s.Service.EmitAppConfigChanged()
 	return config.Snapshot(), nil
 }

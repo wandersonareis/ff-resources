@@ -17,6 +17,7 @@ type Formatter[T any] func(o *MappedTextObject[T], languageCode string) string
 // Text field names are presentation metadata; slot indexes and reflect paths
 // are the only identities used internally.
 type MappedTextObject[T any] struct {
+	env          *common.Env
 	headerLength int
 	version      common.GameVersion
 	typeName     string
@@ -29,6 +30,7 @@ type MappedTextObject[T any] struct {
 }
 
 func NewMappedTextObject[T any](
+	env *common.Env,
 	chunkBytes []byte,
 	stringBytes []byte,
 	headerLength int,
@@ -46,6 +48,7 @@ func NewMappedTextObject[T any](
 	}
 
 	o := &MappedTextObject[T]{
+		env:          env,
 		headerLength: headerLength,
 		version:      version,
 		typeName:     typeName,
@@ -67,7 +70,7 @@ func NewMappedTextObject[T any](
 			return nil, fmt.Errorf("%s: componente textual invalido em %s", typeName, field.Name)
 		}
 		slot := newTextSlot()
-		slot.read(languageCode, stringBytes, segments[field.Component].Segment, version)
+		slot.read(env, languageCode, stringBytes, segments[field.Component].Segment, version)
 		o.slots[i] = slot
 		o.initial[i] = slot.GetLocalizedString(languageCode)
 	}

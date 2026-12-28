@@ -17,16 +17,14 @@ import (
 //	other/c → payload diferente (imagem outra).
 //
 // É o recorte da árvore real: 445 arquivos em hiku22, 66 imagens distintas.
-func withDupTree(t *testing.T) (root string, a, b, c string, sample []byte) {
+func withDupTree(t *testing.T) (env *common.Env, root string, a, b, c string, sample []byte) {
 	t.Helper()
 	_, sample = samplePhyre(t)
 
 	root = tempdir.TempDir(t)
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = root
+	env = ddsTestEnv(root, true)
 	t.Cleanup(func() {
-		common.GameFilesRoot = prev
-		InvalidateIndexes()
+		InvalidateIndexes(env)
 	})
 
 	a = "gamedata/ps3data/dup/a"
@@ -47,7 +45,7 @@ func withDupTree(t *testing.T) (root string, a, b, c string, sample []byte) {
 	writePhyre(t, root, a, sample)
 	writePhyre(t, root, b, mutateContainerName(t, append([]byte(nil), sample...)))
 	writePhyre(t, root, c, other)
-	return root, a, b, c, sample
+	return env, root, a, b, c, sample
 }
 
 // writePhyre grava um .dds.phyre em <root>/ffx_data/<id>.dds.phyre.
@@ -142,9 +140,9 @@ func TestPayloadHashRejectsGarbage(t *testing.T) {
 }
 
 func TestIndexGroupsCopiesByPayload(t *testing.T) {
-	_, a, b, c, sample := withDupTree(t)
+	env, _, a, b, c, sample := withDupTree(t)
 
-	ix, err := BuildIndex(common.GameVersionFFX)
+	ix, err := BuildIndex(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("BuildIndex: %v", err)
 	}
@@ -176,7 +174,7 @@ func TestIndexGroupsCopiesByPayload(t *testing.T) {
 }
 
 func TestIndexTracksModsFirst(t *testing.T) {
-	_, a, b, _, sample := withDupTree(t)
+	env, _, a, b, _, sample := withDupTree(t)
 
 	// Importa uma imagem NOVA em cima da cópia b: o original continua igual
 	// (grupo de propagação intacto), mas o efetivo divergiu.
@@ -186,7 +184,7 @@ func TestIndexTracksModsFirst(t *testing.T) {
 		t.Fatalf("dataOffsetOf: %v", err)
 	}
 	modsRaw[int(off)] ^= 0xFF
-	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, b))
+	modsPath := filepath.Join(env.ModsDirFor(), RelPath(common.GameVersionFFX, b))
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
 	}
@@ -194,7 +192,7 @@ func TestIndexTracksModsFirst(t *testing.T) {
 		t.Fatalf("gravando mods/: %v", err)
 	}
 
-	ix, err := BuildIndex(common.GameVersionFFX)
+	ix, err := BuildIndex(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("BuildIndex: %v", err)
 	}
@@ -214,13 +212,13 @@ func TestIndexTracksModsFirst(t *testing.T) {
 }
 
 func TestIndexForMemoizesAndInvalidates(t *testing.T) {
-	withDupTree(t)
+	env, _, _, _, _, _ := withDupTree(t)
 
-	first, err := IndexFor(common.GameVersionFFX)
+	first, err := IndexFor(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("IndexFor: %v", err)
 	}
-	again, err := IndexFor(common.GameVersionFFX)
+	again, err := IndexFor(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("IndexFor(2): %v", err)
 	}
@@ -228,8 +226,8 @@ func TestIndexForMemoizesAndInvalidates(t *testing.T) {
 		t.Error("IndexFor não memorizou (construiu duas vezes)")
 	}
 
-	InvalidateIndex(common.GameVersionFFX)
-	fresh, err := IndexFor(common.GameVersionFFX)
+	InvalidateIndex(env, common.GameVersionFFX)
+	fresh, err := IndexFor(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("IndexFor(após invalidar): %v", err)
 	}
@@ -239,7 +237,7 @@ func TestIndexForMemoizesAndInvalidates(t *testing.T) {
 }
 
 func TestIndexSkipsUnreadableContainer(t *testing.T) {
-	root, a, _, _, _ := withDupTree(t)
+	env, root, a, _, _, _ := withDupTree(t)
 	// Um arquivo corrompido não pode derrubar o índice inteiro.
 	broken := filepath.Join(root, "ffx_data", "gamedata", "ps3data", "dup", "broken"+Suffix)
 	if err := common.EnsurePathExists(broken); err != nil {
@@ -249,7 +247,7 @@ func TestIndexSkipsUnreadableContainer(t *testing.T) {
 		t.Fatalf("gravando broken: %v", err)
 	}
 
-	ix, err := BuildIndex(common.GameVersionFFX)
+	ix, err := BuildIndex(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("BuildIndex: %v", err)
 	}
@@ -275,14 +273,10 @@ func TestIndexOnRealTree(t *testing.T) {
 		t.Fatalf("abs: %v", err)
 	}
 
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = abs
-	t.Cleanup(func() {
-		common.GameFilesRoot = prev
-		InvalidateIndexes()
-	})
+	env := ddsTestEnv(abs, false)
+	t.Cleanup(func() { InvalidateIndexes(env) })
 
-	ix, err := BuildIndex(common.GameVersionFFX)
+	ix, err := BuildIndex(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("BuildIndex(ffx): %v", err)
 	}
@@ -312,11 +306,11 @@ func TestIndexOnRealTree(t *testing.T) {
 // mostra na árvore) — é essa premissa que mantém grupo ⊆ árvore, de onde o
 // filtro de representantes do ListEntries tira o representante.
 func TestIndexPairsOnlyWithinData(t *testing.T) {
-	_, a, b, _, sample := withDupTree(t)
+	env, _, a, b, _, sample := withDupTree(t)
 
 	// Cópia de a gravada SÓ em mods/ (sem original em data/).
 	onlyMods := "gamedata/ps3data/dup/soemods"
-	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, onlyMods))
+	modsPath := filepath.Join(env.ModsDirFor(), RelPath(common.GameVersionFFX, onlyMods))
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
 	}
@@ -325,7 +319,7 @@ func TestIndexPairsOnlyWithinData(t *testing.T) {
 		t.Fatalf("gravando %s: %v", modsPath, err)
 	}
 
-	ix, err := BuildIndex(common.GameVersionFFX)
+	ix, err := BuildIndex(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("BuildIndex: %v", err)
 	}

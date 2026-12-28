@@ -19,20 +19,16 @@ func TestGnmResolveReal(t *testing.T) {
 	if root == "" {
 		t.Skip("FFX_PS4_ROOT não definido")
 	}
-	prevRoot := common.GameFilesRoot
-	prevPlatform := common.CurrentPlatform()
-	t.Cleanup(func() {
-		common.ClosePsarcArchive()
-		common.SetGameFilesRoot(prevRoot)
-		common.SetCurrentPlatform(prevPlatform)
-	})
-	common.SetGameFilesRoot(root)
-	common.SetCurrentPlatform(common.PlatformPS4)
-	common.SetModsRoot(t.TempDir())
-	common.ReopenPsarcForRoot(root, common.GameVersionFFX)
+	env := common.NewEnv(common.EnvConfig{
+		Root:     root,
+		Platform: common.PlatformPS4,
+		Version:  common.GameVersionFFX,
+		ModsRoot: t.TempDir(),
+	}).ReopenPSARC()
+	t.Cleanup(env.Close)
 
 	const id = "gamedata/ps3data/menu_us/base_ftc/gnm/font_0_0"
-	r, err := Resolve(common.GameVersionFFX, id)
+	r, err := Resolve(env, common.GameVersionFFX, id)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}

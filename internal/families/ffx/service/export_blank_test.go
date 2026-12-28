@@ -14,16 +14,16 @@ import (
 
 // seedEventFileOnDisk grava o binário do evento em data/: o export lê a
 // origem SEMPRE da árvore original (nunca da store mods-first).
-func seedEventFileOnDisk(t *testing.T, version common.GameVersion, id string, texts []string) {
+func seedEventFileOnDisk(t *testing.T, env *common.Env, version common.GameVersion, id string, texts []string) {
 	t.Helper()
 	charset := ffxencoding.GetCharsetForLanguage(common.DefaultLocalization)
 	objs := make([]*event.LocalizedFieldStringObject, 0, len(texts))
 	for _, text := range texts {
-		fs := event.NewEmptyFieldString(charset, version)
+		fs := event.NewEmptyFieldString(env, charset, version)
 		fs.SetRegularString(text)
 		objs = append(objs, event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs))
 	}
-	data, err := event.EncodeLocalizedStrings(objs, common.DefaultLocalization, version)
+	data, err := event.EncodeLocalizedStrings(env, objs, common.DefaultLocalization, version)
 	if err != nil {
 		t.Fatalf("codificar evento %s: %v", id, err)
 	}
@@ -31,7 +31,7 @@ func seedEventFileOnDisk(t *testing.T, version common.GameVersion, id string, te
 	if err != nil {
 		t.Fatalf("caminho do evento %s: %v", id, err)
 	}
-	dst := filepath.Join(common.GameFilesRoot,
+	dst := filepath.Join(env.Root(),
 		common.GetLocalizationRootForVersion(version, common.DefaultLocalization),
 		filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -47,29 +47,29 @@ func seedEventFileOnDisk(t *testing.T, version common.GameVersion, id string, te
 // rows sem 'us' utilizável (vazio, só espaço ou "-") não chegam ao
 // artefato, em JSON nem em .strings.
 func TestExportEntryFiltersBlankRows(t *testing.T) {
-	seedEventsTempRoot(t)
-	event.ClearEvents(common.GameVersionFFX2)
-	defer event.ClearEvents(common.GameVersionFFX2)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	event.ClearEvents(env, common.GameVersionFFX2)
+	defer event.ClearEvents(env, common.GameVersionFFX2)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira linha", // única traduzível
 		"-",              // texto próprio do jogo: sai
 		"  ",             // só espaço: sai
 		"",               // vazio: sai
 	})
-	seedEventFileOnDisk(t, common.GameVersionFFX2, "zev001", []string{
+	seedEventFileOnDisk(t, env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira linha",
 		"-",
 		"  ",
 		"",
 	})
 
-	paths, err := NewMetadataService(nil).ExportEntry(KindEvents, common.GameVersionFFX2, "zev001", nil)
+	paths, err := NewMetadataServiceForEnv(env, nil).ExportEntry(KindEvents, common.GameVersionFFX2, "zev001", nil)
 	if err != nil {
 		t.Fatalf("export: %v", err)
 	}
@@ -108,19 +108,19 @@ func TestExportEntryFiltersBlankRows(t *testing.T) {
 // TestExportEntryDropsFullyBlankEntry: entrada só com rows em branco não
 // gera artefato — é omitida do lote inteiro (não escreve arquivo vazio).
 func TestExportEntryDropsFullyBlankEntry(t *testing.T) {
-	seedEventsTempRoot(t)
-	event.ClearEvents(common.GameVersionFFX2)
-	defer event.ClearEvents(common.GameVersionFFX2)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	event.ClearEvents(env, common.GameVersionFFX2)
+	defer event.ClearEvents(env, common.GameVersionFFX2)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"-", "  "})
-	seedEventFileOnDisk(t, common.GameVersionFFX2, "zev001", []string{"-", "  "})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"-", "  "})
+	seedEventFileOnDisk(t, env, common.GameVersionFFX2, "zev001", []string{"-", "  "})
 
-	_, err := NewMetadataService(nil).ExportEntry(KindEvents, common.GameVersionFFX2, "zev001", nil)
+	_, err := NewMetadataServiceForEnv(env, nil).ExportEntry(KindEvents, common.GameVersionFFX2, "zev001", nil)
 	if err == nil {
 		t.Fatal("entrada só com rows em branco deveria falhar (nada a exportar)")
 	}

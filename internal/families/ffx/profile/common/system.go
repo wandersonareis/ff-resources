@@ -39,7 +39,3 @@ func LogWarning(format string, args ...any) {
 func LogError(format string, args ...any) {
 	loggingService.Error(format, args...)
 }
-
-func AreModsEnabled() bool {
-	return !DisableMods
-}

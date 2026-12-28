@@ -15,18 +15,17 @@ import (
 // sobrevive ao round-trip texto → bytes → texto idêntico — o contrato que o
 // editor pressupõe ao inserir sugestões como chip atômico.
 func TestTagCatalogRoundTrip(t *testing.T) {
-	prevRoot := common.GameFilesRoot
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
-
-	common.SetGameFilesRoot(testcommon.TreeFor("FFX"))
-
-	// ensureVersionReady memoiza por processo; prepara direto para garantir os
-	// macros do testData mesmo que outro teste já tenha marcado a versão.
-	if err := reader.PrepareVersion(common.GameVersionFFX); err != nil {
+	env := common.NewEnv(common.EnvConfig{
+		Root:        testcommon.TreeFor("FFX"),
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+	})
+	if err := reader.PrepareVersion(env, common.GameVersionFFX); err != nil {
 		t.Fatalf("PrepareVersion: %v", err)
 	}
 
-	catalog, err := services.BuildTagCatalog(common.GameVersionFFX)
+	catalog, err := services.BuildTagCatalog(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("BuildTagCatalog: %v", err)
 	}
@@ -85,7 +84,7 @@ func TestTagCatalogRoundTrip(t *testing.T) {
 				t.Errorf("%s: StringToBytes: %v", v.Tag, convErr)
 				continue
 			}
-			if back := converter.BytesToString(b, "us", common.GameVersionFFX); back != v.Tag {
+			if back := converter.BytesToString(env, b, "us", common.GameVersionFFX); back != v.Tag {
 				t.Errorf("round-trip quebrou:\n  entrou: %s\n  voltou: %s", v.Tag, back)
 			}
 		}
@@ -99,15 +98,17 @@ func TestTagCatalogRoundTrip(t *testing.T) {
 // por índice lista primeiro o chunk 6 (NPCs), mas s07/s0D têm de estar
 // presentes, e nenhum valor pode carregar hash não resolvido.
 func TestTagCatalogMCRCoverage(t *testing.T) {
-	prevRoot := common.GameFilesRoot
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
-
-	common.SetGameFilesRoot(testcommon.TreeFor("FFX"))
-	if err := reader.PrepareVersion(common.GameVersionFFX); err != nil {
+	env := common.NewEnv(common.EnvConfig{
+		Root:        testcommon.TreeFor("FFX"),
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+	})
+	if err := reader.PrepareVersion(env, common.GameVersionFFX); err != nil {
 		t.Fatalf("PrepareVersion: %v", err)
 	}
 
-	catalog, err := services.BuildTagCatalog(common.GameVersionFFX)
+	catalog, err := services.BuildTagCatalog(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("BuildTagCatalog: %v", err)
 	}

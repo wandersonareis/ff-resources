@@ -3,6 +3,7 @@ package images
 import (
 	"bytes"
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"fmt"
@@ -10,16 +11,16 @@ import (
 )
 
 // ImageSection resolve a seção da imagem e o arquivo de conteúdo.
-func ImageSection(part string, r core.ImageRef) ([]byte, core.ImageFile, error) {
-	sec, table, _, err := ImageSectionRaw(part, r)
+func ImageSection(env *common.Env, part string, r core.ImageRef) ([]byte, core.ImageFile, error) {
+	sec, table, _, err := ImageSectionRaw(env, part, r)
 	return sec, table, err
 }
 
 // ImageSectionRaw é o ImageSection que também devolve os bytes do container
 // lido: o import entrega o PAR (tabela + payload) em mods/ e precisa da
 // tabela crua.
-func ImageSectionRaw(part string, r core.ImageRef) ([]byte, core.ImageFile, []byte, error) {
-	table, err := filelist.ResolveImageFile(part, r)
+func ImageSectionRaw(env *common.Env, part string, r core.ImageRef) ([]byte, core.ImageFile, []byte, error) {
+	table, err := filelist.ResolveImageFile(env, part, r)
 	if err != nil {
 		return nil, core.ImageFile{}, nil, err
 	}
@@ -40,8 +41,8 @@ func ImageSectionRaw(part string, r core.ImageRef) ([]byte, core.ImageFile, []by
 
 // Diagnostics devolve formato/dimensões sem decodificar a imagem. É usado
 // pela UI para decidir se o nó é imagem.
-func Diagnostics(part string, r core.ImageRef) (imgbcore.ImageInfo, error) {
-	sec, _, err := ImageSection(part, r)
+func Diagnostics(env *common.Env, part string, r core.ImageRef) (imgbcore.ImageInfo, error) {
+	sec, _, err := ImageSection(env, part, r)
 	if err != nil {
 		return imgbcore.ImageInfo{}, err
 	}
@@ -59,13 +60,13 @@ func Diagnostics(part string, r core.ImageRef) (imgbcore.ImageInfo, error) {
 }
 
 // DecodeImageDDS devolve o DDS completo/prévia e os metadados.
-func DecodeImageDDS(part string, r core.ImageRef, allMips bool) ([]byte, imgbcore.ImageInfo, error) {
+func DecodeImageDDS(env *common.Env, part string, r core.ImageRef, allMips bool) ([]byte, imgbcore.ImageInfo, error) {
 	var info imgbcore.ImageInfo
-	sec, table, err := ImageSection(part, r)
+	sec, table, err := ImageSection(env, part, r)
 	if err != nil {
 		return nil, info, err
 	}
-	payload, err := filelist.ResolveImagePayload(part, r, table.Rel)
+	payload, err := filelist.ResolveImagePayload(env, part, r, table.Rel)
 	if err != nil {
 		return nil, info, err
 	}

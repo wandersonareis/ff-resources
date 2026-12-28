@@ -58,16 +58,16 @@ type Part interface {
 	// arquivo do indice; "" quando o nome nao diz. Cada part tem a sua
 	// convencao: part1/part2 usam o sufixo "u"/"c", o part3 usa o par "a"/"v"
 	// (a chave do par carrega o idioma).
-	LanguageOf(fileName string) string
+	LanguageOf(fileName string, platform common.Platform) string
 	// Siglas devolve as siglas REAIS dos dois filelists de áudio, na ordem
 	// [inglês, japonês]: [u,c] no part1/2 e [a,v] no part3.
-	Siglas() []string
+	Siglas(platform common.Platform) []string
 	// SiglaOf devolve a sigla real do índice pelo nome do arquivo (u/c/a/v).
-	SiglaOf(fileName string) string
+	SiglaOf(fileName string, platform common.Platform) string
 	// SiglaLanguage mapeia a sigla real para o idioma canônico (u/c).
 	SiglaLanguage(sigla string) string
 	// VariantSuffix devolve "_<sigla>" para uma sigla válida da part.
-	VariantSuffix(sigla string) string
+	VariantSuffix(sigla string, platform common.Platform) string
 }
 
 // Get resolve a Part pelo id estavel (part1/part2/part3). Ids desconhecidos
@@ -169,20 +169,22 @@ func cutPrefix(s, prefix string) string {
 
 // ---- siglas de áudio (u/c no part1/2, a/v no part3) ----
 
-func (part1) Siglas() []string { return []string{common.LangU, common.LangC} }
-func (part2) Siglas() []string { return []string{common.LangU, common.LangC} }
-func (part3) Siglas() []string {
-	if common.CurrentPlatform() == common.PlatformPS3 {
+func (part1) Siglas(common.Platform) []string { return []string{common.LangU, common.LangC} }
+func (part2) Siglas(common.Platform) []string { return []string{common.LangU, common.LangC} }
+func (part3) Siglas(platform common.Platform) []string {
+	if platform == common.PlatformPS3 {
 		return []string{common.LangU}
 	}
 	return []string{"a", "v"}
 }
 
-func (part1) SiglaOf(fileName string) string { return common.LanguageOf(fileName) }
-func (part2) SiglaOf(fileName string) string { return part2{}.LanguageOf(fileName) }
+func (part1) SiglaOf(fileName string, _ common.Platform) string { return common.LanguageOf(fileName) }
+func (part2) SiglaOf(fileName string, platform common.Platform) string {
+	return part2{}.LanguageOf(fileName, platform)
+}
 
 // SiglaOf do part3 devolve a SIGLA REAL (a/v), não o idioma canônico.
-func (part3) SiglaOf(fileName string) string {
+func (part3) SiglaOf(fileName string, _ common.Platform) string {
 	key, ok := part3{}.PairKey(fileName)
 	if !ok || key == "" {
 		return ""
@@ -217,11 +219,11 @@ func (part3) SiglaLanguage(sigla string) string {
 	return ""
 }
 
-func (part1) VariantSuffix(sigla string) string { return uCSiglaSuffix(sigla) }
-func (part2) VariantSuffix(sigla string) string { return uCSiglaSuffix(sigla) }
+func (part1) VariantSuffix(sigla string, _ common.Platform) string { return uCSiglaSuffix(sigla) }
+func (part2) VariantSuffix(sigla string, _ common.Platform) string { return uCSiglaSuffix(sigla) }
 
-func (part3) VariantSuffix(sigla string) string {
-	if common.CurrentPlatform() == common.PlatformPS3 {
+func (part3) VariantSuffix(sigla string, platform common.Platform) string {
+	if platform == common.PlatformPS3 {
 		return uCSiglaSuffix(sigla)
 	}
 	switch strings.ToLower(strings.TrimSpace(sigla)) {

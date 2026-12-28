@@ -164,7 +164,7 @@ func TestPruneMatchesByKeyResolvesIndex(t *testing.T) {
 // TextRowKeyOf do serviço), usada no payload v4.
 func gtk1Of(t *testing.T, entry dto.FileEntry, r dto.TextRow) string {
 	t.Helper()
-	k, err := common.TextRowKeyOf(common.GameVersionFFX2, entry, r, common.DefaultLocalization)
+	k, err := testEnv(common.GameVersionFFX2).TextRowKeyOf(common.GameVersionFFX2, entry, r, common.DefaultLocalization)
 	if err != nil {
 		t.Fatalf("gtk1 da row %+v: %v", r, err)
 	}

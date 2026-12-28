@@ -17,8 +17,8 @@ import (
 
 // imageModsPath devolve o caminho ABSOLUTO do container em mods/
 // (como o import de texto mostra no log: mods/ffx_ps2/...).
-func imageModsPath(version common.GameVersion, id string) string {
-	return common.ModsPathFor(ddsphyre.RelPath(version, id))
+func imageModsPath(env *common.Env, version common.GameVersion, id string) string {
+	return env.ModsPathFor(ddsphyre.RelPath(version, id))
 }
 
 // IMAGENS (.dds.phyre)
@@ -46,6 +46,8 @@ func imageModsPath(version common.GameVersion, id string) string {
 // GetImage carrega a textura e devolve a pré-visualização pronta (data URL
 // PNG) junto dos metadados do container e do DDS da fonte escolhida.
 func (s *MetadataService) GetImage(kind, id string, version common.GameVersion) (dto.ImageEntry, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	return s.getImage(kind, id, version, common.SourceData, true)
 }
 
@@ -54,20 +56,24 @@ func (s *MetadataService) GetImage(kind, id string, version common.GameVersion) 
 // índice de duplicatas NÃO é anexado: ele é montado varrendo a árvore data/,
 // que é justamente a que pode não existir por completo.
 func (s *MetadataService) GetImageFrom(kind, id string, version common.GameVersion, originalSrc common.FileSource) (dto.ImageEntry, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	return s.getImage(kind, id, version, originalSrc, false)
 }
 
 func (s *MetadataService) getImage(kind, id string, version common.GameVersion, originalSrc common.FileSource, withDupes bool) (dto.ImageEntry, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	if !isImageKind(kind) {
 		return dto.ImageEntry{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.ImageEntry{}, err
 	}
 	if !ddsphyre.ValidID(id) {
 		return dto.ImageEntry{}, fmt.Errorf("textura desconhecida: %s", id)
 	}
-	r, err := ddsphyre.ResolveFrom(version, id, originalSrc)
+	r, err := ddsphyre.ResolveFrom(env, version, id, originalSrc)
 	if err != nil {
 		return dto.ImageEntry{}, err
 	}
@@ -101,8 +107,10 @@ func (s *MetadataService) getImage(kind, id string, version common.GameVersion, 
 // varre a árvore (~1-2 s) e as seguintes são O(1). Falha aqui não derruba a
 // textura: duplicatas são informação suplementar, loga e segue.
 func (s *MetadataService) fillDuplicates(entry *dto.ImageEntry, id string, version common.GameVersion) {
+	env := s.env()
+	s = s.forEnv(env)
 	entry.Duplicates = []dto.ImageDuplicate{}
-	dupes, err := duplicatesFor(id, version)
+	dupes, err := duplicatesFor(env, id, version)
 	if err != nil {
 		common.LogWarning("images %s: índice de duplicatas indisponível: %v", version, err)
 		return
@@ -114,8 +122,8 @@ func (s *MetadataService) fillDuplicates(entry *dto.ImageEntry, id string, versi
 // duplicatesFor devolve as cópias da textura SEM decodificar imagem alguma
 // (só o índice memoizado) — é o que os diálogos de extrair/replicar/deletar
 // e o menu de contexto usam para montar os alvos.
-func duplicatesFor(id string, version common.GameVersion) (dto.ImageDuplicates, error) {
-	ix, err := ddsphyre.IndexFor(version)
+func duplicatesFor(env *common.Env, id string, version common.GameVersion) (dto.ImageDuplicates, error) {
+	ix, err := ddsphyre.IndexFor(env, version)
 	if err != nil {
 		return dto.ImageDuplicates{Duplicates: []dto.ImageDuplicate{}}, err
 	}
@@ -139,16 +147,18 @@ func duplicatesFor(id string, version common.GameVersion) (dto.ImageDuplicates, 
 // carregar a imagem. Existe porque o menu de contexto age sobre o nó
 // clicado, que pode NÃO ser a entry selecionada.
 func (s *MetadataService) ImageDuplicates(kind, id string, version common.GameVersion) (dto.ImageDuplicates, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	if !isImageKind(kind) {
 		return dto.ImageDuplicates{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.ImageDuplicates{}, err
 	}
 	if !ddsphyre.ValidID(id) {
 		return dto.ImageDuplicates{}, fmt.Errorf("textura desconhecida: %s", id)
 	}
-	out, err := duplicatesFor(id, version)
+	out, err := duplicatesFor(env, id, version)
 	if err != nil {
 		return dto.ImageDuplicates{}, fmt.Errorf("índice de duplicatas: %w", err)
 	}
@@ -163,8 +173,8 @@ func (s *MetadataService) ImageDuplicates(kind, id string, version common.GameVe
 // índice pareia só data/, então grupo ⊆ árvore regra 4; o laço só se
 // protege de milagre fora disso). Id fora do índice passa direto — e se o
 // índice nem existir, a árvore sai COMPLETA com um WARN: nunca vazia.
-func hideImageDuplicates(entries []EntrySummary, version common.GameVersion) []EntrySummary {
-	ix, err := ddsphyre.IndexFor(version)
+func hideImageDuplicates(env *common.Env, entries []EntrySummary, version common.GameVersion) []EntrySummary {
+	ix, err := ddsphyre.IndexFor(env, version)
 	if err != nil {
 		common.LogWarning(
 			"images %s: índice de duplicatas indisponível — árvore exibindo TODAS as cópias: %v",
@@ -201,8 +211,8 @@ func hideImageDuplicates(entries []EntrySummary, version common.GameVersion) []E
 // Id fora do índice ⇒ lote restrito ao próprio id: sem grupo confiável não
 // há cópias para tocar (modo fallback, data/ vazio — o seguro é não
 // propagar nada), e o log denuncia.
-func batchTargets(id string, targets []string, version common.GameVersion) ([]string, error) {
-	ix, err := ddsphyre.IndexFor(version)
+func batchTargets(env *common.Env, id string, targets []string, version common.GameVersion) ([]string, error) {
+	ix, err := ddsphyre.IndexFor(env, version)
 	if err != nil {
 		return nil, fmt.Errorf("índice de duplicatas: %w", err)
 	}
@@ -220,6 +230,8 @@ func batchTargets(id string, targets []string, version common.GameVersion) ([]st
 // ExtractImage grava .dds e .png em mods/images (a cópia de trabalho
 // que o translator edita) e devolve os caminhos escritos.
 func (s *MetadataService) ExtractImage(kind, id string, version common.GameVersion) (paths []string, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.extract", imageOperationFields(version, kind, "dds+png", "single"))
 	defer func() {
 		failed := 0
@@ -231,7 +243,7 @@ func (s *MetadataService) ExtractImage(kind, id string, version common.GameVersi
 	if !isImageKind(kind) {
 		return nil, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return nil, err
 	}
 	if !ddsphyre.ValidID(id) {
@@ -240,7 +252,7 @@ func (s *MetadataService) ExtractImage(kind, id string, version common.GameVersi
 
 	uilog.Info("Export", "Iniciando extração de 1 imagem(ns) de data/")
 
-	paths, err := ddsphyre.Extract(version, id)
+	paths, err := ddsphyre.Extract(env, version, id)
 	if err != nil {
 		return nil, err
 	}
@@ -264,6 +276,8 @@ func (s *MetadataService) ExtractImage(kind, id string, version common.GameVersi
 // o resultado em mods/ (mesmo formato, mesma dimensão — realocar fixups é
 // iteração futura, ver o TODO do pacote ddsphyre).
 func (s *MetadataService) ImportImage(kind, id, ddsPath string, version common.GameVersion) (retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.import", imageOperationFields(version, kind, "dds", "single"))
 	defer func() {
 		written := 0
@@ -275,7 +289,7 @@ func (s *MetadataService) ImportImage(kind, id, ddsPath string, version common.G
 	if !isImageKind(kind) {
 		return fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return err
 	}
 	if !ddsphyre.ValidID(id) {
@@ -284,21 +298,21 @@ func (s *MetadataService) ImportImage(kind, id, ddsPath string, version common.G
 
 	uilog.Info(importAction, "%s: importando", id)
 
-	modsPath := imageModsPath(version, id)
-	if err := ddsphyre.Import(version, id, ddsPath); err != nil {
+	modsPath := imageModsPath(env, version, id)
+	if err := ddsphyre.Import(env, version, id, ddsPath); err != nil {
 		uilog.File(importAction, modsPath, uilog.StatusFailed, err.Error())
 		return err
 	}
 	// O payload efetivo desta textura mudou: o índice de duplicatas em
 	// cache está desatualizado (as cópias deixaram de ser idênticas).
-	ddsphyre.InvalidateIndex(version)
+	ddsphyre.InvalidateIndex(env, version)
 	// Mantém os artefatos de trabalho em sincronia com o .dds.phyre recém-
 	// gravado em mods/: sem isso a próxima abertura serviria o .dds
 	// extraído ANTIGO (Resolve prefere .dds em disco), mascarando a textura
 	// importada. ExtractEffective é IMUNE ao toggle EnableMods: um refresh
 	// comum, com mods desligados, gravaria artefato pristine sobre a
 	// importação. Nada disso toca no .vbf nem em data/ — só mods/.
-	if _, err := ddsphyre.ExtractEffective(version, id); err != nil {
+	if _, err := ddsphyre.ExtractEffective(env, version, id); err != nil {
 		common.LogWarning("images %s/%s: import ok, mas não atualizei os .dds/.png extraídos: %v", version, id, err)
 	}
 
@@ -315,18 +329,20 @@ func (s *MetadataService) ImportImage(kind, id, ddsPath string, version common.G
 // com erro, nada é escrito). Falhas individuais entram no resultado sem
 // abortar o lote.
 func (s *MetadataService) ImportImageGroup(kind, id, ddsPath string, targets []string, version common.GameVersion) (result dto.ImageImportResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.import", imageOperationFields(version, kind, "dds", "group"))
 	defer func() { op.Finish(retErr, countsFromImageImportResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.ImageImportResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.ImageImportResult{}, err
 	}
 	if !ddsphyre.ValidID(id) {
 		return dto.ImageImportResult{}, fmt.Errorf("textura desconhecida: %s", id)
 	}
-	list, err := batchTargets(id, targets, version)
+	list, err := batchTargets(env, id, targets, version)
 	if err != nil {
 		return dto.ImageImportResult{}, err
 	}
@@ -339,14 +355,14 @@ func (s *MetadataService) ImportImageGroup(kind, id, ddsPath string, targets []s
 		Total:   len(list),
 	}
 	for _, t := range list {
-		modsPath := imageModsPath(version, t)
-		if ierr := ddsphyre.Import(version, t, ddsPath); ierr != nil {
+		modsPath := imageModsPath(env, version, t)
+		if ierr := ddsphyre.Import(env, version, t, ddsPath); ierr != nil {
 			uilog.File(importAction, modsPath, uilog.StatusFailed, ierr.Error())
 			res.Failed = append(res.Failed, t+": "+ierr.Error())
 			continue
 		}
 		// ExtractEffective: refresh imune ao toggle (ver ImportImage).
-		if _, eerr := ddsphyre.ExtractEffective(version, t); eerr != nil {
+		if _, eerr := ddsphyre.ExtractEffective(env, version, t); eerr != nil {
 			common.LogWarning("images %s/%s: import ok, mas não atualizei os .dds/.png extraídos: %v", version, t, eerr)
 		}
 		uilog.File(importAction, modsPath, uilog.StatusOk, "importado de "+ddsPath)
@@ -355,7 +371,7 @@ func (s *MetadataService) ImportImageGroup(kind, id, ddsPath string, targets []s
 	if len(res.Updated) > 0 {
 		// Vários payloads efetivos mudaram: o índice é reconstruído na
 		// próxima consulta.
-		ddsphyre.InvalidateIndex(version)
+		ddsphyre.InvalidateIndex(env, version)
 	}
 	// O aviso é do frontend ("Importadas N de M texturas.", com a lista de
 	// falhas na descrição) — ver reportBatch.
@@ -370,18 +386,20 @@ func (s *MetadataService) ImportImageGroup(kind, id, ddsPath string, targets []s
 // Extração só grava artefatos derivados: não muda payload algum, então o
 // índice de duplicatas continua válido (sem invalidação).
 func (s *MetadataService) ExtractImageGroup(kind, id string, targets []string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.extract", imageOperationFields(version, kind, "dds+png", "group"))
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.BatchResult{}, err
 	}
 	if !ddsphyre.ValidID(id) {
 		return dto.BatchResult{}, fmt.Errorf("textura desconhecida: %s", id)
 	}
-	list, err := batchTargets(id, targets, version)
+	list, err := batchTargets(env, id, targets, version)
 	if err != nil {
 		return dto.BatchResult{}, err
 	}
@@ -389,7 +407,7 @@ func (s *MetadataService) ExtractImageGroup(kind, id string, targets []string, v
 	prog, step := s.progressStep(fmt.Sprintf("Extraindo %d textura(s)", len(list)), len(list))
 	defer prog.End()
 	for _, t := range list {
-		if _, eerr := ddsphyre.Extract(version, t); eerr != nil {
+		if _, eerr := ddsphyre.Extract(env, version, t); eerr != nil {
 			res.Failed = append(res.Failed, t+": "+eerr.Error())
 			step.Issue(t, eerr.Error())
 			continue
@@ -404,12 +422,14 @@ func (s *MetadataService) ExtractImageGroup(kind, id string, targets []string, v
 // ExtractImageSelection extrai somente os ids explicitamente marcados na
 // árvore. Ao contrário de ExtractImageGroup, não expande duplicatas.
 func (s *MetadataService) ExtractImageSelection(kind string, ids []string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.extract", imageOperationFields(version, kind, "dds+png", "selection"))
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.BatchResult{}, err
 	}
 	list, err := uniqueImageSelection(ids)
@@ -424,7 +444,7 @@ func (s *MetadataService) ExtractImageSelection(kind string, ids []string, versi
 	prog, step := s.progressStep(fmt.Sprintf("Extraindo %d imagem(ns)", len(list)), len(list))
 	defer prog.End()
 	for _, id := range list {
-		if _, err := ddsphyre.Extract(version, id); err != nil {
+		if _, err := ddsphyre.Extract(env, version, id); err != nil {
 			res.Failed = append(res.Failed, id+": "+err.Error())
 			step.Issue(id, err.Error())
 			continue
@@ -443,18 +463,20 @@ func (s *MetadataService) ExtractImageSelection(kind string, ids []string, versi
 // A origem NÃO é tocada: ela já mostra essa imagem (data/ ou mods/), só as
 // cópias recebem o arquivo — por isso Total = cópias, não o grupo inteiro.
 func (s *MetadataService) ReplicateImage(kind, id string, targets []string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.import", imageOperationFields(version, kind, "dds.phyre", "replicate"))
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.BatchResult{}, err
 	}
 	if !ddsphyre.ValidID(id) {
 		return dto.BatchResult{}, fmt.Errorf("textura desconhecida: %s", id)
 	}
-	list, err := batchTargets(id, targets, version)
+	list, err := batchTargets(env, id, targets, version)
 	if err != nil {
 		return dto.BatchResult{}, err
 	}
@@ -468,7 +490,7 @@ func (s *MetadataService) ReplicateImage(kind, id string, targets []string, vers
 	// (importada com mods ligados, pristine com mods desligados).
 	// Pré-requisito do repack é o container pristine de data/, exigido por
 	// ImportPayload — nesse caso já vem embutido no erro.
-	r, err := ddsphyre.Resolve(version, id)
+	r, err := ddsphyre.Resolve(env, version, id)
 	if err != nil {
 		return dto.BatchResult{}, fmt.Errorf("lendo imagem %s: %w", id, err)
 	}
@@ -483,20 +505,20 @@ func (s *MetadataService) ReplicateImage(kind, id string, targets []string, vers
 	}
 
 	for _, t := range list[1:] {
-		if ierr := ddsphyre.ImportPayload(version, t, dds); ierr != nil {
+		if ierr := ddsphyre.ImportPayload(env, version, t, dds); ierr != nil {
 			res.Failed = append(res.Failed, t+": "+ierr.Error())
 			continue
 		}
 		// Mesmo cuidado do import: sem extrair agora, a próxima abertura
 		// serviria o .dds órfão ANTIGO de mods/images. ExtractEffective é
 		// imune ao toggle — o refresh espelha o container recém-gravado.
-		if _, eerr := ddsphyre.ExtractEffective(version, t); eerr != nil {
+		if _, eerr := ddsphyre.ExtractEffective(env, version, t); eerr != nil {
 			common.LogWarning("images %s/%s: replicate ok, mas não atualizei os .dds/.png extraídos: %v", version, t, eerr)
 		}
 		res.Done = append(res.Done, t)
 	}
 	if len(res.Done) > 0 {
-		ddsphyre.InvalidateIndex(version)
+		ddsphyre.InvalidateIndex(env, version)
 	}
 	// O aviso é do frontend (reportBatch → "N texturas replicadas.").
 	return res, nil
@@ -509,12 +531,14 @@ func (s *MetadataService) ReplicateImage(kind, id string, targets []string, vers
 // Nunca é cascata implícita: só o que o frontend confirmou (cópias entram
 // por targets, marcadas no diálogo).
 func (s *MetadataService) DeleteImages(kind, id string, targets []string, scope string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.delete", imageOperationFields(version, kind, "dds.phyre", scope))
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.BatchResult{}, err
 	}
 	if !ddsphyre.ValidID(id) {
@@ -525,13 +549,13 @@ func (s *MetadataService) DeleteImages(kind, id string, targets []string, scope 
 	default:
 		return dto.BatchResult{}, fmt.Errorf("escopo %q inválido (esperado data, mods ou both)", scope)
 	}
-	list, err := batchTargets(id, targets, version)
+	list, err := batchTargets(env, id, targets, version)
 	if err != nil {
 		return dto.BatchResult{}, err
 	}
 	res := dto.BatchResult{Done: []string{}, Failed: []string{}, Total: len(list)}
 	for _, t := range list {
-		_, derr := ddsphyre.Delete(version, t, scope)
+		_, derr := ddsphyre.Delete(env, version, t, scope)
 		if derr != nil {
 			res.Failed = append(res.Failed, t+": "+derr.Error())
 			continue
@@ -543,7 +567,7 @@ func (s *MetadataService) DeleteImages(kind, id string, targets []string, scope 
 	if len(res.Done) > 0 {
 		// Apagar em data/ muda quem tem original: o índice e a própria
 		// árvore passam a enxergar grupos diferentes.
-		ddsphyre.InvalidateIndex(version)
+		ddsphyre.InvalidateIndex(env, version)
 	}
 	// O aviso é do frontend (reportBatch): ele distingue sucesso de falha
 	// parcial e lista os erros. NotifyInfo aqui emitia um SEGUNDO toast
@@ -555,12 +579,14 @@ func (s *MetadataService) DeleteImages(kind, id string, targets []string, scope 
 // cada imagem marcada. Cópias sobrepostas são deduplicadas antes de qualquer
 // remoção; sem withCopies, apenas os ids marcados são apagados.
 func (s *MetadataService) DeleteImageSelection(kind string, ids []string, withCopies bool, scope string, version common.GameVersion) (result dto.BatchResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.delete", imageOperationFields(version, kind, "dds.phyre", scope))
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
 	if !isImageKind(kind) {
 		return dto.BatchResult{}, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return dto.BatchResult{}, err
 	}
 	switch scope {
@@ -577,7 +603,7 @@ func (s *MetadataService) DeleteImageSelection(kind string, ids []string, withCo
 	}
 	list := selected
 	if withCopies {
-		index, err := ddsphyre.IndexFor(version)
+		index, err := ddsphyre.IndexFor(env, version)
 		if err != nil {
 			return dto.BatchResult{}, fmt.Errorf("índice de duplicatas: %w", err)
 		}
@@ -600,14 +626,14 @@ func (s *MetadataService) DeleteImageSelection(kind string, ids []string, withCo
 
 	res := dto.BatchResult{Done: []string{}, Failed: []string{}, Total: len(list)}
 	for _, id := range list {
-		if _, err := ddsphyre.Delete(version, id, scope); err != nil {
+		if _, err := ddsphyre.Delete(env, version, id, scope); err != nil {
 			res.Failed = append(res.Failed, id+": "+err.Error())
 			continue
 		}
 		res.Done = append(res.Done, id)
 	}
 	if len(res.Done) > 0 {
-		ddsphyre.InvalidateIndex(version)
+		ddsphyre.InvalidateIndex(env, version)
 	}
 	// Um só toast por delete: quem reporta é o frontend (reportBatch),
 	// como no delete de textura única — ver DeleteImages.
@@ -617,10 +643,12 @@ func (s *MetadataService) DeleteImageSelection(kind string, ids []string, withCo
 // ImageSelectionCopies devolve as cópias adicionais únicas dos ids marcados,
 // sem carregar imagens, para o modal mostrar a contagem antes da confirmação.
 func (s *MetadataService) ImageSelectionCopies(kind string, ids []string, version common.GameVersion) ([]string, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	if !isImageKind(kind) {
 		return nil, fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return nil, err
 	}
 	selected, err := uniqueImageSelection(ids)
@@ -630,7 +658,7 @@ func (s *MetadataService) ImageSelectionCopies(kind string, ids []string, versio
 	if len(selected) == 0 {
 		return []string{}, nil
 	}
-	index, err := ddsphyre.IndexFor(version)
+	index, err := ddsphyre.IndexFor(env, version)
 	if err != nil {
 		return nil, fmt.Errorf("índice de duplicatas: %w", err)
 	}
@@ -677,10 +705,12 @@ func uniqueImageSelection(ids []string) ([]string, error) {
 // Existe por causa de edição EXTERNA (hex editor): o cache só detecta
 // mudança que passa por aqui (import).
 func (s *MetadataService) RefreshImageDuplicates(kind string, version common.GameVersion) error {
+	env := s.env()
+	s = s.forEnv(env)
 	if !isImageKind(kind) {
 		return fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	ddsphyre.InvalidateIndex(version)
+	ddsphyre.InvalidateIndex(env, version)
 	return nil
 }
 
@@ -689,13 +719,15 @@ func (s *MetadataService) RefreshImageDuplicates(kind string, version common.Gam
 // Resolve erroaria "não encontrada em data/ nem em mods/" para uma imagem
 // que o delete acabou de remover com sucesso (erro confuso).
 func (s *MetadataService) ImageExists(kind, id string, version common.GameVersion) (bool, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	if !isImageKind(kind) {
 		return false, fmt.Errorf("kind desconhecido: %s", kind)
 	}
 	if !ddsphyre.ValidID(id) {
 		return false, nil
 	}
-	inData, inMods := ddsphyre.Exists(version, id)
+	inData, inMods := ddsphyre.Exists(env, version, id)
 	return inData || inMods, nil
 }
 
@@ -731,6 +763,8 @@ func groupTargets(id string, group []string, targets []string) ([]string, error)
 // SaveImage grava .dds ou .png no caminho escolhido pelo usuário, sem
 // obrigar a ter extraído antes (é o "salvar em disco" do painel).
 func (s *MetadataService) SaveImage(kind, id, format, destPath string, version common.GameVersion) (retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.export", imageOperationFields(version, kind, format, "single"))
 	defer func() {
 		written := 0
@@ -743,10 +777,12 @@ func (s *MetadataService) SaveImage(kind, id, format, destPath string, version c
 }
 
 func (s *MetadataService) saveImage(kind, id, format, destPath string, version common.GameVersion) error {
+	env := s.env()
+	s = s.forEnv(env)
 	if !isImageKind(kind) {
 		return fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return err
 	}
 	if !ddsphyre.ValidID(id) {
@@ -758,10 +794,10 @@ func (s *MetadataService) saveImage(kind, id, format, destPath string, version c
 
 	// Trava de gravação: export escolhido pelo usuário, mas nunca por cima
 	// do .vbf (fonte somente leitura) nem em data/ dentro da árvore.
-	if err := common.CheckWritablePath(destPath); err != nil {
+	if err := env.CheckWritablePath(destPath); err != nil {
 		return err
 	}
-	if err := ddsphyre.Save(version, id, format, destPath); err != nil {
+	if err := ddsphyre.Save(env, version, id, format, destPath); err != nil {
 		return err
 	}
 
@@ -771,8 +807,8 @@ func (s *MetadataService) saveImage(kind, id, format, destPath string, version c
 
 // modsImagesRoot devolve a raiz dos artefatos de imagem em mods/ — a versão
 // (ffx_ps2, ffxhd_ps3, …) e o id entram abaixo dela.
-func modsImagesRoot() string {
-	return common.ModsImagesRoot()
+func modsImagesRoot(env *common.Env) string {
+	return env.ModsImagesRoot()
 }
 
 // SaveImageTo grava .dds ou .png em destRoot PRESERVANDO o caminho interno da
@@ -780,6 +816,8 @@ func modsImagesRoot() string {
 // destRoot vazio cai no destino padrão (mods/images), igual ao export direto.
 // Devolve o caminho escrito.
 func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version common.GameVersion) (path string, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.export", imageOperationFields(version, kind, format, "selection"))
 	defer func() {
 		written := 0
@@ -791,7 +829,7 @@ func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version
 	if !isImageKind(kind) {
 		return "", fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return "", err
 	}
 	if !ddsphyre.ValidID(id) {
@@ -801,7 +839,7 @@ func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version
 	if formatLower != "dds" && formatLower != "png" {
 		return "", fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
 	}
-	ddsPath, pngPath := ddsphyre.ExportPaths(version, id)
+	ddsPath, pngPath := ddsphyre.ExportPaths(env, version, id)
 	src := ddsPath
 	if formatLower == "png" {
 		src = pngPath
@@ -814,7 +852,7 @@ func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version
 	}
 	// O relativo ao mods/images é o caminho interno da textura (raiz da
 	// versão + id): o mesmo preservado pela extração para pasta customizada.
-	rel, err := filepath.Rel(modsImagesRoot(), src)
+	rel, err := filepath.Rel(modsImagesRoot(env), src)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("caminho interno da textura %s fora de mods/images", id)
 	}
@@ -833,13 +871,13 @@ func (s *MetadataService) SaveImageTo(kind, id, format, destRoot string, version
 //
 // Cria o diretório se faltar (mods/ é gravável); id inválido cai na raiz de
 // imagens.
-func ImageWorkDir(version common.GameVersion, id string) string {
-	root := common.ModsImagesRoot()
+func ImageWorkDir(env *common.Env, version common.GameVersion, id string) string {
+	root := env.ModsImagesRoot()
 	if !ddsphyre.ValidID(id) {
 		_ = common.EnsurePathExists(root)
 		return root
 	}
-	ddsPath, _ := ddsphyre.ExportPaths(version, id)
+	ddsPath, _ := ddsphyre.ExportPaths(env, version, id)
 	dir := filepath.Dir(ddsPath)
 	if err := common.EnsurePathExists(dir); err != nil {
 		common.LogWarning("images %s/%s: destino %s não pôde ser criado (%v)", version, id, dir, err)
@@ -852,10 +890,12 @@ func ImageWorkDir(version common.GameVersion, id string) string {
 // mods/images/<raiz>/<id> para o formato pedido. É o mesmo caminho que o
 // Extract usa, mas só para UM formato — usado pelo "Exportar" direto sem diálogo.
 func (s *MetadataService) ImageExportPath(kind, id, format string, version common.GameVersion) (string, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	if !isImageKind(kind) {
 		return "", fmt.Errorf("kind desconhecido: %s", kind)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return "", err
 	}
 	if !ddsphyre.ValidID(id) {
@@ -865,7 +905,7 @@ func (s *MetadataService) ImageExportPath(kind, id, format string, version commo
 	if formatLower != "dds" && formatLower != "png" {
 		return "", fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
 	}
-	ddsPath, pngPath := ddsphyre.ExportPaths(version, id)
+	ddsPath, pngPath := ddsphyre.ExportPaths(env, version, id)
 	if formatLower == "dds" {
 		return ddsPath, nil
 	}

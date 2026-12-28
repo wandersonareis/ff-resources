@@ -7,11 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"ffresources/internal/families/ffx/codecs/lockit"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/families/ffx/service"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	strfmt "ffresources/internal/shared/artifact/strings"
@@ -60,18 +58,16 @@ func copyFSNoOverwrite(dst, src string) error {
 
 var _ = Describe("MetadataService", Ordered, func() {
 	var (
-		rootDir           string
-		gameLocation      string
-		tmpRoot           string
-		prevGameFilesRoot string
-		config            *interactions.AppConfig
-		mockNotifier      *testcommon.MockNotifier
-		metadataService   *services.MetadataService
+		rootDir         string
+		gameLocation    string
+		tmpRoot         string
+		env             *common.Env
+		mockNotifier    *testcommon.MockNotifier
+		metadataService *services.MetadataService
 	)
 
 	BeforeAll(func() {
 		Expect(testcommon.SetBuildBinPath()).To(Succeed())
-		common.SetCurrentGameVersion(common.GameVersionFFX2)
 
 		rootDir = testcommon.TreeFor("FFX-2")
 		if rootDir == "" {
@@ -111,27 +107,20 @@ var _ = Describe("MetadataService", Ordered, func() {
 		Expect(os.MkdirAll(scDir, 0o755)).To(Succeed())
 		Expect(os.WriteFile(filepath.Join(scDir, "scene1000.bin"), sceneData, 0o644)).To(Succeed())
 
-		config = interactions.NewAppConfig()
-		Expect(config).NotTo(BeNil())
-		config.SetGameVersion(common.GameVersionFFX2)
-		config.SetLocation("GameFilesLocation", gameLocation)
-		config.SetLocation("TranslateLocation", filepath.Join(tmpRoot, "translated"))
-
-		interactions.NewInteractionServiceWithConfig(config)
-
-		// GameFilesRoot é EXPLÍCITO: na plataforma Steam a resolução de data/
-		// do app usa sempre <exec>/data/steam (o GameFilesLocation do config
-		// não encurta esse caminho), então sem esta linha a suíte leria a
-		// árvore do executável em vez da semeada acima — e o resultado
-		// dependeria da plataforma DETECTADA das texturas da árvore
-		// (não-hermético). O padrão é o dos testes de imagem: fixar a raiz.
-		prevGameFilesRoot = common.GameFilesRoot
-		common.SetGameFilesRoot(gameLocation)
+		env = common.NewEnv(common.EnvConfig{
+			Root:           gameLocation,
+			Platform:       common.PlatformSteam,
+			Version:        common.GameVersionFFX2,
+			ModsEnabled:    true,
+			ModsRoot:       filepath.Join(tmpRoot, "mods"),
+			TranslatedRoot: filepath.Join(tmpRoot, "translated"),
+			ExportsRoot:    filepath.Join(tmpRoot, "exports"),
+		})
 	})
 
 	AfterAll(func() {
-		if prevGameFilesRoot != "" {
-			common.SetGameFilesRoot(prevGameFilesRoot)
+		if env != nil {
+			env.Close()
 		}
 		if tmpRoot != "" {
 			_ = os.RemoveAll(tmpRoot)
@@ -141,7 +130,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 	BeforeEach(func() {
 		mockNotifier = testcommon.NewMockNotifier()
 		Expect(mockNotifier).NotTo(BeNil())
-		metadataService = services.NewMetadataService(mockNotifier)
+		metadataService = services.NewMetadataServiceForEnv(env, mockNotifier)
 		Expect(metadataService).NotTo(BeNil())
 	})
 
@@ -166,12 +155,10 @@ var _ = Describe("MetadataService", Ordered, func() {
 	It("searches the us text in data and mods and returns the matching row", func() {
 		// Revalidação imediata: o teste muda os gamefiles no meio do spec e
 		// o throttle de frescor (2s) guardaria o índice velho.
-		defer func(previous time.Duration) {
-			services.TextSearchFreshCheckInterval = previous
-		}(services.TextSearchFreshCheckInterval)
-		services.TextSearchFreshCheckInterval = 0
+		metadataService.SetTextSearchLimits(100, 0)
 
-		services.InvalidateViewCaches()
+		services.InvalidateViewCaches(env)
+
 		entries, err := metadataService.ListEntries(services.KindEvents, common.GameVersionFFX2)
 		Expect(err).NotTo(HaveOccurred())
 
@@ -245,11 +232,11 @@ var _ = Describe("MetadataService", Ordered, func() {
 			common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization),
 			filepath.FromSlash(parsed.LocalizationPattern),
 		)
-		accessor, err := common.NewFileAccessorFrom(rel, common.SourceData)
+		accessor, err := env.NewFileAccessorFrom(rel, common.SourceData)
 		Expect(err).NotTo(HaveOccurred())
 		binary, err := accessor.ReadBytes()
 		Expect(err).NotTo(HaveOccurred())
-		modsPath := filepath.Join(common.ModsDirFor(), rel)
+		modsPath := filepath.Join(env.ModsDirFor(), rel)
 		Expect(os.MkdirAll(filepath.Dir(modsPath), 0o755)).To(Succeed())
 		Expect(os.WriteFile(modsPath, binary, 0o644)).To(Succeed())
 		defer os.Remove(modsPath)
@@ -420,7 +407,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		p, ok := dto.ParseKey(entry.Metadata.Key)
 		Expect(ok).To(BeTrue())
 		Expect(p.LocalizationPattern).NotTo(BeEmpty())
-		modBinary := filepath.Join(common.ModsDirFor(), "ffx_ps2", "ffx2", "master",
+		modBinary := filepath.Join(env.ModsDirFor(), "ffx_ps2", "ffx2", "master",
 			"new_uspc", filepath.FromSlash(p.LocalizationPattern))
 		_, statErr := os.Stat(modBinary)
 		Expect(statErr).NotTo(HaveOccurred(),
@@ -518,7 +505,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		entry.Rows[ti].Target = newText
 
 		raw, err := jsonfmt.JSONFormatter{}.MarshalOptions(
-			dto.Collection{id: entry}, common.TextArtifactOptions(common.GameVersionFFX2, nil))
+			dto.Collection{id: entry}, env.TextArtifactOptions(common.GameVersionFFX2, nil))
 		Expect(err).NotTo(HaveOccurred())
 		importPath := filepath.Join(tmpRoot, "reimported", "lockit_import.json")
 		Expect(os.MkdirAll(filepath.Dir(importPath), 0o755)).To(Succeed())
@@ -540,7 +527,7 @@ var _ = Describe("MetadataService", Ordered, func() {
 		rel := filepath.FromSlash("ffx-2_data/gamedata/ps3data/lockit/ffx2_loc_kit_ps3_us.bin")
 		orig, err := os.ReadFile(filepath.Join(gameLocation, rel))
 		Expect(err).NotTo(HaveOccurred())
-		mod, err := os.ReadFile(filepath.Join(common.ModsDirFor(), rel))
+		mod, err := os.ReadFile(filepath.Join(env.ModsDirFor(), rel))
 		Expect(err).NotTo(HaveOccurred())
 		origLines := bytes.Split(orig, []byte("\n"))
 		modLines := bytes.Split(mod, []byte("\n"))
@@ -554,10 +541,10 @@ var _ = Describe("MetadataService", Ordered, func() {
 		Expect(diff).To(Equal(1), "apenas a linha editada pode diferir da origem")
 
 		// A edição volta na leitura mods-first, no registro certo do grupo.
-		lockit.DataStore.Clear()
+		lockit.StoreFor(env).Clear()
 		l, ok := lockit.LayoutForID(common.GameVersionFFX2, id)
 		Expect(ok).To(BeTrue())
-		f, err := lockit.Load(l)
+		f, err := lockit.Load(env, l)
 		Expect(err).NotTo(HaveOccurred())
 		game, _ := f.IndexesByKind()
 		Expect(f.Records()[game[entry.Rows[ti].Index]].Text(common.DefaultLocalization)).To(Equal(newText))
@@ -614,10 +601,10 @@ var _ = Describe("MetadataService", Ordered, func() {
 		Expect(changed).To(Equal(1))
 
 		// Conferência da posição física do grupo utf8.
-		lockit.DataStore.Clear()
+		lockit.StoreFor(env).Clear()
 		l, ok := lockit.LayoutForID(common.GameVersionFFX2, id)
 		Expect(ok).To(BeTrue())
-		f, err := lockit.Load(l)
+		f, err := lockit.Load(env, l)
 		Expect(err).NotTo(HaveOccurred())
 		game, utf8 := f.IndexesByKind()
 		phys := utf8[entry.Rows[target].Index-len(game)]

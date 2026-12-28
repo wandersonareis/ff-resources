@@ -1,13 +1,13 @@
 package text
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
 
 	"ffresources/internal/families/white/codecs/ztr/encoding"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
@@ -19,7 +19,7 @@ import (
 // FF13LintOptions monta o lint da unidade: catálogo de pares do codec do
 // idioma primário e o reset de cor = par "White" da tabela. Sem codec, valida
 // só estrutura/nome.
-func FF13LintOptions(part, kind string, unit *core.TextUnit) textlint.Options {
+func FF13LintOptions(env *common.Env, part, kind string, unit *core.TextUnit) textlint.Options {
 	opts := textlint.Options{
 		Family: textlint.FamilyFF13,
 		// O limite de legendas é o TODO do textlint; o kind fica provisório.
@@ -30,7 +30,7 @@ func FF13LintOptions(part, kind string, unit *core.TextUnit) textlint.Options {
 	if unit == nil {
 		return opts
 	}
-	tc, err := preparedTextCodec(part, unit.PrimaryLang)
+	tc, err := preparedTextCodec(env, part, unit.PrimaryLang)
 	if err != nil {
 		return opts
 	}
@@ -62,14 +62,14 @@ func FF13LintOptions(part, kind string, unit *core.TextUnit) textlint.Options {
 // suprime por multiset de Code o que o source já tem); os Issues do source
 // continuam no diagnóstico do log. nl-mismatch e bytes estrangeiros são
 // bloqueantes (MandatoryClosure) por serem erros estruturais da tradução.
-func LintTextRowFF13(part string, unit *core.TextUnit, unitID, file string, row dto.TextRow, opts textlint.Options) []dto.ImportRowIssue {
+func LintTextRowFF13(env *common.Env, part string, unit *core.TextUnit, unitID, file string, row dto.TextRow, opts textlint.Options) []dto.ImportRowIssue {
 	target := row.Target
 	if strings.TrimSpace(target) == "" {
 		return nil
 	}
 	sourceIssues := textlint.Lint(row.Source, opts)
 	issues := textlint.LintPair(row.Source, target, opts)
-	issues = append(issues, foreignTagByteIssues(part, unit, unitID, file, row)...)
+	issues = append(issues, foreignTagByteIssues(env, part, unit, unitID, file, row)...)
 	if len(issues) == 0 {
 		return nil
 	}
@@ -148,7 +148,7 @@ func rowLintBlocks(issues []dto.ImportRowIssue) bool {
 // (classe, bytes) na tabela do JOGO/IDIOMA de destino. O multiset do SOURCE
 // (msgid) é descontado: token herdado do source não bloqueia; só o excedente
 // do target é Issue bloqueante. Loga a coordenada técnica (nunca o texto).
-func foreignTagByteIssues(part string, unit *core.TextUnit, unitID, file string, row dto.TextRow) []textlint.Issue {
+func foreignTagByteIssues(env *common.Env, part string, unit *core.TextUnit, unitID, file string, row dto.TextRow) []textlint.Issue {
 	if unit == nil {
 		return nil
 	}
@@ -163,7 +163,7 @@ func foreignTagByteIssues(part string, unit *core.TextUnit, unitID, file string,
 		sourceTokens[tok.key()]++
 	}
 	key := core.TextNodeRowName(row)
-	sourceLang := rowSourceLang(row)
+	sourceLang := rowSourceLang(env, row)
 	var out []textlint.Issue
 	for _, tok := range tokens {
 		expected, ok := tagBytesExpected(game, destLang, tok)
@@ -328,11 +328,11 @@ func parseTagHexByte(s string) (byte, bool) {
 
 // rowSourceLang é o idioma de origem da row para o diagnóstico: o locale da
 // chave gtk1 quando existe, senão o idioma fonte da config.
-func rowSourceLang(row dto.TextRow) string {
+func rowSourceLang(env *common.Env, row dto.TextRow) string {
 	if k, err := textkey.Parse(strings.TrimSpace(row.Key)); err == nil && k.Locale != "" {
 		return k.Locale
 	}
-	return textkey.CanonicalLocale(config.DefaultLanguage())
+	return textkey.CanonicalLocale(env.DefaultLanguage())
 }
 
 // codesSummary conta Issues por Code para o log ("unpaired-italic=2,...").

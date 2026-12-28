@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/servicetest"
 )
@@ -15,14 +16,15 @@ import (
 func TestZoneCoverage(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	filelists, bins := ScanPartFiles(p)
-	indexes := DiscoverFilelists(p, roots, bins)
+	filelists, bins := ScanPartFiles(env, p)
+	indexes := DiscoverFilelists(env, p, roots, bins)
 
 	// Pastas de zona citadas por QUALQUER índice (inclusive embutidos).
 	zones := map[string]bool{}

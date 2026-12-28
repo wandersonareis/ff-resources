@@ -139,7 +139,7 @@ func TestRelPathLoc(t *testing.T) {
 func TestIDs(t *testing.T) {
 	// Test fixed IDs kinds
 	for _, kind := range []string{KindCloud, KindTutorial, KindMenuMain} {
-		ids := IDs(kind, common.GameVersionFFX)
+		ids := IDs(testEnv(common.GameVersionFFX), kind, common.GameVersionFFX)
 		if len(ids) == 0 {
 			t.Errorf("IDs(%q) should not be empty", kind)
 		}
@@ -152,11 +152,11 @@ func TestIDs(t *testing.T) {
 	}
 
 	// battletext depends on filesystem - just verify it doesn't crash
-	ids := IDs(KindBattleText, common.GameVersionFFX)
+	ids := IDs(testEnv(common.GameVersionFFX), KindBattleText, common.GameVersionFFX)
 	t.Logf("battletext IDs count: %d", len(ids))
 
 	// Unknown kind returns nil
-	if IDs("unknown", common.GameVersionFFX) != nil {
+	if IDs(testEnv(common.GameVersionFFX), "unknown", common.GameVersionFFX) != nil {
 		t.Error("IDs(unknown) should return nil")
 	}
 }
@@ -164,7 +164,7 @@ func TestIDs(t *testing.T) {
 func TestLoad(t *testing.T) {
 	// Test loading a valid artifact (cloud is most likely to exist)
 	// This may fail if the fixture doesn't exist, which is OK
-	f, err := Load(KindCloud, common.GameVersionFFX, "cloud")
+	f, err := Load(testEnv(common.GameVersionFFX), KindCloud, common.GameVersionFFX, "cloud")
 	if err != nil {
 		t.Logf("Load cloud: %v (fixture may not exist)", err)
 		return
@@ -183,25 +183,23 @@ func TestLoad(t *testing.T) {
 	}
 
 	// Test invalid ID
-	_, err = Load(KindCloud, common.GameVersionFFX, "invalid")
+	_, err = Load(testEnv(common.GameVersionFFX), KindCloud, common.GameVersionFFX, "invalid")
 	if err == nil {
 		t.Error("Load should error for invalid ID")
 	}
 
 	// Test unknown kind
-	_, err = Load("unknown", common.GameVersionFFX, "id")
+	_, err = Load(testEnv(common.GameVersionFFX), "unknown", common.GameVersionFFX, "id")
 	if err == nil {
 		t.Error("Load should error for unknown kind")
 	}
 }
 
 func TestSave(t *testing.T) {
-	// Save original values
-	prevRoot := common.GameFilesRoot
-	defer func() { common.GameFilesRoot = prevRoot }()
-
+	env := NewEnvForEventtableTest(t)
 	// Create a minimal File and test Save
 	f := &File{
+		Env:     env,
 		Kind:    KindBattleText,
 		ID:      "test_save",
 		Version: common.GameVersionFFX,
@@ -210,15 +208,13 @@ func TestSave(t *testing.T) {
 
 	// Create test strings using the correct API - use empty field string
 	f.Strings = []*event.LocalizedFieldStringObject{
-		event.NewLocalizedFieldStringObjectWithContent("us", event.NewEmptyFieldString("us", common.GameVersionFFX)),
+		event.NewLocalizedFieldStringObjectWithContent("us", event.NewEmptyFieldString(env, "us", common.GameVersionFFX)),
 	}
 
-	// Save to a temp location
-	common.SetGameFilesRoot(tempdir.TempDir(t))
 	// O Save grava só o binário que o jogo carrega: a fonte `us` precisa
 	// existir no mesmo caminho.
 	for _, bin := range f.Bins {
-		src := filepath.Join(common.GameFilesRoot,
+		src := filepath.Join(env.Root(),
 			filepath.FromSlash(common.GetLocalizationRootForVersion(f.Version, common.DefaultLocalization)),
 			filepath.FromSlash(bin.Rel))
 		if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
@@ -239,7 +235,7 @@ func TestSave(t *testing.T) {
 	for _, loc := range common.SupportedLanguageCodes() {
 		for _, bin := range f.Bins {
 			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(f.Version, loc), bin.Rel))
-			target := filepath.Join(common.ModsDirFor(), filepath.FromSlash(localeRel))
+			target := filepath.Join(env.ModsDirFor(), filepath.FromSlash(localeRel))
 			_, statErr := os.Stat(target)
 			if loc == common.DefaultLocalization {
 				if statErr != nil {
@@ -254,12 +250,24 @@ func TestSave(t *testing.T) {
 	}
 }
 
+// NewEnvForEventtableTest cria um Env com raiz temporária para os testes.
+func NewEnvForEventtableTest(t *testing.T) *common.Env {
+	t.Helper()
+	return common.NewEnv(common.EnvConfig{
+		Root:        tempdir.TempDir(t),
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+	})
+}
+
 func TestLoadFromStore(t *testing.T) {
+	env := testEnv(common.GameVersionFFX)
 	// Clear store first
-	ClearStore()
+	ClearStore(env)
 
 	// Load from store (may fail if fixture doesn't exist)
-	f, err := LoadFromStore(KindCloud, common.GameVersionFFX, "cloud")
+	f, err := LoadFromStore(env, KindCloud, common.GameVersionFFX, "cloud")
 	if err != nil {
 		t.Logf("LoadFromStore cloud: %v (fixture may not exist)", err)
 		return
@@ -269,7 +277,7 @@ func TestLoadFromStore(t *testing.T) {
 	}
 
 	// Second load should use cache
-	f2, err := LoadFromStore(KindCloud, common.GameVersionFFX, "cloud")
+	f2, err := LoadFromStore(env, KindCloud, common.GameVersionFFX, "cloud")
 	if err != nil {
 		t.Errorf("Second LoadFromStore failed: %v", err)
 	}
@@ -279,36 +287,40 @@ func TestLoadFromStore(t *testing.T) {
 }
 
 func TestGet(t *testing.T) {
-	ClearStore()
+	env := testEnv(common.GameVersionFFX)
+	ClearStore(env)
 	// Get returns nil for non-existent
-	f1 := Get(KindCloud, common.GameVersionFFX, "cloud")
+	f1 := Get(env, KindCloud, common.GameVersionFFX, "cloud")
 	if f1 != nil {
 		t.Error("Get should return nil for non-cached entry")
 	}
 
 	// Manually add to store and test Get
 	f2 := &File{Kind: KindCloud, ID: "test", Version: common.GameVersionFFX}
-	storeMu.Lock()
-	store[keyOf(KindCloud, common.GameVersionFFX, "test")] = f2
-	storeMu.Unlock()
+	st := storeFor(env)
+	st.mu.Lock()
+	st.files[keyOf(KindCloud, common.GameVersionFFX, "test")] = f2
+	st.mu.Unlock()
 
-	f3 := Get(KindCloud, common.GameVersionFFX, "test")
+	f3 := Get(env, KindCloud, common.GameVersionFFX, "test")
 	if f3 != f2 {
 		t.Error("Get should return cached file")
 	}
 }
 
 func TestClearStore(t *testing.T) {
-	ClearStore()
+	env := testEnv(common.GameVersionFFX)
+	ClearStore(env)
 	f := &File{Kind: KindCloud, ID: "test", Version: common.GameVersionFFX}
-	storeMu.Lock()
-	store[keyOf(KindCloud, common.GameVersionFFX, "test")] = f
-	stamps[keyOf(KindCloud, common.GameVersionFFX, "test")] = map[string]common.FileStamp{}
-	storeMu.Unlock()
+	st := storeFor(env)
+	st.mu.Lock()
+	st.files[keyOf(KindCloud, common.GameVersionFFX, "test")] = f
+	st.stamps[keyOf(KindCloud, common.GameVersionFFX, "test")] = map[string]common.FileStamp{}
+	st.mu.Unlock()
 
-	ClearStore()
+	ClearStore(env)
 
-	f2 := Get(KindCloud, common.GameVersionFFX, "test")
+	f2 := Get(env, KindCloud, common.GameVersionFFX, "test")
 	if f2 != nil {
 		t.Error("ClearStore should empty the store")
 	}
@@ -316,7 +328,7 @@ func TestClearStore(t *testing.T) {
 
 func TestList(t *testing.T) {
 	// List returns sorted IDs
-	ids := List(KindCloud, common.GameVersionFFX)
+	ids := List(testEnv(common.GameVersionFFX), KindCloud, common.GameVersionFFX)
 	if len(ids) == 0 {
 		t.Error("List should not be empty for cloud")
 	}
@@ -396,7 +408,7 @@ func TestFileStruct(t *testing.T) {
 		ID:      "test",
 		Version: common.GameVersionFFX,
 		Strings: []*event.LocalizedFieldStringObject{
-			event.NewLocalizedFieldStringObjectWithContent("us", event.NewEmptyFieldString("us", common.GameVersionFFX)),
+			event.NewLocalizedFieldStringObjectWithContent("us", event.NewEmptyFieldString(testEnv(common.GameVersionFFX), "us", common.GameVersionFFX)),
 		},
 		Bins: []BinSpec{{Name: "test", Rel: "battle/btl/test/test.bin", Start: 0, Len: 1}},
 	}

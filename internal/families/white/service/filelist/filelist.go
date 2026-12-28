@@ -30,9 +30,10 @@ import (
 // Também valida o par filelist <-> white bin e registra como ERRO todo
 // arquivo que ficou sem par.
 func (FilelistService) ListFilelistRoots(part string) ([]common.FilelistRoot, error) {
+	env := FilelistService{}.env()
 	p := parts.Get(part)
-	disc := DiscoverPart(p)
-	CheckFilelistPairs(p, disc.Indexes)
+	disc := DiscoverPart(env, p)
+	CheckFilelistPairs(env, p, disc.Indexes)
 	return PruneKeyOnlyRoots(disc), nil
 }
 
@@ -47,18 +48,19 @@ func (FilelistService) ListFilelistRoots(part string) ([]common.FilelistRoot, er
 // (para pedir os filhos), o tamanho descomprimido e o kind (dir/file/index).
 // Diretórios com filho único já vêm FUNDIDOS (MergeChain), como no Pulse.
 func (FilelistService) ListFilelistDir(part, root, dir string) ([]common.FilelistNode, error) {
+	env := FilelistService{}.env()
 	p := parts.Get(part)
 	if zone, ok := ZoneRootOf(root); ok {
-		disc := DiscoverPart(p)
-		return ZoneNodes(p, disc, zone, dir), nil
+		disc := DiscoverPart(env, p)
+		return ZoneNodes(env, p, disc, zone, dir), nil
 	}
-	idx, err := EmbeddedRoot(p, root)
+	idx, err := EmbeddedRoot(env, p, root)
 	if err != nil {
 		return nil, err
 	}
 	entries := IndexEntries(p, idx, nil)
-	CheckSource(idx, common.SourceOf(core.IndexNameOf(idx)), entries)
-	return ListDirNodesVariant(p, BuildIndexTree(entries), dir, core.ZoneOfIndex(idx), core.IndexVariant(p, idx), root), nil
+	CheckSource(env, idx, common.SourceOf(core.IndexNameOf(idx)), entries)
+	return ListDirNodesVariant(env, p, BuildIndexTree(entries), dir, core.ZoneOfIndex(idx), core.IndexVariant(env, p, idx), root), nil
 }
 
 // ListFilelistZone devolve a UNIÃO do conteúdo de uma zona: o índice de zona
@@ -67,11 +69,12 @@ func (FilelistService) ListFilelistDir(part, root, dir string) ([]common.Filelis
 // "zone/<z>/" é removido e o dedupe é pelo caminho em minúsculas (o índice de
 // zona tem precedência).
 func (FilelistService) ListFilelistZone(part, zone string) ([]common.FilelistNode, error) {
+	env := FilelistService{}.env()
 	p := parts.Get(part)
 	zone = strings.ToLower(strings.TrimSpace(zone))
 	if zone == "" {
 		return nil, fmt.Errorf("filelist: zona vazia")
 	}
-	disc := DiscoverPart(p)
-	return ZoneNodes(p, disc, zone, ""), nil
+	disc := DiscoverPart(env, p)
+	return ZoneNodes(env, p, disc, zone, ""), nil
 }

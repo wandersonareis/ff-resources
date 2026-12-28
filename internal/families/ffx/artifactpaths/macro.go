@@ -19,12 +19,12 @@ const macroSubdir = "macrodic"
 // em exports/macrodic, mantido apenas como fallback de leitura.
 const legacyMacroJSONFileName = "macro_dictionary_all_localizations.json"
 
-func DefaultMacroJSONPath(version common.GameVersion) (string, error) {
-	dir := filepath.Join(common.ModsExportsDir(), macroSubdir)
+func DefaultMacroJSONPath(env *common.Env, version common.GameVersion) (string, error) {
+	dir := filepath.Join(env.ModsExportsDir(), macroSubdir)
 	if !common.IsPathExists(dir) {
 		return "", fmt.Errorf("macro exports directory not found: %s", dir)
 	}
-	path, err := readCandidate(macroSubdir, "", "macro_dictionary", nil, version)
+	path, err := readCandidate(env, macroSubdir, "", "macro_dictionary", nil, version)
 	if err != nil {
 		return "", err
 	}
@@ -33,7 +33,7 @@ func DefaultMacroJSONPath(version common.GameVersion) (string, error) {
 	}
 	// Último fallback: o nome legado pré-par-de-idiomas (só com versão),
 	// na pasta antiga da plataforma ou na flat.
-	for _, d := range []string{dir, filepath.Join(common.ModsExportsDir(), platformSegment(), macroSubdir)} {
+	for _, d := range []string{dir, filepath.Join(env.ModsExportsDir(), platformSegment(env), macroSubdir)} {
 		legacy := filepath.Join(d, common.WithVersionSuffixFor(legacyMacroJSONFileName, version))
 		if common.IsPathExists(legacy) {
 			return legacy, nil

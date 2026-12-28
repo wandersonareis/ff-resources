@@ -73,8 +73,8 @@ func ZoneOfIndex(idx *FilelistIndex) string {
 // depois "c" (japonês), depois o resto.
 //
 // p é a part: a convenção do par muda (part1/2 = "u"/"c", part3 = "a"/"v").
-func IndexLanguageRank(p parts.Part, idx *FilelistIndex) int {
-	switch p.LanguageOf(IndexNameOf(idx)) {
+func IndexLanguageRank(env *common.Env, p parts.Part, idx *FilelistIndex) int {
+	switch p.LanguageOf(IndexNameOf(idx), env.Platform()) {
 	case common.LangU:
 		return 0
 	case common.LangC:

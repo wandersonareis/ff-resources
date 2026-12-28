@@ -1,10 +1,10 @@
 package converter_test
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/reader"
+	"ffresources/internal/families/ffx/profile/common"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -108,73 +108,73 @@ var _ = Describe("String Conversion Functions", func() {
 
 				b := []uint8{0x50, 0x51, 0x52} // Corresponds to 'A', 'B', 'C'
 
-				result := converter.BytesToString(b, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), b, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("ABC"))
 			})
 
 			It("should handle empty byte arrays", func() {
-				result := converter.BytesToString([]byte{}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal(""))
 			})
 
 			It("should handle null termination", func() {
-				result := converter.BytesToString([]byte{0x50, 0x00, 0x42}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x50, 0x00, 0x42}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("A")) // Should stop at null byte
 			})
 		})
 
 		Context("when converting command bytes", func() {
 			It("should convert pause command bytes", func() {
-				result := converter.BytesToString([]byte{0x01}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x01}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{PAUSE}"))
 			})
 
 			It("should convert line break command bytes", func() {
 				// Assuming WriteLinebreaksAsCommands is true
 				converter.WriteLinebreaksAsCommands = true
-				result := converter.BytesToString([]byte{0x03}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x03}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{TEXT_NEWLINE}"))
 			})
 
 			It("should convert italic command bytes", func() {
-				result := converter.BytesToString([]byte{0x0E, 0x40}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x0E, 0x40}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{TEXT_ITALIC}"))
 			})
 
 			It("should convert normal command bytes", func() {
-				result := converter.BytesToString([]byte{0x0E, 0x41}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x0E, 0x41}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{TEXT_NORMAL}"))
 			})
 
 			It("should convert color command bytes", func() {
-				result := converter.BytesToString([]byte{0x0A, 0x41}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x0A, 0x41}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{CLR:WHITE}"))
 			})
 
 			It("should convert choice command bytes", func() {
-				result := converter.BytesToString([]byte{0x10, 0x30}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x10, 0x30}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{CHOICE:00}"))
 			})
 
 			It("should convert choice end command bytes", func() {
-				result := converter.BytesToString([]byte{0x10, 0xFF}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x10, 0xFF}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{CHOICE-END}"))
 			})
 
 			It("should convert variable command bytes", func() {
-				result := converter.BytesToString([]byte{0x12, 0x30}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x12, 0x30}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{VAR:00}"))
 			})
 
 			It("should convert player character command bytes", func() {
-				result := converter.BytesToString([]byte{0x13, 0x30}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x13, 0x30}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{PC:00:TIDUS}"))
 			})
 
 			It("should emit BUTTON prefix below 0x80 and ICON prefix at or above", func() {
-				result := converter.BytesToString([]byte{0x0B, 0x30}, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), []byte{0x0B, 0x30}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{BUTTON:30:TRIANGLE}"))
-				result = converter.BytesToString([]byte{0x0B, 0x80}, "us", common.GameVersionFFX)
+				result = converter.BytesToString(converterTestEnv(), []byte{0x0B, 0x80}, "us", common.GameVersionFFX)
 				Expect(result).To(Equal("{ICON:80:Red Gate}"))
 			})
 		})
@@ -191,7 +191,7 @@ var _ = Describe("String Conversion Functions", func() {
 					map[rune]uint{'A': 0x50, 'B': 0x51, 'C': 0x52})
 
 				bytes, _ := converter.StringToBytes(original, "us", common.GameVersionFFX)
-				result := converter.BytesToString(bytes, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), bytes, "us", common.GameVersionFFX)
 
 				Expect(result).To(Equal(original))
 			})
@@ -200,7 +200,7 @@ var _ = Describe("String Conversion Functions", func() {
 				original := "{PAUSE}"
 
 				bytes, _ := converter.StringToBytes(original, "us", common.GameVersionFFX)
-				result := converter.BytesToString(bytes, "us", common.GameVersionFFX)
+				result := converter.BytesToString(converterTestEnv(), bytes, "us", common.GameVersionFFX)
 
 				Expect(result).To(Equal(original))
 			})
@@ -271,5 +271,5 @@ func setupBasicCharMaps() {
 	ffxencoding.SetCharMap("kr", usMap, usReverseMap)
 	ffxencoding.SetCharMap("ch", usMap, usReverseMap) */
 
-	reader.InitializeInternals(common.GameVersionFFX) // Initialize character maps and macros
+	reader.InitializeInternals(converterTestEnv(), common.GameVersionFFX) // Initialize character maps and macros
 }

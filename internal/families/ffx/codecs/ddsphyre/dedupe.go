@@ -89,8 +89,8 @@ type Index struct {
 // também o que desliga o recurso no modo fallback (data/ vazio: índice
 // vazio, árvore completa visível) e tira daqui ids só-mods, que a regra 4
 // nem mostra na árvore.
-func BuildIndex(version common.GameVersion) (*Index, error) {
-	ids, _, _, err := Scan(version)
+func BuildIndex(env *common.Env, version common.GameVersion) (*Index, error) {
+	ids, _, _, err := Scan(env, version)
 	if err != nil {
 		return nil, err
 	}
@@ -102,7 +102,7 @@ func BuildIndex(version common.GameVersion) (*Index, error) {
 	for _, id := range ids {
 		rel := RelPath(version, id)
 
-		origRaw, origErr := readSource(rel, common.SourceData)
+		origRaw, origErr := readSource(env, rel, common.SourceData)
 		if origErr != nil {
 			// Sem pristine em data/: este id não participa de grupo algum.
 			continue
@@ -114,7 +114,7 @@ func BuildIndex(version common.GameVersion) (*Index, error) {
 		}
 
 		effHash, inMods := origHash, false
-		if modsRaw, merr := readSource(rel, common.SourceMods); merr == nil {
+		if modsRaw, merr := readSource(env, rel, common.SourceMods); merr == nil {
 			if h, _, herr := PayloadHash(modsRaw); herr == nil {
 				effHash, inMods = h, true
 			} else {
@@ -184,44 +184,50 @@ func (ix *Index) OriginalGroup(id string) []string {
 //
 // O cache é invalidado por InvalidateIndex (import muda o payload efetivo);
 // edição externa no hex editor só o "Reanalisar" do painel pega.
-func IndexFor(version common.GameVersion) (*Index, error) {
-	indexMu.Lock()
-	defer indexMu.Unlock()
-	if ix, ok := indexCache[version]; ok {
+type indexCacheState struct {
+	mu    sync.Mutex
+	cache map[common.GameVersion]*Index
+}
+
+func indexCacheFor(env *common.Env) *indexCacheState {
+	return common.StoreFor(env, "ffx.ddsphyre.index", func() *indexCacheState {
+		return &indexCacheState{cache: map[common.GameVersion]*Index{}}
+	})
+}
+
+func IndexFor(env *common.Env, version common.GameVersion) (*Index, error) {
+	st := indexCacheFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if ix, ok := st.cache[version]; ok {
 		return ix, nil
 	}
-	ix, err := BuildIndex(version)
+	ix, err := BuildIndex(env, version)
 	if err != nil {
 		return nil, err
 	}
-	indexCache[version] = ix
+	st.cache[version] = ix
 	return ix, nil
 }
 
-// InvalidateIndex descarta o índice em cache da versão (próxima consulta
-// reconstrói).
-func InvalidateIndex(version common.GameVersion) {
-	indexMu.Lock()
-	defer indexMu.Unlock()
-	delete(indexCache, version)
+func InvalidateIndex(env *common.Env, version common.GameVersion) {
+	st := indexCacheFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	delete(st.cache, version)
 }
 
-// InvalidateIndexes descarta todos os índices em cache.
-func InvalidateIndexes() {
-	indexMu.Lock()
-	defer indexMu.Unlock()
-	indexCache = map[common.GameVersion]*Index{}
+func InvalidateIndexes(env *common.Env) {
+	st := indexCacheFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.cache = map[common.GameVersion]*Index{}
 }
-
-var (
-	indexMu    sync.Mutex
-	indexCache = map[common.GameVersion]*Index{}
-)
 
 // readSource lê o .dds.phyre da fonte dada (data/ ou mods/); erro quando o
 // arquivo não existe ou não pode ser lido.
-func readSource(rel string, source common.FileSource) ([]byte, error) {
-	acc, err := common.NewFileAccessorFrom(rel, source)
+func readSource(env *common.Env, rel string, source common.FileSource) ([]byte, error) {
+	acc, err := env.NewFileAccessorFrom(rel, source)
 	if err != nil {
 		return nil, err
 	}

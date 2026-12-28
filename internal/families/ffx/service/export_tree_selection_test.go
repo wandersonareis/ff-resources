@@ -17,13 +17,13 @@ import (
 // completo, nome diferente (a origem é que muda). A regra que já valia
 // para os subconjuntos continua: náo pode colidir com o canônico.
 func TestTreeBulkPrefixSeparatesFromCanonical(t *testing.T) {
-	seedEventsTempRoot(t)
+	env := seedEventsTempRoot(t)
 
-	canonical, err := eventsExportPath(common.GameVersionFFX2, nil, "")
+	canonical, err := eventsExportPath(env, common.GameVersionFFX2, nil, "")
 	if err != nil {
 		t.Fatalf("canonical: %v", err)
 	}
-	tree, err := eventsExportPath(common.GameVersionFFX2, nil, treeBulkPrefix)
+	tree, err := eventsExportPath(env, common.GameVersionFFX2, nil, treeBulkPrefix)
 	if err != nil {
 		t.Fatalf("tree: %v", err)
 	}
@@ -39,7 +39,7 @@ func TestTreeBulkPrefixSeparatesFromCanonical(t *testing.T) {
 
 	// O prefixo é o ÚNICO caso que carrega marca: subconjunto e entrada
 	// isolada ficam iguais com ou sem ele.
-	sub, err := eventsExportPath(common.GameVersionFFX2, []string{"a", "b"}, treeBulkPrefix)
+	sub, err := eventsExportPath(env, common.GameVersionFFX2, []string{"a", "b"}, treeBulkPrefix)
 	if err != nil {
 		t.Fatalf("sub: %v", err)
 	}
@@ -70,9 +70,9 @@ func TestTreeBulkPrefixKinds(t *testing.T) {
 // Os artefatos bulk por kind (tabela, objects, macro, help) também saem
 // com o prefixo quando a seleção é do kind inteiro.
 func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
-	seedEventsTempRoot(t)
+	env := seedEventsTempRoot(t)
 
-	bt, err := tableBulkPath(KindBattleText, common.GameVersionFFX, treeBulkPrefix)
+	bt, err := tableBulkPath(env, KindBattleText, common.GameVersionFFX, treeBulkPrefix)
 	if err != nil {
 		t.Fatalf("battletext: %v", err)
 	}
@@ -80,7 +80,7 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 		t.Fatalf("battletext: %s", bt)
 	}
 
-	ob, err := objectsBulkPath(common.GameVersionFFX, treeBulkPrefix)
+	ob, err := objectsBulkPath(env, common.GameVersionFFX, treeBulkPrefix)
 	if err != nil {
 		t.Fatalf("objects: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 		t.Fatalf("objects: %s", ob)
 	}
 
-	mc, err := macroExportPath(common.GameVersionFFX2, nil, treeBulkPrefix)
+	mc, err := macroExportPath(env, common.GameVersionFFX2, nil, treeBulkPrefix)
 	if err != nil {
 		t.Fatalf("macro: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 		t.Fatalf("macro: %s", mc)
 	}
 
-	hp, err := ffxpaths.HelpJSONPath(common.GameVersionFFX, treeBulkPrefix)
+	hp, err := ffxpaths.HelpJSONPath(env, common.GameVersionFFX, treeBulkPrefix)
 	if err != nil {
 		t.Fatalf("help: %v", err)
 	}
@@ -110,16 +110,16 @@ func TestTreeBulkPrefixAllBulkPaths(t *testing.T) {
 // É o que garante que o prefixo é cosmético — o arquivo importa igual ao
 // canônico.
 func TestTreeArtifactImportIsNameIndependent(t *testing.T) {
-	seedEventsTempRoot(t)
+	env := seedEventsTempRoot(t)
 
-	exported, err := eventsExportPath(common.GameVersionFFX2, nil, treeBulkPrefix)
+	exported, err := eventsExportPath(env, common.GameVersionFFX2, nil, treeBulkPrefix)
 	if err != nil {
 		t.Fatalf("path: %v", err)
 	}
 	// Mesmo diretório, nome diferente do canônico: é só a marca da origem.
 	// Se a detecção de kind no import dependesse do nome, esse arquivo não
 	// seria reconhecido — mas detectImportKind lê metadata.key.
-	canonical, err := eventsExportPath(common.GameVersionFFX2, nil, "")
+	canonical, err := eventsExportPath(env, common.GameVersionFFX2, nil, "")
 	if err != nil {
 		t.Fatalf("canonical path: %v", err)
 	}
@@ -144,14 +144,14 @@ func TestTreeArtifactImportIsNameIndependent(t *testing.T) {
 func TestTreeSelectionExportImportRoundtrip(t *testing.T) {
 	for _, format := range []string{"json", "strings"} {
 		t.Run(format, func(t *testing.T) {
-			tableBulkFixtures(t, common.GameVersionFFX, []string{
+			env := tableBulkFixtures(t, common.GameVersionFFX, []string{
 				"battle/btl/bika00_10/bika00_10.bin",
 				"battle/btl/zzzz03_19/zzzz03_19.bin",
 			})
-			if err := ensureVersionReady(common.GameVersionFFX); err != nil {
+			if err := ensureVersionReady(env, common.GameVersionFFX); err != nil {
 				t.Fatalf("prepare version: %v", err)
 			}
-			svc := NewMetadataService(nil)
+			svc := NewMetadataServiceForEnv(env, nil)
 
 			// (1) Seleção completa do kind: UM artefato, nome tree_.
 			paths, err := svc.ExportArtifactBatch(
@@ -190,7 +190,7 @@ func TestTreeSelectionExportImportRoundtrip(t *testing.T) {
 					break
 				}
 			}
-			if err := os.WriteFile(edited, marshalBulkArtifact(t, format, imported), 0o644); err != nil {
+			if err := os.WriteFile(edited, marshalBulkArtifact(t, env, format, imported), 0o644); err != nil {
 				t.Fatalf("gravar editado: %v", err)
 			}
 			changed, err = svc.ImportFile(edited, common.GameVersionFFX)

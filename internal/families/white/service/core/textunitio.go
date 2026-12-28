@@ -9,7 +9,7 @@ import (
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/codecs/ztr"
 	ztenc "ffresources/internal/families/white/codecs/ztr/encoding"
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	loggingService "ffresources/internal/shared/logging"
 )
 
@@ -27,7 +27,7 @@ type UnitContent struct {
 
 // ReadUnitContent decodifica a unidade: o pristine do primario, a traducao
 // de mods/ e as referencias dos demais idiomas.
-func ReadUnitContent(part string, unit *TextUnit) (*UnitContent, error) {
+func ReadUnitContent(env *common.Env, part string, unit *TextUnit) (*UnitContent, error) {
 	// O codec é por ARQUIVO, não por unidade: o slot editável é o "_us"
 	// (LatinJapanese), mas cada referência vem do codepage do seu sufixo
 	// (_ch = Big5, _kr = EUC-KR). Um codec único para todos é o que
@@ -68,8 +68,8 @@ func ReadUnitContent(part string, unit *TextUnit) (*UnitContent, error) {
 	// Traducao: o arquivo de mods pode ter as mesmas chaves em outra ordem.
 	// A variante da unidade manda; o neutro é só LEITURA de legado e nada é
 	// criado aqui.
-	for _, v := range VariantReadCandidates(part, UnitVariant(unit)) {
-		modsDir, rerr := PartRootVariantPath("mods", part, v)
+	for _, v := range VariantReadCandidates(env, part, UnitVariant(unit)) {
+		modsDir, rerr := PartRootVariantPath(env, "mods", part, v)
 		if rerr != nil {
 			continue
 		}
@@ -277,7 +277,7 @@ func TextCodec(part string) (*ztenc.TextCodec, error) {
 // GameCodeForPart resolve o JOGO do ZTR da part (FF131/2/3): as tabelas de
 // tags mudam por jogo, não só por idioma.
 func GameCodeForPart(part string) ztenc.GameCode {
-	switch config.NormalizePart(part) {
+	switch common.NormalizePartID(part) {
 	case "part2":
 		return ztenc.FF132
 	case "part3":

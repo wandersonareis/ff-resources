@@ -80,7 +80,8 @@ func TestListDirNodesText(t *testing.T) {
 		{Path: "txtres/resident/book/txtres_us.ztr"},
 		{Path: "gui/resident/system.win32.imgb"},
 	}
-	nodes := filelist.ListDirNodes(parts.Get("part1"), filelist.BuildIndexTree(entries), "db/ai/npc/pack", "")
+	env := config.LoadEnv()
+	nodes := filelist.ListDirNodes(env, parts.Get("part1"), filelist.BuildIndexTree(entries), "db/ai/npc/pack", "")
 	if len(nodes) != 1 {
 		t.Fatalf("nós: %d, quer 1 (%+v)", len(nodes), nodes)
 	}
@@ -92,7 +93,7 @@ func TestListDirNodesText(t *testing.T) {
 	}
 
 	// O índice de ZONA põe o prefixo "zone/<z>/" no caminho de dados.
-	zoneNodes := filelist.ListDirNodes(parts.Get("part1"), filelist.BuildIndexTree(entries), "txtres/resident/book", "z000")
+	zoneNodes := filelist.ListDirNodes(env, parts.Get("part1"), filelist.BuildIndexTree(entries), "txtres/resident/book", "z000")
 	if len(zoneNodes) != 1 {
 		t.Fatalf("nós da zona: %d, quer 1 (%+v)", len(zoneNodes), zoneNodes)
 	}
@@ -120,7 +121,7 @@ func TestResolveUnitFromWhiteBin(t *testing.T) {
 		},
 	}}
 
-	unit, err := text.ResolveUnitWithSources(dataDir, parts.Get("part3"), src, "db/ai/npc/pack/auto_yus")
+	unit, err := text.ResolveUnitWithSources(config.LoadEnv(), dataDir, parts.Get("part3"), src, "db/ai/npc/pack/auto_yus")
 	if err != nil {
 		t.Fatalf("text.ResolveUnitWithSources: %v", err)
 	}
@@ -157,12 +158,13 @@ func TestResolveUnitRealWhiteBin(t *testing.T) {
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join("..", "..", "..", "..", "apps", "ff13", "bin", "data", "mods"))
 
+	env := config.LoadEnv()
 	p := parts.Get("part3")
-	dataDir, err := config.PartRoot("data", "steam", "part3")
+	dataDir, err := env.PartRoot("data", "part3")
 	if err != nil {
 		t.Fatalf("partRoot: %v", err)
 	}
-	src := filelist.PartSources(p)
+	src := filelist.PartSources(env, p)
 	if len(src.Units) == 0 {
 		t.Skip("sem white bin: nenhum índice com container")
 	}
@@ -187,7 +189,7 @@ func TestResolveUnitRealWhiteBin(t *testing.T) {
 
 	var read, empty, notText int
 	for _, id := range candidates {
-		unit, err := text.ResolveUnit(dataDir, p, id)
+		unit, err := text.ResolveUnit(env, dataDir, p, id)
 		if err != nil {
 			t.Fatalf("text.ResolveUnit(%s): %v", id, err)
 		}
@@ -242,12 +244,13 @@ func TestUnitFromWhiteBinRoundTrip(t *testing.T) {
 		},
 	}}
 
+	env := config.LoadEnv()
 	dataDir := filepath.Join(root, "data", "steam", "part1")
-	unit, err := text.ResolveUnitWithSources(dataDir, parts.Get("part1"), src, "db/ai/npc/pack/auto_yus")
+	unit, err := text.ResolveUnitWithSources(env, dataDir, parts.Get("part1"), src, "db/ai/npc/pack/auto_yus")
 	if err != nil {
 		t.Fatalf("text.ResolveUnitWithSources: %v", err)
 	}
-	content, err := core.ReadUnitContent("part1", unit)
+	content, err := core.ReadUnitContent(env, "part1", unit)
 	if err != nil {
 		t.Fatalf("core.ReadUnitContent: %v", err)
 	}

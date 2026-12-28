@@ -58,7 +58,7 @@ func TestPopulateListCommonDestSemCandidatos(t *testing.T) {
 	base := t.TempDir()
 	dest := filepath.Join(base, "steam")
 	commonDest := filepath.Join(base, "common")
-	res, err := PopulateList(common.PlatformSteam, dest, ListOptions{
+	res, err := PopulateList(testEnv(common.PlatformSteam), common.PlatformSteam, dest, ListOptions{
 		Roots:      []string{dir},
 		Entries:    []ListEntry{entryOf(rel, data)},
 		CommonDest: commonDest,

@@ -12,17 +12,16 @@ package filelist
 // modal nem interrompe a tradução.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
@@ -54,38 +53,29 @@ type baselineView struct {
 	warnings          []string
 }
 
-var (
-	baselineMu    sync.Mutex
-	baselineCache = map[string]*baselineView{}
-)
-
-func invalidateBaselineCache(part string) {
-	part = config.NormalizePart(part)
-	baselineMu.Lock()
-	for k := range baselineCache {
-		if strings.HasPrefix(k, part+"|") {
-			delete(baselineCache, k)
-		}
+func invalidateBaselineCache(env *common.Env, part string) {
+	if env != nil {
+		env.ResetStores()
 	}
-	baselineMu.Unlock()
 }
 
-func baselineViewFor(part string) *baselineView {
-	part = config.NormalizePart(part)
-	dataRoot, _ := config.DataRoot("data")
-	modsRoot, _ := config.DataRoot("mods")
-	key := part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + config.CommonPartRoot(part) + "|" + modsRoot
-	baselineMu.Lock()
-	if v, ok := baselineCache[key]; ok {
-		baselineMu.Unlock()
+func baselineViewFor(env *common.Env, part string) *baselineView {
+	part = common.NormalizePartID(part)
+	dataRoot, _ := env.DataRoot("data")
+	modsRoot, _ := env.DataRoot("mods")
+	st := stateFor(env)
+	key := part + "|" + env.GameRoot(part) + "|" + dataRoot + "|" + env.CommonPartRoot(part) + "|" + modsRoot
+	st.baselineMu.Lock()
+	if v, ok := st.baselineCache[key]; ok {
+		st.baselineMu.Unlock()
 		return v
 	}
-	baselineMu.Unlock()
+	st.baselineMu.Unlock()
 
-	v := buildBaselineView(part)
-	baselineMu.Lock()
-	baselineCache[key] = v
-	baselineMu.Unlock()
+	v := buildBaselineView(env, part)
+	st.baselineMu.Lock()
+	st.baselineCache[key] = v
+	st.baselineMu.Unlock()
 	return v
 }
 
@@ -116,7 +106,7 @@ func newBackupFilelistLoader(part string, man *insertManifest) *backupFilelistLo
 	return l
 }
 
-func (l *backupFilelistLoader) LoadDisk(path string) (*fl.Collection, error) {
+func (l *backupFilelistLoader) LoadDisk(env *common.Env, path string) (*fl.Collection, error) {
 	clean := filepath.Clean(path)
 	if c, ok := l.disk[clean]; ok {
 		return c, nil
@@ -141,7 +131,7 @@ func (l *backupFilelistLoader) LoadDisk(path string) (*fl.Collection, error) {
 		}
 	}
 	if c == nil || err != nil {
-		c, err = LoadFilelist(path, l.part)
+		c, err = LoadFilelist(env, path, l.part)
 	}
 	if err != nil {
 		return nil, err
@@ -150,7 +140,7 @@ func (l *backupFilelistLoader) LoadDisk(path string) (*fl.Collection, error) {
 	return c, nil
 }
 
-func (l *backupFilelistLoader) LoadEmbedded(parent *core.FilelistIndex, virtual string) (*fl.Collection, error) {
+func (l *backupFilelistLoader) LoadEmbedded(env *common.Env, parent *core.FilelistIndex, virtual string) (*fl.Collection, error) {
 	if parent == nil {
 		return nil, fmt.Errorf("indice pai invalido")
 	}
@@ -166,7 +156,7 @@ func (l *backupFilelistLoader) LoadEmbedded(parent *core.FilelistIndex, virtual 
 	return c, nil
 }
 
-func buildBaselineView(part string) *baselineView {
+func buildBaselineView(env *common.Env, part string) *baselineView {
 	p := parts.Get(part)
 	view := &baselineView{
 		paths:             map[string]core.UnitSource{},
@@ -175,25 +165,25 @@ func buildBaselineView(part string) *baselineView {
 		externalByVariant: map[string]map[string]bool{},
 		sources:           &core.SourceIndex{Units: map[string]map[string]core.UnitSource{}, ByVariant: map[string]map[string]map[string]core.UnitSource{}},
 	}
-	if config.GameRoot(p.ID()) == "" {
+	if env.GameRoot(p.ID()) == "" {
 		return view
 	}
 
-	man, _, err := LoadInsertManifest(part)
+	man, _, err := LoadInsertManifest(env, part)
 	if err != nil {
 		logging.Warn("filelist: lendo manifesto de baseline: %v", err)
 	}
 
-	currentDisc := DiscoverPart(p)
-	currentPaths := BuildFileSources(p, currentDisc.Indexes)
+	currentDisc := DiscoverPart(env, p)
+	currentPaths := BuildFileSources(env, p, currentDisc.Indexes)
 
 	if man != nil && len(man.Filelists) > 0 {
 		loader := newBackupFilelistLoader(part, man)
-		backupDisc := DiscoverPartWith(p, loader)
-		backupPaths := BuildFileSources(p, backupDisc.Indexes)
+		backupDisc := DiscoverPartWith(env, p, loader)
+		backupPaths := BuildFileSources(env, p, backupDisc.Indexes)
 		view.warnings = append(view.warnings, loader.warnings...)
 		if manifestHasExternalChange(man) {
-			view.paths, view.external = mergeBaselinePaths(part, currentPaths, backupPaths, man)
+			view.paths, view.external = mergeBaselinePaths(env, part, currentPaths, backupPaths, man)
 		} else {
 			// Só inserções do app: o backup já é a visão correta e o merge
 			// por caminho (O(n²) em filelist grande) é desnecessário.
@@ -206,14 +196,14 @@ func buildBaselineView(part string) *baselineView {
 
 	// Visão por áudio: cada filelist é resolvido separadamente. O merge
 	// continua sendo por caminho, mas só entre índices da mesma sigla.
-	for _, variant := range p.Siglas() {
-		currentV := BuildFileSourcesVariant(p, currentDisc.Indexes, variant)
+	for _, variant := range p.Siglas(env.Platform()) {
+		currentV := BuildFileSourcesVariant(env, p, currentDisc.Indexes, variant)
 		if man != nil && len(man.Filelists) > 0 {
 			loader := newBackupFilelistLoader(part, man)
-			backupDisc := DiscoverPartWith(p, loader)
-			backupV := BuildFileSourcesVariant(p, backupDisc.Indexes, variant)
+			backupDisc := DiscoverPartWith(env, p, loader)
+			backupV := BuildFileSourcesVariant(env, p, backupDisc.Indexes, variant)
 			if manifestHasExternalChange(man) {
-				paths, external := mergeBaselinePaths(part, currentV, backupV, man)
+				paths, external := mergeBaselinePaths(env, part, currentV, backupV, man)
 				view.pathsByVariant[variant] = paths
 				view.externalByVariant[variant] = external
 			} else {
@@ -291,12 +281,12 @@ func unitSourceLocation(s core.UnitSource) (fl.FileLocation, bool) {
 	return loc, true
 }
 
-func appOwnedLocation(part string, s core.UnitSource, man *insertManifest) bool {
+func appOwnedLocation(env *common.Env, part string, s core.UnitSource, man *insertManifest) bool {
 	if man == nil {
 		return false
 	}
 	norm := normalizeInsertRel(s.Rel)
-	gameRoot := config.GameRoot(part)
+	gameRoot := env.GameRoot(part)
 	for _, rec := range slices.Backward(man.Patches) {
 
 		if normalizeInsertRel(rec.RelPath) != norm {
@@ -354,7 +344,7 @@ func appOwnedLocation(part string, s core.UnitSource, man *insertManifest) bool 
 	return false
 }
 
-func mergeBaselinePaths(part string, current, backup map[string]core.UnitSource, man *insertManifest) (map[string]core.UnitSource, map[string]bool) {
+func mergeBaselinePaths(env *common.Env, part string, current, backup map[string]core.UnitSource, man *insertManifest) (map[string]core.UnitSource, map[string]bool) {
 	keys := make([]string, 0, len(current)+len(backup))
 	seen := map[string]bool{}
 	for k := range current {
@@ -374,11 +364,11 @@ func mergeBaselinePaths(part string, current, backup map[string]core.UnitSource,
 		cur, curOK := current[k]
 		bak, bakOK := backup[k]
 		switch {
-		case bakOK && (!curOK || sameFileLocation(bak, cur) || appOwnedLocation(part, cur, man)):
+		case bakOK && (!curOK || sameFileLocation(bak, cur) || appOwnedLocation(env, part, cur, man)):
 			out[k] = bak
 		case curOK:
 			out[k] = cur
-			if bakOK && !sameFileLocation(bak, cur) && !appOwnedLocation(part, cur, man) {
+			if bakOK && !sameFileLocation(bak, cur) && !appOwnedLocation(env, part, cur, man) {
 				external[k] = true
 			}
 		case bakOK:
@@ -434,34 +424,34 @@ func unitSourcesFromPaths(paths map[string]core.UnitSource) *core.SourceIndex {
 
 // BaselineSources devolve o índice unidade→idioma→fonte já na visão por
 // caminho (backup para caminho limpo, atual para caminho externo).
-func BaselineSources(part string) *core.SourceIndex {
-	return baselineViewFor(part).sources
+func BaselineSources(env *common.Env, part string) *core.SourceIndex {
+	return baselineViewFor(env, part).sources
 }
 
 // BaselineSourcesVariant devolve a visão de baseline do áudio indicado. A
 // variante vazia cai na visão neutra/padrão.
-func BaselineSourcesVariant(part, variant string) *core.SourceIndex {
-	return baselineViewFor(part).sources
+func BaselineSourcesVariant(env *common.Env, part, variant string) *core.SourceIndex {
+	return baselineViewFor(env, part).sources
 }
 
 // BaselineWarnings devolve os avisos da visão de baseline.
-func BaselineWarnings(part string) []string {
-	return append([]string(nil), baselineViewFor(part).warnings...)
+func BaselineWarnings(env *common.Env, part string) []string {
+	return append([]string(nil), baselineViewFor(env, part).warnings...)
 }
 
 // ReadBaselineFilelistBytes lê um caminho interno na visão de baseline.
-func ReadBaselineFilelistBytes(part, rel string) ([]byte, error) {
-	return ReadBaselineFilelistBytesVariant(part, rel, "")
+func ReadBaselineFilelistBytes(env *common.Env, part, rel string) ([]byte, error) {
+	return ReadBaselineFilelistBytesVariant(env, part, rel, "")
 }
 
 // ReadBaselineFilelistBytesVariant lê um caminho na visão do áudio indicado.
 // variant vazio cai na visão neutra/padrão.
-func ReadBaselineFilelistBytesVariant(part, rel, variant string) ([]byte, error) {
+func ReadBaselineFilelistBytesVariant(env *common.Env, part, rel, variant string) ([]byte, error) {
 	key := normalizeInsertRel(rel)
 	if key == "" {
 		return nil, fmt.Errorf("filelist: caminho vazio")
 	}
-	view := baselineViewFor(part)
+	view := baselineViewFor(env, part)
 	src, ok := view.paths[key]
 	if variant != "" {
 		if paths := view.pathsByVariant[variant]; paths != nil {
@@ -476,19 +466,19 @@ func ReadBaselineFilelistBytesVariant(part, rel, variant string) ([]byte, error)
 
 // BaselineImageContainerRel resolve o caminho canônico de um container na
 // visão de baseline (usado pelo lote de imagens por caminho).
-func BaselineImageContainerRel(part, dir string) (string, bool) {
-	return BaselineImageContainerRelVariant(part, dir, "")
+func BaselineImageContainerRel(env *common.Env, part, dir string) (string, bool) {
+	return BaselineImageContainerRelVariant(env, part, dir, "")
 }
 
 // BaselineImageContainerRelVariant resolve o container na visão do áudio
 // indicado. Variante vazia cai na visão neutra/padrão.
-func BaselineImageContainerRelVariant(part, dir, variant string) (string, bool) {
-	part = config.NormalizePart(part)
+func BaselineImageContainerRelVariant(env *common.Env, part, dir, variant string) (string, bool) {
+	part = common.NormalizePartID(part)
 	want := core.NormalizeImageRel(dir)
 	if want == "" {
 		return "", false
 	}
-	view := baselineViewFor(part)
+	view := baselineViewFor(env, part)
 	paths := view.paths
 	if variant != "" {
 		if byVariant := view.pathsByVariant[variant]; byVariant != nil {
@@ -512,13 +502,13 @@ func BaselineImageContainerRelVariant(part, dir, variant string) (string, bool) 
 
 // BaselineContainerForPayload localiza o container pareado com um .imgb na
 // visão de baseline (backup/atual). Devolve o caminho canônico e os bytes.
-func BaselineContainerForPayload(part, payloadRel string) (string, []byte, error) {
-	part = config.NormalizePart(part)
+func BaselineContainerForPayload(env *common.Env, part, payloadRel string) (string, []byte, error) {
+	part = common.NormalizePartID(part)
 	payloadKey := core.NormalizeImageRel(payloadRel)
 	if payloadKey == "" {
 		return "", nil, fmt.Errorf("caminho do .imgb vazio")
 	}
-	view := baselineViewFor(part)
+	view := baselineViewFor(env, part)
 	candidates := make([]string, 0, 2)
 	for key, src := range view.paths {
 		rel := src.Rel
@@ -538,7 +528,7 @@ func BaselineContainerForPayload(part, payloadRel string) (string, []byte, error
 	}
 	sort.Strings(candidates)
 	rel := candidates[0]
-	raw, err := ReadBaselineFilelistBytes(part, rel)
+	raw, err := ReadBaselineFilelistBytes(env, part, rel)
 	if err != nil {
 		return "", nil, err
 	}
@@ -549,12 +539,12 @@ func BaselineContainerForPayload(part, payloadRel string) (string, []byte, error
 }
 
 // ConflictForUnit checa os caminhos de uma unidade de texto.
-func ConflictForUnit(part string, u *core.TextUnit) dto.FilelistConflict {
-	return ConflictForUnitVariant(part, u, "")
+func ConflictForUnit(env *common.Env, part string, u *core.TextUnit) dto.FilelistConflict {
+	return ConflictForUnitVariant(env, part, u, "")
 }
 
 // ConflictForUnitVariant só considera o filelist do áudio indicado.
-func ConflictForUnitVariant(part string, u *core.TextUnit, variant string) dto.FilelistConflict {
+func ConflictForUnitVariant(env *common.Env, part string, u *core.TextUnit, variant string) dto.FilelistConflict {
 	if u == nil {
 		return dto.FilelistConflict{}
 	}
@@ -564,7 +554,7 @@ func ConflictForUnitVariant(part string, u *core.TextUnit, variant string) dto.F
 			rels = append(rels, src.Rel)
 		}
 	}
-	return CheckFilelistConflictVariant(part, rels, variant)
+	return CheckFilelistConflictVariant(env, part, rels, variant)
 }
 
 // MergeFilelistConflict acumula alvos de conflito sem duplicar.
@@ -597,15 +587,15 @@ func MergeFilelistConflict(dst *dto.FilelistConflict, src dto.FilelistConflict) 
 
 // CheckFilelistConflict devolve os ALVOS do import cuja entrada mudou fora do
 // app. Caminhos não mencionados não entram no conflito.
-func CheckFilelistConflict(part string, rels []string) dto.FilelistConflict {
-	return CheckFilelistConflictVariant(part, rels, "")
+func CheckFilelistConflict(env *common.Env, part string, rels []string) dto.FilelistConflict {
+	return CheckFilelistConflictVariant(env, part, rels, "")
 }
 
 // CheckFilelistConflictVariant devolve os alvos do áudio indicado cuja entrada
 // mudou fora do app. variant vazio usa a visão neutra/padrão.
-func CheckFilelistConflictVariant(part string, rels []string, variant string) dto.FilelistConflict {
-	part = config.NormalizePart(part)
-	view := baselineViewFor(part)
+func CheckFilelistConflictVariant(env *common.Env, part string, rels []string, variant string) dto.FilelistConflict {
+	part = common.NormalizePartID(part)
+	view := baselineViewFor(env, part)
 	paths := view.paths
 	external := view.external
 	if variant != "" {
@@ -641,9 +631,9 @@ func CheckFilelistConflictVariant(part string, rels []string, variant string) dt
 
 // rebaseBaselineTargets adota o estado atual dos filelists que contêm os alvos
 // do conflito. É executado no insert, já sob lockPartWrite.
-func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) error {
-	part = config.NormalizePart(part)
-	man, _, err := LoadInsertManifest(part)
+func rebaseBaselineTargets(env *common.Env, part string, targets []dto.FilelistConflictTarget) error {
+	part = common.NormalizePartID(part)
+	man, _, err := LoadInsertManifest(env, part)
 	if err != nil {
 		return err
 	}
@@ -653,7 +643,7 @@ func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) er
 	p := parts.Get(part)
 	rebased := map[string]bool{}
 	for _, t := range targets {
-		for _, ref := range findInsertTargetsForVariant(p, t.RelPath, t.Variant) {
+		for _, ref := range findInsertTargetsForVariant(env, p, t.RelPath, t.Variant) {
 			disk := ref.idx
 			for disk != nil && disk.Level > 0 {
 				disk = disk.ParentIndex
@@ -661,7 +651,7 @@ func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) er
 			if disk == nil || disk.Path == "" || rebased[disk.Path] {
 				continue
 			}
-			if err := rebaseOneFilelist(part, man, disk.Path); err != nil {
+			if err := rebaseOneFilelist(env, part, man, disk.Path); err != nil {
 				return err
 			}
 			rebased[disk.Path] = true
@@ -671,7 +661,7 @@ func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) er
 		man.Inserts = nil
 		kept := man.Patches[:0]
 		for _, patch := range man.Patches {
-			abs := filepath.Clean(filepath.Join(config.GameRoot(part), filepath.FromSlash(patch.Filelist)))
+			abs := filepath.Clean(filepath.Join(env.GameRoot(part), filepath.FromSlash(patch.Filelist)))
 			if !rebased[abs] {
 				kept = append(kept, patch)
 			}
@@ -679,19 +669,19 @@ func rebaseBaselineTargets(part string, targets []dto.FilelistConflictTarget) er
 		man.Patches = kept
 		man.UpdatedAt = time.Now().UTC()
 	}
-	if err := saveInsertManifest(part, man); err != nil {
+	if err := saveInsertManifest(env, part, man); err != nil {
 		return err
 	}
-	InvalidateAfterFilelistWrite(part)
+	InvalidateAfterFilelistWrite(env, part)
 	return nil
 }
 
-func rebaseOneFilelist(part string, man *insertManifest, path string) error {
+func rebaseOneFilelist(env *common.Env, part string, man *insertManifest, path string) error {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("lendo filelist %s: %w", filepath.Base(path), err)
 	}
-	backup, err := storeFilelistBackup(part, path, raw)
+	backup, err := storeFilelistBackup(env, part, path, raw)
 	if err != nil {
 		return err
 	}
@@ -702,7 +692,7 @@ func rebaseOneFilelist(part string, man *insertManifest, path string) error {
 	}
 	// Adota o tamanho atual de todos os bins conhecidos. Assim um mod externo
 	// que cresceu um bin não é truncado por um Reverter posterior.
-	_, bins := ScanPartFiles(parts.Get(part))
+	_, bins := ScanPartFiles(env, parts.Get(part))
 	for _, bin := range bins {
 		if st, serr := os.Stat(bin); serr == nil {
 			man.Bins[bin] = st.Size()

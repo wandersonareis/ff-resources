@@ -30,7 +30,7 @@ func TestResolveDiscosSingleRootIsGame(t *testing.T) {
 	root := t.TempDir()
 	plantInstall(t, root, "part1")
 
-	got := ResolveDiscos("part1", root)
+	got := ResolveDiscosFor("part1", root, common.PlatformWin32)
 	if len(got) != 1 || got[0] != root {
 		t.Fatalf("raiz nica = %v, quer [%s]", got, root)
 	}
@@ -44,7 +44,7 @@ func TestResolveDiscosContainerFindsChildren(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got := ResolveDiscos("part1", root)
+	got := ResolveDiscosFor("part1", root, common.PlatformWin32)
 	want := []string{
 		filepath.Join(root, "Disc 1"),
 		filepath.Join(root, "Disc 2"),
@@ -65,7 +65,7 @@ func TestResolveDiscosNumericOrder(t *testing.T) {
 	root := t.TempDir()
 	plantInstall(t, root, "part1", "Disc 10", "Disc 2", "Disc 1")
 
-	got := ResolveDiscos("part1", root)
+	got := ResolveDiscosFor("part1", root, common.PlatformWin32)
 	want := []string{"Disc 1", "Disc 2", "Disc 10"}
 	for i, w := range want {
 		if filepath.Base(got[i]) != w {
@@ -75,19 +75,16 @@ func TestResolveDiscosNumericOrder(t *testing.T) {
 }
 
 func TestResolveDiscosEmptyRoot(t *testing.T) {
-	if got := ResolveDiscos("part1", ""); got != nil {
+	if got := ResolveDiscosFor("part1", "", common.PlatformWin32); got != nil {
 		t.Errorf("raiz vazia = %v, quer nil", got)
 	}
 	// Pasta sem marcador nenhum.
-	if got := ResolveDiscos("part1", t.TempDir()); got != nil {
+	if got := ResolveDiscosFor("part1", t.TempDir(), common.PlatformWin32); got != nil {
 		t.Errorf("pasta sem marcador = %v, quer nil", got)
 	}
 }
 
 func TestResolveDiscosPs3Marker(t *testing.T) {
-	common.SetCurrentPlatform(common.PlatformPS3)
-	defer common.SetCurrentPlatform(common.PlatformWin32)
-
 	root := t.TempDir()
 	sys := filepath.Join(root, "white_data", "sys")
 	if err := os.MkdirAll(sys, 0o755); err != nil {
@@ -96,13 +93,13 @@ func TestResolveDiscosPs3Marker(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sys, "filelistu.ps3.bin"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := ResolveDiscos("part1", root); len(got) != 1 {
+	if got := ResolveDiscosFor("part1", root, common.PlatformPS3); len(got) != 1 {
 		t.Fatalf("ps3 = %v, quer 1 disco", got)
 	}
 	// E o marcador .win32 NO vale em ps3.
 	root2 := t.TempDir()
 	plantInstall(t, root2, "part1")
-	if got := ResolveDiscos("part1", root2); got != nil {
+	if got := ResolveDiscosFor("part1", root2, common.PlatformPS3); got != nil {
 		t.Errorf("marcador win32 aceito em ps3: %v", got)
 	}
 }
@@ -111,9 +108,6 @@ func TestResolveDiscosPs3Marker(t *testing.T) {
 // é o que permite ao popular dados indexar a instalação ps3/x360 escolhida
 // na tela com a plataforma ativa em steam.
 func TestResolveDiscosForExplicitPlatform(t *testing.T) {
-	common.SetCurrentPlatform(common.PlatformWin32)
-	defer common.SetCurrentPlatform(common.PlatformWin32)
-
 	root := t.TempDir()
 	for _, disc := range []string{"Disc 1", "Disc 2"} {
 		sys := filepath.Join(root, disc, "white_data", "sys")
@@ -124,15 +118,12 @@ func TestResolveDiscosForExplicitPlatform(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// Na plataforma ativa (win32) o marcador x360 não reconhece disco nenhum.
-	if got := ResolveDiscos("part1", root); got != nil {
+	// Na plataforma win32 o marcador x360 não reconhece disco nenhum.
+	if got := ResolveDiscosFor("part1", root, common.PlatformWin32); got != nil {
 		t.Fatalf("win32 devia ignorar marcador x360: %v", got)
 	}
 	got := ResolveDiscosFor("part1", root, common.PlatformX360)
 	if len(got) != 2 {
 		t.Fatalf("x360 explícito = %v, quer 2 discos", got)
-	}
-	if common.CurrentPlatform() != common.PlatformWin32 {
-		t.Fatal("ResolveDiscosFor não devia trocar a plataforma ativa")
 	}
 }

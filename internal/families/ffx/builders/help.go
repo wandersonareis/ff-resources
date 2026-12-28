@@ -19,14 +19,14 @@ import (
 //   - ids vazio → todos os painéis registrados, em ordem de registro;
 //   - ids dado → somente os pedidos; id desconhecido é erro (ajuda o usuário
 //     a perceber typo, diferente dos events que logam e seguem).
-func ResolveHelpTargets(version common.GameVersion, ids []string) ([]string, error) {
-	if err := helpfile.EnsureHelpLoaded(version); err != nil {
+func ResolveHelpTargets(env *common.Env, version common.GameVersion, ids []string) ([]string, error) {
+	if err := helpfile.EnsureHelpLoaded(env, version); err != nil {
 		return nil, err
 	}
 	if len(ids) == 0 {
 		var all []string
 		for _, name := range helpfile.HelpEntryNames() {
-			if helpfile.GetHelp(version, name) != nil {
+			if helpfile.GetHelp(env, version, name) != nil {
 				all = append(all, name)
 			}
 		}
@@ -40,7 +40,7 @@ func ResolveHelpTargets(version common.GameVersion, ids []string) ([]string, err
 		if !helpfile.IsHelpEntry(id) {
 			return nil, fmt.Errorf("painel de ajuda desconhecido: %s", id)
 		}
-		if helpfile.GetHelp(version, id) == nil {
+		if helpfile.GetHelp(env, version, id) == nil {
 			return nil, fmt.Errorf("painel de ajuda não carregado: %s", id)
 		}
 		targets = append(targets, id)
@@ -56,9 +56,9 @@ func ResolveHelpTargets(version common.GameVersion, ids []string) ([]string, err
 // (now_help, now_help_page, mon_boku, s_monitor, dvdcopy, dvdcopy_page).
 // r recebe o progresso da extração: SetTotal com os painéis e um Step por
 // painel visitado (nil = sem progresso).
-func BuildHelpDTO(version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+func BuildHelpDTO(env *common.Env, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
 	r = progress.OrNop(r)
-	targets, err := ResolveHelpTargets(version, ids)
+	targets, err := ResolveHelpTargets(env, version, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -67,7 +67,7 @@ func BuildHelpDTO(version common.GameVersion, ids []string, r progress.Reporter)
 	out := make(dto.Collection, len(targets))
 	for _, name := range targets {
 		r.Step(name)
-		panel := helpfile.GetHelp(version, name)
+		panel := helpfile.GetHelp(env, version, name)
 		if panel == nil {
 			continue
 		}
@@ -149,14 +149,14 @@ type HelpApplyScope struct {
 
 // StoreHelpScope monta o escopo do store de data/: os painéis que
 // EnsureHelpLoaded carregou, gravados pelo próprio Save de cada painel.
-func StoreHelpScope(version common.GameVersion) HelpApplyScope {
+func StoreHelpScope(env *common.Env, version common.GameVersion) HelpApplyScope {
 	return HelpApplyScope{
 		Ids: helpfile.HelpEntryNames(),
 		Panel: func(name string) *helpfile.HelpKeyedStringFile {
-			return helpfile.GetHelp(version, name)
+			return helpfile.GetHelp(env, version, name)
 		},
 		Save: func(name string) error {
-			p := helpfile.GetHelp(version, name)
+			p := helpfile.GetHelp(env, version, name)
 			if p == nil {
 				return nil
 			}
@@ -178,8 +178,8 @@ func StoreHelpScope(version common.GameVersion) HelpApplyScope {
 //     um 'us' que difere do estado atual agenda TODAS as cópias dele;
 //  4. escrita + save de todo painel tocado (lote ou propagação). Sem
 //     alteração, nada é gravado.
-func ApplyHelpDTO(version common.GameVersion, c dto.Collection, ids []string) error {
-	return ApplyHelpDTOWithScope(version, c, ids, StoreHelpScope(version))
+func ApplyHelpDTO(env *common.Env, version common.GameVersion, c dto.Collection, ids []string) error {
+	return ApplyHelpDTOWithScope(version, c, ids, StoreHelpScope(env, version))
 }
 
 // ApplyHelpDTOWithScope é o motor de apply com um escopo montado pelo

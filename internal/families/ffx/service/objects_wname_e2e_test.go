@@ -12,12 +12,12 @@ import (
 // caminho do frontend — buildObjectsCollection. Sem o registro, o arquivo
 // era pulado com "skip objects" e o painel vinha vazio.
 func TestObjectsWeaponNamesCarregaNoFluxoChunkmap(t *testing.T) {
-	seedFFXHelpRoot(t)
-	_ = ensureVersionReady(common.GameVersionFFX)
+	env := seedFFXHelpRoot(t)
+	_ = ensureVersionReady(env, common.GameVersionFFX)
 
 	const id = "w_name"
-	s := NewMetadataService(nil)
-	c, err := s.buildObjectsCollection(common.GameVersionFFX, []string{id}, nil)
+	s := NewMetadataServiceForEnv(env, nil)
+	c, err := s.buildObjectsCollection(env, common.GameVersionFFX, []string{id}, nil)
 	if err != nil {
 		t.Fatalf("buildObjectsCollection: %v", err)
 	}
@@ -46,10 +46,10 @@ func TestObjectsWeaponNamesCarregaNoFluxoChunkmap(t *testing.T) {
 // GenericApply rejeitava o naming de dono e o erro `campo "Tidus.Standard"
 // nao existe no chunk 0` bloqueava a importação inteira.
 func TestObjectsWeaponNamesImportPreviewClean(t *testing.T) {
-	seedFFXHelpRoot(t)
-	_ = ensureVersionReady(common.GameVersionFFX)
+	env := seedFFXHelpRoot(t)
+	_ = ensureVersionReady(env, common.GameVersionFFX)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	paths, err := svc.ExportArtifactBatch(
 		[]ExportPlanItem{{Kind: KindObjects, IDs: []string{"w_name"}}},
 		common.GameVersionFFX, nil, "json",
@@ -61,7 +61,7 @@ func TestObjectsWeaponNamesImportPreviewClean(t *testing.T) {
 		t.Fatalf("export w_name: %d arquivo(s), queria 1 (%v)", len(paths), paths)
 	}
 
-	plan, err := svc.prepareImport(paths[0], common.GameVersionFFX)
+	plan, err := svc.prepareImport(env, paths[0], common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("prepare import w_name: %v", err)
 	}

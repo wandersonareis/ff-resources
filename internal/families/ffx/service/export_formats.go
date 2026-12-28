@@ -58,6 +58,8 @@ var kindStepLabels = map[string]string{
 // "po". O progresso sai pelos eventos do wails (ProgressStart/Update/End) —
 // o frontend só renderiza o modal; erro após o início do batch aparece lá.
 func (s *MetadataService) ExportArtifactBatch(items []ExportPlanItem, version common.GameVersion, langs []string, format string) (paths []string, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	// Validação ANTES do batch: erros daqui ainda são toast do frontend.
 	format = strings.ToLower(strings.TrimSpace(format))
 	op := logging.StartLongOperation("text.export", textOperationFields(version, "batch", format, langs))
@@ -100,7 +102,7 @@ func (s *MetadataService) ExportArtifactBatch(items []ExportPlanItem, version co
 	for i, it := range items {
 		kind := strings.ToLower(strings.TrimSpace(it.Kind))
 		uilog.Info("Export", "%s: exportando", kindStepLabels[kind])
-		ps, err := s.exportKind(steps[i], kind, format, version, it.IDs, it.Complete, langs)
+		ps, err := s.exportKind(env, steps[i], kind, format, version, it.IDs, it.Complete, langs)
 		all = append(all, ps...)
 		if err != nil {
 			steps[i].Fail(err.Error())
@@ -165,7 +167,7 @@ func exportSummaryDestination(paths []string) string {
 // o artefato vira o bulk único, com prefixo treeBulkPrefix. Kinds sem
 // caminho bulk (lockit) ignoram a marca e seguem por-entrada — a seleção
 // continua válida, só não há artefato único para eles.
-func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, version common.GameVersion, ids []string, complete bool, langs []string) (paths []string, retErr error) {
+func (s *MetadataService) exportKind(env *common.Env, r progress.Reporter, kind, format string, version common.GameVersion, ids []string, complete bool, langs []string) (paths []string, retErr error) {
 	r = progress.OrNop(r)
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	prefix := ""
@@ -198,10 +200,10 @@ func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, v
 	if kind == KindEvents {
 		if len(scope) == 0 {
 			// Bulk: carrega TODOS os eventos, não só os já visitados.
-			if err := s.ensureAllEventsLoaded(version); err != nil {
+			if err := s.ensureAllEventsLoaded(env, version); err != nil {
 				return nil, err
 			}
-			extract = filterEventIDsForVersion(event.GetAllEventIDs(version), version)
+			extract = filterEventIDsForVersion(event.GetAllEventIDs(env, version), version)
 		} else {
 			extract = filterEventIDsForVersion(scope, version)
 		}
@@ -215,7 +217,7 @@ func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, v
 	r.Begin("", 0) // total indeterminado: os builders fazem SetTotal
 	defer r.End()
 
-	c, err := s.exportCollection(kind, version, helpExportIDs(kind, extract), r)
+	c, err := s.exportCollection(env, kind, version, helpExportIDs(kind, extract), r)
 	if err != nil {
 		return nil, err
 	}
@@ -230,14 +232,14 @@ func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, v
 	if !ok {
 		return nil, fmt.Errorf("formatter %s não registrado", format)
 	}
-	opts := common.TextArtifactOptions(version, langs)
+	opts := env.TextArtifactOptions(version, langs)
 	write := func(col dto.Collection, jsonPath string) (string, error) {
 		return formatters.NewWriter(f, col, formatters.SwapExt(f, jsonPath), opts).Write()
 	}
 
 	switch kind {
 	case KindEvents:
-		path, perr := eventsExportPath(version, scope, prefix)
+		path, perr := eventsExportPath(env, version, scope, prefix)
 		if perr != nil {
 			return nil, perr
 		}
@@ -249,7 +251,7 @@ func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, v
 		}
 		return []string{p}, werr
 	case KindMacro:
-		path, perr := macroExportPath(version, scope, prefix)
+		path, perr := macroExportPath(env, version, scope, prefix)
 		if perr != nil {
 			return nil, perr
 		}
@@ -261,7 +263,7 @@ func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, v
 		}
 		return []string{p}, werr
 	case KindHelp:
-		path, perr := ffxpaths.HelpJSONPath(version, prefix)
+		path, perr := ffxpaths.HelpJSONPath(env, version, prefix)
 		if perr != nil {
 			return nil, perr
 		}
@@ -278,9 +280,9 @@ func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, v
 			var path string
 			var perr error
 			if kind == KindObjects {
-				path, perr = objectsBulkPath(version, prefix)
+				path, perr = objectsBulkPath(env, version, prefix)
 			} else {
-				path, perr = tableBulkPath(kind, version, prefix)
+				path, perr = tableBulkPath(env, kind, version, prefix)
 			}
 			if perr != nil {
 				return nil, perr
@@ -298,7 +300,7 @@ func (s *MetadataService) exportKind(r progress.Reporter, kind, format string, v
 		// Um arquivo por entrada (mesmo nome do JSON por entrada; dedup
 		// intra-arquivo = self-contained).
 		for _, key := range c.SortedKeys() {
-			jp, perr := ffxpaths.ObjectsJSONPath(key, version)
+			jp, perr := ffxpaths.ObjectsJSONPath(env, key, version)
 			if perr != nil {
 				return nil, perr
 			}

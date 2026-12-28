@@ -36,19 +36,19 @@ import (
 var modsGameDirs = []string{"ffx_ps2", "ffx_data", "ffx-2_data"}
 
 // PsarcBuildAvailable informa se o repack faz sentido com o estado atual.
-func PsarcBuildAvailable() bool {
-	p := common.CurrentPlatform()
-	return (p == common.PlatformPS3 || p == common.PlatformPS4) && common.ActivePsarc() != nil
+func PsarcBuildAvailable(env *common.Env) bool {
+	p := env.Platform()
+	return (p == common.PlatformPS3 || p == common.PlatformPS4) && env.ActivePsarc() != nil
 }
 
 // DefaultPsarcBuildDir é a pasta de saída sugerida:
 // <ModsRoot>/repack/<plataforma>.
-func DefaultPsarcBuildDir() string {
-	root := common.ModsRoot()
+func DefaultPsarcBuildDir(env *common.Env) string {
+	root := env.ModsRoot()
 	if root == "" {
 		return ""
 	}
-	return filepath.Join(root, "repack", common.CurrentPlatform().String())
+	return filepath.Join(root, "repack", env.Platform().String())
 }
 
 // modsContentPath informa se o caminho relativo pertence ao conteúdo do jogo.
@@ -59,8 +59,8 @@ func modsContentPath(rel string) bool {
 
 // psarcBuildFiles lista os arquivos do mods da plataforma ativa que viram
 // candidatos (caminho relativo + tamanho), sem ler o conteúdo.
-func psarcBuildFiles() ([]common.PsarcBuildPartFile, error) {
-	dir := common.ModsDirFor()
+func psarcBuildFiles(env *common.Env) ([]common.PsarcBuildPartFile, error) {
+	dir := env.ModsDirFor()
 	if dir == "" {
 		return nil, nil
 	}
@@ -114,7 +114,7 @@ type psarcBuildPlan struct {
 // solto no disco só quando o caminho NÃO está no archive — assim uma entrada
 // do archive nunca deixa de ser atualizada por existir uma cópia extraída no
 // disco. Um caminho que só existe no mods (fantasma) não pode ser empacotado.
-func classifyBuildFiles(set *psarc.Set, files []common.PsarcBuildPartFile) psarcBuildPlan {
+func classifyBuildFiles(env *common.Env, set *psarc.Set, files []common.PsarcBuildPartFile) psarcBuildPlan {
 	var plan psarcBuildPlan
 	seen := make(map[string]int, len(files))
 	for _, f := range files {
@@ -122,7 +122,7 @@ func classifyBuildFiles(set *psarc.Set, files []common.PsarcBuildPartFile) psarc
 		if a, local, ok := set.Owner(f.Rel); ok && local > 0 && local < len(a.Entries) {
 			// Entrada do archive: substitui no archive (mesmo com cópia solta).
 			item.Rel = strings.TrimPrefix(filepath.ToSlash(a.Entries[local].Name), "/")
-		} else if loc := common.ResolveSourceLocation(f.Rel); loc.Exists && !loc.Psarc && loc.Path != "" {
+		} else if loc := env.ResolveSourceLocation(f.Rel); loc.Exists && !loc.Psarc && loc.Path != "" {
 			// Fora do archive, mas solto no disco (LocKit do PS3): estagia ao lado.
 			item.Rel, item.SrcPath, item.Loose = loc.Rel, loc.Path, true
 		}
@@ -164,26 +164,27 @@ func splitBuildPlan(plan psarcBuildPlan) (repl, loose []psarcBuildItem) {
 
 // PreviewPsarcBuild monta o resumo do repack (sem ler payload).
 func (s *MetadataService) PreviewPsarcBuild(version common.GameVersion) (common.PsarcBuildPreview, error) {
+	env := s.env()
 	out := common.PsarcBuildPreview{
-		Platform: common.CurrentPlatform().String(),
+		Platform: env.Platform().String(),
 		Version:  version.String(),
-		OutDir:   DefaultPsarcBuildDir(),
+		OutDir:   DefaultPsarcBuildDir(env),
 		Parts:    []common.PsarcBuildPart{},
 		Warnings: []string{},
 		Errors:   []string{},
 	}
-	set := common.ActivePsarc()
+	set := env.ActivePsarc()
 	if set == nil {
 		out.Errors = append(out.Errors, "nenhum PSARC aberto — configure a pasta do jogo PS3/PS4")
 		return out, nil
 	}
 	out.Active = true
 
-	files, err := psarcBuildFiles()
+	files, err := psarcBuildFiles(env)
 	if err != nil {
 		return out, err
 	}
-	plan := classifyBuildFiles(set, files)
+	plan := classifyBuildFiles(env, set, files)
 	repl, loose := splitBuildPlan(plan)
 
 	counts := make(map[string]int, len(set.Archives()))
@@ -266,29 +267,31 @@ func looseRels(items []psarcBuildItem) []string {
 // (para o payload do diálogo ficar pequeno); o botão "Sumário" lê a lista
 // completa aqui.
 func (s *MetadataService) PsarcBuildIgnoredFiles() ([]string, error) {
-	set := common.ActivePsarc()
+	env := s.env()
+	set := env.ActivePsarc()
 	if set == nil {
 		return []string{}, fmt.Errorf("nenhum PSARC aberto — configure a pasta do jogo PS3/PS4")
 	}
-	files, err := psarcBuildFiles()
+	files, err := psarcBuildFiles(env)
 	if err != nil {
 		return nil, err
 	}
-	return classifyBuildFiles(set, files).ignored, nil
+	return classifyBuildFiles(env, set, files).ignored, nil
 }
 
 // PsarcBuildLooseFiles lista os arquivos do mods que vivem FORA do archive
 // (ex.: LocKit do PS3) e serão copiados ao lado do(s) PSARC(s).
 func (s *MetadataService) PsarcBuildLooseFiles() ([]string, error) {
-	set := common.ActivePsarc()
+	env := s.env()
+	set := env.ActivePsarc()
 	if set == nil {
 		return []string{}, fmt.Errorf("nenhum PSARC aberto — configure a pasta do jogo PS3/PS4")
 	}
-	files, err := psarcBuildFiles()
+	files, err := psarcBuildFiles(env)
 	if err != nil {
 		return nil, err
 	}
-	_, loose := splitBuildPlan(classifyBuildFiles(set, files))
+	_, loose := splitBuildPlan(classifyBuildFiles(env, set, files))
 	return looseRels(loose), nil
 }
 
@@ -304,34 +307,35 @@ func (s *MetadataService) BuildPsarc(version common.GameVersion, destDir string,
 // scripts/psarc usa OnlyChanged/DeepVerify, enquanto o app chama sem opções
 // (conjunto completo, com verificação estrutural).
 func (s *MetadataService) BuildPsarcWithOptions(version common.GameVersion, destDir string, opts common.PsarcBuildOptions) (result common.PsarcBuildResult, retErr error) {
+	env := s.env()
 	out := common.PsarcBuildResult{
 		Parts: []string{}, Copied: []string{}, Skipped: []string{},
 		Loose: []string{},
 	}
-	set := common.ActivePsarc()
+	set := env.ActivePsarc()
 	if set == nil {
 		return out, fmt.Errorf("nenhum PSARC aberto — configure a pasta do jogo PS3/PS4")
 	}
-	platform := common.CurrentPlatform()
+	platform := env.Platform()
 	if platform != common.PlatformPS3 && platform != common.PlatformPS4 {
 		return out, fmt.Errorf("plataforma %s não usa PSARC", platform)
 	}
 	if strings.TrimSpace(destDir) == "" {
-		destDir = DefaultPsarcBuildDir()
+		destDir = DefaultPsarcBuildDir(env)
 	}
 	if strings.TrimSpace(destDir) == "" {
 		return out, fmt.Errorf("informe a pasta de saída do repack")
 	}
 	destDir = filepath.Clean(destDir)
-	if insideDir(common.GameFilesRoot, destDir) {
-		return out, fmt.Errorf("a pasta de saída não pode ficar dentro da árvore do jogo (%s)", common.GameFilesRoot)
+	if insideDir(env.Root(), destDir) {
+		return out, fmt.Errorf("a pasta de saída não pode ficar dentro da árvore do jogo (%s)", env.Root())
 	}
 
-	files, err := psarcBuildFiles()
+	files, err := psarcBuildFiles(env)
 	if err != nil {
 		return out, err
 	}
-	plan := classifyBuildFiles(set, files)
+	plan := classifyBuildFiles(env, set, files)
 	repl, loose := splitBuildPlan(plan)
 	out.IgnoredCount = len(plan.ignored)
 
@@ -458,7 +462,7 @@ func (s *MetadataService) BuildPsarcWithOptions(version common.GameVersion, dest
 	out.LooseCount = len(out.Loose)
 	loggingService.Info("psarc: repack em %s (%d substituída(s), %d reescrita(s), %d copiada(s), %d pulada(s), %d solto(s), %d redundante(s))",
 		res.OutDir, res.Replaced, len(res.Parts), len(res.Copied), len(res.Skipped), len(out.Loose), out.Redundant)
-	InvalidateViewCaches()
+	InvalidateViewCaches(env)
 	return out, nil
 }
 

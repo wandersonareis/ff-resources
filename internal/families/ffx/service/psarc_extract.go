@@ -117,13 +117,13 @@ func expandPsarcSelection(a *psarc.Set, paths []string) ([]psarcEntry, error) {
 }
 
 // previewPsarcExtraction é o resumo antes de extrair do PSARC.
-func previewPsarcExtraction(paths []string, destRoot string) (common.VbfExtractPreview, error) {
-	a := common.ActivePsarc()
+func previewPsarcExtraction(env *common.Env, paths []string, destRoot string) (common.VbfExtractPreview, error) {
+	a := env.ActivePsarc()
 	if a == nil {
 		return common.VbfExtractPreview{}, fmt.Errorf("PSARC não está aberto")
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = vbfDefaultExtractRoot()
+		destRoot = vbfDefaultExtractRoot(env)
 	}
 	entries, err := expandPsarcSelection(a, paths)
 	if err != nil {
@@ -132,7 +132,7 @@ func previewPsarcExtraction(paths []string, destRoot string) (common.VbfExtractP
 	out := common.VbfExtractPreview{Files: len(entries), DestRoot: destRoot}
 	for _, e := range entries {
 		out.Bytes += e.Size
-		target, terr := vbfExtractTarget(destRoot, e.Path, false)
+		target, terr := vbfExtractTarget(env, destRoot, e.Path, false)
 		if terr != nil {
 			return common.VbfExtractPreview{}, terr
 		}
@@ -148,14 +148,15 @@ func previewPsarcExtraction(paths []string, destRoot string) (common.VbfExtractP
 // extractPsarcSelection extrai a seleção para destRoot preservando a
 // estrutura interna de caminhos (ffx_data/…, ffx_ps2/…).
 func (s *MetadataService) extractPsarcSelection(paths []string, destRoot string) (result dto.BatchResult, retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("psarc.extract", loggingService.Fields{"kind": "binary", "format": "psarc"})
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
-	a := common.ActivePsarc()
+	a := env.ActivePsarc()
 	if a == nil {
 		return dto.BatchResult{}, fmt.Errorf("PSARC não está aberto")
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = vbfDefaultExtractRoot()
+		destRoot = vbfDefaultExtractRoot(env)
 	}
 	entries, err := expandPsarcSelection(a, paths)
 	if err != nil {
@@ -173,7 +174,7 @@ func (s *MetadataService) extractPsarcSelection(paths []string, destRoot string)
 	defer prog.End()
 
 	for _, e := range entries {
-		target, err := vbfExtractTarget(destRoot, e.Path, true)
+		target, err := vbfExtractTarget(env, destRoot, e.Path, true)
 		var data []byte
 		if err == nil {
 			data, err = a.ReadEntry(e.Index)
@@ -196,9 +197,10 @@ func (s *MetadataService) extractPsarcSelection(paths []string, destRoot string)
 // extractPsarcImagesSelection decodifica somente as texturas da seleção do
 // PSARC e grava DDS/PNG em destRoot/<caminho interno>.
 func (s *MetadataService) extractPsarcImagesSelection(paths []string, destRoot string) (result dto.BatchResult, retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("psarc.extract", loggingService.Fields{"kind": "images", "format": "dds+png"})
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
-	a := common.ActivePsarc()
+	a := env.ActivePsarc()
 	if a == nil {
 		return dto.BatchResult{}, fmt.Errorf("PSARC não está aberto")
 	}
@@ -218,7 +220,7 @@ func (s *MetadataService) extractPsarcImagesSelection(paths []string, destRoot s
 		return out, nil
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = common.ModsImagesRoot()
+		destRoot = env.ModsImagesRoot()
 	}
 	if err := common.EnsurePathExists(destRoot); err != nil {
 		return dto.BatchResult{}, fmt.Errorf("criando destino %s: %w", destRoot, err)
@@ -246,9 +248,9 @@ func (s *MetadataService) extractPsarcImagesSelection(paths []string, destRoot s
 		if err == nil {
 			stem := entry.Path[:len(entry.Path)-len(ddsphyre.Suffix)]
 			var ddsPath, pngPath string
-			ddsPath, err = writeVbfImageArtifact(destRoot, stem+".dds", dds)
+			ddsPath, err = writeVbfImageArtifact(env, destRoot, stem+".dds", dds)
 			if err == nil {
-				pngPath, err = writeVbfImageArtifact(destRoot, stem+".png", png)
+				pngPath, err = writeVbfImageArtifact(env, destRoot, stem+".png", png)
 				if err == nil {
 					uilog.File("Export", ddsPath, uilog.StatusOk, "extraído como dds")
 					uilog.File("Export", pngPath, uilog.StatusOk, "extraído como png")
@@ -271,7 +273,8 @@ func (s *MetadataService) extractPsarcImagesSelection(paths []string, destRoot s
 // leitura do GetEntry, então nada precisa ser decodificado do container aqui.
 // Texturas e arquivos fora do escopo são ignorados, como no .vbf.
 func (s *MetadataService) exportPsarcSelection(vbfPath, format string, paths []string, langs []string) ([]string, error) {
-	a := common.ActivePsarc()
+	env := s.env()
+	a := env.ActivePsarc()
 	if a == nil {
 		return nil, fmt.Errorf("PSARC não está aberto")
 	}

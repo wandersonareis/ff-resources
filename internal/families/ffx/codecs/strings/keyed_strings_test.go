@@ -4,8 +4,8 @@ import (
 	"bytes"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/profile/models"
 )
@@ -109,7 +109,7 @@ func TestNewKeyedString(t *testing.T) {
 	table := []byte("hello\x00world\x00")
 	seg := models.Segment{Offset: 0, Key: 1}
 
-	ks := NewKeyedString(testCharset, seg, table, common.GameVersionFFX)
+	ks := NewKeyedString(keyedTestEnv, testCharset, seg, table, common.GameVersionFFX)
 	if ks == nil {
 		t.Fatal("expected KeyedString, got nil")
 	}
@@ -126,14 +126,14 @@ func TestNewKeyedString(t *testing.T) {
 
 	// Test nil segment
 	nilSeg := models.Segment{Offset: 0, Key: 0}
-	ks = NewKeyedString(testCharset, nilSeg, table, common.GameVersionFFX)
+	ks = NewKeyedString(keyedTestEnv, testCharset, nilSeg, table, common.GameVersionFFX)
 	if ks != nil {
 		t.Error("expected nil for zero segment")
 	}
 
 	// Test PointerEmpty
 	emptySeg := models.Segment{Offset: 5, Key: 2}
-	ks = NewKeyedString(testCharset, emptySeg, table, common.GameVersionFFX)
+	ks = NewKeyedString(keyedTestEnv, testCharset, emptySeg, table, common.GameVersionFFX)
 	if ks == nil {
 		t.Fatal("expected KeyedString for empty segment")
 	}
@@ -147,7 +147,7 @@ func TestNewKeyedString(t *testing.T) {
 
 	// Test PointerOOB
 	oobSeg := models.Segment{Offset: 100, Key: 3}
-	ks = NewKeyedString(testCharset, oobSeg, table, common.GameVersionFFX)
+	ks = NewKeyedString(keyedTestEnv, testCharset, oobSeg, table, common.GameVersionFFX)
 	if ks == nil {
 		t.Fatal("expected KeyedString for OOB segment")
 	}
@@ -162,7 +162,7 @@ func TestKeyedString_SetGet(t *testing.T) {
 	table := []byte("hello\x00world\x00")
 	seg := models.Segment{Offset: 0, Key: 1}
 
-	ks := NewKeyedString(testCharset, seg, table, common.GameVersionFFX)
+	ks := NewKeyedString(keyedTestEnv, testCharset, seg, table, common.GameVersionFFX)
 	concrete := ks.(*KeyedString)
 
 	// Test SetString
@@ -200,7 +200,7 @@ func TestKeyedString_GetHeaderBytes(t *testing.T) {
 	table := []byte("hello\x00world\x00")
 	seg := models.Segment{Offset: 0x1234, Key: 0x5678}
 
-	ks := NewKeyedString(testCharset, seg, table, common.GameVersionFFX)
+	ks := NewKeyedString(keyedTestEnv, testCharset, seg, table, common.GameVersionFFX)
 	concrete := ks.(*KeyedString)
 
 	var buf bytes.Buffer
@@ -238,7 +238,7 @@ func TestRebuildKeyedStrings_SingleString(t *testing.T) {
 	seedTestCharset()
 	table := []byte("hello\x00world\x00")
 	seg := models.Segment{Offset: 0, Key: 1}
-	ks := NewKeyedString(testCharset, seg, table, common.GameVersionFFX)
+	ks := NewKeyedString(keyedTestEnv, testCharset, seg, table, common.GameVersionFFX)
 
 	result := RebuildKeyedStrings([]datastore.IGlobalKeyedString{ks}, testCharset, common.GameVersionFFX, table)
 	if len(result) == 0 {
@@ -255,8 +255,8 @@ func TestRebuildKeyedStrings_Dedup(t *testing.T) {
 	seg1 := models.Segment{Offset: 0, Key: 1}
 	seg2 := models.Segment{Offset: 6, Key: 2}
 
-	ks1 := NewKeyedString(testCharset, seg1, table, common.GameVersionFFX)
-	ks2 := NewKeyedString(testCharset, seg2, table, common.GameVersionFFX)
+	ks1 := NewKeyedString(keyedTestEnv, testCharset, seg1, table, common.GameVersionFFX)
+	ks2 := NewKeyedString(keyedTestEnv, testCharset, seg2, table, common.GameVersionFFX)
 
 	// Edit both to same value - need concrete type
 	ks1.(*KeyedString).SetString("same", testCharset)
@@ -272,7 +272,7 @@ func TestUsableStringTableBase(t *testing.T) {
 	seedTestCharset()
 	table := []byte("hello\x00world\x00")
 	seg := models.Segment{Offset: 0, Key: 1}
-	ks := NewKeyedString(testCharset, seg, table, common.GameVersionFFX)
+	ks := NewKeyedString(keyedTestEnv, testCharset, seg, table, common.GameVersionFFX)
 
 	// Valid base
 	base := UsableStringTableBase([]datastore.IGlobalKeyedString{ks}, table)
@@ -309,12 +309,12 @@ func TestRebuildKeyedStrings_MidOOB(t *testing.T) {
 
 	// MID ref - points inside "hello"
 	midSeg := models.Segment{Offset: 2, Key: 1}
-	midKS := NewKeyedString(testCharset, midSeg, table, common.GameVersionFFX)
+	midKS := NewKeyedString(keyedTestEnv, testCharset, midSeg, table, common.GameVersionFFX)
 	midKS.(*KeyedString).SetString("edited", testCharset)
 
 	// OOB ref
 	oobSeg := models.Segment{Offset: 100, Key: 2}
-	oobKS := NewKeyedString(testCharset, oobSeg, table, common.GameVersionFFX)
+	oobKS := NewKeyedString(keyedTestEnv, testCharset, oobSeg, table, common.GameVersionFFX)
 	oobKS.(*KeyedString).SetString("oob_text", testCharset)
 
 	result := RebuildKeyedStrings([]datastore.IGlobalKeyedString{midKS, oobKS}, testCharset, common.GameVersionFFX, table)
@@ -328,19 +328,19 @@ func TestReportKeyedStrings(t *testing.T) {
 	table := []byte("hello\x00world\x00")
 
 	okSeg := models.Segment{Offset: 0, Key: 1}
-	okKS := NewKeyedString(testCharset, okSeg, table, common.GameVersionFFX)
+	okKS := NewKeyedString(keyedTestEnv, testCharset, okSeg, table, common.GameVersionFFX)
 
 	emptySeg := models.Segment{Offset: 5, Key: 2}
-	emptyKS := NewKeyedString(testCharset, emptySeg, table, common.GameVersionFFX)
+	emptyKS := NewKeyedString(keyedTestEnv, testCharset, emptySeg, table, common.GameVersionFFX)
 
 	midSeg := models.Segment{Offset: 2, Key: 3}
-	midKS := NewKeyedString(testCharset, midSeg, table, common.GameVersionFFX)
+	midKS := NewKeyedString(keyedTestEnv, testCharset, midSeg, table, common.GameVersionFFX)
 
 	oobSeg := models.Segment{Offset: 100, Key: 4}
-	oobKS := NewKeyedString(testCharset, oobSeg, table, common.GameVersionFFX)
+	oobKS := NewKeyedString(keyedTestEnv, testCharset, oobSeg, table, common.GameVersionFFX)
 
 	// For PointerCreated, we need a ref created in memory (not from table)
-	createdKS := NewKeyedString(testCharset, models.Segment{Offset: 0, Key: 5}, []byte{0}, common.GameVersionFFX)
+	createdKS := NewKeyedString(keyedTestEnv, testCharset, models.Segment{Offset: 0, Key: 5}, []byte{0}, common.GameVersionFFX)
 	createdKS.(*KeyedString).SetString("created", testCharset)
 	// Manually set status to PointerCreated (refs created in memory)
 	createdKS.(*KeyedString).Status = PointerCreated

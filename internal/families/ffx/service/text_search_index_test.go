@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // buildTestIndex monta um índice sintético com `files` arquivos, cada um com
@@ -22,11 +24,7 @@ func buildTestIndex(files int) textSearchIndex {
 }
 
 func TestSearchCountsTotalsAndTruncatesPayload(t *testing.T) {
-	previous := MaxSearchFiles
-	MaxSearchFiles = 3
-	defer func() { MaxSearchFiles = previous }()
-
-	response := buildTestIndex(10).search("match")
+	response := buildTestIndex(10).search("match", 3)
 
 	if response.TotalFiles != 10 {
 		t.Fatalf("TotalFiles = %d, want 10 (os totais cobrem a base inteira)", response.TotalFiles)
@@ -50,7 +48,7 @@ func TestSearchCountsTotalsAndTruncatesPayload(t *testing.T) {
 }
 
 func TestSearchEmptyQueryReturnsNothing(t *testing.T) {
-	response := buildTestIndex(2).search("   ")
+	response := buildTestIndex(2).search("   ", 100)
 	if response.Results != nil || response.TotalFiles != 0 || response.Truncated {
 		t.Fatalf("consulta vazia deveria devolver resposta vazia: %+v", response)
 	}
@@ -64,7 +62,7 @@ func TestSearchSnippetCutsAroundMatchWithEllipsis(t *testing.T) {
 		rows: []indexedTextRow{newIndexedTextRow(1, "n", long, "")},
 	}}}
 
-	match := index.search("needle").Results[0].Rows[0]
+	match := index.search("needle", 100).Results[0].Rows[0]
 
 	if !strings.EqualFold(match.SnippetHit, "needle") {
 		t.Fatalf("SnippetHit = %q, want a ocorrência", match.SnippetHit)
@@ -88,7 +86,7 @@ func TestSearchSnippetKeepsWholeShortRow(t *testing.T) {
 		rows: []indexedTextRow{newIndexedTextRow(2, "", "Sword +5", "Espada curta +5")},
 	}}}
 
-	response := index.search("espada")
+	response := index.search("espada", 100)
 	match := response.Results[0].Rows[0]
 	if !match.Mods || match.Data {
 		t.Fatalf("flags erradas: %+v", match)
@@ -108,7 +106,7 @@ func TestSearchSnippetSlicesRunesOnBoundaries(t *testing.T) {
 		rows: []indexedTextRow{newIndexedTextRow(0, "", text, "")},
 	}}}
 
-	for _, match := range index.search("palavra").Results[0].Rows {
+	for _, match := range index.search("palavra", 100).Results[0].Rows {
 		joined := match.SnippetBefore + match.SnippetHit + match.SnippetAfter
 		if !utf8.ValidString(joined) {
 			t.Fatalf("snippet com rune partido no meio: %q", joined)
@@ -127,14 +125,14 @@ func TestSearchIgnoresAccentsBothWays(t *testing.T) {
 	}}}
 
 	for _, query := range []string{"dificil", "difícil", "coracao", "coração", "CORACAO"} {
-		response := index.search(query)
+		response := index.search(query, 100)
 		if response.TotalRows == 0 {
 			t.Fatalf("consulta %q deveria casar (dobra de acentos)", query)
 		}
 	}
 
 	// O hit preserva a caixa e os acentos ORIGINAIS do arquivo.
-	match := index.search("coracao").Results[0].Rows[0]
+	match := index.search("coracao", 100).Results[0].Rows[0]
 	if match.SnippetHit != "coração" {
 		t.Fatalf("SnippetHit = %q, want %q (acento original)", match.SnippetHit, "coração")
 	}
@@ -153,7 +151,7 @@ func TestSearchSnippetMapsFoldedHitBackToOriginalRunes(t *testing.T) {
 		rows: []indexedTextRow{newIndexedTextRow(0, "", text, "")},
 	}}}
 
-	match := index.search("dificil").Results[0].Rows[0]
+	match := index.search("dificil", 100).Results[0].Rows[0]
 	if match.SnippetHit != "difícil" {
 		t.Fatalf("SnippetHit = %q, want %q", match.SnippetHit, "difícil")
 	}
@@ -169,24 +167,21 @@ func TestFoldSearchTextStripsDiacriticsKeepsBase(t *testing.T) {
 }
 
 func TestIndexFreshThrottleReusesVerdict(t *testing.T) {
-	previous := TextSearchFreshCheckInterval
-	TextSearchFreshCheckInterval = time.Hour
-	defer func() { TextSearchFreshCheckInterval = previous }()
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, true)
 
 	// Base vazia → veredito "frescor" true, cacheado pela hora do intervalo.
 	slot := &textSearchIndexSlot{index: textSearchIndex{stamps: map[string]indexedSourceStamps{}}}
-	if !slot.indexFresh() {
-		t.Fatal("índice sem stamps é sempre fresco — sanity")
+	if !slot.indexFresh(env, time.Hour) {
+		t.Fatal("índice sem stamps é sempre fresco - sanity")
 	}
 	// A base fica velha (um arquivo indexado sumiu do disco), mas DENTRO do
-	// intervalo a consulta reaproveita o veredito cacheado — sem novo stat.
+	// intervalo a consulta reaproveita o veredito cacheado - sem novo stat.
 	slot.index.stamps["sumiu.bin"] = indexedSourceStamps{hasData: true}
-	if !slot.indexFresh() {
+	if !slot.indexFresh(env, time.Hour) {
 		t.Fatal("veredito cacheado valia true dentro do intervalo")
 	}
 	// Com o intervalo zerado a revalidação roda de novo e vê a mudança.
-	TextSearchFreshCheckInterval = 0
-	if slot.indexFresh() {
+	if slot.indexFresh(env, 0) {
 		t.Fatal("revalidação deveria ver o stamp ausente e marcar o índice velho")
 	}
 }

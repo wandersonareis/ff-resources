@@ -13,16 +13,14 @@ import (
 )
 
 // Árvore de teste com dois grupos: a/b cópias idênticas e c imagem outra.
-func dupTreeFixture(t *testing.T) (root, idA, idB, idC string) {
+func dupTreeFixture(t *testing.T) (env *common.Env, root, idA, idB, idC string) {
 	t.Helper()
 	sampleA, sampleC := realSampleWithPayload(t)
 
 	root = tempdir.TempDir(t)
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = root
+	env = newSvcTestEnv(root, common.PlatformSteam, common.GameVersionFFX, true)
 	t.Cleanup(func() {
-		common.GameFilesRoot = prev
-		ddsphyre.InvalidateIndexes()
+		ddsphyre.InvalidateIndexes(env)
 	})
 
 	idA = "gamedata/ps3data/zzz_dup/a" // 1º alfabético do grupo: representante
@@ -32,7 +30,7 @@ func dupTreeFixture(t *testing.T) (root, idA, idB, idC string) {
 	writePhyre(t, root, idA, sampleA)
 	writePhyre(t, root, idB, append([]byte(nil), sampleA...))
 	writePhyre(t, root, idC, sampleC)
-	return root, idA, idB, idC
+	return env, root, idA, idB, idC
 }
 
 func entryIDs(entries []EntrySummary) []string {
@@ -47,9 +45,9 @@ func entryIDs(entries []EntrySummary) []string {
 // (1º alfabético do grupo). As cópias continuam acessíveis — a lista
 // "Repetidas" do painel é quem as exibe e as serve pelo id direto.
 func TestListEntriesHidesDuplicateCopies(t *testing.T) {
-	_, idA, idB, idC := dupTreeFixture(t)
+	env, _, idA, idB, idC := dupTreeFixture(t)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	entries, err := svc.ListEntries(KindImages, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("ListEntries: %v", err)
@@ -80,9 +78,9 @@ func TestListEntriesHidesDuplicateCopies(t *testing.T) {
 // "Abrir até o arquivo" precisa apontar para o arquivo que está VALENDO:
 // mods/ quando existe (é o que o jogo carrega), data/ como queda.
 func TestRevealTargetPathPrefersMods(t *testing.T) {
-	root, idA, _, idC := dupTreeFixture(t)
+	env, root, idA, _, idC := dupTreeFixture(t)
 
-	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idA))
+	modsPath := filepath.Join(env.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idA))
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
 	}
@@ -90,9 +88,9 @@ func TestRevealTargetPathPrefersMods(t *testing.T) {
 		t.Fatalf("gravando mods/: %v", err)
 	}
 
-	got, err := revealTargetPath(KindImages, idA, common.GameVersionFFX)
+	got, err := revealTargetPath(env, KindImages, idA, common.GameVersionFFX)
 	if err != nil {
-		t.Fatalf("revealTargetPath(mods): %v", err)
+		t.Fatalf("revealTargetPath(env, mods): %v", err)
 	}
 	if want := filepath.Clean(modsPath); filepath.Clean(got) != want {
 		t.Errorf("revelou %s, esperado o overlay %s", got, want)
@@ -100,9 +98,9 @@ func TestRevealTargetPathPrefersMods(t *testing.T) {
 
 	// Sem overlay: o pristine de data/.
 	dataPath := filepath.Join(root, ddsphyre.RelPath(common.GameVersionFFX, idC))
-	gotC, err := revealTargetPath(KindImages, idC, common.GameVersionFFX)
+	gotC, err := revealTargetPath(env, KindImages, idC, common.GameVersionFFX)
 	if err != nil {
-		t.Fatalf("revealTargetPath(data): %v", err)
+		t.Fatalf("revealTargetPath(env, data): %v", err)
 	}
 	if want := filepath.Clean(dataPath); filepath.Clean(gotC) != want {
 		t.Errorf("revelou %s, esperado o pristine %s", gotC, want)
@@ -110,7 +108,7 @@ func TestRevealTargetPathPrefersMods(t *testing.T) {
 
 	// Arquivo inexistente: erro claro — abrir pasta sem o item seria
 	// enganoso (o Explorer ainda abriria, mas sem seleção alguma).
-	if _, err := revealTargetPath(KindImages, "gamedata/ps3data/zzz_dup/naoexiste",
+	if _, err := revealTargetPath(env, KindImages, "gamedata/ps3data/zzz_dup/naoexiste",
 		common.GameVersionFFX); err == nil {
 		t.Error("revelou arquivo inexistente sem erro")
 	}
@@ -128,14 +126,10 @@ func TestListEntriesOnRealTreeKeepsOnlyRepresentatives(t *testing.T) {
 	if err != nil {
 		t.Fatalf("abs: %v", err)
 	}
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = abs
-	t.Cleanup(func() {
-		common.GameFilesRoot = prev
-		ddsphyre.InvalidateIndexes()
-	})
+	env := newSvcTestEnv(abs, common.PlatformSteam, common.GameVersionFFX, false)
+	t.Cleanup(func() { ddsphyre.InvalidateIndexes(env) })
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	entries, err := svc.ListEntries(KindImages, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("ListEntries: %v", err)
@@ -148,11 +142,11 @@ func TestListEntriesOnRealTreeKeepsOnlyRepresentatives(t *testing.T) {
 		visible[e.ID] = true
 	}
 
-	ids, _, _, err := ddsphyre.Scan(common.GameVersionFFX)
+	ids, _, _, err := ddsphyre.Scan(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
-	ix, err := ddsphyre.IndexFor(common.GameVersionFFX)
+	ix, err := ddsphyre.IndexFor(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("IndexFor: %v", err)
 	}
@@ -194,8 +188,8 @@ func TestListEntriesOnRealTreeKeepsOnlyRepresentatives(t *testing.T) {
 
 // Extração em lote cobre as cópias escolhidas e recusa alvo de outro grupo.
 func TestExtractImageGroupCoversChosenCopies(t *testing.T) {
-	_, idA, idB, idC := dupTreeFixture(t)
-	svc := NewMetadataService(nil)
+	env, _, idA, idB, idC := dupTreeFixture(t)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	res, err := svc.ExtractImageGroup(KindImages, idA, []string{idB}, common.GameVersionFFX)
 	if err != nil {
@@ -205,7 +199,7 @@ func TestExtractImageGroupCoversChosenCopies(t *testing.T) {
 		t.Fatalf("resultado = %+v, esperado 2 concluídas e 0 falhas", res)
 	}
 	for _, id := range []string{idA, idB} {
-		ddsPath, pngPath := ddsphyre.ExportPaths(common.GameVersionFFX, id)
+		ddsPath, pngPath := ddsphyre.ExportPaths(env, common.GameVersionFFX, id)
 		for _, p := range []string{ddsPath, pngPath} {
 			if _, err := os.Stat(p); err != nil {
 				t.Errorf("artefato de %s ausente: %v", id, err)
@@ -229,15 +223,15 @@ func TestExtractImageGroupCoversChosenCopies(t *testing.T) {
 	} else if !strings.Contains(err.Error(), "não é cópia idêntica") {
 		t.Errorf("erro sem o motivo: %v", err)
 	}
-	ddsC, _ := ddsphyre.ExportPaths(common.GameVersionFFX, idC)
+	ddsC, _ := ddsphyre.ExportPaths(env, common.GameVersionFFX, idC)
 	if _, err := os.Stat(ddsC); !os.IsNotExist(err) {
 		t.Errorf("alvo recusado foi extraído (%s)", ddsC)
 	}
 }
 
 func TestExtractImageSelectionOnlyExtractsSelectedIDs(t *testing.T) {
-	_, idA, idB, idC := dupTreeFixture(t)
-	res, err := NewMetadataService(nil).ExtractImageSelection(KindImages, []string{idA, idC}, common.GameVersionFFX)
+	env, _, idA, idB, idC := dupTreeFixture(t)
+	res, err := NewMetadataServiceForEnv(env, nil).ExtractImageSelection(KindImages, []string{idA, idC}, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("ExtractImageSelection: %v", err)
 	}
@@ -245,22 +239,22 @@ func TestExtractImageSelectionOnlyExtractsSelectedIDs(t *testing.T) {
 		t.Fatalf("resultado = %+v, esperado apenas os 2 ids selecionados", res)
 	}
 	for _, id := range []string{idA, idC} {
-		ddsPath, pngPath := ddsphyre.ExportPaths(common.GameVersionFFX, id)
+		ddsPath, pngPath := ddsphyre.ExportPaths(env, common.GameVersionFFX, id)
 		for _, path := range []string{ddsPath, pngPath} {
 			if _, err := os.Stat(path); err != nil {
 				t.Errorf("artefato selecionado ausente %s: %v", path, err)
 			}
 		}
 	}
-	copyDDS, _ := ddsphyre.ExportPaths(common.GameVersionFFX, idB)
+	copyDDS, _ := ddsphyre.ExportPaths(env, common.GameVersionFFX, idB)
 	if _, err := os.Stat(copyDDS); !os.IsNotExist(err) {
 		t.Errorf("cópia não selecionada foi extraída: %s", copyDDS)
 	}
 }
 
 func TestDeleteImageSelectionAppliesCopyOptionToEverySelectedID(t *testing.T) {
-	_, idA, idB, idC := dupTreeFixture(t)
-	svc := NewMetadataService(nil)
+	env, _, idA, idB, idC := dupTreeFixture(t)
+	svc := NewMetadataServiceForEnv(env, nil)
 	copies, err := svc.ImageSelectionCopies(KindImages, []string{idA}, common.GameVersionFFX)
 	if err != nil || !reflect.DeepEqual(copies, []string{idB}) {
 		t.Fatalf("cópias do lote = %v, err=%v; esperado apenas %s", copies, err, idB)
@@ -276,10 +270,10 @@ func TestDeleteImageSelectionAppliesCopyOptionToEverySelectedID(t *testing.T) {
 	if res.Total != 1 || len(res.Done) != 1 || len(res.Failed) != 0 {
 		t.Fatalf("resultado sem cópias = %+v", res)
 	}
-	if inData, inMods := ddsphyre.Exists(common.GameVersionFFX, idA); !inData || inMods {
+	if inData, inMods := ddsphyre.Exists(env, common.GameVersionFFX, idA); !inData || inMods {
 		t.Errorf("DeleteMods não preservou apenas o original: data=%v mods=%v", inData, inMods)
 	}
-	if inData, inMods := ddsphyre.Exists(common.GameVersionFFX, idB); !inData || inMods {
+	if inData, inMods := ddsphyre.Exists(env, common.GameVersionFFX, idB); !inData || inMods {
 		t.Errorf("cópia não selecionada foi alterada: data=%v mods=%v", inData, inMods)
 	}
 
@@ -293,11 +287,11 @@ func TestDeleteImageSelectionAppliesCopyOptionToEverySelectedID(t *testing.T) {
 		t.Fatalf("resultado com cópias = %+v, esperado 2 ids únicos", res)
 	}
 	for _, id := range []string{idA, idB} {
-		if inData, inMods := ddsphyre.Exists(common.GameVersionFFX, id); inData || inMods {
+		if inData, inMods := ddsphyre.Exists(env, common.GameVersionFFX, id); inData || inMods {
 			t.Errorf("%s permaneceu após delete both: data=%v mods=%v", id, inData, inMods)
 		}
 	}
-	if inData, inMods := ddsphyre.Exists(common.GameVersionFFX, idC); !inData || inMods {
+	if inData, inMods := ddsphyre.Exists(env, common.GameVersionFFX, idC); !inData || inMods {
 		t.Errorf("arquivo não selecionado foi alterado: data=%v mods=%v", inData, inMods)
 	}
 }
@@ -305,11 +299,11 @@ func TestDeleteImageSelectionAppliesCopyOptionToEverySelectedID(t *testing.T) {
 // Replicar leva a IMAGEM ABERTA para as cópias em mods/, sem tocar na
 // origem e sem diálogo de arquivo.
 func TestReplicateImageCopiesOpenedTexture(t *testing.T) {
-	root, idA, idB, idC := dupTreeFixture(t)
-	svc := NewMetadataService(nil)
+	env, root, idA, idB, idC := dupTreeFixture(t)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// Origem importada (mods/ tem o container): é ela que deve ser lida.
-	srcMods := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idA))
+	srcMods := filepath.Join(env.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idA))
 	if err := common.EnsurePathExists(srcMods); err != nil {
 		t.Fatalf("criando mods/ da origem: %v", err)
 	}
@@ -330,7 +324,7 @@ func TestReplicateImageCopiesOpenedTexture(t *testing.T) {
 	}
 
 	// A cópia recebeu o arquivo e passou a contar como importada…
-	copiedMods := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idB))
+	copiedMods := filepath.Join(env.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, idB))
 	if _, err := os.Stat(copiedMods); err != nil {
 		t.Fatalf("cópia não recebeu o arquivo em mods/: %v", err)
 	}
@@ -362,14 +356,14 @@ func TestReplicateImageCopiesOpenedTexture(t *testing.T) {
 // Deletar respeita o escopo pedido e nunca é cascata implícita: as cópias
 // entram só quando o diálogo as marcou.
 func TestDeleteImagesRespectsScopeAndConfirmedCopies(t *testing.T) {
-	root, idA, idB, idC := dupTreeFixture(t)
-	svc := NewMetadataService(nil)
+	env, root, idA, idB, idC := dupTreeFixture(t)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	dataPathOf := func(id string) string {
 		return filepath.Join(root, ddsphyre.RelPath(common.GameVersionFFX, id))
 	}
 	modsPathOf := func(id string) string {
-		return filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, id))
+		return filepath.Join(env.ModsDirFor(), ddsphyre.RelPath(common.GameVersionFFX, id))
 	}
 	exists := func(path string) bool {
 		_, err := os.Stat(path)

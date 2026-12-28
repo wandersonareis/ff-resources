@@ -14,7 +14,7 @@ import (
 // .dds.phyre real qualquer; sem nenhum, o teste aborta (skip).
 func samplePhyreApontado(t *testing.T) string {
 	t.Helper()
-	root := useFFXRoot(t)
+	root := ffxRoot(t)
 	found := ""
 	_ = filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

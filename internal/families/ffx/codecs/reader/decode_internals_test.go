@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/codecs/components"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/reader"
@@ -31,9 +30,9 @@ import (
 // Os testes simples (charset sintético, um guard por caso) ficam em
 // backend/core/converter/string_bytes_test.go.
 
-// setupGameInternals inicializa charsets + macrodic a partir de testData e
-// restaura o estado global no fim (o suite Ginkgo do pacote faz o mesmo).
-func setupGameInternals(t *testing.T) {
+// setupGameInternals inicializa charsets + macrodic a partir de testData num
+// Env novo e devolve o contexto da operação.
+func setupGameInternals(t *testing.T) *common.Env {
 	t.Helper()
 
 	// A árvore do FFX já vem resolvida (sem o wrapper "FFX/binary") pelo
@@ -44,25 +43,19 @@ func setupGameInternals(t *testing.T) {
 		t.Skip("fixtures do FFX indisponíveis (nenhuma árvore de jogo encontrada)")
 	}
 
-	prevRoot := common.GameFilesRoot
-	prevDisableMods := common.DisableMods
-	prevKeyItems := datastore.KeyItems
-
-	common.SetGameFilesRoot(gameRoot)
-	common.DisableMods = true
-	datastore.KeyItems = components.NewEmptyList[datastore.IGlobalLocalizedTextObject]()
-
+	env := common.NewEnv(common.EnvConfig{
+		Root:     gameRoot,
+		Platform: common.PlatformSteam,
+		Version:  common.GameVersionFFX,
+	})
 	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevDisableMods
-		datastore.KeyItems = prevKeyItems
 		ffxencoding.ClearAllCharMaps()
-		datastore.Instance.ClearAllMacros()
 	})
 
-	if err := reader.InitializeInternals(common.GameVersionFFX); err != nil {
+	if err := reader.InitializeInternals(env, common.GameVersionFFX); err != nil {
 		t.Fatalf("InitializeInternals: %v", err)
 	}
+	return env
 }
 
 // TestGameEncodingUsUsesTildeNotTrema fixa a regra da fonte us: os slots que
@@ -71,7 +64,7 @@ func setupGameInternals(t *testing.T) {
 // (sp/fr/de/it) mantém o trema do font original — os mesmos bytes decodificam
 // diferente por charset.
 func TestGameEncodingUsUsesTildeNotTrema(t *testing.T) {
-	setupGameInternals(t)
+	env := setupGameInternals(t)
 
 	us := ffxencoding.GetByteToCharMap(common.GameVersionFFX, "us")
 	def := ffxencoding.GetByteToCharMap(common.GameVersionFFX, "default")
@@ -103,14 +96,14 @@ func TestGameEncodingUsUsesTildeNotTrema(t *testing.T) {
 
 	// Mesmos bytes, charsets diferentes: us → til, default/de → trema.
 	raw := []byte{0xA6, 0xBD, 0xB4, 0xCB}
-	if got, want := converter.BytesToString(raw, "us", common.GameVersionFFX), "ÃãÕõ"; got != want {
+	if got, want := converter.BytesToString(env, raw, "us", common.GameVersionFFX), "ÃãÕõ"; got != want {
 		t.Fatalf("decode us: got %q, want %q", got, want)
 	}
-	if got, want := converter.BytesToString(raw, "default", common.GameVersionFFX), "ÄäÖö"; got != want {
+	if got, want := converter.BytesToString(env, raw, "default", common.GameVersionFFX), "ÄäÖö"; got != want {
 		t.Fatalf("decode default: got %q, want %q", got, want)
 	}
 	// "de" é resolvido para o bucket default (preserva o trema do font).
-	if got, want := converter.BytesToString(raw, "de", common.GameVersionFFX), "ÄäÖö"; got != want {
+	if got, want := converter.BytesToString(env, raw, "de", common.GameVersionFFX), "ÄäÖö"; got != want {
 		t.Fatalf("decode de: got %q, want %q", got, want)
 	}
 
@@ -135,7 +128,7 @@ func TestGameEncodingUsUsesTildeNotTrema(t *testing.T) {
 // TestGameEncodingRoundTripWithRealTables usa os slots reais para conferir que
 // textos comuns (acentos + tags) sobrevivem ao par encode/decode.
 func TestGameEncodingRoundTripWithRealTables(t *testing.T) {
-	setupGameInternals(t)
+	env := setupGameInternals(t)
 
 	cases := []struct {
 		name    string
@@ -161,7 +154,7 @@ func TestGameEncodingRoundTripWithRealTables(t *testing.T) {
 			if err != nil {
 				t.Fatalf("encode: %v", err)
 			}
-			if got := converter.BytesToString(encoded, tc.charset, common.GameVersionFFX); got != tc.text {
+			if got := converter.BytesToString(env, encoded, tc.charset, common.GameVersionFFX); got != tc.text {
 				t.Fatalf("round-trip: got %q, want %q (bytes % X)", got, tc.text, encoded)
 			}
 		})
@@ -173,13 +166,13 @@ func TestGameEncodingRoundTripWithRealTables(t *testing.T) {
 // e s06:l29 = 0x629 na tabela us do testData. O caso de AUSÊNCIA não depende
 // do conteúdo do fixture: procura um índice inexistente no datastore.
 func TestGameEncodingMacrodic(t *testing.T) {
-	setupGameInternals(t)
+	env := setupGameInternals(t)
 
-	if count := datastore.GetMacros(common.GameVersionFFX).Count(); count == 0 {
+	if count := datastore.StoreFor(env).GetMacros(common.GameVersionFFX).Count(); count == 0 {
 		t.Fatal("macros não publicados pelo InitializeInternals")
 	}
 
-	absentRaw, absentWant := findAbsentMacro(t)
+	absentRaw, absentWant := findAbsentMacro(t, env)
 	cases := []struct {
 		name    string
 		raw     []byte
@@ -195,7 +188,7 @@ func TestGameEncodingMacrodic(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := converter.BytesToString(tc.raw, tc.charset, common.GameVersionFFX); got != tc.want {
+			if got := converter.BytesToString(env, tc.raw, tc.charset, common.GameVersionFFX); got != tc.want {
 				t.Fatalf("decode % X [%s]: got %q, want %q", tc.raw, tc.charset, got, tc.want)
 			}
 		})
@@ -210,7 +203,7 @@ func TestGameEncodingMacrodic(t *testing.T) {
 	if want := []byte{0x19, 0x70}; !bytes.Equal(encoded, want) {
 		t.Fatalf("encode MCR = % X, want % X", encoded, want)
 	}
-	if got := converter.BytesToString(encoded, "us", common.GameVersionFFX); got != `{MCR:s06:l40:"Sin"}` {
+	if got := converter.BytesToString(env, encoded, "us", common.GameVersionFFX); got != `{MCR:s06:l40:"Sin"}` {
 		t.Fatalf("round-trip MCR: got %q", got)
 	}
 }
@@ -221,11 +214,11 @@ func TestGameEncodingMacrodic(t *testing.T) {
 // 0x00..0xCF). Devolve os bytes crus do MCR (seção+0x13, linha+0x30) e o
 // token esperado com <Missing> — o marcador de ausência não pode depender do
 // conteúdo de um fixture específico.
-func findAbsentMacro(t *testing.T) (raw []byte, want string) {
+func findAbsentMacro(t *testing.T, env *common.Env) (raw []byte, want string) {
 	t.Helper()
 	for sec := uint(1); sec <= 0x0F; sec++ {
 		for line := uint(0); line <= 0xCF; line++ {
-			if _, ok := datastore.GetMacro(common.GameVersionFFX, int(sec*0x100+line)); ok {
+			if _, ok := datastore.StoreFor(env).GetMacro(common.GameVersionFFX, int(sec*0x100+line)); ok {
 				continue
 			}
 			return []byte{byte(0x13 + sec), byte(0x30 + line)},
@@ -246,7 +239,7 @@ func TestDecodeExtractedStringsCorpus(t *testing.T) {
 	if testing.Short() {
 		t.Skip("corpus de .strings pulado em -short")
 	}
-	setupGameInternals(t)
+	env := setupGameInternals(t)
 
 	repoRoot := fixtures.RepoRoot()
 	dir := filepath.Join(repoRoot, "build", "bin", "data", "mods", "edits", "all")
@@ -297,7 +290,7 @@ func TestDecodeExtractedStringsCorpus(t *testing.T) {
 						}
 						continue
 					}
-					got := converter.BytesToString(encoded, charset, common.GameVersionFFX)
+					got := converter.BytesToString(env, encoded, charset, common.GameVersionFFX)
 					if normalizeMacros(got) != normalizeMacros(text) {
 						mismatch++
 						if len(samples) < maxSamples {
@@ -335,7 +328,7 @@ func TestOriginalsExtractImportExtractRoundTrip(t *testing.T) {
 	if testing.Short() {
 		t.Skip("corpus de .strings pulado em -short")
 	}
-	setupGameInternals(t)
+	env := setupGameInternals(t)
 
 	repoRoot := fixtures.RepoRoot()
 	dir := filepath.Join(repoRoot, "build", "bin", "data", "mods", "edits")
@@ -413,7 +406,7 @@ func TestOriginalsExtractImportExtractRoundTrip(t *testing.T) {
 						noteMis("%s %s[%d] %s encode: %v", base, entry.Metadata.ID, row.Index, lang, err)
 						continue
 					}
-					got := converter.BytesToString(encoded, charset, common.GameVersionFFX)
+					got := converter.BytesToString(env, encoded, charset, common.GameVersionFFX)
 					// O re-decode re-apênde o payload do MCR (dicionário do
 					// datastore do teste); tira dos dois lados antes de comparar.
 					if mcrToken.ReplaceAllString(got, "{MCR:s${1}:l${2}}") != text {

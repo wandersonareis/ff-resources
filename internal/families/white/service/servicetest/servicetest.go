@@ -17,6 +17,7 @@ import (
 
 	"ffresources/internal/families/white/profile/appconfig"
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 )
 
 // repoRoot é a raiz do monorepo: sobe a partir do diretório do pacote até
@@ -55,7 +56,7 @@ const testPlatform = "win32"
 // container, os testes dependentes pulam como sempre. O pacote filelist não
 // pode ser importado daqui (os testes dele importam servicetest — ciclo),
 // por isso o hook em vez de chamada direta.
-var PopulatePartsHook func() error
+var PopulatePartsHook func(*common.Env) error
 
 // Main é o TestMain dos pacotes de domínio.
 //
@@ -76,7 +77,7 @@ func Main(m *testing.M) {
 		_ = os.Setenv(appconfig.EnvPath, cfgPath)
 	}
 	if PopulatePartsHook != nil {
-		if err := PopulatePartsHook(); err != nil {
+		if err := PopulatePartsHook(config.LoadEnv()); err != nil {
 			fmt.Fprintf(os.Stderr, "servicetest: populate da árvore de teste incompleto (seguindo sem): %v\n", err)
 		}
 	}
@@ -216,7 +217,7 @@ func TestGameRoot(t *testing.T, part string) string {
 // helper existir em vez de cada teste repetir o Join com DataSubdir.
 func PlatformDataRoot(t *testing.T) string {
 	t.Helper()
-	dir := filepath.Join(TempDir(t), common.DataSubdir(common.CurrentPlatform()))
+	dir := filepath.Join(TempDir(t), common.DataSubdir(config.LoadEnv().Platform()))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatalf("criando raiz da plataforma: %v", err)
 	}
@@ -274,7 +275,7 @@ func SetupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 	modsRoot = filepath.Join(base, "mods")
 	dataRoot := filepath.Join(base, "data")
 	// mods e data levam a subpasta da plataforma (layout data/<plataforma>).
-	sub := common.DataSubdir(common.CurrentPlatform())
+	sub := common.DataSubdir(config.LoadEnv().Platform())
 	for _, dir := range []string{
 		filepath.Join(gameRoot, "white_data", "sys"),
 		filepath.Join(gameRoot, "white_data", "zone"),

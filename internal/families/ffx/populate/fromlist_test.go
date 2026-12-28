@@ -37,7 +37,7 @@ func TestPopulateListMultiContainerVBF(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "FFX2_Data.vbf"), buildVBF(t, map[string][]byte{relFFX2: dataFFX2}))
 
 	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := PopulateList(common.PlatformSteam, dest, ListOptions{
+	res, err := PopulateList(testEnv(common.PlatformSteam), common.PlatformSteam, dest, ListOptions{
 		Roots:   []string{dir},
 		Entries: []ListEntry{entryOf(relFFX, dataFFX), entryOf(relFFX2, dataFFX2)},
 	})
@@ -67,7 +67,7 @@ func TestPopulateListStripCommonDataNSW(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "Common_Data.vbf"), buildVBF(t, map[string][]byte{"common_data/" + rel: data}))
 
 	dest := filepath.Join(t.TempDir(), "nsw")
-	res, err := PopulateList(common.PlatformNSW, dest, ListOptions{
+	res, err := PopulateList(testEnv(common.PlatformNSW), common.PlatformNSW, dest, ListOptions{
 		Roots:   []string{dir},
 		Entries: []ListEntry{entryOf(rel, data)},
 	})
@@ -94,10 +94,10 @@ func TestPopulateListComplementoPulaERepara(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "FFX_Data.vbf"), buildVBF(t, map[string][]byte{relA: dataA, relB: dataB}))
 
 	dest := filepath.Join(t.TempDir(), "steam")
-	writeFile(t, filepath.Join(dest, filepath.FromSlash(relA)), []byte("XXXX"))       // mesmo tamanho, bytes outros (corrompido)
+	writeFile(t, filepath.Join(dest, filepath.FromSlash(relA)), []byte("XXXX"))  // mesmo tamanho, bytes outros (corrompido)
 	writeFile(t, filepath.Join(dest, filepath.FromSlash(relB)), []byte("curto")) // tamanho divergente
 
-	res, err := PopulateList(common.PlatformSteam, dest, ListOptions{
+	res, err := PopulateList(testEnv(common.PlatformSteam), common.PlatformSteam, dest, ListOptions{
 		Roots:   []string{dir},
 		Entries: []ListEntry{entryOf(relA, dataA), entryOf(relB, dataB)},
 	})
@@ -135,7 +135,7 @@ func TestPopulateListDivergenteEMissing(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "steam")
 	bad := entryOf(rel, []byte("BYTES-OUTROS")) // hash não bate com a fonte
 	gone := entryOf("ffx_ps2/ffx2/master/new_uspc/menu/menumain.bin", []byte("ninguem"))
-	res, err := PopulateList(common.PlatformSteam, dest, ListOptions{
+	res, err := PopulateList(testEnv(common.PlatformSteam), common.PlatformSteam, dest, ListOptions{
 		Roots:   []string{dir},
 		Entries: []ListEntry{bad, gone},
 	})
@@ -161,7 +161,7 @@ func TestPreviewListNaoGrava(t *testing.T) {
 	writeFile(t, filepath.Join(dir, "FFX_Data.vbf"), buildVBF(t, map[string][]byte{rel: data}))
 
 	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := PreviewList(common.PlatformSteam, ListOptions{
+	res, err := PreviewList(testEnv(common.PlatformSteam), common.PlatformSteam, ListOptions{
 		Roots:   []string{dir},
 		Dest:    dest,
 		Entries: []ListEntry{entryOf(rel, data), entryOf("ffx_ps2/ffx2/master/new_uspc/menu/macrodic.dcp", []byte("x"))},
@@ -186,7 +186,7 @@ func TestPopulateListLoosePS3(t *testing.T) {
 	writeFile(t, filepath.Join(usrdir, filepath.FromSlash(lockitRel)), data)
 
 	dest := filepath.Join(t.TempDir(), "ps3")
-	res, err := PopulateList(common.PlatformPS3, dest, ListOptions{
+	res, err := PopulateList(testEnv(common.PlatformPS3), common.PlatformPS3, dest, ListOptions{
 		Roots:      []string{t.TempDir()}, // nenhum container: solto basta
 		LooseRoots: []string{usrdir},
 		Entries:    []ListEntry{entryOf(lockitRel, data)},
@@ -225,7 +225,7 @@ func TestPopulateListRealSteamSubset(t *testing.T) {
 		}
 	}
 	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := PopulateList(common.PlatformSteam, dest, ListOptions{
+	res, err := PopulateList(testEnv(common.PlatformSteam), common.PlatformSteam, dest, ListOptions{
 		Roots:   []string{root},
 		Entries: subset,
 	})

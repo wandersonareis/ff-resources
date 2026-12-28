@@ -18,18 +18,19 @@ func TestUnpairedWhiteBins(t *testing.T) {
 	for _, part := range []string{"part1", "part2", "part3"} {
 		t.Run(part, func(t *testing.T) {
 			servicetest.TestGameRoot(t, part)
+			env := config.LoadEnv()
 			p := parts.Get(part)
 			var svc FilelistService
 			roots, err := svc.ListFilelistRoots(part)
 			if err != nil {
 				t.Fatalf("ListFilelistRoots: %v", err)
 			}
-			filelists, bins := ScanPartFiles(p)
+			filelists, bins := ScanPartFiles(env, p)
 			covered := map[string]bool{}
 			for key := range filelists {
 				covered[key] = true
 			}
-			for _, idx := range DiscoverFilelists(p, roots, bins) {
+			for _, idx := range DiscoverFilelists(env, p, roots, bins) {
 				if idx.Level == 0 {
 					continue
 				}
@@ -55,7 +56,7 @@ func TestUnpairedWhiteBins(t *testing.T) {
 				if st, serr := os.Stat(bin); serr == nil {
 					size = st.Size()
 				}
-				rel, _ := filepath.Rel(p.DataDir(config.GameRoot(part)), bin)
+				rel, _ := filepath.Rel(p.DataDir(env.GameRoot(part)), bin)
 				misses = append(misses, miss{filepath.Base(rel), key, float64(size) / (1024 * 1024)})
 			}
 			sort.Slice(misses, func(i, j int) bool { return misses[i].name < misses[j].name })

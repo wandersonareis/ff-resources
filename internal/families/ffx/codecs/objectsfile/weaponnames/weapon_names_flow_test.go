@@ -9,15 +9,15 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx"
 	"ffresources/internal/families/ffx/codecs/objectsfile/weaponnames"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/artifact"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	_ "ffresources/internal/shared/artifact/strings"
+	"ffresources/internal/shared/dto"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 /*

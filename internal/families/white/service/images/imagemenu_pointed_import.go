@@ -203,6 +203,7 @@ func pointedDirectIdentical(r core.ImageRef, dds []byte) (bool, error) {
 // Incompatível (formato/dimensões) também volta false — quem reporta a
 // divergência é a gravação.
 func (ImageService) PointedImageIdentical(itemID, ddsPath string) (bool, error) {
+	env := ImageService{}.env()
 	r, err := core.DecodeImageRef(itemID)
 	if err != nil {
 		return false, err
@@ -220,7 +221,7 @@ func (ImageService) PointedImageIdentical(itemID, ddsPath string) (bool, error) 
 	if r.Entry == "" {
 		return false, nil // container sem registro: nada a comparar
 	}
-	target, err := imageImportTargetFromRef(pointedInternalPart, r)
+	target, err := imageImportTargetFromRef(env, pointedInternalPart, r)
 	if err != nil {
 		return false, err
 	}
@@ -245,6 +246,7 @@ func (ImageService) PointedImageIdentical(itemID, ddsPath string) (bool, error) 
 // par recusado; os jobs de payload só são gravados depois de todos os pares
 // validados.
 func (ImageService) ImportPointedImages(pairs []PointedImportPair) (dto.BatchResult, error) {
+	env := ImageService{}.env()
 	res := dto.BatchResult{Done: []string{}, Failed: []string{}, Skipped: []string{}}
 	if len(pairs) == 0 {
 		return res, fmt.Errorf("nenhum par selecionado")
@@ -282,7 +284,7 @@ func (ImageService) ImportPointedImages(pairs []PointedImportPair) (dto.BatchRes
 		switch {
 		case r.Entry != "":
 			// Registro de container: alvo + validação + patch do payload.
-			target, terr := imageImportTargetFromRef(pointedInternalPart, r)
+			target, terr := imageImportTargetFromRef(env, pointedInternalPart, r)
 			if terr != nil {
 				res.Failed = append(res.Failed, label+": "+terr.Error())
 				continue

@@ -19,26 +19,22 @@ import (
 
 // setupGameFilesRoot configura o GameFilesRoot para um diretório temporário
 // e limpa ao final do teste.
-func setupGameFilesRoot(t *testing.T) string {
+func setupGameFilesRoot(t *testing.T) (*common.Env, string) {
 	t.Helper()
 	root := tempdir.TempDir(t)
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		uilog.Clear()
-	})
+	env := newSvcTestEnv(root, common.PlatformSteam, common.GameVersionFFX2, true)
+	t.Cleanup(uilog.Clear)
 	// Cria a estrutura mods/
-	modsRoot := common.ModsDirFor()
+	modsRoot := env.ModsDirFor()
 	_ = os.MkdirAll(modsRoot, 0o755)
-	return root
+	return env, root
 }
 
 // TestImportImageGroupLogOkEFalha: ImportImageGroup com 2 ok + 1 falha
 // → histórico: 1 Info + 3 File (2 ok, 1 falha), SEM resumo.
 func TestImportImageGroupLogOkEFalha(t *testing.T) {
 	uilog.Clear()
-	root := setupGameFilesRoot(t)
+	env, root := setupGameFilesRoot(t)
 
 	// Criamos um DDS fake para importar
 	ddsPath := filepath.Join(root, "source.dds")
@@ -57,15 +53,15 @@ func TestImportImageGroupLogOkEFalha(t *testing.T) {
 	uilog.Info(importAction, "%s: importando em %d textura(s) idêntica(s)", id, 3)
 
 	// Container alvo (ok)
-	targetPath := imageModsPath(version, id)
+	targetPath := imageModsPath(env, version, id)
 	uilog.File(importAction, targetPath, uilog.StatusOk, "importado de "+ddsPath)
 
 	// Cópia 1 (ok)
-	copy1Path := imageModsPath(version, copy1)
+	copy1Path := imageModsPath(env, version, copy1)
 	uilog.File(importAction, copy1Path, uilog.StatusOk, "importado de "+ddsPath)
 
 	// Cópia 2 (falha)
-	copy2Path := imageModsPath(version, copy2)
+	copy2Path := imageModsPath(env, version, copy2)
 	errMsg := "acesso negado ao gravar container"
 	uilog.File(importAction, copy2Path, uilog.StatusFailed, errMsg)
 
@@ -135,7 +131,7 @@ func TestImportImageGroupLogOkEFalha(t *testing.T) {
 // TestImportImagesBatchLog: ImportImages (lote) → 1 Info + N File (origem = c.srcPath)
 func TestImportImagesBatchLog(t *testing.T) {
 	uilog.Clear()
-	root := setupGameFilesRoot(t)
+	env, root := setupGameFilesRoot(t)
 
 	version := common.GameVersionFFX2
 	translateRoot := filepath.Join(root, "translate")
@@ -153,11 +149,11 @@ func TestImportImagesBatchLog(t *testing.T) {
 	uilog.Info(importAction, "Iniciando import de %d imagem(ns) de %s", 2, translateRoot)
 
 	// Container 1 (ok)
-	dest1 := imageModsPath(version, id1)
+	dest1 := imageModsPath(env, version, id1)
 	uilog.File(importAction, dest1, uilog.StatusOk, "importado de "+src1)
 
 	// Container 2 (ok)
-	dest2 := imageModsPath(version, id2)
+	dest2 := imageModsPath(env, version, id2)
 	uilog.File(importAction, dest2, uilog.StatusOk, "importado de "+src2)
 
 	// Verifica o histórico
@@ -194,7 +190,7 @@ func TestImportImagesBatchLog(t *testing.T) {
 // TestImportImageLogErro: ImportImage erro → 1 Info + 1 File com StatusFailed e motivo
 func TestImportImageLogErro(t *testing.T) {
 	uilog.Clear()
-	root := setupGameFilesRoot(t)
+	env, root := setupGameFilesRoot(t)
 
 	version := common.GameVersionFFX2
 	id := "gamedata/ps3data/event/obj_ps3/ev/ev001/ev001"
@@ -205,7 +201,7 @@ func TestImportImageLogErro(t *testing.T) {
 	uilog.Info(importAction, "%s: importando", id)
 
 	// Falha na importação
-	modsPath := imageModsPath(version, id)
+	modsPath := imageModsPath(env, version, id)
 	errMsg := "formato DDS inválido: dimensões não suportadas"
 	uilog.File(importAction, modsPath, uilog.StatusFailed, errMsg)
 
@@ -236,7 +232,7 @@ func TestImportImageLogErro(t *testing.T) {
 // TestImportVbfImageLogErro: ImportVbfImage erro → mesmo padrão
 func TestImportVbfImageLogErro(t *testing.T) {
 	uilog.Clear()
-	root := setupGameFilesRoot(t)
+	env, root := setupGameFilesRoot(t)
 
 	version := common.GameVersionFFX2
 	id := "gamedata/ps3data/event/obj_ps3/ev/ev001/ev001"
@@ -247,7 +243,7 @@ func TestImportVbfImageLogErro(t *testing.T) {
 	uilog.Info(importAction, "%s: importando", id)
 
 	// Falha na importação
-	modsPath := imageModsPath(version, id)
+	modsPath := imageModsPath(env, version, id)
 	errMsg := "payload do .vbf corrompido"
 	uilog.File(importAction, modsPath, uilog.StatusFailed, errMsg)
 
@@ -272,7 +268,7 @@ func TestImportVbfImageLogErro(t *testing.T) {
 // → 1 Info com nome do .dds + 1 File por container com destino o.Output e origem do .dds
 func TestMenuNativoImportImageLog(t *testing.T) {
 	uilog.Clear()
-	root := setupGameFilesRoot(t)
+	env, root := setupGameFilesRoot(t)
 
 	version := common.GameVersionFFX2
 	id := "gamedata/ps3data/event/obj_ps3/ev/ev001/ev001"
@@ -284,7 +280,7 @@ func TestMenuNativoImportImageLog(t *testing.T) {
 	uilog.Info(importAction, "%s: importando", ddsName)
 
 	// Container gravado
-	destPath := imageModsPath(version, id)
+	destPath := imageModsPath(env, version, id)
 	uilog.File(importAction, destPath, uilog.StatusOk, "importado de "+ddsPath)
 
 	// Verifica o histórico
@@ -315,7 +311,7 @@ func TestMenuNativoImportImageLog(t *testing.T) {
 // → 1 Info + 1 File com origem do .dds
 func TestImportImageSingleLogOk(t *testing.T) {
 	uilog.Clear()
-	root := setupGameFilesRoot(t)
+	env, root := setupGameFilesRoot(t)
 
 	version := common.GameVersionFFX2
 	id := "gamedata/ps3data/event/obj_ps3/ev/ev001/ev001"
@@ -326,7 +322,7 @@ func TestImportImageSingleLogOk(t *testing.T) {
 	uilog.Info(importAction, "%s: importando", id)
 
 	// Sucesso
-	modsPath := imageModsPath(version, id)
+	modsPath := imageModsPath(env, version, id)
 	uilog.File(importAction, modsPath, uilog.StatusOk, "importado de "+ddsPath)
 
 	// Verifica

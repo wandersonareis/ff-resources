@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/servicetest"
 )
@@ -15,20 +16,21 @@ import (
 func TestEmbeddedFilelistDiscovery(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	filelists, bins := ScanPartFiles(p)
+	filelists, bins := ScanPartFiles(env, p)
 	t.Logf("em disco: %d indices, %d white bins", len(filelists), len(bins))
 	t.Logf("roots: %d", len(roots))
 	for _, r := range roots {
 		t.Logf("  root %s -> par %q", filepath.Base(r.Path), r.WhiteBin)
 	}
 
-	indexes := DiscoverFilelists(p, roots, bins)
+	indexes := DiscoverFilelists(env, p, roots, bins)
 	levels := map[int]int{}
 	for _, idx := range indexes {
 		levels[idx.Level]++

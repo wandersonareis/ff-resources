@@ -126,11 +126,8 @@ func CheckFFXPath(path string) (GameVersion, error) {
 }
 
 // MacroBinaryPath retorna o caminho absoluto do binário do dicionário de
-// macros de uma versão/localização
-// (ex.: ffx+us -> .../ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp em mods).
-// Versão explícita: lastmiss divide a árvore com o ffx2 e o estado global
-// pode divergir do arquivo sendo salvo.
-func MacroBinaryPath(version GameVersion, localization string) string {
+// macros de uma versão/localização neste contexto.
+func (e *Env) MacroBinaryPath(version GameVersion, localization string) string {
 	rel := filepath.Join("menu", "macrodic.dcp")
-	return ModsPathFor(filepath.Join(GetLocalizationRootForVersion(version, localization), rel))
+	return e.ModsPathFor(filepath.Join(GetLocalizationRootForVersion(version, localization), rel))
 }

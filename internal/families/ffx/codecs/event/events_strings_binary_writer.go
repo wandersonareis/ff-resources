@@ -19,8 +19,8 @@ import (
 // that the current state of events (updated or not) is exported.
 //
 // Returns: error if no events are loaded or if any export operation fails
-func ExportAllEventsForLocalizations(gameVersion common.GameVersion) error {
-	eventIDs := GetAllEventIDs(gameVersion)
+func ExportAllEventsForLocalizations(env *common.Env, gameVersion common.GameVersion) error {
+	eventIDs := GetAllEventIDs(env, gameVersion)
 	if len(eventIDs) == 0 {
 		return fmt.Errorf("no events loaded in datastore")
 	}
@@ -31,7 +31,7 @@ func ExportAllEventsForLocalizations(gameVersion common.GameVersion) error {
 	var failedEvents []string
 
 	for _, eventID := range eventIDs {
-		if err := ExportEventStringsToLocalizations(gameVersion, eventID); err != nil {
+		if err := ExportEventStringsToLocalizations(env, gameVersion, eventID); err != nil {
 			common.LogVerbose("Failed to export event %s: %v", eventID, err)
 			failedEvents = append(failedEvents, eventID)
 			continue
@@ -64,19 +64,19 @@ func ExportAllEventsForLocalizations(gameVersion common.GameVersion) error {
 //   - eventID: The unique identifier for the event (e.g., "ev001", "btl_001")
 //
 // Returns: error if event is not found or export fails
-func ExportEventStringsToLocalizations(gameVersion common.GameVersion, eventID string) error {
-	eventFile := GetEvent(gameVersion, eventID)
+func ExportEventStringsToLocalizations(env *common.Env, gameVersion common.GameVersion, eventID string) error {
+	eventFile := GetEvent(env, gameVersion, eventID)
 	if eventFile == nil {
 		return fmt.Errorf("event not found: %s", eventID)
 	}
-	return ExportLocalizedStringsToLocalizations(gameVersion, eventID, eventFile.Strings)
+	return ExportLocalizedStringsToLocalizations(env, gameVersion, eventID, eventFile.Strings)
 }
 
 // ExportLocalizedStringsToLocalizations grava um lote de strings do evento
 // DIRETO em mods/ (todas as localizações), sem depender do store. É o
 // caminho da sessão do .vbf: o arquivo decodificado no clique é gravado
 // pelo estado que ele tem, mesmo sem nunca ter passado pelo store de data/.
-func ExportLocalizedStringsToLocalizations(gameVersion common.GameVersion, eventID string, localizedStrings []*LocalizedFieldStringObject) error {
+func ExportLocalizedStringsToLocalizations(env *common.Env, gameVersion common.GameVersion, eventID string, localizedStrings []*LocalizedFieldStringObject) error {
 	if len(eventID) < 2 {
 		return fmt.Errorf("invalid event ID: %s", eventID)
 	}
@@ -86,7 +86,7 @@ func ExportLocalizedStringsToLocalizations(gameVersion common.GameVersion, event
 	}
 
 	info := models.NewEventFileInfo(eventID, gameVersion)
-	return writeEventStringsToDefaultLocalization(info.LocalizationPattern, localizedStrings, gameVersion)
+	return writeEventStringsToDefaultLocalization(env, info.LocalizationPattern, localizedStrings, gameVersion)
 }
 
 // AlignModsLocalizations trunca, nas cópias JÁ EXISTENTES em mods/ dos demais
@@ -96,7 +96,7 @@ func ExportLocalizedStringsToLocalizations(gameVersion common.GameVersion, event
 // as linhas deletadas a cada reload. Só trunca: nunca cria binário novo nem
 // estica idioma mais curto — os demais idiomas seguem referência de leitura e
 // não são reescritos em salvamentos comuns.
-func AlignModsLocalizations(version common.GameVersion, eventID string, kept []*LocalizedFieldStringObject) error {
+func AlignModsLocalizations(env *common.Env, version common.GameVersion, eventID string, kept []*LocalizedFieldStringObject) error {
 	if len(eventID) < 2 {
 		return fmt.Errorf("invalid event ID: %s", eventID)
 	}
@@ -109,7 +109,7 @@ func AlignModsLocalizations(version common.GameVersion, eventID string, kept []*
 			continue
 		}
 		localeRel := filepath.Join(common.GetLocalizationRootForVersion(version, loc), info.LocalizationPattern)
-		target, ok := common.ModsPathForSource(localeRel)
+		target, ok := env.ModsPathForSource(localeRel)
 		if !ok {
 			continue
 		}
@@ -118,18 +118,18 @@ func AlignModsLocalizations(version common.GameVersion, eventID string, kept []*
 		if err != nil {
 			continue // sem cópia em mods/ deste idioma: nada a alinhar
 		}
-		fields, err := FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(loc), version)
+		fields, err := FromFieldStringData(env, raw, ffxencoding.GetCharsetForLanguage(loc), version)
 		if err != nil {
 			return fmt.Errorf("alinhar %s/%s em mods: decodificar: %w", loc, eventID, err)
 		}
 		if len(fields) <= len(kept) {
 			continue
 		}
-		buf, err := convertEventStringsToBytes(kept, loc, version)
+		buf, err := convertEventStringsToBytes(env, kept, loc, version)
 		if err != nil {
 			return fmt.Errorf("alinhar %s/%s em mods: codificar: %w", loc, eventID, err)
 		}
-		if err := common.WriteBytesToFile(target, buf); err != nil {
+		if err := env.WriteBytesToFile(target, buf); err != nil {
 			return fmt.Errorf("alinhar %s/%s em mods: gravar: %w", loc, eventID, err)
 		}
 		common.LogVerbose("[event] %s: cópia %s em mods truncada de %d para %d rows (deleção estrutural)", eventID, loc, len(fields), len(kept))
@@ -145,7 +145,7 @@ func AlignModsLocalizations(version common.GameVersion, eventID string, kept []*
 // O destino segue a fonte pristine da plataforma (nome/caixa reais, via
 // ModsPathForSource). Sem fonte `us`, nada é gravado: o app não cria binário
 // para um caminho que o jogo não carrega.
-func writeEventStringsToDefaultLocalization(pathPattern string, localizedStrings []*LocalizedFieldStringObject, version common.GameVersion) error {
+func writeEventStringsToDefaultLocalization(env *common.Env, pathPattern string, localizedStrings []*LocalizedFieldStringObject, version common.GameVersion) error {
 	common.LogVerbose("Writing event strings to: %s", pathPattern)
 
 	if len(localizedStrings) == 0 {
@@ -154,7 +154,7 @@ func writeEventStringsToDefaultLocalization(pathPattern string, localizedStrings
 	}
 
 	localizationRoot := common.GetLocalizationRootForVersion(version, common.DefaultLocalization)
-	localePath, ok := common.ModsPathForSource(filepath.Join(localizationRoot, pathPattern))
+	localePath, ok := env.ModsPathForSource(filepath.Join(localizationRoot, pathPattern))
 	if !ok {
 		common.LogWarning("evento %s: binário %s ausente na fonte da plataforma; nada gravado",
 			pathPattern, common.DefaultLocalization)
@@ -162,7 +162,7 @@ func writeEventStringsToDefaultLocalization(pathPattern string, localizedStrings
 	}
 	localePath = filepath.FromSlash(localePath)
 
-	stringBytes, err := convertEventStringsToBytes(localizedStrings, common.DefaultLocalization, version)
+	stringBytes, err := convertEventStringsToBytes(env, localizedStrings, common.DefaultLocalization, version)
 	if err != nil {
 		return fmt.Errorf("error converting event strings to bytes (localization %s): %w", common.DefaultLocalization, err)
 	}
@@ -170,7 +170,7 @@ func writeEventStringsToDefaultLocalization(pathPattern string, localizedStrings
 	if err := common.EnsurePathExists(filepath.Dir(localePath)); err != nil {
 		return fmt.Errorf("error creating directory %s: %w", filepath.Dir(localePath), err)
 	}
-	if err := common.WriteBytesToFile(localePath, stringBytes); err != nil {
+	if err := env.WriteBytesToFile(localePath, stringBytes); err != nil {
 		return fmt.Errorf("error writing event file %s: %w", localePath, err)
 	}
 
@@ -197,13 +197,13 @@ func writeEventStringsToDefaultLocalization(pathPattern string, localizedStrings
 //   - version: Game version as int (1 = FFX, 2 = FFX-2)
 //
 // Returns: byte slice containing the binary data, or error if conversion fails
-func convertEventStringsToBytes(localizedStrings []*LocalizedFieldStringObject, languageCode string, version common.GameVersion) ([]byte, error) {
+func convertEventStringsToBytes(env *common.Env, localizedStrings []*LocalizedFieldStringObject, languageCode string, version common.GameVersion) ([]byte, error) {
 	if len(localizedStrings) == 0 {
 		return []byte{}, nil
 	}
 
 	charset := ffxencoding.GetCharsetForLanguage(languageCode)
-	fieldStrings := extractFieldStringsForLanguage(localizedStrings, languageCode, charset, version)
+	fieldStrings := extractFieldStringsForLanguage(env, localizedStrings, languageCode, charset, version)
 
 	return buildEventStringsBinaryData(fieldStrings)
 }
@@ -211,8 +211,8 @@ func convertEventStringsToBytes(localizedStrings []*LocalizedFieldStringObject, 
 // EncodeLocalizedStrings é o codec compartilhado com os formatos da mesma
 // tabela (battle/btl, cloudsave, tutorial.msb — ver backend/fileFormats/
 // eventtable): header de 8B por entrada + RebuildFieldStrings.
-func EncodeLocalizedStrings(localizedStrings []*LocalizedFieldStringObject, languageCode string, version common.GameVersion) ([]byte, error) {
-	return convertEventStringsToBytes(localizedStrings, languageCode, version)
+func EncodeLocalizedStrings(env *common.Env, localizedStrings []*LocalizedFieldStringObject, languageCode string, version common.GameVersion) ([]byte, error) {
+	return convertEventStringsToBytes(env, localizedStrings, languageCode, version)
 } // extractFieldStringsForLanguage extracts FieldString objects for a specific language
 // from LocalizedFieldStringObject instances. This function handles the conversion from
 // localized objects to the field string format used in binary files.
@@ -224,7 +224,7 @@ func EncodeLocalizedStrings(localizedStrings []*LocalizedFieldStringObject, lang
 //   - version: Game version as int (1 = FFX, 2 = FFX-2), used for empty placeholders
 //
 // Returns: slice of FieldString objects ready for binary conversion
-func extractFieldStringsForLanguage(localizedStrings []*LocalizedFieldStringObject, languageCode string, charset string, version common.GameVersion) []*FieldString {
+func extractFieldStringsForLanguage(env *common.Env, localizedStrings []*LocalizedFieldStringObject, languageCode string, charset string, version common.GameVersion) []*FieldString {
 	fieldStrings := make([]*FieldString, 0, len(localizedStrings))
 
 	for _, localizedObj := range localizedStrings {
@@ -234,7 +234,7 @@ func extractFieldStringsForLanguage(localizedStrings []*LocalizedFieldStringObje
 
 		fieldString := localizedObj.GetLocalizedContent(languageCode)
 		if fieldString == nil {
-			fieldString = NewEmptyFieldString(charset, version)
+			fieldString = NewEmptyFieldString(env, charset, version)
 		}
 
 		fieldStrings = append(fieldStrings, fieldString)

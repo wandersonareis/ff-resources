@@ -62,10 +62,8 @@ func TestDetectPlatformTextureSample(t *testing.T) {
 }
 
 func TestResolvePathCICaseInsensitive(t *testing.T) {
-	prev := GameFilesRoot
-	t.Cleanup(func() { GameFilesRoot = prev })
 	root := t.TempDir()
-	GameFilesRoot = root
+	env := NewEnv(EnvConfig{Root: root})
 	if err := os.MkdirAll(filepath.Join(root, "FFX_Data", "GameData", "PS3Data", "LocKit"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +71,7 @@ func TestResolvePathCICaseInsensitive(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, ok := ResolvePathCI("ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin")
+	got, ok := env.ResolvePathCI("ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin")
 	if !ok {
 		t.Fatal("ResolvePathCI não achou o LocKit do PS3")
 	}

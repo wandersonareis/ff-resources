@@ -80,7 +80,7 @@ func readReference(t *testing.T) []byte {
 func loadReference(t *testing.T, data []byte) *chunkmap.File[ffx.WeaponName] {
 	t.Helper()
 	file, err := chunkmap.LoadFileFromBytesForLanguage[ffx.WeaponName](
-		common.GameVersionFFX, weaponnames.Pattern, lang, data)
+		common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX}), common.GameVersionFFX, weaponnames.Pattern, lang, data)
 	if err != nil {
 		t.Fatalf("carregar: %v", err)
 	}

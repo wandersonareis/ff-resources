@@ -50,9 +50,9 @@ func ValidID(id string) bool {
 // <mods>/images/<raiz>/<id> — o caminho interno do .vbf preservado sob a raiz
 // de imagens (compartilhada: o DDS é o mesmo nas plataformas; exports é só de
 // texto).
-func ExportPaths(version common.GameVersion, id string) (ddsPath, pngPath string) {
+func ExportPaths(env *common.Env, version common.GameVersion, id string) (ddsPath, pngPath string) {
 	base := filepath.Join(
-		common.ModsImagesRoot(),
+		env.ModsImagesRoot(),
 		RootForVersion(version), filepath.FromSlash(id),
 	)
 	return base + ".dds", base + ".png"
@@ -96,27 +96,27 @@ func TwinIDs(id string) []string {
 // <mods>/<plataforma>/<raiz>. A raiz canônica é minúscula
 // (ffx_data/ffx-2_data); o fallback CI acha a caixa real do disco (PS3 usa
 // FFX_Data).
-func treeRoot(version common.GameVersion, mods bool) string {
+func treeRoot(env *common.Env, version common.GameVersion, mods bool) string {
 	root := RootForVersion(version)
 	if mods {
-		dir := common.ModsDirFor()
+		dir := env.ModsDirFor()
 		if p, ok := common.ResolvePathCIFrom(dir, root); ok {
 			return p
 		}
 		return filepath.Join(dir, root)
 	}
-	if p, ok := common.ResolvePathCI(root); ok {
+	if p, ok := env.ResolvePathCI(root); ok {
 		return p
 	}
-	return filepath.Join(common.GameFilesRoot, root)
+	return filepath.Join(env.Root(), root)
 }
 
 // walkIDs varre uma árvore coletando ids de textura (caminho relativo sem
 // o sufixo .dds.phyre, com "/"), em ordem canônica. Mescla disco + overlay
 // do PSARC (a árvore do PS3 pode não estar extraída).
-func walkIDs(root string) []string {
+func walkIDs(env *common.Env, root string) []string {
 	var out []string
-	common.WalkFilesMerged(root, func(rel string, _ int64) {
+	env.WalkFilesMerged(root, func(rel string, _ int64) {
 		if !strings.HasSuffix(strings.ToLower(rel), Suffix) {
 			return
 		}
@@ -133,17 +133,17 @@ func walkIDs(root string) []string {
 //     kinds);
 //   - fallback: data/ não tem NENHUM .dds.phyre e o scan caiu para mods/
 //     (árvore não extraída do FFX_Data.vbf) — o chamador avisa no log.
-func Scan(version common.GameVersion) (ids, onlyMods []string, fallback bool, err error) {
-	inData := walkIDs(treeRoot(version, false))
+func Scan(env *common.Env, version common.GameVersion) (ids, onlyMods []string, fallback bool, err error) {
+	inData := walkIDs(env, treeRoot(env, version, false))
 	if len(inData) == 0 {
-		inMods := walkIDs(treeRoot(version, true))
+		inMods := walkIDs(env, treeRoot(env, version, true))
 		if len(inMods) == 0 {
 			return nil, nil, false, nil
 		}
 		return inMods, nil, true, nil
 	}
 
-	inMods := walkIDs(treeRoot(version, true))
+	inMods := walkIDs(env, treeRoot(env, version, true))
 	modsSet := make(map[string]bool, len(inMods))
 	for _, id := range inMods {
 		modsSet[id] = true
@@ -160,12 +160,12 @@ func Scan(version common.GameVersion) (ids, onlyMods []string, fallback bool, er
 }
 
 // Exists devolve a presença da textura nas duas árctores (data/ e mods/).
-func Exists(version common.GameVersion, id string) (inData, inMods bool) {
+func Exists(env *common.Env, version common.GameVersion, id string) (inData, inMods bool) {
 	rel := RelPath(version, id)
-	if acc, err := common.NewFileAccessorFrom(rel, common.SourceData); err == nil && acc.Exists {
+	if acc, err := env.NewFileAccessorFrom(rel, common.SourceData); err == nil && acc.Exists {
 		inData = true
 	}
-	if acc, err := common.NewFileAccessorFrom(rel, common.SourceMods); err == nil && acc.Exists {
+	if acc, err := env.NewFileAccessorFrom(rel, common.SourceMods); err == nil && acc.Exists {
 		inMods = true
 	}
 	return inData, inMods
@@ -206,15 +206,15 @@ type Resolved struct {
 // via ResolveFrom). Com o config EnableMods desligado a árvore mods/ fica
 // invisível para a leitura — container e artefatos extraídos vêm da fonte
 // original, como o texto volta ao inglês.
-func Resolve(version common.GameVersion, id string) (*Resolved, error) {
-	return ResolveFrom(version, id, common.SourceData)
+func Resolve(env *common.Env, version common.GameVersion, id string) (*Resolved, error) {
+	return ResolveFrom(env, version, id, common.SourceData)
 }
 
 // ResolveFrom é Resolve com a fonte ORIGINAL explícita: SourceData lê o
 // pristine de data/ (fluxo normal); SourceVbf lê o container — o caminho
 // usado quando a árvore data/ não foi extraída na íntegra.
-func ResolveFrom(version common.GameVersion, id string, originalSrc common.FileSource) (*Resolved, error) {
-	return resolveFrom(version, id, originalSrc, true)
+func ResolveFrom(env *common.Env, version common.GameVersion, id string, originalSrc common.FileSource) (*Resolved, error) {
+	return resolveFrom(env, version, id, originalSrc, true)
 }
 
 // resolveEffectiveFrom é o resolve mods-first IMUNE ao toggle EnableMods:
@@ -224,8 +224,8 @@ func ResolveFrom(version common.GameVersion, id string, originalSrc common.FileS
 // ser gravado — seguisse o toggle, um import com mods desligados gravaria
 // artefato pristine e o .dds defasado serviria de máscara para a
 // tradução ao religar o mods.
-func resolveEffectiveFrom(version common.GameVersion, id string, originalSrc common.FileSource) (*Resolved, error) {
-	return resolveFrom(version, id, originalSrc, false)
+func resolveEffectiveFrom(env *common.Env, version common.GameVersion, id string, originalSrc common.FileSource) (*Resolved, error) {
+	return resolveFrom(env, version, id, originalSrc, false)
 }
 
 // resolveFrom é o núcleo das variantes: honorToggle=true é a leitura que
@@ -233,28 +233,28 @@ func resolveEffectiveFrom(version common.GameVersion, id string, originalSrc com
 // false é o resolve efetivo dos refreshes — container mods-first e
 // NENHUM artefato: quem alimenta os artefatos é o container em si,
 // nunca um artefato velho que se auto-serviria.
-func resolveFrom(version common.GameVersion, id string, originalSrc common.FileSource, honorToggle bool) (*Resolved, error) {
+func resolveFrom(env *common.Env, version common.GameVersion, id string, originalSrc common.FileSource, honorToggle bool) (*Resolved, error) {
 	rel := RelPath(version, id)
 
 	// modsHidden: a árvore mods/ está invisível para ESTA leitura — o config
 	// tem EnableMods desligado E o chamador segue o toggle. Vale para o
 	// container E para os artefatos de mods/images.
-	modsHidden := honorToggle && common.DisableMods
+	modsHidden := honorToggle && !env.ModsEnabled()
 
-	acc, err := common.NewFileAccessorFrom(rel, common.SourceMods)
+	acc, err := env.NewFileAccessorFrom(rel, common.SourceMods)
 	if err != nil {
 		return nil, err
 	}
 	inMods := false
 	if modsHidden {
-		acc, err = common.NewFileAccessorFrom(rel, originalSrc)
+		acc, err = env.NewFileAccessorFrom(rel, originalSrc)
 		if err != nil {
 			return nil, err
 		}
 	} else if acc.Exists {
 		inMods = true
 	} else {
-		acc, err = common.NewFileAccessorFrom(rel, originalSrc)
+		acc, err = env.NewFileAccessorFrom(rel, originalSrc)
 		if err != nil {
 			return nil, err
 		}
@@ -274,13 +274,13 @@ func resolveFrom(version common.GameVersion, id string, originalSrc common.FileS
 		return nil, fmt.Errorf("%s: %w", id, err)
 	}
 
-	ddsPath, pngPath := ExportPaths(version, id)
+	ddsPath, pngPath := ExportPaths(env, version, id)
 	// O DDS é o artefato portátil: se a plataforma corrente (gnm/gcm/d3d11)
 	// não tem cópia, reaproveita a gêmea já traduzida. O binário .dds.phyre
 	// continua sendo o da plataforma corrente.
 	if honorToggle && !fileExists(ddsPath) && !fileExists(pngPath) {
 		for _, twin := range TwinIDs(id)[1:] {
-			twinDDS, twinPNG := ExportPaths(version, twin)
+			twinDDS, twinPNG := ExportPaths(env, version, twin)
 			if fileExists(twinDDS) || fileExists(twinPNG) {
 				ddsPath, pngPath = twinDDS, twinPNG
 				break
@@ -364,12 +364,12 @@ func fileExists(path string) bool {
 // Extrai o que se VÊ: Resolve segue o config EnableMods — desligado, o
 // export sai pristine (igual ao export de texto, que sai em inglês);
 // ligado, a textura efetiva.
-func Extract(version common.GameVersion, id string) ([]string, error) {
-	r, err := Resolve(version, id)
+func Extract(env *common.Env, version common.GameVersion, id string) ([]string, error) {
+	r, err := Resolve(env, version, id)
 	if err != nil {
 		return nil, err
 	}
-	return extractFrom(r, version, id)
+	return extractFrom(env, r, version, id)
 }
 
 // ExtractEffective grava .dds e .png do container EFETIVO (mods-first),
@@ -378,18 +378,18 @@ func Extract(version common.GameVersion, id string) ([]string, error) {
 // mods/ — um Extract comum, com mods desligados, gravaria artefato
 // pristine sobre uma tradução recém-importada, e o .dds defasado
 // serviria de máscara ao religar o mods.
-func ExtractEffective(version common.GameVersion, id string) ([]string, error) {
-	r, err := resolveEffectiveFrom(version, id, common.SourceData)
+func ExtractEffective(env *common.Env, version common.GameVersion, id string) ([]string, error) {
+	r, err := resolveEffectiveFrom(env, version, id, common.SourceData)
 	if err != nil {
 		return nil, err
 	}
-	return extractFrom(r, version, id)
+	return extractFrom(env, r, version, id)
 }
 
 // extractFrom grava os artefatos (.dds e .png em mods/images) da textura
 // já resolvida — o corpo comum de Extract e ExtractEffective.
-func extractFrom(r *Resolved, version common.GameVersion, id string) ([]string, error) {
-	ddsPath, pngPath := ExportPaths(version, id)
+func extractFrom(env *common.Env, r *Resolved, version common.GameVersion, id string) ([]string, error) {
+	ddsPath, pngPath := ExportPaths(env, version, id)
 	dds := r.DDS
 	if dds == nil {
 		// Fonte .png em disco: extrai o DDS do próprio phyre.
@@ -408,10 +408,10 @@ func extractFrom(r *Resolved, version common.GameVersion, id string) ([]string, 
 			return nil, fmt.Errorf("%s: %w", id, err)
 		}
 	}
-	if err := writeFile(ddsPath, dds); err != nil {
+	if err := writeFile(env, ddsPath, dds); err != nil {
 		return nil, err
 	}
-	if err := writeFile(pngPath, png); err != nil {
+	if err := writeFile(env, pngPath, png); err != nil {
 		return nil, err
 	}
 	return []string{ddsPath, pngPath}, nil
@@ -419,8 +419,8 @@ func extractFrom(r *Resolved, version common.GameVersion, id string) ([]string, 
 
 // Save grava um dos formatos (dds|png) no caminho escolhido pelo usuário,
 // sem obrigar a ter extraído antes.
-func Save(version common.GameVersion, id, format, destPath string) error {
-	r, err := Resolve(version, id)
+func Save(env *common.Env, version common.GameVersion, id, format, destPath string) error {
+	r, err := Resolve(env, version, id)
 	if err != nil {
 		return err
 	}
@@ -442,26 +442,26 @@ func Save(version common.GameVersion, id, format, destPath string) error {
 	default:
 		return fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
 	}
-	return writeFile(destPath, payload)
+	return writeFile(env, destPath, payload)
 }
 
 // Import reempacota um .dds editado sobre o container PRISTINE de data/ e
 // grava o resultado em mods/ (a árvore original nunca é alterada).
-func Import(version common.GameVersion, id, ddsPath string) error {
+func Import(env *common.Env, version common.GameVersion, id, ddsPath string) error {
 	dds, err := os.ReadFile(ddsPath)
 	if err != nil {
 		return fmt.Errorf("lendo %s: %w", filepath.Base(ddsPath), err)
 	}
-	return ImportPayload(version, id, dds)
+	return ImportPayload(env, version, id, dds)
 }
 
 // ImportPayload é o núcleo do repack: monta container pristine de data/ +
 // dds e grava em mods/. Compartilhado entre Import (arquivo escolhido pelo
 // usuário) e Replicate (a imagem já ABERTA, sem arquivo externo) — os dois
 // fazem exatamente o mesmo trabalho por cópia.
-func ImportPayload(version common.GameVersion, id string, dds []byte) error {
+func ImportPayload(env *common.Env, version common.GameVersion, id string, dds []byte) error {
 	rel := RelPath(version, id)
-	acc, err := common.NewFileAccessorFrom(rel, common.SourceData)
+	acc, err := env.NewFileAccessorFrom(rel, common.SourceData)
 	if err != nil {
 		return err
 	}
@@ -472,19 +472,19 @@ func ImportPayload(version common.GameVersion, id string, dds []byte) error {
 	if err != nil {
 		return fmt.Errorf("lendo %s: %w", id, err)
 	}
-	return ImportPayloadFrom(version, id, original, dds)
+	return ImportPayloadFrom(env, version, id, original, dds)
 }
 
 // ImportPayloadFrom reempacota um DDS sobre bytes pristine fornecidos pelo
 // chamador. É usado quando a fonte original é um .vbf e ainda não existe em
 // data/; a saída continua sendo exclusivamente mods/.
-func ImportPayloadFrom(version common.GameVersion, id string, original, dds []byte) error {
+func ImportPayloadFrom(env *common.Env, version common.GameVersion, id string, original, dds []byte) error {
 	rel := RelPath(version, id)
 	packed, err := PackDDS(original, dds)
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
 	}
-	return writeFile(common.ModsPathFor(rel), packed)
+	return writeFile(env, env.ModsPathFor(rel), packed)
 }
 
 // Escopos aceitos por Delete.
@@ -505,7 +505,7 @@ const (
 //
 // Devolve removed=false, err=nil quando nada existia (o chamador conta como
 // "pulado", não como falha); erro real = falha de disco/permissão.
-func Delete(version common.GameVersion, id, scope string) (removed bool, err error) {
+func Delete(env *common.Env, version common.GameVersion, id, scope string) (removed bool, err error) {
 	if !ValidID(id) {
 		return false, fmt.Errorf("textura desconhecida: %s", id)
 	}
@@ -523,18 +523,18 @@ func Delete(version common.GameVersion, id, scope string) (removed bool, err err
 
 	switch scope {
 	case DeleteData:
-		if err := remove(filepath.Join(common.GameFilesRoot, rel)); err != nil {
+		if err := remove(filepath.Join(env.Root(), rel)); err != nil {
 			return removed, err
 		}
 	case DeleteMods:
-		if err := remove(common.ModsPathFor(rel)); err != nil {
+		if err := remove(env.ModsPathFor(rel)); err != nil {
 			return removed, err
 		}
 	case DeleteBoth:
-		if err := remove(filepath.Join(common.GameFilesRoot, rel)); err != nil {
+		if err := remove(filepath.Join(env.Root(), rel)); err != nil {
 			return removed, err
 		}
-		if err := remove(common.ModsPathFor(rel)); err != nil {
+		if err := remove(env.ModsPathFor(rel)); err != nil {
 			return removed, err
 		}
 	default:
@@ -542,7 +542,7 @@ func Delete(version common.GameVersion, id, scope string) (removed bool, err err
 			scope, DeleteData, DeleteMods, DeleteBoth)
 	}
 
-	ddsPath, pngPath := ExportPaths(version, id)
+	ddsPath, pngPath := ExportPaths(env, version, id)
 	if err := remove(ddsPath); err != nil {
 		return removed, err
 	}
@@ -561,21 +561,21 @@ func Delete(version common.GameVersion, id, scope string) (removed bool, err err
 	// Ordem importa: mods/images/ fica DENTRO do ModsRoot, então as imagens
 	// saem primeiro — é o que permite o ModsRoot esvaziar de verdade numa
 	// leva.
-	modsPath := common.ModsPathFor(rel)
-	common.PruneEmptyDirs(filepath.Dir(ddsPath), common.ModsRoot())
+	modsPath := env.ModsPathFor(rel)
+	common.PruneEmptyDirs(filepath.Dir(ddsPath), env.ModsRoot())
 	if scope == DeleteMods || scope == DeleteBoth {
-		common.PruneEmptyDirs(filepath.Dir(modsPath), common.ModsRoot())
+		common.PruneEmptyDirs(filepath.Dir(modsPath), env.ModsRoot())
 	}
 	if scope == DeleteData || scope == DeleteBoth {
 		common.PruneEmptyDirs(
-			filepath.Dir(filepath.Join(common.GameFilesRoot, rel)),
-			common.GameFilesRoot)
+			filepath.Dir(filepath.Join(env.Root(), rel)),
+			env.Root())
 	}
 	return removed, nil
 }
 
-func writeFile(path string, payload []byte) error {
-	if err := common.CheckWritablePath(path); err != nil {
+func writeFile(env *common.Env, path string, payload []byte) error {
+	if err := env.CheckWritablePath(path); err != nil {
 		return fmt.Errorf("destino recusado para %s: %w", filepath.Base(path), err)
 	}
 	if err := common.EnsurePathExists(path); err != nil {
@@ -592,10 +592,10 @@ func writeFile(path string, payload []byte) error {
 // É cópia de container, não repack: a fonte já está no formato que o .vbf
 // usa, então não há o que embalar no pristine (o caminho de ImportPayloadFrom,
 // que recebe um DDS e o monta sobre o original de data/).
-func ImportContainer(version common.GameVersion, id string, container []byte) error {
+func ImportContainer(env *common.Env, version common.GameVersion, id string, container []byte) error {
 	if !ValidID(id) {
 		return fmt.Errorf("textura desconhecida: %s", id)
 	}
 	rel := RelPath(version, id)
-	return writeFile(common.ModsPathFor(rel), container)
+	return writeFile(env, env.ModsPathFor(rel), container)
 }

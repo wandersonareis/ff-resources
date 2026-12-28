@@ -9,8 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
-	"sync/atomic"
+	"time"
 
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
@@ -23,6 +22,7 @@ import (
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/reader"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/artifact"
 	jsonfmt "ffresources/internal/shared/artifact/json"
@@ -77,17 +77,71 @@ type MetadataService struct {
 	// progress é a ponte wails dos batches (export/extração). nil = sem
 	// progresso: testes, CLI e appcore seguem silenciosos.
 	progress *progress.Emitter
+	// envFn devolve o contexto (snapshot imutável) em que a operação roda.
+	envFn func() *common.Env
+	// statusBar é a ponte opcional da barra de status (injetada pelo app).
+	statusBar IStatusBarService
+	// maxSearchFiles/freshCheckInterval são opções de apresentação da
+	// busca de texto (defaults 100 e 2s), por serviço — sem variável global.
+	maxSearchFiles     int
+	freshCheckInterval time.Duration
 }
 
-// NewMetadataService cria o serviço. O emitter é OPCIONAL (variadic): o
-// app injeta o emitter real (batches publicam eventos do wails) e o
-// resto do mundo (testes/appcore) constrói sem progresso.
+// NewMetadataService cria o serviço ligado à sessão ativa do app. O emitter
+// é OPCIONAL (variadic): o app injeta o emitter real e testes/CLI constroem
+// sem progresso.
 func NewMetadataService(notifier INotificationService, em ...*progress.Emitter) *MetadataService {
-	s := &MetadataService{notifier: notifier}
+	return newMetadataService(func() *common.Env {
+		return interactions.NewInteractionService().Env()
+	}, notifier, em...)
+}
+
+// NewMetadataServiceForEnv cria um serviço com contexto fixo (paralelismo,
+// export multi, testes): as operações usam exatamente este Env.
+func NewMetadataServiceForEnv(env *common.Env, notifier INotificationService, em ...*progress.Emitter) *MetadataService {
+	return newMetadataService(func() *common.Env { return env }, notifier, em...)
+}
+
+func newMetadataService(envFn func() *common.Env, notifier INotificationService, em ...*progress.Emitter) *MetadataService {
+	s := &MetadataService{
+		notifier:           notifier,
+		envFn:              envFn,
+		maxSearchFiles:     100,
+		freshCheckInterval: 2 * time.Second,
+	}
 	if len(em) > 0 {
 		s.progress = em[0]
 	}
 	return s
+}
+
+func (s *MetadataService) env() *common.Env {
+	if s == nil || s.envFn == nil {
+		return nil
+	}
+	return s.envFn()
+}
+
+// SetStatusBar injeta a ponte de avisos da barra de status.
+func (s *MetadataService) SetStatusBar(bridge IStatusBarService) { s.statusBar = bridge }
+
+// forEnv devolve um serviço equivalente cujo contexto é o snapshot dado:
+// as operações compostas fixam o Env da operação no início.
+func (s *MetadataService) forEnv(env *common.Env) *MetadataService {
+	cp := *s
+	cp.envFn = func() *common.Env { return env }
+	return &cp
+}
+
+// SetTextSearchLimits ajusta os limites da busca de texto neste serviço
+// (testes/diagnóstico; sem estado global).
+func (s *MetadataService) SetTextSearchLimits(maxFiles int, freshCheck time.Duration) {
+	if maxFiles > 0 {
+		s.maxSearchFiles = maxFiles
+	}
+	if freshCheck >= 0 {
+		s.freshCheckInterval = freshCheck
+	}
 }
 
 // progressStep cria o batch de UMA ação (padrão das extrações/replicações
@@ -138,73 +192,41 @@ type rawView struct {
 	order      *builders.HashOrder
 }
 
-// Cache do cru por (versão|kind): o dedup global exige construir a versão
-// inteira (events: 45MB no ffx2) — construído uma única vez por carga e
-// invalidado por qualquer escrita (apply/import altera o store).
-//
-// Guarda o estado CRU (sem refs) + a ordem global dos ponteiros (HashOrder):
-// o dedup de display acontece POR ENTRADA em GetEntry — depois do merge com
-// o original, que é quem decide "traduzido" (Text vs Original) e reescreve
-// o ponteiro.
-var (
-	dedupViewMu    sync.Mutex
-	dedupViewCache = map[string]rawView{}
-	// Serializa a CONSTRUÇÃO do view cru. É um mutex à parte do
-	// dedupViewMu de propósito: a build passa por GetCollection, que pode
-	// recarregar o store (EnsureAllEventsFresh: binário mudou no disco, ou
-	// o toggle EnableMods trocou a árvore resolvida pelos carimbos) e
-	// chamar clearDedupViewCache NO MEIO do caminho — mutex não é
-	// reentrante, e segurar o dedupViewMu através da build travava a
-	// goroutine nela mesma (self-deadlock permanente: toda carga de events
-	// a partir dali bloqueava no lock mantido).
-	dedupViewBuildMu sync.Mutex
-	// Geração do cache: sobe a cada clear. Uma build que atravessou um
-	// clear leu um store anterior a ele — não grava no cache (o próximo
-	// leitor reconstrói do store atual).
-	dedupViewGeneration atomic.Uint64
-)
-
-func (s *MetadataService) rawViewOf(kind string, version common.GameVersion) (rawView, error) {
+func (s *MetadataService) rawViewOf(env *common.Env, kind string, version common.GameVersion) (rawView, error) {
+	st := stateFor(env)
 	key := version.String() + "|" + kind
 	for {
-		if v, ok := dedupViewCached(key); ok {
+		if v, ok := st.dedupViewCached(key); ok {
 			return v, nil
 		}
-		dedupViewBuildMu.Lock()
-		// Outra goroutine pode ter completado a build enquanto esperávamos a
-		// trava — o view dela serve (mesma árvore, mesmo store).
-		if v, ok := dedupViewCached(key); ok {
-			dedupViewBuildMu.Unlock()
+		st.dedupViewBuildMu.Lock()
+		if v, ok := st.dedupViewCached(key); ok {
+			st.dedupViewBuildMu.Unlock()
 			return v, nil
 		}
-		generation := dedupViewGeneration.Load()
-		// Build FORA do dedupViewMu (ver o bloco var acima): o clear interno
-		// de GetCollection não esbarra no lock da própria build.
+		generation := st.dedupViewGeneration.Load()
 		full, err := s.GetCollection(kind, version, nil, progress.Nop())
 		if err != nil {
-			dedupViewBuildMu.Unlock()
+			st.dedupViewBuildMu.Unlock()
 			return rawView{}, err
 		}
-		normalized := s.normalizeCollection(kind, version, full)
+		normalized := s.normalizeCollection(env, kind, version, full)
 		v := rawView{collection: normalized, order: builders.NewHashOrder(normalized)}
-		if dedupViewGeneration.Load() == generation {
-			dedupViewMu.Lock()
-			dedupViewCache[key] = v
-			dedupViewMu.Unlock()
-			dedupViewBuildMu.Unlock()
+		if st.dedupViewGeneration.Load() == generation {
+			st.dedupViewMu.Lock()
+			st.dedupViewCache[key] = v
+			st.dedupViewMu.Unlock()
+			st.dedupViewBuildMu.Unlock()
 			return v, nil
 		}
-		// Um apply/import/reload atravessou a build: o DTO é velho e não pode
-		// ser entregue ao clique que já estava esperando (reload pós-save).
-		// Destrava e repete; a próxima geração lê o store que ficou.
-		dedupViewBuildMu.Unlock()
+		st.dedupViewBuildMu.Unlock()
 	}
 }
 
-func dedupViewCached(key string) (rawView, bool) {
-	dedupViewMu.Lock()
-	defer dedupViewMu.Unlock()
-	v, ok := dedupViewCache[key]
+func (st *serviceState) dedupViewCached(key string) (rawView, bool) {
+	st.dedupViewMu.Lock()
+	defer st.dedupViewMu.Unlock()
+	v, ok := st.dedupViewCache[key]
 	return v, ok
 }
 
@@ -217,7 +239,7 @@ func dedupViewCached(key string) (rawView, bool) {
 // stat + leitura do original + merge + comparação de rows (todos os loops
 // internos sincronos), coletando o relatório de divergência; a emissão dos
 // avisos acontece DEPOIS do pool, em ordem canônica de chave.
-func (s *MetadataService) normalizeCollection(kind string, version common.GameVersion, c dto.Collection) dto.Collection {
+func (s *MetadataService) normalizeCollection(env *common.Env, kind string, version common.GameVersion, c dto.Collection) dto.Collection {
 	keys := c.SortedKeys()
 	type normalized struct {
 		key   string
@@ -229,20 +251,20 @@ func (s *MetadataService) normalizeCollection(kind string, version common.GameVe
 		k := keys[i]
 		ref := entryRef{kind: kind, id: k, version: version}
 		entry := c[k]
-		if !hasModsFile(kind, k, version) {
+		if !hasModsFile(env, kind, k, version) {
 			results[i] = normalized{key: k, entry: entry}
 			return
 		}
-		if inData, _ := originalTrees(kind, k, version); !inData {
+		if inData, _ := originalTrees(env, kind, k, version); !inData {
 			results[i] = normalized{key: k, entry: entry}
 			return
 		}
-		orig, exists, oerr := s.originalFor(kind, k, version)
+		orig, exists, oerr := s.originalFor(env, kind, k, version)
 		if oerr != nil || !exists {
 			results[i] = normalized{key: k, entry: entry}
 			return
 		}
-		merged, diag := withOriginal(ref, entry, orig)
+		merged, diag := withOriginal(env, ref, entry, orig)
 		results[i] = normalized{key: k, entry: merged, diag: diag}
 	})
 
@@ -253,7 +275,7 @@ func (s *MetadataService) normalizeCollection(kind string, version common.GameVe
 	// Emissão em ordem canônica: os workers apenas coletam; o arquivo de
 	// diagnóstico fica determinístico.
 	for i := range results {
-		logDivergence(results[i].diag)
+		logDivergence(s.statusBar, results[i].diag)
 	}
 	return out
 }
@@ -268,17 +290,15 @@ func (s *MetadataService) normalizeCollection(kind string, version common.GameVe
 // carimbo por arquivo pegaria o arquivo próprio, mas o def de outro
 // arquivo carregado seguiria velho. Perder o decode cache é o preço da
 // frescura; re-decodificar é o comportamento original do fluxo por clique.
-func clearDedupViewCache() {
-	clearTextSearchCache()
-	// A geração sobe ANTES de limpar: uma build em curso (fora do lock, ver
-	// rawViewOf) compara a geração no fim e se abstém de gravar o view que
-	// leu antes do clear.
-	dedupViewGeneration.Add(1)
-	dedupViewMu.Lock()
-	dedupViewCache = map[string]rawView{}
-	dedupViewMu.Unlock()
-	clearOriginalCache()
-	vbfSessionResetAll()
+func clearDedupViewCache(env *common.Env) {
+	st := stateFor(env)
+	clearTextSearchCache(env)
+	st.dedupViewGeneration.Add(1)
+	st.dedupViewMu.Lock()
+	st.dedupViewCache = map[string]rawView{}
+	st.dedupViewMu.Unlock()
+	clearOriginalCache(env)
+	vbfSessionResetAll(env)
 }
 
 func (s *MetadataService) notifyWarn(message string) {
@@ -301,28 +321,22 @@ func (s *MetadataService) reportEventSkips(skips []event.EventSkip) {
 	}
 }
 
-// Cache de inicialização por versão: charsets + macros carregados uma única
-// vez (lazy), sem depender de chamada manual de InitializeInternals.
-var (
-	readyMu       sync.Mutex
-	readyVersions = map[common.GameVersion]error{}
-)
-
 // ensureVersionReady garante charsets e macros da versão antes de qualquer
 // leitura de texto. lastmiss reaproveita o bucket de ffx2 (CharsetVersion).
 // Sob o viewLoadMu (leitura): a carga em voo não pode atravessar um
 // InvalidateViewCaches e ressuscitar o estado da árvore anterior.
-func ensureVersionReady(version common.GameVersion) error {
-	viewLoadMu.RLock()
-	defer viewLoadMu.RUnlock()
+func ensureVersionReady(env *common.Env, version common.GameVersion) error {
+	st := stateFor(env)
+	st.viewLoadMu.RLock()
+	defer st.viewLoadMu.RUnlock()
 	v := common.CharsetVersion(version)
-	readyMu.Lock()
-	defer readyMu.Unlock()
-	if err, done := readyVersions[v]; done {
+	st.readyMu.Lock()
+	defer st.readyMu.Unlock()
+	if err, done := st.readyVersions[v]; done {
 		return err
 	}
-	err := reader.PrepareVersion(v)
-	readyVersions[v] = err
+	err := reader.PrepareVersion(env, v)
+	st.readyVersions[v] = err
 	return err
 }
 
@@ -389,7 +403,7 @@ func (s *MetadataService) resolveKey(slash string) (string, string, bool, error)
 
 // resolveID trata id de collection usando a versão ativa como default.
 func (s *MetadataService) resolveID(id string) (string, string, bool, error) {
-	cur := common.CurrentGameVersion()
+	cur := s.env().Version()
 	if _, ok := dto.ChunkIndexFromID(id); ok {
 		return common.VersionPathName(cur) + "/menu/macrodic.dcp", id, false, nil
 	}
@@ -423,7 +437,7 @@ func (s *MetadataService) resolvePath(q string) (string, string, bool, error) {
 		// Diretório: sem key de arquivo; id = basename.
 		return "", filepath.Base(clean), true, nil
 	}
-	version := common.CurrentGameVersion()
+	version := s.env().Version()
 	if v, verr := common.CheckFFXPath(abs); verr == nil {
 		version = v
 	}
@@ -493,6 +507,7 @@ func objectKeyForID(version common.GameVersion, id string) (string, bool) {
 // caminhos escritos. langs nil/vazio = todos os idiomas. Progresso: batch de
 // UMA ação — o step acompanha a extração (help carrega os 6 painéis).
 func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, id string, langs []string) (paths []string, retErr error) {
+	env := s.env()
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	op := loggingService.StartLongOperation("text.export", textOperationFields(version, kind, "pair", langs))
 	defer func() {
@@ -529,7 +544,7 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 		batch.End()
 	}()
 
-	c, err := s.exportCollection(kind, version, ids, step)
+	c, err := s.exportCollection(env, kind, version, ids, step)
 	if err != nil {
 		return nil, err
 	}
@@ -550,7 +565,7 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 	if !ok {
 		return paths, fmt.Errorf("formatter strings não registrado")
 	}
-	opts := common.TextArtifactOptions(version, langs)
+	opts := env.TextArtifactOptions(version, langs)
 	writePair := func(col dto.Collection, jsonPath string) error {
 		jp, werr := formatters.NewWriter(jsonF, col, jsonPath, opts).Write()
 		if werr != nil {
@@ -566,7 +581,7 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 
 	switch kind {
 	case KindEvents:
-		path, perr := eventsExportPath(version, []string{id}, "")
+		path, perr := eventsExportPath(env, version, []string{id}, "")
 		if perr != nil {
 			return nil, perr
 		}
@@ -576,7 +591,7 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 	case KindMacro:
 		// Chunk selecionado não pode sobrescrever o artefato canônico
 		// (macro_dictionary): o naming segue o escopo do pedido.
-		path, perr := macroExportPath(version, []string{id}, "")
+		path, perr := macroExportPath(env, version, []string{id}, "")
 		if perr != nil {
 			return nil, perr
 		}
@@ -584,7 +599,7 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 			return paths, err
 		}
 	case KindHelp:
-		path, perr := ffxpaths.HelpJSONPath(version, "")
+		path, perr := ffxpaths.HelpJSONPath(env, version, "")
 		if perr != nil {
 			return nil, perr
 		}
@@ -595,7 +610,7 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 		// Um arquivo por entrada (mesmo nome do JSON por entrada; dedup
 		// intra-arquivo = self-contained).
 		for _, key := range c.SortedKeys() {
-			jp, perr := ffxpaths.ObjectsJSONPath(key, version)
+			jp, perr := ffxpaths.ObjectsJSONPath(env, key, version)
 			if perr != nil {
 				return nil, perr
 			}
@@ -616,9 +631,10 @@ func (s *MetadataService) ExportEntry(kind string, version common.GameVersion, i
 // O log da janela é POR BINÁRIO, como no ImportFile: o gravador de gravações
 // informa o que foi recompilado e em que destino de mods/ (import_log.go).
 func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, id string) ([]string, error) {
-	clearDedupViewCache()
+	env := s.env()
+	clearDedupViewCache(env)
 	kind = strings.ToLower(strings.TrimSpace(kind))
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return nil, err
 	}
 	uilog.Info(importAction, "%s — aplicando artefato de %s (%s)", id, kind, version.String())
@@ -632,14 +648,14 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 
 	switch kind {
 	case KindEvents:
-		if err := s.ensureEventsLoaded(version); err != nil {
+		if err := s.ensureEventsLoaded(env, version); err != nil {
 			return nil, err
 		}
 		c, err := s.GetCollection(kind, version, []string{id}, progress.Nop())
 		if err != nil {
 			return nil, err
 		}
-		path, err := ffxpaths.EventsJSONReadPath(c, version)
+		path, err := ffxpaths.EventsJSONReadPath(env, c, version)
 		if err != nil {
 			return nil, err
 		}
@@ -647,15 +663,15 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if err != nil {
 			return nil, err
 		}
-		if _, err := applyRecorded(version, "Import", "importado de um json", func() error {
-			return builders.ApplyEventsDTO(version, applyTarget(read), []string{id})
+		if _, err := applyRecorded(env, version, "Import", "importado de um json", func() error {
+			return builders.ApplyEventsDTO(env, version, applyTarget(read), []string{id})
 		}); err != nil {
 			return nil, err
 		}
 		return []string{path}, nil
 
 	case KindObjects:
-		path, err := ffxpaths.ObjectsJSONReadPath(id, version)
+		path, err := ffxpaths.ObjectsJSONReadPath(env, id, version)
 		if err != nil {
 			return nil, err
 		}
@@ -666,8 +682,8 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		read = applyTarget(read)
 		for _, key := range read.SortedKeys() {
 			entry := read[key]
-			if _, err := applyRecorded(version, "Import", "importado de um json", func() error {
-				return s.applyObjectsEntry(version, key, entry)
+			if _, err := applyRecorded(env, version, "Import", "importado de um json", func() error {
+				return s.applyObjectsEntry(env, version, key, entry)
 			}); err != nil {
 				return nil, err
 			}
@@ -675,7 +691,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		return []string{path}, nil
 
 	case KindMacro:
-		path, err := ffxpaths.DefaultMacroJSONPath(version)
+		path, err := ffxpaths.DefaultMacroJSONPath(env, version)
 		if err != nil {
 			return nil, err
 		}
@@ -683,15 +699,15 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if err != nil {
 			return nil, err
 		}
-		if _, err := applyRecorded(version, "Import", "importado de um json", func() error {
-			return builders.ApplyMacroDTO(version, applyTarget(read))
+		if _, err := applyRecorded(env, version, "Import", "importado de um json", func() error {
+			return builders.ApplyMacroDTO(env, version, applyTarget(read))
 		}); err != nil {
 			return nil, err
 		}
 		return []string{path}, nil
 
 	case KindLockit:
-		path, err := ffxpaths.ObjectsJSONReadPath(id, version)
+		path, err := ffxpaths.ObjectsJSONReadPath(env, id, version)
 		if err != nil {
 			return nil, err
 		}
@@ -699,15 +715,15 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if err != nil {
 			return nil, err
 		}
-		if _, err := applyRecorded(version, "Import", "importado de um json", func() error {
-			return builders.ApplyLockitDTO(version, applyTarget(read))
+		if _, err := applyRecorded(env, version, "Import", "importado de um json", func() error {
+			return builders.ApplyLockitDTO(env, version, applyTarget(read))
 		}); err != nil {
 			return nil, err
 		}
 		return []string{path}, nil
 
 	case KindHelp:
-		if err := ensureHelpLoaded(version); err != nil {
+		if err := ensureHelpLoaded(env, version); err != nil {
 			return nil, err
 		}
 		// Artefato único de help: lê mods/exports e aplica as entradas nele
@@ -715,7 +731,7 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if !helpfile.IsHelpEntry(id) {
 			return nil, fmt.Errorf("painel de ajuda desconhecido: %s", id)
 		}
-		path, err := ffxpaths.HelpJSONReadPath(version, "")
+		path, err := ffxpaths.HelpJSONReadPath(env, version, "")
 		if err != nil {
 			return nil, err
 		}
@@ -723,15 +739,15 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if err != nil {
 			return nil, err
 		}
-		if _, err := applyRecorded(version, "Import", "importado de um json", func() error {
-			return builders.ApplyHelpDTO(version, applyTarget(read), read.SortedKeys())
+		if _, err := applyRecorded(env, version, "Import", "importado de um json", func() error {
+			return builders.ApplyHelpDTO(env, version, applyTarget(read), read.SortedKeys())
 		}); err != nil {
 			return nil, err
 		}
 		return []string{path}, nil
 
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
-		path, err := ffxpaths.ObjectsJSONReadPath(id, version)
+		path, err := ffxpaths.ObjectsJSONReadPath(env, id, version)
 		if err != nil {
 			return nil, err
 		}
@@ -739,8 +755,8 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 		if err != nil {
 			return nil, err
 		}
-		if _, err := applyRecorded(version, "Import", "importado de um json", func() error {
-			return builders.ApplyTableDTO(kind, version, applyTarget(read))
+		if _, err := applyRecorded(env, version, "Import", "importado de um json", func() error {
+			return builders.ApplyTableDTO(env, kind, version, applyTarget(read))
 		}); err != nil {
 			return nil, err
 		}
@@ -755,43 +771,44 @@ func (s *MetadataService) ImportEntry(kind string, version common.GameVersion, i
 // É o "salvar" do editor in-memory (Ver/Editar). Escrita muda o store: o
 // view dedupado (cache por versão) é invalidado.
 func (s *MetadataService) ApplyEntry(kind string, version common.GameVersion, id string, entry dto.FileEntry) (retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("text.apply", textOperationFields(version, kind, "entry", nil))
 	rows := countEntryRows(entry)
 	defer func() { op.Finish(retErr, loggingService.Counts{Total: rows, Processed: rows, ChangedTexts: rows}) }()
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 	kind = strings.ToLower(strings.TrimSpace(kind))
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return err
 	}
 
 	switch kind {
 	case KindEvents:
-		if err := s.ensureEventsLoaded(version); err != nil {
+		if err := s.ensureEventsLoaded(env, version); err != nil {
 			return err
 		}
-		return builders.ApplyEventsDTO(version, dto.Collection{id: entry}, []string{id})
+		return builders.ApplyEventsDTO(env, version, dto.Collection{id: entry}, []string{id})
 	case KindObjects:
-		return s.applyObjectsEntry(version, id, entry)
+		return s.applyObjectsEntry(env, version, id, entry)
 	case KindMacro:
 		// Aplica sobre o DTO completo para não perder os outros chunks.
-		c, err := builders.BuildMacroDTO(version, nil)
+		c, err := builders.BuildMacroDTO(env, version, nil)
 		if err != nil {
 			return err
 		}
 		c[id] = entry
-		return builders.ApplyMacroDTO(version, c)
+		return builders.ApplyMacroDTO(env, version, c)
 	case KindLockit:
-		return builders.ApplyLockitDTO(version, dto.Collection{id: entry})
+		return builders.ApplyLockitDTO(env, version, dto.Collection{id: entry})
 	case KindHelp:
-		if err := ensureHelpLoaded(version); err != nil {
+		if err := ensureHelpLoaded(env, version); err != nil {
 			return err
 		}
-		return builders.ApplyHelpDTO(version, dto.Collection{id: entry}, []string{id})
+		return builders.ApplyHelpDTO(env, version, dto.Collection{id: entry}, []string{id})
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
 		if !eventtableKindUsable(kind, version) {
 			return nil
 		}
-		return builders.ApplyTableDTO(kind, version, dto.Collection{id: entry})
+		return builders.ApplyTableDTO(env, kind, version, dto.Collection{id: entry})
 	default:
 		return fmt.Errorf("unknown kind: %s", kind)
 	}
@@ -823,12 +840,13 @@ func (s *MetadataService) ApplyTextCollection(kind string, version common.GameVe
 }
 
 func (s *MetadataService) applyTextCollection(kind string, version common.GameVersion, c dto.Collection) error {
-	clearDedupViewCache()
+	env := s.env()
+	clearDedupViewCache(env)
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if len(c) == 0 {
 		return nil
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return err
 	}
 
@@ -840,7 +858,7 @@ func (s *MetadataService) applyTextCollection(kind string, version common.GameVe
 	// demais kinds podam só o lote que o save reconstrói. Lockit fica de
 	// fora: não é row-table.
 	if kind != KindMacro && kind != KindLockit {
-		pruned, perr := s.prunePayload(kind, version, c)
+		pruned, perr := s.prunePayload(env, kind, version, c)
 		if perr != nil {
 			return perr
 		}
@@ -849,45 +867,45 @@ func (s *MetadataService) applyTextCollection(kind string, version common.GameVe
 
 	// Wrap com applyRecorded para capturar gravações e narrar por binário
 	// detailFormat = "salvo" (save não tem formato de artefato como import/export)
-	_, err := applyRecorded(version, "Save", "salvo", func() error {
+	_, err := applyRecorded(env, version, "Save", "salvo", func() error {
 		switch kind {
 		case KindEvents:
-			if err := s.ensureEventsLoaded(version); err != nil {
+			if err := s.ensureEventsLoaded(env, version); err != nil {
 				return err
 			}
-			return builders.ApplyEventsDTOForSave(version, c, c.SortedKeys())
+			return builders.ApplyEventsDTOForSave(env, version, c, c.SortedKeys())
 
 		case KindObjects:
 			// Aplica as rows de todas as entradas antes de salvar cada binário:
 			// entradas repetidas (mesmo arquivo) recebem todas as suas rows.
-			return applyObjectsCollection(version, c)
+			return applyObjectsCollection(env, version, c)
 
 		case KindMacro:
 			// Aplica sobre o DTO completo para não perder os outros chunks.
-			full, err := builders.BuildMacroDTO(version, nil)
+			full, err := builders.BuildMacroDTO(env, version, nil)
 			if err != nil {
 				return err
 			}
-			original, err := builders.BuildMacroDTOFromSource(version, originalSource, nil)
+			original, err := builders.BuildMacroDTOFromSource(env, version, originalSource, nil)
 			if err != nil {
 				return err
 			}
-			return applyMacroCollection(version, full, c, original)
+			return applyMacroCollection(env, version, full, c, original)
 
 		case KindLockit:
-			return builders.ApplyLockitDTO(version, c)
+			return builders.ApplyLockitDTO(env, version, c)
 
 		case KindHelp:
-			if err := ensureHelpLoaded(version); err != nil {
+			if err := ensureHelpLoaded(env, version); err != nil {
 				return err
 			}
-			return builders.ApplyHelpDTO(version, c, c.SortedKeys())
+			return builders.ApplyHelpDTO(env, version, c, c.SortedKeys())
 
 		case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
 			if !eventtableKindUsable(kind, version) {
 				return nil
 			}
-			return builders.ApplyTableDTOForSave(kind, version, c)
+			return builders.ApplyTableDTOForSave(env, kind, version, c)
 
 		default:
 			return fmt.Errorf("unknown kind: %s", kind)
@@ -896,7 +914,7 @@ func (s *MetadataService) applyTextCollection(kind string, version common.GameVe
 	if err == nil {
 		// A invalidação do início evita base velha no apply; esta evita que
 		// precargas paralelas repovoem a view com o mods ANTES da gravação.
-		clearDedupViewCache()
+		clearDedupViewCache(env)
 	}
 	return err
 }
@@ -909,7 +927,7 @@ func (s *MetadataService) applyTextCollection(kind string, version common.GameVe
 // ref "$hash". O applier grava o texto da row direto no binário, então a ref
 // tem de ser expandida (e a órfã descartada) ANTES — senão o binário recebe
 // o hash como texto e a view passa a exibir o hash cru no lugar da tradução.
-func applyObjectsCollection(version common.GameVersion, c dto.Collection) error {
+func applyObjectsCollection(env *common.Env, version common.GameVersion, c dto.Collection) error {
 	c = builders.ResolveApplyRefs(c)
 	if len(c) == 0 {
 		return nil
@@ -932,7 +950,7 @@ func applyObjectsCollection(version common.GameVersion, c dto.Collection) error 
 			return fmt.Errorf("objects %s: schema chunkmap não registrado", key)
 		}
 		for _, entry := range byKey[key] {
-			if err := applier(version, entry); err != nil {
+			if err := applier(env, version, entry); err != nil {
 				return err
 			}
 		}
@@ -955,7 +973,7 @@ func applyObjectsCollection(version common.GameVersion, c dto.Collection) error 
 // A base entra em uma cópia rasa: ela pode ser o dicionário GUARDADO na
 // sessão de .vbf, e um rebuild que falhe no meio não pode deixar sujeira
 // no estado (a próxima carga pegaria um dicionário pela metade).
-func applyMacroCollection(version common.GameVersion, full, c, original dto.Collection) error {
+func applyMacroCollection(env *common.Env, version common.GameVersion, full, c, original dto.Collection) error {
 	base := make(dto.Collection, len(full)+len(c))
 	maps.Copy(base, full)
 	maps.Copy(base, c)
@@ -966,17 +984,17 @@ func applyMacroCollection(version common.GameVersion, full, c, original dto.Coll
 	for id, rows := range report {
 		logPrunedRows(pruneViews(KindMacro, version, base[id], rows))
 	}
-	return builders.ApplyMacroDTO(version, builders.ResolveDedupRefs(pruned))
+	return builders.ApplyMacroDTO(env, version, builders.ResolveDedupRefs(pruned))
 }
 
 // prunePayload poda as rows do lote que não existem no original da entrada
 // (data//container). Vale para os kinds cujo save só reconstrói as entradas
 // sujas; o dicionário (macro) tem a poda própria sobre o arquivo inteiro.
 // Lockit fica de fora: o formato não é row-table e não tem "linha órfã".
-func (s *MetadataService) prunePayload(kind string, version common.GameVersion, c dto.Collection) (dto.Collection, error) {
+func (s *MetadataService) prunePayload(env *common.Env, kind string, version common.GameVersion, c dto.Collection) (dto.Collection, error) {
 	original := make(dto.Collection, len(c))
 	for id := range c {
-		entry, ok, err := s.originalFor(kind, id, version)
+		entry, ok, err := s.originalFor(env, kind, id, version)
 		if err != nil || !ok {
 			continue
 		}
@@ -1000,7 +1018,7 @@ func (s *MetadataService) prunePayload(kind string, version common.GameVersion, 
 //
 // Mesma regra do lote: o applier grava o texto da row direto, então a ref
 // "$hash" do DTO de display é expandida (e a órfã descartada) antes.
-func (s *MetadataService) applyObjectsEntry(version common.GameVersion, id string, entry dto.FileEntry) error {
+func (s *MetadataService) applyObjectsEntry(env *common.Env, version common.GameVersion, id string, entry dto.FileEntry) error {
 	resolved := builders.ResolveApplyRefs(dto.Collection{id: entry})
 	if len(resolved) == 0 {
 		return nil // nada a aplicar (só refs órfãs)
@@ -1014,7 +1032,7 @@ func (s *MetadataService) applyObjectsEntry(version common.GameVersion, id strin
 	if !ok {
 		return fmt.Errorf("objects %s: schema chunkmap não registrado", key)
 	}
-	return applier(version, entry)
+	return applier(env, version, entry)
 }
 
 // ---- texto em memória (DTO estruturado, sem disco) --------------------------
@@ -1068,7 +1086,8 @@ func filterEventIDsForVersion(ids []string, version common.GameVersion) []string
 // ListEntries devolve o índice leve (id + key, sem rows) para montar
 // sidebar/tree. Barato por design: não carrega binários de objects.
 func (s *MetadataService) ListEntries(kind string, version common.GameVersion) ([]EntrySummary, error) {
-	if err := ensureVersionReady(version); err != nil {
+	env := s.env()
+	if err := ensureVersionReady(env, version); err != nil {
 		return nil, err
 	}
 	switch strings.ToLower(strings.TrimSpace(kind)) {
@@ -1077,13 +1096,13 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		// aparece inteira de imediato e cada arquivo ainda não lido vem com
 		// status "loading". A leitura segue em background; clicar num arquivo
 		// pendente espera a carga (nunca "entry not found").
-		_, ids, err := s.prepareEvents(version)
+		_, ids, err := s.prepareEvents(env, version)
 		if err != nil {
 			return nil, err
 		}
 		ids = filterEventIDsForVersion(ids, version)
 		sort.Strings(ids)
-		pending := eventsPendingStatus(version, ids)
+		pending := eventsPendingStatus(env, version, ids)
 		out := make([]EntrySummary, 0, len(ids))
 		for _, id := range ids {
 			status := ""
@@ -1100,7 +1119,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		// Inventário de arquivos em paralelo (stat por arquivo) + varredura
 		// dos sobras em mods/ (evento só em mods é invisível na árvore: a
 		// descoberta é data-driven — só o log denuncia).
-		s.emitTreeDiag(KindEvents, version, ids, modsOnlyFilesForEvents(version))
+		s.emitTreeDiag(env, KindEvents, version, ids, modsOnlyFilesForEvents(env, version))
 		return out, nil
 	case KindObjects:
 		var keys []string
@@ -1116,7 +1135,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 			layout := objectsfile.FileLayouts[key]
 			id := strings.TrimSuffix(layout.FileName, filepath.Ext(layout.FileName))
 			allIDs = append(allIDs, id)
-			if !originalExists(KindObjects, id, version) {
+			if !originalExists(env, KindObjects, id, version) {
 				common.LogWarning(
 					"objects %s/%s: sem original em data/ — omitido da árvore (arquivo só em mods/)",
 					version, id,
@@ -1125,7 +1144,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 			}
 			out = append(out, EntrySummary{ID: id, Key: key})
 		}
-		s.emitTreeDiag(KindObjects, version, allIDs, nil)
+		s.emitTreeDiag(env, KindObjects, version, allIDs, nil)
 		return out, nil
 	case KindMacro:
 		if version == common.GameVersionLastMiss || version == common.GameVersionEternalCalm {
@@ -1135,7 +1154,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		}
 		// A árvore é definida por data/: o dicionário existe em data/ ou
 		// não existe. O que só estiver em mods/ não é exibido (regra 4).
-		c, err := builders.BuildMacroDTOFromSource(version, common.SourceData, nil)
+		c, err := builders.BuildMacroDTOFromSource(env, version, common.SourceData, nil)
 		if err != nil {
 			common.LogWarning("macro %s: sem original em data/ — árvore vazia: %v", version, err)
 			return []EntrySummary{}, nil
@@ -1148,7 +1167,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 			}
 			out = append(out, EntrySummary{ID: k, Key: c[k].Metadata.Key})
 		}
-		s.emitTreeDiag(KindMacro, version, c.SortedKeys(), nil)
+		s.emitTreeDiag(env, KindMacro, version, c.SortedKeys(), nil)
 		return out, nil
 	case KindLockit:
 		layouts := lockit.LayoutsForVersion(version)
@@ -1156,7 +1175,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		out := make([]EntrySummary, 0, len(layouts))
 		for _, l := range layouts {
 			ids = append(ids, l.ID())
-			if !originalExists(KindLockit, l.ID(), version) {
+			if !originalExists(env, KindLockit, l.ID(), version) {
 				common.LogWarning(
 					"lockit %s/%s: sem original em data/ — omitido da árvore (arquivo só em mods/)",
 					version, l.ID(),
@@ -1165,7 +1184,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 			}
 			out = append(out, EntrySummary{ID: l.ID(), Key: l.Key()})
 		}
-		s.emitTreeDiag(KindLockit, version, ids, nil)
+		s.emitTreeDiag(env, KindLockit, version, ids, nil)
 		return out, nil
 	case KindImages:
 		if version == common.GameVersionLastMiss || version == common.GameVersionEternalCalm {
@@ -1174,7 +1193,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 			// jogos-pai — vazio, como macro/lockit.
 			return []EntrySummary{}, nil
 		}
-		ids, onlyMods, fallback, err := ddsphyre.Scan(version)
+		ids, onlyMods, fallback, err := ddsphyre.Scan(env, version)
 		if err != nil {
 			return nil, err
 		}
@@ -1193,7 +1212,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		out := make([]EntrySummary, 0, len(ids))
 		kept := make([]string, 0, len(ids))
 		for _, id := range ids {
-			if !fallback && !originalExists(KindImages, id, version) {
+			if !fallback && !originalExists(env, KindImages, id, version) {
 				common.LogWarning(
 					"images %s/%s: sem original em data/ — omitido da árvore (arquivo só em mods/)",
 					version, id,
@@ -1209,11 +1228,11 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		if !fallback {
 			// Sobras em mods/ (textura nova ou só substituída) viram WARN —
 			// ids já são o relatório legível (rel sem o sufixo).
-			s.emitTreeDiag(KindImages, version, kept, onlyMods)
+			s.emitTreeDiag(env, KindImages, version, kept, onlyMods)
 		}
 		// Cópias idênticas somem da árvore: um grupo = UMA linha (o
 		// representante), as cópias vivem na lista "Repetidas" do painel.
-		return hideImageDuplicates(out, version), nil
+		return hideImageDuplicates(env, out, version), nil
 	case KindHelp:
 		// Painéis de ajuda são FFX-only: a árvore ffx2 (e as expansões
 		// lastmiss/eternalcalm, que dividem essas árvores) não tem a pasta
@@ -1221,15 +1240,15 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		if version != common.GameVersionFFX {
 			return []EntrySummary{}, nil
 		}
-		if err := ensureHelpLoaded(version); err != nil {
+		if err := ensureHelpLoaded(env, version); err != nil {
 			return nil, err
 		}
 		out := make([]EntrySummary, 0, len(helpfile.HelpEntries))
 		for _, entry := range helpfile.HelpEntries {
-			if helpfile.GetHelp(version, entry.Name) == nil {
+			if helpfile.GetHelp(env, version, entry.Name) == nil {
 				continue
 			}
-			if !originalExists(KindHelp, entry.Name, version) {
+			if !originalExists(env, KindHelp, entry.Name, version) {
 				common.LogWarning(
 					"help %s/%s: sem original em data/ — omitido da árvore (arquivo só em mods/)",
 					version, entry.Name,
@@ -1245,7 +1264,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		for _, entry := range helpfile.HelpEntries {
 			names = append(names, entry.Name)
 		}
-		s.emitTreeDiag(KindHelp, version, names, nil)
+		s.emitTreeDiag(env, KindHelp, version, names, nil)
 		return out, nil
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
 		// eventtable: mesma régua dos demais kinds — a árvore é definida
@@ -1253,10 +1272,10 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 		if !eventtableKindUsable(kind, version) {
 			return []EntrySummary{}, nil
 		}
-		ids := eventtable.List(kind, version)
+		ids := eventtable.List(env, kind, version)
 		out := make([]EntrySummary, 0, len(ids))
 		for _, id := range ids {
-			if !originalExists(kind, id, version) {
+			if !originalExists(env, kind, id, version) {
 				common.LogWarning(
 					"%s %s/%s: sem original em data/ — omitido da árvore (arquivo só em mods/)",
 					kind, version, id,
@@ -1269,7 +1288,7 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 			}
 			out = append(out, EntrySummary{ID: id, Key: key})
 		}
-		s.emitTreeDiag(kind, version, ids, nil)
+		s.emitTreeDiag(env, kind, version, ids, nil)
 		return out, nil
 	default:
 		return nil, fmt.Errorf("unknown kind: %s", kind)
@@ -1292,14 +1311,15 @@ func (s *MetadataService) ListEntries(kind string, version common.GameVersion) (
 // O que só existe em mods/ é ignorado com warning; falha de leitura de
 // data/ degrada (sem `original`) em vez de quebrar o view.
 func (s *MetadataService) GetEntry(kind, id string, version common.GameVersion) (dto.FileEntry, error) {
+	env := s.env()
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	// Frescura do store: binário modificado no disco (tradução copiada/
 	// editada em mods/) recarrega antes de servir. O store mudou → o view
 	// cru dedupado dos kinds dedupados também sai.
-	if s.refreshEntryStore(kind, id, version) {
-		clearDedupViewCache()
+	if s.refreshEntryStore(env, kind, id, version) {
+		clearDedupViewCache(env)
 	}
-	entry, base, order, err := s.currentEntry(kind, id, version)
+	entry, base, order, err := s.currentEntry(env, kind, id, version)
 	if err != nil {
 		return dto.FileEntry{}, err
 	}
@@ -1308,7 +1328,7 @@ func (s *MetadataService) GetEntry(kind, id string, version common.GameVersion) 
 	_ = base
 	_ = order
 
-	inData, inMods := originalTrees(kind, id, version)
+	inData, inMods := originalTrees(env, kind, id, version)
 	if !inData {
 		if inMods {
 			// Regra 4: o que só existe em mods/ não é exibido — não há
@@ -1327,27 +1347,27 @@ func (s *MetadataService) GetEntry(kind, id string, version common.GameVersion) 
 			"sem original em data/ para %s/%s/%s — entregando a entrada sem a coluna Original",
 			version, kind, id,
 		)
-		return s.fillRefOriginals(builders.DedupDisplayDTO(entry, base, order), kind, id, version), nil
+		return s.fillRefOriginals(env, builders.DedupDisplayDTO(entry, base, order), kind, id, version), nil
 	}
 
-	orig, exists, oerr := s.originalFor(kind, id, version)
+	orig, exists, oerr := s.originalFor(env, kind, id, version)
 	if oerr != nil {
 		common.LogError(
 			"falha ao ler o original de %s/%s/%s: %v — entregando a entrada sem a coluna Original",
 			version, kind, id, oerr,
 		)
-		return s.fillRefOriginals(builders.DedupDisplayDTO(entry, base, order), kind, id, version), nil
+		return s.fillRefOriginals(env, builders.DedupDisplayDTO(entry, base, order), kind, id, version), nil
 	}
 	if !exists {
 		common.LogWarning(
 			"original de %s/%s/%s sem rows em data/ — entregando a entrada sem a coluna Original",
 			version, kind, id,
 		)
-		return s.fillRefOriginals(builders.DedupDisplayDTO(entry, base, order), kind, id, version), nil
+		return s.fillRefOriginals(env, builders.DedupDisplayDTO(entry, base, order), kind, id, version), nil
 	}
-	merged, diverged := withOriginal(entryRef{kind: kind, id: id, version: version}, entry, orig)
-	logDivergence(diverged)
-	return s.fillRefOriginals(builders.DedupDisplayDTO(merged, base, order), kind, id, version), nil
+	merged, diverged := withOriginal(env, entryRef{kind: kind, id: id, version: version}, entry, orig)
+	logDivergence(s.statusBar, diverged)
+	return s.fillRefOriginals(env, builders.DedupDisplayDTO(merged, base, order), kind, id, version), nil
 }
 
 // currentEntry monta a entrada CRU (estado atual, ponteiro = hash do texto
@@ -1355,9 +1375,9 @@ func (s *MetadataService) GetEntry(kind, id string, version common.GameVersion) 
 // versão, objects saem do GetCollection do escopo pedido e os demais
 // passam pelo GetCollection direto. O dedup de display e o merge com o
 // original acontecem em GetEntry.
-func (s *MetadataService) currentEntry(kind, id string, version common.GameVersion) (dto.FileEntry, int, *builders.HashOrder, error) {
+func (s *MetadataService) currentEntry(env *common.Env, kind, id string, version common.GameVersion) (dto.FileEntry, int, *builders.HashOrder, error) {
 	if dedupViewKinds[kind] {
-		raw, err := s.rawViewOf(kind, version)
+		raw, err := s.rawViewOf(env, kind, version)
 		if err != nil {
 			return dto.FileEntry{}, 0, nil, err
 		}
@@ -1406,32 +1426,27 @@ func (s *MetadataService) currentEntry(kind, id string, version common.GameVersi
 // mods/) recarrega — mesmo vigia do lockit, estendido aos demais formatos.
 // Devolve true quando o store foi atualizado (o chamador invalida caches
 // derivados).
-func (s *MetadataService) refreshEntryStore(kind, id string, version common.GameVersion) bool {
+func (s *MetadataService) refreshEntryStore(env *common.Env, kind, id string, version common.GameVersion) bool {
 	switch kind {
 	case KindEvents:
 		if version == common.GameVersionLastMiss {
-			// LastMiss divide a árvore do ffx2: os carimbos bulk foram
-			// tomados com a versão pedida (lm) — mesma régua.
-			return event.EnsureEventFresh(version, id)
+			return event.EnsureEventFresh(env, version, id)
 		}
-		return event.EnsureEventFresh(version, id)
+		return event.EnsureEventFresh(env, version, id)
 	case KindObjects:
-		// A reutilização vigiada roda em buildObjectsCollection (GetCollection);
-		// GetEntry objects passa por lá.
 		return false
 	case KindMacro:
 		if version == common.GameVersionLastMiss || version == common.GameVersionEternalCalm {
 			return false
 		}
-		return macrodic.EnsureMacrosFresh(version)
+		return macrodic.EnsureMacrosFresh(env, version)
 	case KindLockit:
-		// Vigiado dentro de LoadFromStore (lockitFiles/ApplyLockitDTO).
 		return false
 	case KindHelp:
 		if version != common.GameVersionFFX {
 			return false
 		}
-		return helpfile.EnsureHelpFresh(version)
+		return helpfile.EnsureHelpFresh(env, version)
 	default:
 		return false
 	}
@@ -1480,30 +1495,31 @@ func (s *MetadataService) normalizeIDs(ids []string) []string {
 // builders fazem SetTotal e um tick por entrada; nil = sem progresso
 // (view/import/apply não abrem modal).
 func (s *MetadataService) GetCollection(kind string, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+	env := s.env()
 	r = progress.OrNop(r)
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return nil, err
 	}
 	ids = s.normalizeIDs(ids)
 	switch strings.ToLower(strings.TrimSpace(kind)) {
 	case KindEvents:
-		if err := s.ensureEventsLoaded(version); err != nil {
+		if err := s.ensureEventsLoaded(env, version); err != nil {
 			return nil, err
 		}
 		// Bulk (export/lote): binário modificado no disco
 		// recarrega antes de montar o DTO.
-		if event.EnsureAllEventsFresh(version, ids) {
-			clearDedupViewCache()
+		if event.EnsureAllEventsFresh(env, version, ids) {
+			clearDedupViewCache(env)
 		}
-		return builders.BuildEventsDTO(version, ids, r)
+		return builders.BuildEventsDTO(env, version, ids, r)
 	case KindObjects:
-		return s.buildObjectsCollection(version, ids, r)
+		return s.buildObjectsCollection(env, version, ids, r)
 	case KindMacro:
 		if version == common.GameVersionLastMiss || version == common.GameVersionEternalCalm {
 			// Expansões sem dicionário próprio (macrodic do jogo-pai).
 			return dto.Collection{}, nil
 		}
-		c, err := builders.BuildMacroDTO(version, r)
+		c, err := builders.BuildMacroDTO(env, version, r)
 		if err != nil {
 			return nil, err
 		}
@@ -1530,18 +1546,18 @@ func (s *MetadataService) GetCollection(kind string, version common.GameVersion,
 			// vazio, sem erro).
 			return dto.Collection{}, nil
 		}
-		return builders.BuildLockitDTO(version, ids, r)
+		return builders.BuildLockitDTO(env, version, ids, r)
 	case KindHelp:
 		if version != common.GameVersionFFX {
 			// A árvore ffx2/expansões não tem a pasta help/.
 			return dto.Collection{}, nil
 		}
-		return builders.BuildHelpDTO(version, ids, r)
+		return builders.BuildHelpDTO(env, version, ids, r)
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
 		if !eventtableKindUsable(kind, version) {
 			return dto.Collection{}, nil
 		}
-		return builders.BuildTableDTO(kind, version, ids, r)
+		return builders.BuildTableDTO(env, kind, version, ids, r)
 	default:
 		return nil, fmt.Errorf("unknown kind: %s", kind)
 	}
@@ -1564,7 +1580,7 @@ func helpExportIDs(kind string, ids []string) []string {
 // buildObjectsCollection carrega cada arquivo por demanda e monta o DTO.
 // ids vazio = todos os layouts da versão. Fluxo único: chunkmap. O
 // Reporter r recebe um tick por layout visitado.
-func (s *MetadataService) buildObjectsCollection(version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+func (s *MetadataService) buildObjectsCollection(env *common.Env, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
 	r = progress.OrNop(r)
 	layouts, err := s.resolveObjectLayouts(version, ids)
 	if err != nil {
@@ -1580,7 +1596,7 @@ func (s *MetadataService) buildObjectsCollection(version common.GameVersion, ids
 			common.LogVerbose("skip objects %s: schema chunkmap não registrado", key)
 			continue
 		}
-		c, cerr := loader(version, layout.PatternPath())
+		c, cerr := loader(env, version, layout.PatternPath())
 		if cerr != nil {
 			common.LogVerbose("skip chunkmap %s: %v", key, cerr)
 			continue
@@ -1631,10 +1647,11 @@ func (s *MetadataService) resolveObjectLayouts(version common.GameVersion, ids [
 
 // ensureHelpLoaded garante os painéis de ajuda em memória (carga única).
 // Mesma barreira dos events: a carga em voo não atravessa o ClearAllHelp.
-func ensureHelpLoaded(version common.GameVersion) error {
-	viewLoadMu.RLock()
-	defer viewLoadMu.RUnlock()
-	return helpfile.EnsureHelpLoaded(version)
+func ensureHelpLoaded(env *common.Env, version common.GameVersion) error {
+	st := stateFor(env)
+	st.viewLoadMu.RLock()
+	defer st.viewLoadMu.RUnlock()
+	return helpfile.EnsureHelpLoaded(env, version)
 }
 
 // eventtableKindUsable informa se a família eventtable tem binário nesta

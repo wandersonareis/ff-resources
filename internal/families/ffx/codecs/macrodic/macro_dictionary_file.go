@@ -23,6 +23,6 @@ type IMacroDictionaryFile interface {
 }
 
 var (
-	_ IMacroDictionaryFile                                                         = (*MacroDictionaryBinaryFile)(nil)
-	_ interfaces.IBinaryFile[datastore.IGlobalLocalizedMacroStringObject]          = (*MacroDictionaryBinaryFile)(nil)
+	_ IMacroDictionaryFile                                                = (*MacroDictionaryBinaryFile)(nil)
+	_ interfaces.IBinaryFile[datastore.IGlobalLocalizedMacroStringObject] = (*MacroDictionaryBinaryFile)(nil)
 )

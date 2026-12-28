@@ -2,6 +2,7 @@ package images
 
 import (
 	"bytes"
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,7 +10,6 @@ import (
 
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/imagery"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
@@ -44,8 +44,8 @@ func imageOutputBase(r core.ImageRef) string {
 // imageFileInMods diz se o arquivo interno existe em mods/<part>[_<sigla>].
 // A variante vence; ref neutra consulta as siglas da part e o neutro é
 // fallback para arquivos legados (a mesma ordem da leitura).
-func imageFileInMods(part, rel, variant string) bool {
-	_, ok := filelist.ResolveModsRel(part, rel, variant)
+func imageFileInMods(env *common.Env, part, rel, variant string) bool {
+	_, ok := filelist.ResolveModsRel(env, part, rel, variant)
 	return ok
 }
 
@@ -53,8 +53,8 @@ func imageFileInMods(part, rel, variant string) bool {
 // mods/. O container compartilha um .imgb entre vários registros, então a
 // simples existência do arquivo em mods não basta: comparamos só os mips
 // deste registro com o pristine de data/ (ou o white bin).
-func imageRecordInMods(part string, r core.ImageRef) bool {
-	sec, table, err := ImageSection(part, r)
+func imageRecordInMods(env *common.Env, part string, r core.ImageRef) bool {
+	sec, table, err := ImageSection(env, part, r)
 	if err != nil {
 		return false
 	}
@@ -66,7 +66,7 @@ func imageRecordInMods(part string, r core.ImageRef) bool {
 	if payloadRel == "" {
 		return false
 	}
-	moddedFile, ok := filelist.ResolveModsRel(part, payloadRel, r.Variant)
+	moddedFile, ok := filelist.ResolveModsRel(env, part, payloadRel, r.Variant)
 	if !ok {
 		return false
 	}
@@ -74,7 +74,7 @@ func imageRecordInMods(part string, r core.ImageRef) bool {
 	if err != nil {
 		return false
 	}
-	pristineFile, ok := filelist.ResolveRelFilePristine(part, payloadRel)
+	pristineFile, ok := filelist.ResolveRelFilePristine(env, part, payloadRel)
 	if !ok {
 		// Só existe em mods/: é uma importação por definição.
 		return true
@@ -107,10 +107,10 @@ func imageRecordInMods(part string, r core.ImageRef) bool {
 // canonicalImageRel devolve o caminho interno (relativo a data/partN) da
 // tabela/arquivo da ref, resolvendo o índice do filelist quando a ref veio
 // da árvore de filelist.
-func canonicalImageRel(part string, r core.ImageRef) string {
+func canonicalImageRel(env *common.Env, part string, r core.ImageRef) string {
 	rel := r.Path
 	if r.Root != "" {
-		if _, zone, err := filelist.ResolveFilelistIndex(parts.Get(part), r.Root); err == nil {
+		if _, zone, err := filelist.ResolveFilelistIndex(env, parts.Get(part), r.Root); err == nil {
 			rel = core.FilelistDataPath(zone, r.Path)
 		}
 	}
@@ -129,7 +129,7 @@ func sanitizeImageName(name string) string {
 
 // imageRecordFileName devolve o nome do registro como a árvore exibe:
 // "nome.ext" no WPD e "N.tipo" no TRB (fallback N).
-func imageRecordFileName(part string, r core.ImageRef) string {
+func imageRecordFileName(env *common.Env, part string, r core.ImageRef) string {
 	entry := strings.TrimSpace(r.Entry)
 	switch {
 	case strings.HasPrefix(entry, "rec:"):
@@ -139,7 +139,7 @@ func imageRecordFileName(part string, r core.ImageRef) string {
 		}
 	case strings.HasPrefix(entry, "trb:"):
 		n := strings.TrimPrefix(entry, "trb:")
-		if sec, _, err := ImageSection(part, r); err == nil {
+		if sec, _, err := ImageSection(env, part, r); err == nil {
 			if sh, herr := imgbcore.ParseSectionHeader(sec); herr == nil {
 				return sanitizeImageName(n + "." + sh.TypeName())
 			}
@@ -156,8 +156,8 @@ func imageRecordFileName(part string, r core.ImageRef) string {
 //	container      → <container-rel>/<nome do registro>
 //
 // O import de translated/images espelha exatamente esse caminho.
-func imageExportRelative(part string, r core.ImageRef) (string, error) {
-	rel := canonicalImageRel(part, r)
+func imageExportRelative(env *common.Env, part string, r core.ImageRef) (string, error) {
+	rel := canonicalImageRel(env, part, r)
 	if rel == "" || strings.Contains(rel, "..") || filepath.IsAbs(filepath.FromSlash(rel)) {
 		return "", fmt.Errorf("caminho da imagem inválido: %s", rel)
 	}
@@ -168,7 +168,7 @@ func imageExportRelative(part string, r core.ImageRef) (string, error) {
 		}
 		return filepath.Join(dir, imageOutputBase(r)), nil
 	}
-	record := imageRecordFileName(part, r)
+	record := imageRecordFileName(env, part, r)
 	if record == "" || record == "." || record == ".." || strings.ContainsAny(record, `/\`) {
 		return "", fmt.Errorf("nome do registro inválido: %q", record)
 	}
@@ -176,7 +176,8 @@ func imageExportRelative(part string, r core.ImageRef) (string, error) {
 }
 
 func (ImageService) saveImage(part, ref, format, destPath string) error {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return err
@@ -186,7 +187,7 @@ func (ImageService) saveImage(part, ref, format, destPath string) error {
 	}
 	format = strings.ToLower(strings.TrimSpace(format))
 	if r.Entry == "" && !core.IsContainerExt(r.Path) {
-		f, ferr := filelist.ResolveImageFile(part, r)
+		f, ferr := filelist.ResolveImageFile(env, part, r)
 		if ferr != nil {
 			return ferr
 		}
@@ -244,7 +245,7 @@ func (ImageService) saveImage(part, ref, format, destPath string) error {
 	}
 	switch format {
 	case "dds":
-		dds, _, derr := DecodeImageDDS(part, r, true)
+		dds, _, derr := DecodeImageDDS(env, part, r, true)
 		if derr != nil {
 			return derr
 		}
@@ -253,7 +254,7 @@ func (ImageService) saveImage(part, ref, format, destPath string) error {
 		}
 		return os.WriteFile(destPath, dds, 0o644)
 	case "png":
-		dds, _, derr := DecodeImageDDS(part, r, false)
+		dds, _, derr := DecodeImageDDS(env, part, r, false)
 		if derr != nil {
 			return derr
 		}
@@ -272,15 +273,15 @@ func (ImageService) saveImage(part, ref, format, destPath string) error {
 // ImageExtractTarget resolve a raiz de UM DDS/PNG extraído. Sem destRoot usa a
 // raiz da variante; com destRoot explícito mantém o neutro no destino escolhido
 // e separa a variante em <destRoot>/<sigla>/ para não colidir.
-func ImageExtractTarget(part string, r core.ImageRef, destRoot string) (string, error) {
+func ImageExtractTarget(env *common.Env, part string, r core.ImageRef, destRoot string) (string, error) {
 	if strings.TrimSpace(destRoot) == "" {
-		if v := core.ImageVariantOfRef(part, r); v != "" {
-			return core.ImageExportRootVariant(part, v)
+		if v := core.ImageVariantOfRef(env, part, r); v != "" {
+			return core.ImageExportRootVariant(env, part, v)
 		}
-		return core.ImageExportBaseRoot()
+		return core.ImageExportBaseRoot(env)
 	}
 	target := destRoot
-	if v := core.ImageVariantOfRef(part, r); v != "" {
+	if v := core.ImageVariantOfRef(env, part, r); v != "" {
 		target = filepath.Join(target, v)
 	}
 	return target, nil

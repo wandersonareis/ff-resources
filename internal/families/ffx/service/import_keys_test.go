@@ -270,22 +270,22 @@ func TestReconcileImportEntryGTK1WithoutSourceStaysPositional(t *testing.T) {
 // mais) importa nas células certas, e a row que o pristine daqui não tem vai
 // para Skipped com o motivo da chave.
 func TestImportE2EKeyMovesRowsAcrossPlatforms(t *testing.T) {
-	seedEventsTempRoot(t)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
-	event.ClearAllEvents()
-	t.Cleanup(event.ClearAllEvents)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
+	event.ClearAllEvents(env)
+	t.Cleanup(func() { event.ClearAllEvents(env) })
 
 	const id = "zev001"
-	writeEventBinary(t, common.GameVersionFFX2, false, id,
+	writeEventBinary(t, env, common.GameVersionFFX2, false, id,
 		[]string{"Primeira frase do evento", "Segunda frase do evento", "Terceira frase do evento"})
 
 	// O "artefato da outra plataforma": linhas na ordem STEAM, com uma linha
 	// extra no topo (o PS3 não a tem). As chaves são as do arquivo de lá.
-	raw, err := NewMetadataService(nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
+	raw, err := NewMetadataServiceForEnv(env, nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
 	if err != nil {
 		t.Fatalf("collection: %v", err)
 	}
@@ -310,7 +310,7 @@ func TestImportE2EKeyMovesRowsAcrossPlatforms(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	summary, err := svc.PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
@@ -331,7 +331,7 @@ func TestImportE2EKeyMovesRowsAcrossPlatforms(t *testing.T) {
 	if _, err := svc.ImportFile(impPath, common.GameVersionFFX2); err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	strs, err := event.ReadLocalizedEventStringsFrom(id, common.GameVersionFFX2, common.SourceMods)
+	strs, err := event.ReadLocalizedEventStringsFrom(env, id, common.GameVersionFFX2, common.SourceMods)
 	if err != nil {
 		t.Fatalf("reler mods/: %v", err)
 	}
@@ -352,21 +352,21 @@ func TestImportE2EKeyMovesRowsAcrossPlatforms(t *testing.T) {
 // excedente vai para Skipped (nunca cai no índice). Nada é aplicado na linha
 // errada: a 1ª e a 2ª cópias recebem as traduções #0/#1.
 func TestImportE2EKeyDuplicateCountDivergence(t *testing.T) {
-	seedEventsTempRoot(t)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
-	event.ClearAllEvents()
-	t.Cleanup(event.ClearAllEvents)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
+	event.ClearAllEvents(env)
+	t.Cleanup(func() { event.ClearAllEvents(env) })
 
 	const id = "zev001"
 	// Pristine daqui: DUAS cópias de "Same line" (índices 1 e 3).
-	writeEventBinary(t, common.GameVersionFFX2, false, id,
+	writeEventBinary(t, env, common.GameVersionFFX2, false, id,
 		[]string{"First line", "Same line", "Other line", "Same line"})
 
-	raw, err := NewMetadataService(nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
+	raw, err := NewMetadataServiceForEnv(env, nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
 	if err != nil {
 		t.Fatalf("collection: %v", err)
 	}
@@ -387,7 +387,7 @@ func TestImportE2EKeyDuplicateCountDivergence(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	summary, err := svc.PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
@@ -408,7 +408,7 @@ func TestImportE2EKeyDuplicateCountDivergence(t *testing.T) {
 	if _, err := svc.ImportFile(impPath, common.GameVersionFFX2); err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	strs, err := event.ReadLocalizedEventStringsFrom(id, common.GameVersionFFX2, common.SourceMods)
+	strs, err := event.ReadLocalizedEventStringsFrom(env, id, common.GameVersionFFX2, common.SourceMods)
 	if err != nil {
 		t.Fatalf("reler mods/: %v", err)
 	}
@@ -457,20 +457,20 @@ func TestReconcileImportEntryKeysExtraOccurrenceInPristine(t *testing.T) {
 // ordem → import. A chave do próprio artefato exportado põe cada tradução na
 // row certa do binário.
 func TestImportE2EKeyAppliesTargetsInOrder(t *testing.T) {
-	seedEventsTempRoot(t)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
-	event.ClearAllEvents()
-	t.Cleanup(event.ClearAllEvents)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
+	event.ClearAllEvents(env)
+	t.Cleanup(func() { event.ClearAllEvents(env) })
 
 	const id = "zev001"
-	writeEventBinary(t, common.GameVersionFFX2, false, id,
+	writeEventBinary(t, env, common.GameVersionFFX2, false, id,
 		[]string{"Primeira frase do evento", "Segunda frase do evento"})
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	paths, err := svc.ExportArtifactBatch(
 		[]ExportPlanItem{{Kind: KindEvents, IDs: []string{id}}},
 		common.GameVersionFFX2, nil, "json")
@@ -513,7 +513,7 @@ func TestImportE2EKeyAppliesTargetsInOrder(t *testing.T) {
 	if _, err := svc.ImportFile(impPath, common.GameVersionFFX2); err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	strs, err := event.ReadLocalizedEventStringsFrom(id, common.GameVersionFFX2, common.SourceMods)
+	strs, err := event.ReadLocalizedEventStringsFrom(env, id, common.GameVersionFFX2, common.SourceMods)
 	if err != nil {
 		t.Fatalf("reler mods/: %v", err)
 	}

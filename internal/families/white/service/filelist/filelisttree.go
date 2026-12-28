@@ -4,7 +4,6 @@ import (
 	"path"
 	"sort"
 	"strings"
-	"sync"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/profile/common"
@@ -134,14 +133,14 @@ func BuildIndexTree(entries []IndexEntry) *TreeNode {
 //
 // p é a part: o idioma do índice embutido ("u"/"c" no part1/2, "a"/"v" no
 // part3) é uma convenção de cada jogo.
-func ListDirNodes(p parts.Part, root *TreeNode, dirPath string, zone string, rootRefs ...string) []common.FilelistNode {
-	return ListDirNodesVariant(p, root, dirPath, zone, "", rootRefs...)
+func ListDirNodes(env *common.Env, p parts.Part, root *TreeNode, dirPath string, zone string, rootRefs ...string) []common.FilelistNode {
+	return ListDirNodesVariant(env, p, root, dirPath, zone, "", rootRefs...)
 }
 
 // ListDirNodesVariant é ListDirNodes com a variante real do índice. A variante
 // entra nas ImageRef das folhas de imagem para export/import gravarem no
 // diretório daquele áudio. Índices de zona/unificados usam "" (neutro).
-func ListDirNodesVariant(p parts.Part, root *TreeNode, dirPath string, zone, variant string, rootRefs ...string) []common.FilelistNode {
+func ListDirNodesVariant(env *common.Env, p parts.Part, root *TreeNode, dirPath string, zone, variant string, rootRefs ...string) []common.FilelistNode {
 	rootRef := ""
 	if len(rootRefs) > 0 {
 		rootRef = rootRefs[0]
@@ -190,10 +189,10 @@ func ListDirNodesVariant(p parts.Part, root *TreeNode, dirPath string, zone, var
 			Path:     child.Path,
 			Size:     child.Size,
 			Kind:     kind,
-			Language: p.LanguageOf(child.Name),
+			Language: p.LanguageOf(child.Name, env.Platform()),
 		}
 		if kind == common.KindIndex {
-			node.Variant = p.SiglaOf(child.Name)
+			node.Variant = p.SiglaOf(child.Name, env.Platform())
 		}
 		if kind == common.KindFile {
 			// Arquivo de TEXTO (.ztr solto ou .bin container WPD): a folha
@@ -325,14 +324,14 @@ func JoinIndexPath(dir, name string) string {
 // O prefixo "zone/<z>/" é removido: a listagem tem a mesma forma de
 // ListFilelistDir (um nível + MergeChain + tamanho). dir é o diretório dentro
 // da zona ("" = o topo dela).
-func ZoneNodes(p parts.Part, disc PartDiscovery, zone, dir string) []common.FilelistNode {
+func ZoneNodes(env *common.Env, p parts.Part, disc PartDiscovery, zone, dir string) []common.FilelistNode {
 	zone = strings.ToLower(strings.TrimSpace(zone))
 	if zone == "" {
 		return nil
 	}
 	entries := ZoneEntries(p, disc, zone)
 
-	return ListDirNodes(p, BuildIndexTree(entries), dir, zone, ZoneRootPrefix+zone)
+	return ListDirNodes(env, p, BuildIndexTree(entries), dir, zone, ZoneRootPrefix+zone)
 }
 
 // ZoneEntries devolve as entradas da UNIÃO de uma zona (índices de zona +
@@ -406,15 +405,11 @@ func IsZoneIndexOf(idx *core.FilelistIndex, zone string) bool {
 	return common.ZoneIDOf(name) == zone
 }
 
-// warnedSources guarda os índices que já geraram aviso de plataforma (o
-// aviso sai uma vez por índice, não a cada expansão).
-var warnedSources sync.Map
-
 // CheckSource confere a consistência da PLATAFORMA (D6): a plataforma é uma
 // propriedade do índice INTEIRO (tirada do nome dele). Uma entrada com
 // extensão de outra plataforma é dado inconsistente: o backend registra um
 // aviso e MANTÉM a plataforma do índice.
-func CheckSource(idx *core.FilelistIndex, source string, entries []IndexEntry) {
+func CheckSource(env *common.Env, idx *core.FilelistIndex, source string, entries []IndexEntry) {
 	if source == "" {
 		return
 	}
@@ -423,7 +418,12 @@ func CheckSource(idx *core.FilelistIndex, source string, entries []IndexEntry) {
 		if other == "" || other == source {
 			continue
 		}
-		if _, loaded := warnedSources.LoadOrStore(idx.Path, true); loaded {
+		st := stateFor(env)
+		st.warnedMu.Lock()
+		already := st.warnedSources[idx.Path]
+		st.warnedSources[idx.Path] = true
+		st.warnedMu.Unlock()
+		if already {
 			return
 		}
 		logging.Warn("filelist: entrada de outra plataforma (%s, esperado %s)", other, source)

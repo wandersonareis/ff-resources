@@ -16,11 +16,9 @@ import (
 func TestReadLocalizedStringFilesFromFiltersLanguages(t *testing.T) {
 	setupLocalizedCharMaps()
 	tmp := t.TempDir()
-	prevRoot := common.GameFilesRoot
-	common.SetGameFilesRoot(tmp)
-	t.Cleanup(func() { common.SetGameFilesRoot(prevRoot) })
-
 	version := common.GameVersionFFX
+	env := eventTestEnvAt(tmp, version)
+
 	const id = "azit0000"
 	rel, err := event.EventRelPath(id)
 	if err != nil {
@@ -29,16 +27,16 @@ func TestReadLocalizedStringFilesFromFiltersLanguages(t *testing.T) {
 	write := func(loc, text string) {
 		t.Helper()
 		charset := ffxencoding.GetCharsetForLanguage(loc)
-		fs := event.NewEmptyFieldString(charset, version)
+		fs := event.NewEmptyFieldString(env, charset, version)
 		fs.SetRegularString(text)
 		objs := []*event.LocalizedFieldStringObject{
 			event.NewLocalizedFieldStringObjectWithContent(loc, fs),
 		}
-		data, err := event.EncodeLocalizedStrings(objs, loc, version)
+		data, err := event.EncodeLocalizedStrings(env, objs, loc, version)
 		if err != nil {
 			t.Fatalf("EncodeLocalizedStrings(%s): %v", loc, err)
 		}
-		dst := filepath.Join(tmp,
+		dst := filepath.Join(env.Root(),
 			common.GetLocalizationRootForVersion(version, loc),
 			filepath.FromSlash(rel))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -51,12 +49,12 @@ func TestReadLocalizedStringFilesFromFiltersLanguages(t *testing.T) {
 	write("us", "ABC")
 	write("jp", "DE")
 
-	all := event.ReadLocalizedStringFilesFrom(rel, version, common.SourceData)
+	all := event.ReadLocalizedStringFilesFrom(env, rel, version, common.SourceData)
 	if len(all) != 1 || all[0].GetLocalizedString("us") != "ABC" || all[0].GetLocalizedString("jp") != "DE" {
 		t.Fatalf("sem filtro deveria ler us e jp: %+v", all)
 	}
 
-	onlyUS := event.ReadLocalizedStringFilesFrom(rel, version, common.SourceData, "us")
+	onlyUS := event.ReadLocalizedStringFilesFrom(env, rel, version, common.SourceData, "us")
 	if len(onlyUS) != 1 || onlyUS[0].GetLocalizedString("us") != "ABC" {
 		t.Fatalf("filtro us: %+v", onlyUS)
 	}
@@ -65,7 +63,7 @@ func TestReadLocalizedStringFilesFromFiltersLanguages(t *testing.T) {
 	}
 
 	// Mesmo pedindo só jp, o default us continua sendo lido (tamanho/source).
-	onlyJP := event.ReadLocalizedStringFilesFrom(rel, version, common.SourceData, "jp")
+	onlyJP := event.ReadLocalizedStringFilesFrom(env, rel, version, common.SourceData, "jp")
 	if len(onlyJP) != 1 || onlyJP[0].GetLocalizedString("jp") != "DE" || onlyJP[0].GetLocalizedString("us") != "ABC" {
 		t.Fatalf("filtro jp deveria manter us + jp: %+v", onlyJP)
 	}

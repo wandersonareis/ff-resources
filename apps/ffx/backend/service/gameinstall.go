@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,7 +36,7 @@ type DetectionResult struct {
 type GameInstallService struct {
 	store     gameExeStore
 	locateAll func(uint32) []string
-	validate  func(string) common.GameInstallValidation
+	validate  func(*common.Env, string) common.GameInstallValidation
 
 	once sync.Once
 	done chan struct{}
@@ -73,24 +72,22 @@ func (s *GameInstallService) EnsureGameInstallResolved() {
 // executável; PS3/PS4 validam a pasta de dados (não há FFX.exe no console) e
 // o NSW valida o romfs guardado no campo do executável.
 func (s *GameInstallService) ValidateGameInstall() common.GameInstallValidation {
-	if common.CurrentPlatform() != common.PlatformSteam {
-		if svc := interactions.NewInteractionService(); svc != nil {
-			if cfg := svc.FFXAppConfig(); cfg != nil {
-				if common.CurrentPlatform() == common.PlatformNSW {
-					return s.validate(cfg.GetGameExeLocation())
-				}
-				return s.validate(cfg.GetLocation("GameFilesLocation"))
-			}
+	env := sessionEnv()
+	if env.Platform() != common.PlatformSteam {
+		if env.Platform() == common.PlatformNSW {
+			return s.validate(env, env.GameExeLocation())
 		}
+		return s.validate(env, env.Root())
 	}
-	return s.validate(s.store.GetGameExeLocation())
+	return s.validate(env, s.store.GetGameExeLocation())
 }
 
 // DetectGameInstall devolve os candidatos encontrados na Steam, já validados.
 // Nenhum erro é emitido; lista vazia significa "não encontrado". A detecção
 // automática é só da Steam: PS3/PS4 são configurados por pasta.
 func (s *GameInstallService) DetectGameInstall() []common.DetectedGameInstall {
-	if common.CurrentPlatform() != common.PlatformSteam {
+	env := sessionEnv()
+	if env.Platform() != common.PlatformSteam {
 		return []common.DetectedGameInstall{}
 	}
 	roots := s.locateAll(ffxSteamAppID)
@@ -109,7 +106,7 @@ func (s *GameInstallService) DetectGameInstall() []common.DetectedGameInstall {
 		out = append(out, common.DetectedGameInstall{
 			Root:       root,
 			Exe:        exe,
-			Validation: s.validate(root),
+			Validation: s.validate(env, root),
 		})
 	}
 	return out
@@ -122,7 +119,7 @@ func (s *GameInstallService) DetectAndApplyGameInstall() DetectionResult {
 	if current.Configured && current.OK {
 		return DetectionResult{Found: true, Current: current}
 	}
-	if common.CurrentPlatform() != common.PlatformSteam {
+	if sessionEnv().Platform() != common.PlatformSteam {
 		return DetectionResult{Found: false, Current: current}
 	}
 	for _, candidate := range s.DetectGameInstall() {
@@ -135,12 +132,13 @@ func (s *GameInstallService) DetectAndApplyGameInstall() DetectionResult {
 }
 
 func (s *GameInstallService) resolve() {
-	if common.CurrentPlatform() != common.PlatformSteam {
+	env := sessionEnv()
+	if env.Platform() != common.PlatformSteam {
 		return // PS3/PS4 não têm executável Steam; a pasta é configurada à mão.
 	}
 	current := s.store.GetGameExeLocation()
 	if current != "" {
-		validation := s.validate(current)
+		validation := s.validate(env, current)
 		if validation.Configured && validation.OK {
 			return
 		}

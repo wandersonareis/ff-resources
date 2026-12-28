@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 )
 
@@ -21,7 +22,7 @@ func TestAudioVariantsIncludeCanonical(t *testing.T) {
 		{"part2", []string{"u", "c"}},
 		{"part3", []string{"a", "v"}},
 	} {
-		got := AudioVariants(tc.part)
+		got := AudioVariants(config.LoadEnv(), tc.part)
 		if len(got) == 0 {
 			t.Errorf("%s: AudioVariants vazio", tc.part)
 			continue
@@ -41,8 +42,9 @@ func TestAudioVariantsIncludeCanonical(t *testing.T) {
 // TestAudioVariantsDeterministic: duas chamadas devolvem o mesmo slice (cache).
 func TestAudioVariantsDeterministic(t *testing.T) {
 	servicetest.EnableMods(t)
-	a := AudioVariants("part1")
-	b := AudioVariants("part1")
+	env := config.LoadEnv()
+	a := AudioVariants(env, "part1")
+	b := AudioVariants(env, "part1")
 	if !slices.Equal(a, b) {
 		t.Errorf("AudioVariants não determinístico: %v vs %v", a, b)
 	}

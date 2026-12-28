@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 )
 
@@ -29,7 +30,7 @@ func TestImageDataEntriesPerAudio(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(mods, "part1_u", filepath.FromSlash(rel)), []byte("u-bytes"))
 
 	membership := map[string][]string{rel: {"u", "c"}}
-	entries := ImageDataEntriesWithMembership("part1", all, membership)
+	entries := ImageDataEntriesWithMembership(config.LoadEnv(), "part1", all, membership)
 
 	count := 0
 	seen := map[string]bool{}
@@ -79,7 +80,7 @@ func TestImageDataEntriesSingleAudio(t *testing.T) {
 	all := map[string]bool{rel: true, pair: true}
 	membership := map[string][]string{rel: {"u"}} // só o áudio u indexa
 
-	entries := ImageDataEntriesWithMembership("part1", all, membership)
+	entries := ImageDataEntriesWithMembership(config.LoadEnv(), "part1", all, membership)
 	count := 0
 	for _, e := range entries {
 		if e.ID == rel {
@@ -107,7 +108,7 @@ func TestImageDataEntriesNeutralWhenNoMembership(t *testing.T) {
 	const pair = "vfx/event/ev_t/veffs.win32.imgb"
 	all := map[string]bool{rel: true, pair: true}
 
-	entries := ImageDataEntriesWithMembership("part1", all, nil)
+	entries := ImageDataEntriesWithMembership(config.LoadEnv(), "part1", all, nil)
 	count := 0
 	for _, e := range entries {
 		if e.ID == rel {

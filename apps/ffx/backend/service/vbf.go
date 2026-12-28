@@ -2,7 +2,6 @@ package service
 
 import (
 	"ffresources/apps/ffx/backend/dialog"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
 )
 
@@ -16,7 +15,7 @@ type VbfService struct {
 // SelectVbfExtractDir abre o seletor nativo de pasta para o "Extrair
 // para…", começando na raiz de dados do jogo. Devolve "" no cancelamento.
 func (s *VbfService) SelectVbfExtractDir() string {
-	return dialog.PickDirectory("Extrair para…", common.GameFilesRoot)
+	return dialog.PickDirectory("Extrair para…", sessionEnv().Root())
 }
 
 // SelectVbfImageExtractDir escolhe a RAIZ onde DDS/PNG extraídos do .vbf

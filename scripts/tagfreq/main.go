@@ -27,7 +27,6 @@ import (
 	"ffresources/internal/families/ffx/codecs/reader"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
-	"ffresources/internal/families/ffx/profile/interactions"
 	formatters "ffresources/internal/shared/artifact"
 )
 
@@ -54,22 +53,14 @@ func main() {
 	if len(os.Args) > 2 {
 		root = os.Args[2]
 	}
-	common.SetGameFilesRoot(root)
-	common.SetCurrentGameVersion(version)
-
-	// Config apontando para a raiz escolhida: os loaders de objects consultam
-	// o config (GameFilesLocation) e NewInteractionService() padrão
-	// sobrescreveria o GameFilesRoot com o diretório do executável.
-	cfg := interactions.NewAppConfig()
-	cfg.SetLocation("GameFilesLocation", common.GameFilesRoot)
-	interactions.NewInteractionServiceWithConfig(cfg)
+	env := common.NewEnv(common.EnvConfig{Root: root, Platform: common.PlatformSteam, Version: version, ModsEnabled: true})
 
 	for _, cs := range common.Charsets {
 		if err := ffxencoding.PrepareCharset(version, cs); err != nil {
 			panic(err)
 		}
 	}
-	if err := reader.PrepareVersion(version); err != nil {
+	if err := reader.PrepareVersion(env, version); err != nil {
 		panic(err)
 	}
 
@@ -88,7 +79,7 @@ func main() {
 		}
 	}
 	// Events (todas as entradas) — idioma us.
-	ev := event.NewEventsBinaryFile(version)
+	ev := event.NewEventsBinaryFile(env, version)
 	if err := ev.LoadFromBinary(); err != nil {
 		panic(err)
 	}
@@ -103,7 +94,7 @@ func main() {
 		if !strings.HasPrefix(key, version.String()+"/") {
 			continue
 		}
-		c, err := load(version, strings.TrimPrefix(key, version.String()+"/"))
+		c, err := load(env, version, strings.TrimPrefix(key, version.String()+"/"))
 		if err != nil {
 			continue
 		}
@@ -117,7 +108,7 @@ func main() {
 	}
 
 	// Macros: os próprios textos do dicionário (podem conter tags).
-	if macros := datastore.GetMacros(version); macros != nil {
+	if macros := datastore.StoreFor(env).GetMacros(version); macros != nil {
 		macros.ForEach(func(_ int, m datastore.IGlobalLocalizedMacroStringObject) {
 			if m != nil {
 				record(m.GetLocalizedString(common.DefaultLocalization))
@@ -130,12 +121,12 @@ func main() {
 		return
 	}
 
-	outDir := common.ModsExportsDir()
+	outDir := env.ModsExportsDir()
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		panic(err)
 	}
 	tagName := "tag_frequency_" + version.String()
-	if seg, serr := formatters.PlatformSuffix(common.CurrentPlatform().String()); serr == nil {
+	if seg, serr := formatters.PlatformSuffix(env.Platform().String()); serr == nil {
 		tagName += seg
 	}
 	outPath := filepath.Join(outDir, tagName+".json")

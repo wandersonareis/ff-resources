@@ -22,7 +22,6 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
@@ -35,8 +34,9 @@ import (
 // arquivo — e a ref carrega o absoluto em Disk para a leitura sair do
 // arquivo apontado.
 func (s *ImageService) ImageRefFromPath(part, path string) (string, error) {
-	part = config.NormalizePart(part)
-	rel, variant, disk, err := imageRelVariantFromPath(part, path)
+	env := s.env()
+	part = common.NormalizePartID(part)
+	rel, variant, disk, err := imageRelVariantFromPath(env, part, path)
 	if err != nil {
 		return "", err
 	}
@@ -56,7 +56,7 @@ func (s *ImageService) ImageRefFromPath(part, path string) (string, error) {
 // registros de imagem) ou a própria imagem direta. Container sem imagens
 // devolve lista vazia.
 func (s *ImageService) ListImageRefsFromPath(part, path string) ([]string, error) {
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	ref, err := s.ImageRefFromPath(part, path)
 	if err != nil {
 		return nil, err
@@ -84,7 +84,8 @@ func (s *ImageService) ListImageRefsFromPath(part, path string) ([]string, error
 // ExportImages exporta as refs em UM formato ("dds" ou "png"). destRoot vazio
 // usa o destino canônico mods/exports/images/<part>.
 func (s *ImageService) ExportImages(part string, refs []string, format, destRoot string) (dto.BatchResult, error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	format = strings.ToLower(strings.TrimSpace(format))
 	if format != "dds" && format != "png" {
 		return dto.BatchResult{}, fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
@@ -97,12 +98,12 @@ func (s *ImageService) ExportImages(part string, refs []string, format, destRoot
 			res.Failed = append(res.Failed, ref+": "+err.Error())
 			continue
 		}
-		dest, derr := ImageExtractTarget(part, r, destRoot)
+		dest, derr := ImageExtractTarget(env, part, r, destRoot)
 		if derr != nil {
 			res.Failed = append(res.Failed, r.Path+": "+derr.Error())
 			continue
 		}
-		rel, err := imageExportRelative(part, r)
+		rel, err := imageExportRelative(env, part, r)
 		if err != nil {
 			res.Failed = append(res.Failed, r.Path+": "+err.Error())
 			continue
@@ -153,11 +154,12 @@ func (s *ImageService) ImportImagePair(part, containerPath, ddsPath string, opts
 // imagePairRef resolve a ref do registro a partir do container e do nome do
 // DDS. Imagem direta (.dds/.png/face .imgb) usa o próprio arquivo.
 func (ImageService) imagePairRef(part, containerPath, ddsPath string) (string, error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	if !strings.EqualFold(filepath.Ext(ddsPath), ".dds") {
 		return "", fmt.Errorf("selecione um arquivo .dds")
 	}
-	rel, err := imageRelFromPath(part, containerPath)
+	rel, err := imageRelFromPath(env, part, containerPath)
 	if err != nil {
 		return "", err
 	}
@@ -166,7 +168,7 @@ func (ImageService) imagePairRef(part, containerPath, ddsPath string) (string, e
 	}
 
 	record := strings.TrimSuffix(filepath.Base(ddsPath), filepath.Ext(ddsPath))
-	target, err := resolveImageImportTargetSource(part, rel, record, dto.ValidationSourceData)
+	target, err := resolveImageImportTargetSource(env, part, rel, record, dto.ValidationSourceData)
 	if err != nil {
 		return "", err
 	}
@@ -176,27 +178,27 @@ func (ImageService) imagePairRef(part, containerPath, ddsPath string) (string, e
 // imageRelFromPath devolve o caminho interno relativo a data/<part> ou
 // mods/<part>[_sigla]; fora das raízes canônicas, deriva o rel do último
 // segmento <partN>[_sigla>] do caminho apontado (ou só do nome do arquivo).
-func imageRelFromPath(part, path string) (string, error) {
-	rel, _, _, err := imageRelVariantFromPath(part, path)
+func imageRelFromPath(env *common.Env, part, path string) (string, error) {
+	rel, _, _, err := imageRelVariantFromPath(env, part, path)
 	return rel, err
 }
 
 // imageRelVariantFromPath é imageRelFromPath devolvendo também a variante
 // detectada pelo segmento de pasta ("" = neutro) e, quando o caminho está
 // fora das raízes canônicas, o caminho absoluto apontado em disco (disk).
-func imageRelVariantFromPath(part, path string) (rel, variant, disk string, err error) {
+func imageRelVariantFromPath(env *common.Env, part, path string) (rel, variant, disk string, err error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return "", "", "", fmt.Errorf("caminho vazio")
 	}
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	abs, aerr := filepath.Abs(path)
 	if aerr == nil {
 		path = abs
 	}
 	p := parts.Get(part)
 	// data/: plataforma + common (common nunca tem dimensão de áudio).
-	for _, root := range config.DataReadRoots(part) {
+	for _, root := range env.DataReadRoots(part) {
 		base := root
 		r, ferr := filepath.Rel(base, path)
 		if ferr != nil {
@@ -207,12 +209,12 @@ func imageRelVariantFromPath(part, path string) (rel, variant, disk string, err 
 			return r, "", "", nil
 		}
 	}
-	if root, rerr := config.DataRoot("mods"); rerr == nil {
-		variants := append([]string{core.SourceNeutral}, p.Siglas()...)
+	if root, rerr := env.DataRoot("mods"); rerr == nil {
+		variants := append([]string{core.SourceNeutral}, p.Siglas(env.Platform())...)
 		for _, v := range variants {
 			base := filepath.Join(root, part)
 			if v != core.SourceNeutral {
-				base += p.VariantSuffix(v)
+				base += p.VariantSuffix(v, env.Platform())
 			}
 			r, ferr := filepath.Rel(base, path)
 			if ferr != nil {
@@ -229,7 +231,7 @@ func imageRelVariantFromPath(part, path string) (rel, variant, disk string, err 
 	}
 	// Apontar e extrair: fora das raízes canônicas, o rel sai do caminho
 	// apontado e a leitura vai para o próprio arquivo (disk).
-	rel, variant = relFromPointedPath(part, path)
+	rel, variant = relFromPointedPath(env, part, path)
 	return rel, variant, path, nil
 }
 
@@ -237,7 +239,7 @@ func imageRelVariantFromPath(part, path string) (rel, variant, disk string, err 
 // raízes canônicas: tudo depois do último segmento <partN>[_sigla>] (a
 // sigla só é honrada quando o segmento é a part pedida); sem segmento de
 // part, sobra só o nome do arquivo.
-func relFromPointedPath(part, abs string) (string, string) {
+func relFromPointedPath(env *common.Env, part, abs string) (string, string) {
 	segs := strings.Split(filepath.ToSlash(abs), "/")
 	for i := len(segs) - 2; i >= 0; i-- {
 		seg := strings.ToLower(segs[i])
@@ -252,7 +254,7 @@ func relFromPointedPath(part, abs string) (string, string) {
 		}
 		variant := ""
 		if stem == part {
-			for _, s := range parts.Get(stem).Siglas() {
+			for _, s := range parts.Get(stem).Siglas(env.Platform()) {
 				if s == sigla {
 					variant = s
 				}

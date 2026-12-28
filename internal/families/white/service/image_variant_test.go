@@ -2,6 +2,7 @@ package service
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/images"
@@ -28,6 +29,7 @@ func TestImageExportRootVariant(t *testing.T) {
 	// data/<plataforma>, mods/<plataforma>).
 	mods := servicetest.PlatformDataRoot(t)
 	t.Setenv("FF_RESOURCES_MODS", mods)
+	env := config.LoadEnv()
 
 	cases := []struct {
 		part    string
@@ -42,7 +44,7 @@ func TestImageExportRootVariant(t *testing.T) {
 		{"part3", "v", "part3_v"},
 	}
 	for _, tc := range cases {
-		got, err := core.ImageExportRootVariant(tc.part, tc.variant)
+		got, err := core.ImageExportRootVariant(env, tc.part, tc.variant)
 		if err != nil {
 			t.Fatalf("core.ImageExportRootVariant(%s,%s): %v", tc.part, tc.variant, err)
 		}
@@ -51,13 +53,14 @@ func TestImageExportRootVariant(t *testing.T) {
 			t.Fatalf("root = %q, quer %q", got, want)
 		}
 	}
-	if _, err := core.ImageExportRootVariant("part1", "zz"); err == nil {
+	if _, err := core.ImageExportRootVariant(env, "part1", "zz"); err == nil {
 		t.Fatal("esperava erro para variante inválida")
 	}
 }
 
 func TestListDirNodesVariantSetsImageRef(t *testing.T) {
 	nodes := filelist.ListDirNodesVariant(
+		config.LoadEnv(),
 		parts.Get("part1"),
 		filelist.BuildIndexTree([]filelist.IndexEntry{{Path: "gui/resident/foo.dds", Size: 1}}),
 		"gui/resident", "", "u",
@@ -95,21 +98,22 @@ func TestImageExtractTargetSeparatesVariant(t *testing.T) {
 	c := core.ImageRef{Source: "filelist", Path: "gui/a.xgr", Variant: "c"}
 	neutral := core.ImageRef{Source: "filelist", Path: "gui/a.xgr"}
 
-	got, err := images.ImageExtractTarget("part1", u, root)
+	env := config.LoadEnv()
+	got, err := images.ImageExtractTarget(env, "part1", u, root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := filepath.Join(root, "u"); got != want {
 		t.Fatalf("destino u = %q, quer %q", got, want)
 	}
-	got, err = images.ImageExtractTarget("part1", c, root)
+	got, err = images.ImageExtractTarget(env, "part1", c, root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if want := filepath.Join(root, "c"); got != want {
 		t.Fatalf("destino c = %q, quer %q", got, want)
 	}
-	got, err = images.ImageExtractTarget("part1", neutral, root)
+	got, err = images.ImageExtractTarget(env, "part1", neutral, root)
 	if err != nil {
 		t.Fatal(err)
 	}

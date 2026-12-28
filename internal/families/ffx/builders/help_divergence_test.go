@@ -4,9 +4,9 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/builders"
+	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/shared/hash"
 )
 

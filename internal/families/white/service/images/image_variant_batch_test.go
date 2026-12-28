@@ -1,6 +1,7 @@
 package images
 
 import (
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/shared/dto"
@@ -25,7 +26,7 @@ func TestImageImportBatchWritesVariantDirectories(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", mods)
 	t.Setenv("FF_RESOURCES_DATA", data)
 
-	acc := NewImageImportBatch()
+	acc := NewImageImportBatch(config.LoadEnv())
 	if err := acc.addDirect("u", "gui/a.dds.phyre", []byte("u"), "u"); err != nil {
 		t.Fatal(err)
 	}

@@ -5,9 +5,9 @@ import (
 	"reflect"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // seedTestMaps publica mapas mínimos us/ffx+ffx2 e devolve restore.
@@ -36,7 +36,7 @@ func TestLastMissUsesFFX2Maps(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("lastmiss encode != ffx2 encode: %v vs %v", got, want)
 	}
-	back := converter.BytesToString([]byte{0x50, 0x51, 0x00}, "us", common.GameVersionLastMiss)
+	back := converter.BytesToString(converterTestEnv(), []byte{0x50, 0x51, 0x00}, "us", common.GameVersionLastMiss)
 	if back != "AB" {
 		t.Fatalf("lastmiss decode: got %q", back)
 	}
@@ -48,7 +48,7 @@ func TestUnknownVersionPanics(t *testing.T) {
 
 	for name, fn := range map[string]func(){
 		"StringToBytes":    func() { converter.StringToBytes("A", "us", common.GameVersion{}) },
-		"BytesToString":    func() { converter.BytesToString([]byte{0x50, 0x00}, "us", common.GameVersion{}) },
+		"BytesToString":    func() { converter.BytesToString(converterTestEnv(), []byte{0x50, 0x00}, "us", common.GameVersion{}) },
 		"StringToByteList": func() { converter.StringToByteList([]rune("A"), "us", common.GameVersion{}) },
 	} {
 		func() {
@@ -105,7 +105,7 @@ func TestPUATokenRoundTrip(t *testing.T) {
 
 	// Decode do slot duplicado emite {PUA:CÓDIGO:CHAR}, não o rune puro —
 	// assim o byte exato sobrevive à extração.
-	back := converter.BytesToString([]byte{0x99, 0x00}, "us", common.GameVersionFFX)
+	back := converter.BytesToString(converterTestEnv(), []byte{0x99, 0x00}, "us", common.GameVersionFFX)
 	if back != "{PUA:99:B}" {
 		t.Fatalf("dup slot must decode to PUA token: %q", back)
 	}

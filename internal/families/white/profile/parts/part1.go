@@ -61,7 +61,9 @@ func (part1) TextKind(rel string) string { return textKindByPath(rel) }
 
 // LanguageOf: no part1 o idioma do indice vem do sufixo do nome ("u" = ingles,
 // "c" = japones).
-func (part1) LanguageOf(fileName string) string { return common.LanguageOf(fileName) }
+func (part1) LanguageOf(fileName string, _ common.Platform) string {
+	return common.LanguageOf(fileName)
+}
 
 // KeepZoneEntry reproduz a regra do Pulse (Albeoris): num indice de zona do
 // part1, as entradas "bg/locXXX/..." que pertencem a OUTRA zona sao ruido do

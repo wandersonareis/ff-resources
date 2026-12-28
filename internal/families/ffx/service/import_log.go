@@ -43,19 +43,19 @@ type writeSummary struct {
 // resultado por binário e devolve o erro da operação intacto.
 // action é o nome da ação no log ("Import", "Save", "Export").
 // detailFormat é o texto de detalhe para linhas de sucesso (ex: "salvo", "importado de um json", "exportado como strings").
-func applyRecorded(version common.GameVersion, action string, detailFormat string, apply func() error) (writeSummary, error) {
+func applyRecorded(env *common.Env, version common.GameVersion, action string, detailFormat string, apply func() error) (writeSummary, error) {
 	var err error
-	records := common.RecordWrites(func() { err = apply() })
-	return narrateWrites(version, action, detailFormat, records), err
+	records := env.RecordWrites(func() { err = apply() })
+	return narrateWrites(env, version, action, detailFormat, records), err
 }
 
 // narrateWrites emite uma linha por binário gravado (ou tentado) para qualquer action
 // e devolve a contagem para a linha de resumo.
 // action: nome da ação no log ("Import", "Save", "Export").
 // detailFormat: texto de detalhe para linhas de sucesso (ex: "salvo", "importado de um json", "exportado como strings").
-func narrateWrites(version common.GameVersion, action string, detailFormat string, records []common.WriteRecord) writeSummary {
+func narrateWrites(env *common.Env, version common.GameVersion, action string, detailFormat string, records []common.WriteRecord) writeSummary {
 	var summary writeSummary
-	for _, bin := range groupWritesByBinary(version, records) {
+	for _, bin := range groupWritesByBinary(env, version, records) {
 		status, detail := bin.result(detailFormat)
 		uilog.File(action, bin.path, status, detail)
 		if status == uilog.StatusOk {
@@ -69,8 +69,8 @@ func narrateWrites(version common.GameVersion, action string, detailFormat strin
 
 // narrateImportWrites mantém compatibilidade com código existente do import.
 // Chama narrateWrites com action="Import" e detailFormat="importado de um <format>".
-func narrateImportWrites(version common.GameVersion, format string, records []common.WriteRecord) writeSummary {
-	return narrateWrites(version, importAction, "importado de um "+format, records)
+func narrateImportWrites(env *common.Env, version common.GameVersion, format string, records []common.WriteRecord) writeSummary {
+	return narrateWrites(env, version, importAction, "importado de um "+format, records)
 }
 
 // binaryWrite é um binário lógico: o padrão dele (caminho sem a raiz de
@@ -93,10 +93,10 @@ type writeEntry struct {
 // groupWritesByBinary agrupa os registros por binário lógico e ordena pelo
 // destino exibido — a saída do log fica determinística. Caminhos fora das
 // raízes de idioma da versão ficam em grupo próprio, sem agrupar nada.
-func groupWritesByBinary(version common.GameVersion, records []common.WriteRecord) []binaryWrite {
+func groupWritesByBinary(env *common.Env, version common.GameVersion, records []common.WriteRecord) []binaryWrite {
 	groups := make(map[string]*binaryWrite, len(records))
 	for _, rec := range records {
-		loc, pattern := common.ModsRelative(version, rec.Path)
+		loc, pattern := env.ModsRelative(version, rec.Path)
 		g, ok := groups[pattern]
 		if !ok {
 			g = &binaryWrite{pattern: pattern}

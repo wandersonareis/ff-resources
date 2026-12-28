@@ -32,13 +32,13 @@ func (obj *LocalizedFieldStringObject) SetLocalizedContent(localization string, 
 	obj.Contents[localization] = content
 }
 
-func (obj *LocalizedFieldStringObject) ReadAndSetLocalizedContent(localization string, bytes []byte, regularOffset uint16, regularFlags uint8, regularChoices uint8, simplifiedOffset uint16, simplifiedFlags uint8, simplifiedChoices uint8, version common.GameVersion) {
+func (obj *LocalizedFieldStringObject) ReadAndSetLocalizedContent(env *common.Env, localization string, bytes []byte, regularOffset uint16, regularFlags uint8, regularChoices uint8, simplifiedOffset uint16, simplifiedFlags uint8, simplifiedChoices uint8, version common.GameVersion) {
 	if bytes == nil {
 		return
 	}
 
 	charset := ffxencoding.GetCharsetForLanguage(localization)
-	fieldString := NewFieldString(charset, regularOffset, regularFlags, regularChoices, simplifiedOffset, simplifiedFlags, simplifiedChoices, bytes, version)
+	fieldString := NewFieldString(env, charset, regularOffset, regularFlags, regularChoices, simplifiedOffset, simplifiedFlags, simplifiedChoices, bytes, version)
 	obj.SetLocalizedContent(localization, fieldString)
 }
 
@@ -84,8 +84,8 @@ func (obj *LocalizedFieldStringObject) String() string {
 
 // ReadStringFileFrom é ReadStringFile lendo da árvore indicada. SourceData
 // é a leitura do original (data/) — nunca cai em mods/.
-func ReadStringFileFrom(filename string, languageCode string, version common.GameVersion, src common.FileSource) []*FieldString {
-	resolvedPath, err := common.NewFileAccessorFrom(filename, src)
+func ReadStringFileFrom(env *common.Env, filename string, languageCode string, version common.GameVersion, src common.FileSource) []*FieldString {
+	resolvedPath, err := env.NewFileAccessorFrom(filename, src)
 	if err != nil || !resolvedPath.Exists {
 		if common.IsVerboseMode() {
 			fmt.Printf("Error resolving file %s (%s): %v\n", filename, src, err)
@@ -106,7 +106,7 @@ func ReadStringFileFrom(filename string, languageCode string, version common.Gam
 	}
 
 	charset := ffxencoding.GetCharsetForLanguage(languageCode)
-	fieldStrings, err := FromFieldStringData(bytes, charset, version)
+	fieldStrings, err := FromFieldStringData(env, bytes, charset, version)
 	if err != nil {
 		if common.IsVerboseMode() {
 			fmt.Printf("Error parsing string data from %s: %v\n", filename, err)
@@ -131,8 +131,8 @@ func ReadStringFileFrom(filename string, languageCode string, version common.Gam
 //   - Reads string files using ReadStringFile
 //   - Merges all localized content into LocalizedFieldStringObject instances
 //   - Each index in the returned slice contains all localizations for that string
-func ReadLocalizedStringFiles(path string, version common.GameVersion) []*LocalizedFieldStringObject {
-	return ReadLocalizedStringFilesFrom(path, version, common.SourcePreferred)
+func ReadLocalizedStringFiles(env *common.Env, path string, version common.GameVersion) []*LocalizedFieldStringObject {
+	return ReadLocalizedStringFilesFrom(env, path, version, common.SourcePreferred)
 }
 
 // ReadLocalizedStringFilesFrom é ReadLocalizedStringFiles lendo da árvore
@@ -146,13 +146,13 @@ func ReadLocalizedStringFiles(path string, version common.GameVersion) []*Locali
 // no slot editável (caso nagi0000: us=361, jp em mods=363). Idiomas além do
 // comprimento do `us` são truncados aqui; sem arquivo `us` na fonte, vale
 // o máximo entre os presentes (comportamento anterior).
-func ReadLocalizedStringFilesFrom(path string, version common.GameVersion, src common.FileSource, langs ...string) []*LocalizedFieldStringObject {
+func ReadLocalizedStringFilesFrom(env *common.Env, path string, version common.GameVersion, src common.FileSource, langs ...string) []*LocalizedFieldStringObject {
 	byLang := make(map[string][]*FieldString)
 	usCount := -1
 	maxCount := 0
 	for _, key := range common.FilterLocalizationCodes(SortedSupportedLocalizations(), langs) {
 		fullPath := filepath.Join(common.GetLocalizationRootForVersion(version, key), path)
-		localizedStrings := ReadStringFileFrom(fullPath, key, version, src)
+		localizedStrings := ReadStringFileFrom(env, fullPath, key, version, src)
 		if localizedStrings == nil {
 			continue
 		}
@@ -198,12 +198,12 @@ func EventRelPath(eventId string) (string, error) {
 
 // ReadLocalizedEventStringsFrom lê as strings do evento direto da árvore
 // indicada, sem tocar no store global.
-func ReadLocalizedEventStringsFrom(eventId string, version common.GameVersion, src common.FileSource, langs ...string) ([]*LocalizedFieldStringObject, error) {
+func ReadLocalizedEventStringsFrom(env *common.Env, eventId string, version common.GameVersion, src common.FileSource, langs ...string) ([]*LocalizedFieldStringObject, error) {
 	relPath, err := EventRelPath(eventId)
 	if err != nil {
 		return nil, err
 	}
-	localizedStrings := ReadLocalizedStringFilesFrom(relPath, version, src, langs...)
+	localizedStrings := ReadLocalizedStringFilesFrom(env, relPath, version, src, langs...)
 	if localizedStrings == nil {
 		return nil, fmt.Errorf("failed to read localized strings for event %s", eventId)
 	}

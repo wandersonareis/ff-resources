@@ -23,8 +23,8 @@ import (
 // ids vazio = todos os layouts da versão.
 // r recebe o progresso da extração: um Step por arquivo lido (nil = sem
 // progresso).
-func BuildLockitDTO(version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
-	files, err := lockitFiles(version, ids)
+func BuildLockitDTO(env *common.Env, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+	files, err := lockitFiles(env, version, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -100,21 +100,21 @@ type LockitApplyScope struct {
 }
 
 // StoreLockitScope monta o escopo do store de data/.
-func StoreLockitScope(version common.GameVersion) LockitApplyScope {
+func StoreLockitScope(env *common.Env, version common.GameVersion) LockitApplyScope {
 	return LockitApplyScope{
 		Load: func(id string) (*lockit.LockitFile, error) {
 			l, ok := lockit.LayoutForID(version, id)
 			if !ok {
 				return nil, fmt.Errorf("unknown lockit id: %s", id)
 			}
-			return lockit.LoadFromStore(l)
+			return lockit.LoadFromStore(env, l)
 		},
 	}
 }
 
 // ApplyLockitDTO aplica as rows editadas de volta nos registros e persiste.
-func ApplyLockitDTO(version common.GameVersion, c dto.Collection) error {
-	return ApplyLockitDTOWithScope(version, c, StoreLockitScope(version))
+func ApplyLockitDTO(env *common.Env, version common.GameVersion, c dto.Collection) error {
+	return ApplyLockitDTOWithScope(version, c, StoreLockitScope(env, version))
 }
 
 // ApplyLockitDTOWithScope é o apply com a fonte do arquivo escolhida pelo
@@ -184,9 +184,9 @@ func applyLockitEntry(f *lockit.LockitFile, entry dto.FileEntry) error {
 }
 
 // lockitFiles resolve os arquivos do lockit para os ids pedidos (vazio = todos).
-func lockitFiles(version common.GameVersion, ids []string) ([]*lockit.LockitFile, error) {
+func lockitFiles(env *common.Env, version common.GameVersion, ids []string) ([]*lockit.LockitFile, error) {
 	if len(ids) == 0 {
-		files, err := lockit.LoadAllFromStore(version)
+		files, err := lockit.LoadAllFromStore(env, version)
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +208,7 @@ func lockitFiles(version common.GameVersion, ids []string) ([]*lockit.LockitFile
 			missing = append(missing, id)
 			continue
 		}
-		f, err := lockit.LoadFromStore(l)
+		f, err := lockit.LoadFromStore(env, l)
 		if err != nil {
 			return nil, err
 		}

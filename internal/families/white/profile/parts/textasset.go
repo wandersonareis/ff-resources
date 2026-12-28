@@ -47,11 +47,6 @@ var textAssets = map[string]map[common.Platform]TextAsset{
 	},
 }
 
-// TextAssetOf devolve o par de texto da part na plataforma ATIVA.
-func TextAssetOf(id string) TextAsset {
-	return TextAssetFor(id, common.CurrentPlatform())
-}
-
 // TextAssetFor devolve o par de texto da part numa plataforma explícita. Ids
 // desconhecidos caem no part1; plataforma sem entrada cai em win32 (os nomes
 // .win32 são o denominador comum histórico).

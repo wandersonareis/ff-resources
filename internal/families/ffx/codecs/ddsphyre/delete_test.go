@@ -24,10 +24,10 @@ func seedFile(t *testing.T, path string) {
 // prefere mods/images, então apagar só o container deixaria um .dds
 // órfão servindo imagem fantasma no lugar da textura apagada.
 func TestDeleteRemovesContainerAndDerivedArtifacts(t *testing.T) {
-	root, a, _, _, _ := withDupTree(t)
+	env, root, a, _, _, _ := withDupTree(t)
 	dataPath := filepath.Join(root, RelPath(common.GameVersionFFX, a))
-	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, a))
-	ddsPath, pngPath := ExportPaths(common.GameVersionFFX, a)
+	modsPath := filepath.Join(env.ModsDirFor(), RelPath(common.GameVersionFFX, a))
+	ddsPath, pngPath := ExportPaths(env, common.GameVersionFFX, a)
 
 	gone := func(path string) bool {
 		_, err := os.Stat(path)
@@ -39,7 +39,7 @@ func TestDeleteRemovesContainerAndDerivedArtifacts(t *testing.T) {
 	seedFile(t, pngPath)
 
 	// mods: some o overlay e os artefatos; o pristine fica intacto.
-	removed, err := Delete(common.GameVersionFFX, a, DeleteMods)
+	removed, err := Delete(env, common.GameVersionFFX, a, DeleteMods)
 	if err != nil {
 		t.Fatalf("Delete(mods): %v", err)
 	}
@@ -57,13 +57,13 @@ func TestDeleteRemovesContainerAndDerivedArtifacts(t *testing.T) {
 	}
 
 	// Segunda passada: nada a apagar NÃO é erro (idempotente).
-	removed, err = Delete(common.GameVersionFFX, a, DeleteMods)
+	removed, err = Delete(env, common.GameVersionFFX, a, DeleteMods)
 	if err != nil || removed {
 		t.Errorf("idempotência: removed=%v err=%v (esperado false, nil)", removed, err)
 	}
 
 	// Escopo inválido: recusado antes de tocar em qualquer coisa.
-	if _, err = Delete(common.GameVersionFFX, a, "qualquer"); err == nil {
+	if _, err = Delete(env, common.GameVersionFFX, a, "qualquer"); err == nil {
 		t.Error("escopo inválido aceito")
 	}
 	if _, err := os.Stat(dataPath); err != nil {
@@ -71,7 +71,7 @@ func TestDeleteRemovesContainerAndDerivedArtifacts(t *testing.T) {
 	}
 
 	// data: sai o pristine (a textura some da árvore — regra 4).
-	removed, err = Delete(common.GameVersionFFX, a, DeleteData)
+	removed, err = Delete(env, common.GameVersionFFX, a, DeleteData)
 	if err != nil {
 		t.Fatalf("Delete(data): %v", err)
 	}
@@ -85,9 +85,9 @@ func TestDeleteRemovesContainerAndDerivedArtifacts(t *testing.T) {
 
 // both apaga nas duas árvores de uma vez (o escopo do diálogo "Ambos").
 func TestDeleteBothClearsBothTrees(t *testing.T) {
-	root, a, _, _, _ := withDupTree(t)
+	env, root, a, _, _, _ := withDupTree(t)
 	dataPath := filepath.Join(root, RelPath(common.GameVersionFFX, a))
-	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, a))
+	modsPath := filepath.Join(env.ModsDirFor(), RelPath(common.GameVersionFFX, a))
 
 	if err := common.EnsurePathExists(modsPath); err != nil {
 		t.Fatalf("criando mods/: %v", err)
@@ -96,7 +96,7 @@ func TestDeleteBothClearsBothTrees(t *testing.T) {
 		t.Fatalf("gravando mods/: %v", err)
 	}
 
-	removed, err := Delete(common.GameVersionFFX, a, DeleteBoth)
+	removed, err := Delete(env, common.GameVersionFFX, a, DeleteBoth)
 	if err != nil {
 		t.Fatalf("Delete(both): %v", err)
 	}
@@ -113,11 +113,11 @@ func TestDeleteBothClearsBothTrees(t *testing.T) {
 // Id com traversal ou fora de gamedata é recusado antes de resolver caminho
 // algum (é a trava dos bindings que recebem id da UI).
 func TestDeleteRefusesInvalidID(t *testing.T) {
-	withDupTree(t)
-	if _, err := Delete(common.GameVersionFFX, "../../fora", DeleteBoth); err == nil {
+	env, _, _, _, _, _ := withDupTree(t)
+	if _, err := Delete(env, common.GameVersionFFX, "../../fora", DeleteBoth); err == nil {
 		t.Error("id com traversal aceito")
 	}
-	if _, err := Delete(common.GameVersionFFX, "outros/dados/x", DeleteBoth); err == nil {
+	if _, err := Delete(env, common.GameVersionFFX, "outros/dados/x", DeleteBoth); err == nil {
 		t.Error("id fora de gamedata/ps3data aceito")
 	}
 }
@@ -126,17 +126,17 @@ func TestDeleteRefusesInvalidID(t *testing.T) {
 // ficou vazio. Irmão no mesmo diretório segura a poda: só esvaziado é que
 // some, e o piso nunca cai junto.
 func TestDeletePrunesEmptyParentDirs(t *testing.T) {
-	root, a, b, _, _ := withDupTree(t)
+	env, root, a, b, _, _ := withDupTree(t)
 	// a e b são irmãos em gamedata/ps3data/dup.
 	dataDir := filepath.Dir(filepath.Join(root, RelPath(common.GameVersionFFX, a)))
-	modsPath := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, a))
-	ddsPath, pngPath := ExportPaths(common.GameVersionFFX, a)
+	modsPath := filepath.Join(env.ModsDirFor(), RelPath(common.GameVersionFFX, a))
+	ddsPath, pngPath := ExportPaths(env, common.GameVersionFFX, a)
 
 	seedFile(t, modsPath)
 	seedFile(t, ddsPath)
 	seedFile(t, pngPath)
 
-	if _, err := Delete(common.GameVersionFFX, a, DeleteBoth); err != nil {
+	if _, err := Delete(env, common.GameVersionFFX, a, DeleteBoth); err != nil {
 		t.Fatalf("Delete(both): %v", err)
 	}
 
@@ -149,7 +149,7 @@ func TestDeletePrunesEmptyParentDirs(t *testing.T) {
 	for _, p := range []string{
 		filepath.Dir(modsPath),
 		filepath.Dir(ddsPath),
-		common.ModsDirFor(),
+		env.ModsDirFor(),
 	} {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Errorf("ramo esvazio sobreviveu: %s (err=%v)", p, err)
@@ -164,7 +164,7 @@ func TestDeletePrunesEmptyParentDirs(t *testing.T) {
 	}
 
 	// Sem o irmão, dup/ esvazia e some; ffx_data/ continua por other/c.
-	if _, err := Delete(common.GameVersionFFX, b, DeleteData); err != nil {
+	if _, err := Delete(env, common.GameVersionFFX, b, DeleteData); err != nil {
 		t.Fatalf("Delete(data): %v", err)
 	}
 	if _, err := os.Stat(dataDir); !os.IsNotExist(err) {

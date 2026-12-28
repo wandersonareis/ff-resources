@@ -1,12 +1,11 @@
 package filelist
 
 import (
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"path/filepath"
 	"strings"
-	"sync"
 )
 
 // imageContainerIndex mapeia o caminho canônico (minúsculo) do container para
@@ -16,44 +15,35 @@ import (
 // extraída em data/partN/filelist) e os embutidos nos white bins. Sem ele o
 // import não saberia que "vfx/.../veffs.us.win32.xfv" é um arquivo real do
 // jogo: o mesmo basename aparece em dezenas de pastas diferentes.
-var (
-	imageContainersMu    sync.Mutex
-	imageContainersCache = map[string]map[string]string{}
-)
-
 // ImageContainerIndexFor devolve o mapa caminho (minúsculo) → caminho canônico.
-func ImageContainerIndexFor(part string) map[string]string {
-	part = config.NormalizePart(part)
-	dataRoot, _ := config.DataRoot("data")
-	key := part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + config.CommonPartRoot(part)
-	imageContainersMu.Lock()
-	if m, ok := imageContainersCache[key]; ok {
-		imageContainersMu.Unlock()
+func ImageContainerIndexFor(env *common.Env, part string) map[string]string {
+	part = common.NormalizePartID(part)
+	dataRoot, _ := env.DataRoot("data")
+	st := stateFor(env)
+	key := part + "|" + env.GameRoot(part) + "|" + dataRoot + "|" + env.CommonPartRoot(part)
+	st.imageContainersMu.Lock()
+	if m, ok := st.imageContainersCache[key]; ok {
+		st.imageContainersMu.Unlock()
 		return m
 	}
-	imageContainersMu.Unlock()
+	st.imageContainersMu.Unlock()
 
-	m := buildImageContainerIndex(part)
+	m := buildImageContainerIndex(env, part)
 
-	imageContainersMu.Lock()
-	imageContainersCache[key] = m
-	imageContainersMu.Unlock()
+	st.imageContainersMu.Lock()
+	st.imageContainersCache[key] = m
+	st.imageContainersMu.Unlock()
 	return m
 }
 
 // InvalidateImageContainerIndex limpa o índice de containers da part.
-func InvalidateImageContainerIndex(part string) {
-	part = config.NormalizePart(part)
-	imageContainersMu.Lock()
-	for k := range imageContainersCache {
-		if strings.HasPrefix(k, part+"|") {
-			delete(imageContainersCache, k)
-		}
+func InvalidateImageContainerIndex(env *common.Env, part string) {
+	if env != nil {
+		env.ResetStores()
 	}
-	imageContainersMu.Unlock()
 }
 
-func buildImageContainerIndex(part string) map[string]string {
+func buildImageContainerIndex(env *common.Env, part string) map[string]string {
 	p := parts.Get(part)
 	out := map[string]string{}
 	add := func(zone, entryPath string) {
@@ -71,7 +61,7 @@ func buildImageContainerIndex(part string) map[string]string {
 		}
 	}
 
-	disc := DiscoverPart(p)
+	disc := DiscoverPart(env, p)
 	indexed := map[string]bool{}
 	for _, idx := range disc.Indexes {
 		if idx == nil || idx.Coll == nil {
@@ -91,7 +81,7 @@ func buildImageContainerIndex(part string) map[string]string {
 		if root.Path == "" || indexed[strings.ToLower(root.Path)] {
 			continue
 		}
-		idx, err := EmbeddedRoot(p, root.Path)
+		idx, err := EmbeddedRoot(env, p, root.Path)
 		if err != nil || idx == nil || idx.Coll == nil {
 			continue
 		}

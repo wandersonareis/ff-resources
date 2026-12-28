@@ -64,7 +64,7 @@ func medirMacrodic(path string, version common.GameVersion) (chunks, refs, mid, 
 		return
 	}
 	container, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(
-		data, common.DefaultLocalization, version)
+		macroTestEnv(version), data, common.DefaultLocalization, version)
 	if err != nil {
 		fmt.Printf("MACRODIC %s: container ilegível: %v\n", filepath.Base(path), err)
 		return
@@ -79,7 +79,7 @@ func medirMacrodic(path string, version common.GameVersion) (chunks, refs, mid, 
 			continue
 		}
 		textFile, err := macrodic.NewMacroDictionaryTextFile(
-			container.Bytes[start:end], common.DefaultLocalization, version)
+			macroTestEnv(version), container.Bytes[start:end], common.DefaultLocalization, version)
 		if err != nil {
 			// Chunk que não é arquivo de texto: não é ref algum.
 			continue

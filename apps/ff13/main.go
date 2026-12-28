@@ -57,7 +57,7 @@ func main() {
 	// Uma única instância do serviço é compartilhada pelos bindings e pelo
 	// menu nativo (o menu opera no backend, sem depender da UI).
 	ff13Svc := ff13service.New()
-	gameInstallSvc := ff13service.NewGameInstallService()
+	gameInstallSvc := ff13service.NewGameInstallService(ff13Svc.Service)
 
 	app := application.New(application.Options{
 		Name:         "FF13 Resources Editor",

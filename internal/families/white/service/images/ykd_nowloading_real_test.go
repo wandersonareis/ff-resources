@@ -3,6 +3,7 @@ package images
 import (
 	"bytes"
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -22,7 +23,7 @@ func TestYkdNowLoadingRealPart2(t *testing.T) {
 	t.Setenv("FF_RESOURCES_DATA", servicetest.TempDir(t))
 	t.Setenv("FF_RESOURCES_MODS", servicetest.TempDir(t))
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
-	InvalidateYkdCaches("part2")
+	InvalidateYkdCaches(config.LoadEnv(), "part2")
 
 	ref := core.EncodeImageRef(core.ImageRef{
 		Source:   "data",
@@ -48,7 +49,7 @@ func TestYkdNowLoadingRealPart2(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srcPayload, err := filelist.ResolveImagePayload("part2", decodedRef, "gui/resident/system.win32.xgr")
+	srcPayload, err := filelist.ResolveImagePayload(config.LoadEnv(), "part2", decodedRef, "gui/resident/system.win32.xgr")
 	if err != nil {
 		t.Fatalf("ResolveImagePayload fonte: %v", err)
 	}
@@ -101,7 +102,7 @@ func TestYkdNowLoadingRealPart2(t *testing.T) {
 		t.Fatalf("pontos deveriam compartilhar ref: %v", refs)
 	}
 	// O arquivo em mods tem o mesmo tamanho do container original (in-place).
-	modsRoot, err := core.PartRootVariantPath("mods", "part2", "u")
+	modsRoot, err := core.PartRootVariantPath(config.LoadEnv(), "mods", "part2", "u")
 	if err != nil {
 		t.Fatal(err)
 	}

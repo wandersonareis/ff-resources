@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 )
 
 type IGetAppConfig interface {
@@ -60,7 +61,14 @@ type AppConfig struct {
 	// (sem a chave = 0) reseta ModsLocation/TranslateLocation/ExportsLocation
 	// para os defaults uma única vez; o caminho do jogo é preservado.
 	layoutVersion int
+	// revision sobe a cada mudança efetiva da config para o dono da sessão
+	// reconstruir o common.Env ativo.
+	revision atomic.Uint64
 }
+
+func (c *AppConfig) Revision() uint64 { return c.revision.Load() }
+
+func (c *AppConfig) bumpRevision() { c.revision.Add(1) }
 
 // currentLayoutVersion é a versão ATUAL do layout de pastas:
 //
@@ -109,8 +117,6 @@ func NewAppConfig() *AppConfig {
 	if err := c.FromJson(); err != nil {
 		common.LogVerbose("Using default config (%v)", err)
 	}
-
-	common.SetModsEnabled(c.enableMods)
 
 	if err := c.validateConfig(); err != nil {
 		common.LogVerbose("Could not persist default config (%v)", err)
@@ -745,6 +751,7 @@ func (c *AppConfig) ToJson() error {
 	if c == nil {
 		return fmt.Errorf("invalid configuration")
 	}
+	c.bumpRevision()
 
 	if err := os.MkdirAll(filepath.Dir(c.filePath), 0755); err != nil {
 		return err
@@ -797,8 +804,7 @@ func (c *AppConfig) GetGameVersion() common.GameVersion {
 
 func (c *AppConfig) SetGameVersion(version common.GameVersion) {
 	c.gameVersion = version
-	common.SetCurrentGameVersion(c.gameVersion)
-
+	c.bumpRevision()
 	_ = c.ToJson()
 }
 
@@ -825,6 +831,7 @@ func (c *AppConfig) SetLocation(name, path string) {
 	if name == "GameFilesLocation" {
 		c.locations[common.PlatformLocationKey(c.GetPlatform())] = path
 	}
+	c.bumpRevision()
 	_ = c.ToJson()
 }
 
@@ -858,6 +865,7 @@ func (c *AppConfig) SetPlatformLocation(platform common.Platform, path string) {
 	if c.GetPlatform() == platform {
 		c.locations["GameFilesLocation"] = path
 	}
+	c.bumpRevision()
 	_ = c.ToJson()
 }
 
@@ -869,7 +877,7 @@ func (c *AppConfig) GetEnableMods() bool {
 // SetEnableMods persiste o toggle e aplica na resolução de caminhos.
 func (c *AppConfig) SetEnableMods(enabled bool) {
 	c.enableMods = enabled
-	common.SetModsEnabled(enabled)
+	c.bumpRevision()
 	_ = c.ToJson()
 }
 
@@ -885,28 +893,19 @@ func (c *AppConfig) GetTheme() string {
 func (c *AppConfig) GetPlatform() common.Platform {
 	if c.platform == "" {
 		c.platform = common.DetectPlatform(c.locations["GameFilesLocation"])
+		c.bumpRevision()
 	}
 	return c.platform
-}
-
-// syncNSWTitleSegment reaplica o prefixo "<TITLE_ID>/romfs" do overlay
-// do NSW a partir da origem (pasta do dump) já configurada. Fora do NSW
-// é no-op: o segmento só é consultado com a plataforma NSW ativa.
-func (c *AppConfig) syncNSWTitleSegment() {
-	if c.platform == common.PlatformNSW {
-		common.SetNSWTitleSegmentFromPath(c.gameExeLoc)
-	}
 }
 
 // SetPlatform persiste a escolha explícita (PS3/Steam).
 func (c *AppConfig) SetPlatform(platform common.Platform) {
 	c.platform = platform
-	common.SetCurrentPlatform(platform)
-	c.syncNSWTitleSegment()
 	// O caminho ATIVO acompanha a plataforma DESTINO. PS3/PS4 sem caminho
 	// ficam vazios; Steam usa sempre data/steam. Sem isto o SetPlatform do
 	// backend lia o caminho da plataforma anterior e o PS3 herdava o Steam.
 	c.locations["GameFilesLocation"] = c.GetPlatformLocation(platform)
+	c.bumpRevision()
 	_ = c.ToJson()
 }
 
@@ -919,6 +918,7 @@ func (c *AppConfig) SetTheme(theme string) {
 		return
 	}
 	c.theme = theme
+	c.bumpRevision()
 	_ = c.ToJson()
 }
 
@@ -1019,9 +1019,7 @@ func (c *AppConfig) SetGameExeLocation(path string) {
 			return
 		}
 		c.gameExeLoc = normalized
-		// A origem nova pode trazer (ou deixar de trazer) título/romfs:
-		// o prefixo do overlay do NSW acompanha na hora.
-		c.syncNSWTitleSegment()
+		c.bumpRevision()
 		_ = c.ToJson()
 		return
 	}
@@ -1031,5 +1029,6 @@ func (c *AppConfig) SetGameExeLocation(path string) {
 		return
 	}
 	c.gameExeLoc = normalized
+	c.bumpRevision()
 	_ = c.ToJson()
 }

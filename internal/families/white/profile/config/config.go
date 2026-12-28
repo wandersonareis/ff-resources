@@ -14,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 
 	"ffresources/internal/families/white/languages"
 	"ffresources/internal/families/white/profile/appconfig"
@@ -41,13 +40,12 @@ func NormalizeInternalPath(id string) string {
 	return id
 }
 
-// Platform devolve a plataforma ativa do config e sincroniza o estado global.
+// Platform devolve a plataforma configurada (leitura pura do arquivo).
 func Platform() common.Platform {
 	p := common.PlatformWin32
 	if cfg, _, err := appconfig.Load(); err == nil && cfg != nil {
 		p = common.ParsePlatform(cfg.PlatformName())
 	}
-	common.SetCurrentPlatform(p)
 	return p
 }
 
@@ -62,11 +60,7 @@ func SetPlatform(platform string) error {
 		cfg = appconfig.Placeholder()
 	}
 	cfg.Platform = p.String()
-	if err := appconfig.Save(path, cfg); err != nil {
-		return err
-	}
-	common.SetCurrentPlatform(p)
-	return nil
+	return appconfig.Save(path, cfg)
 }
 
 // rawRoot devolve a raiz de dados SEM a subpasta de plataforma (o ponto de
@@ -360,24 +354,6 @@ func Snapshot() ConfigSnapshot {
 	}
 	snap.TargetLanguage = cfg.Target()
 	return snap
-}
-
-// activePart é a part que a aba principal está mostrando. É estado de
-// EXECUÇÃO (não config): a aba manda a part na tela e o snapshot a devolve.
-var activePart atomic.Value
-
-// ActivePart devolve a part ativa (default "part1").
-func ActivePart() string {
-	if v, ok := activePart.Load().(string); ok && v != "" {
-		return v
-	}
-	return "part1"
-}
-
-// SetActivePart registra a part ativa (sem emitir evento: quem chama decide
-// quando publicar o snapshot).
-func SetActivePart(part string) {
-	activePart.Store(NormalizePart(part))
 }
 
 // SetGameRoot persiste a pasta de instalação de uma part (string vazia remove

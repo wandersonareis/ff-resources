@@ -48,8 +48,8 @@ import (
 // Steam: GameFilesRoot já é <app>/data/steam (workspace por plataforma) —
 // extrair sob ele dá data/steam/ffx_ps2/…, nunca data/steam/data.
 // PS3: GameFilesRoot é o USRDIR, que também é a raiz dos caminhos internos.
-func vbfDefaultExtractRoot() string {
-	return common.GameFilesRoot
+func vbfDefaultExtractRoot(env *common.Env) string {
+	return env.Root()
 }
 
 // vbfExtractTarget monta o destino sem permitir que um caminho vindo do
@@ -57,9 +57,9 @@ func vbfDefaultExtractRoot() string {
 // symlinks em componentes abaixo do destino: a extração sobrescreve arquivos
 // e não deve seguir links preexistentes para gravar fora da pasta escolhida.
 // createDirs=false é usado pelo preview, que não deve modificar o disco.
-func vbfExtractTarget(destRoot, innerPath string, createDirs bool) (string, error) {
+func vbfExtractTarget(env *common.Env, destRoot, innerPath string, createDirs bool) (string, error) {
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = vbfDefaultExtractRoot()
+		destRoot = vbfDefaultExtractRoot(env)
 	}
 	innerPath = strings.ReplaceAll(innerPath, "\\", "/")
 	if innerPath == "" || strings.HasPrefix(innerPath, "/") || filepath.IsAbs(filepath.FromSlash(innerPath)) {
@@ -214,12 +214,13 @@ func expandVbfSelection(a *vbf.Archive, paths []string) ([]vbf.Entry, error) {
 // quantos arquivos, quantos bytes e quantos já existem no destino (o
 // aviso de sobrescrita). destRoot vazio = data/ do jogo.
 func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, destRoot string) (common.VbfExtractPreview, error) {
-	a, err := vbfArchiveFor(vbfPath)
+	env := s.env()
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		return common.VbfExtractPreview{}, err
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = vbfDefaultExtractRoot()
+		destRoot = vbfDefaultExtractRoot(env)
 	}
 	entries, err := expandVbfSelection(a, paths)
 	if err != nil {
@@ -228,7 +229,7 @@ func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, d
 	out := common.VbfExtractPreview{Files: len(entries), DestRoot: destRoot}
 	for _, e := range entries {
 		out.Bytes += e.Size
-		target, terr := vbfExtractTarget(destRoot, e.Path, false)
+		target, terr := vbfExtractTarget(env, destRoot, e.Path, false)
 		if terr != nil {
 			return common.VbfExtractPreview{}, terr
 		}
@@ -247,14 +248,15 @@ func (s *MetadataService) PreviewVbfExtraction(vbfPath string, paths []string, d
 // .vbf nunca é escrito e data/ é tocado só aqui — cópia direta de bytes
 // decomprimidos, sem passar pelos writers do app.
 func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, destRoot string) (result dto.BatchResult, retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("vbf.extract", loggingService.Fields{"kind": "binary", "format": "vbf"})
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
-	a, err := vbfArchiveFor(vbfPath)
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		return dto.BatchResult{}, err
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = vbfDefaultExtractRoot()
+		destRoot = vbfDefaultExtractRoot(env)
 	}
 	entries, err := expandVbfSelection(a, paths)
 	if err != nil {
@@ -272,7 +274,7 @@ func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, de
 	defer prog.End()
 
 	for _, e := range entries {
-		target, err := vbfExtractTarget(destRoot, e.Path, true)
+		target, err := vbfExtractTarget(env, destRoot, e.Path, true)
 		if err != nil {
 			out.Failed = append(out.Failed, fmt.Sprintf("%s: %v", e.Path, err))
 			step.Issue(e.Path, err.Error())
@@ -296,9 +298,10 @@ func (s *MetadataService) ExtractVbfSelection(vbfPath string, paths []string, de
 // destRoot vazio usa mods/images, o destino padrão dos artefatos de
 // trabalho quando uma imagem é extraída da árvore data/.
 func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []string, destRoot string) (result dto.BatchResult, retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("vbf.extract", loggingService.Fields{"kind": "images", "format": "dds+png"})
 	defer func() { op.Finish(retErr, countsFromBatchResult(result)) }()
-	a, err := vbfArchiveFor(vbfPath)
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		return dto.BatchResult{}, err
 	}
@@ -319,7 +322,7 @@ func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []stri
 		return out, nil
 	}
 	if strings.TrimSpace(destRoot) == "" {
-		destRoot = common.ModsImagesRoot()
+		destRoot = env.ModsImagesRoot()
 	}
 	if err := common.EnsurePathExists(destRoot); err != nil {
 		return dto.BatchResult{}, fmt.Errorf("criando destino %s: %w", destRoot, err)
@@ -358,9 +361,9 @@ func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []stri
 			err = fmt.Errorf("caminho de imagem inválido no .vbf: %s", entry.Path)
 		} else {
 			stem := entry.Path[:len(entry.Path)-len(ddsphyre.Suffix)]
-			ddsPath, err := writeVbfImageArtifact(destRoot, stem+".dds", dds)
+			ddsPath, err := writeVbfImageArtifact(env, destRoot, stem+".dds", dds)
 			if err == nil {
-				pngPath, err := writeVbfImageArtifact(destRoot, stem+".png", png)
+				pngPath, err := writeVbfImageArtifact(env, destRoot, stem+".png", png)
 				if err == nil {
 					uilog.File("Export", ddsPath, uilog.StatusOk, "extraído como dds")
 					uilog.File("Export", pngPath, uilog.StatusOk, "extraído como png")
@@ -378,12 +381,12 @@ func (s *MetadataService) ExtractVbfImagesSelection(vbfPath string, paths []stri
 	return out, nil
 }
 
-func writeVbfImageArtifact(destRoot, innerPath string, data []byte) (string, error) {
-	target, err := vbfExtractTarget(destRoot, innerPath, true)
+func writeVbfImageArtifact(env *common.Env, destRoot, innerPath string, data []byte) (string, error) {
+	target, err := vbfExtractTarget(env, destRoot, innerPath, true)
 	if err != nil {
 		return "", err
 	}
-	if err := common.CheckWritablePath(target); err != nil {
+	if err := env.CheckWritablePath(target); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(target, data, 0o644); err != nil {
@@ -399,6 +402,8 @@ func writeVbfImageArtifact(destRoot, innerPath string, data []byte) (string, err
 // do container (sem refs/dedup da tabela de visualização), para o artefato
 // conter entradas completas e não apontar para dados ausentes em data/.
 func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []string, langs []string) (exported []string, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	format = strings.ToLower(strings.TrimSpace(format))
 	op := loggingService.StartLongOperation("vbf.export", loggingService.Fields{"kind": "text", "format": normalizedLogValue(format), "languages": normalizedLanguages(langs)})
 	defer func() {
@@ -411,7 +416,7 @@ func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []str
 	if format != "" && format != "json" && format != "strings" {
 		return nil, fmt.Errorf("formato de export desconhecido: %s", format)
 	}
-	a, err := vbfArchiveFor(vbfPath)
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		return nil, err
 	}
@@ -462,7 +467,7 @@ func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []str
 
 	// Versão do container (um .vbf só tem conteúdo de uma árvore).
 	version := vbfVersionOf(base, "")
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return nil, err
 	}
 
@@ -539,7 +544,7 @@ func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []str
 			sort.Strings(ids)
 			step.SetTotal(len(ids))
 			for _, id := range ids {
-				entry, eerr := s.vbfExportEntry(a, kind, id, macroPath, version)
+				entry, eerr := s.vbfExportEntry(env, a, kind, id, macroPath, version)
 				if eerr != nil {
 					step.Fail(fmt.Errorf("lendo macro %s do .vbf: %w", id, eerr).Error())
 					return written, fmt.Errorf("lendo macro %s do .vbf: %w", id, eerr)
@@ -549,7 +554,7 @@ func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []str
 			}
 		} else {
 			for _, id := range ids {
-				entry, eerr := s.vbfExportEntry(a, kind, id, selected[id], version)
+				entry, eerr := s.vbfExportEntry(env, a, kind, id, selected[id], version)
 				if eerr != nil {
 					step.Fail(fmt.Errorf("lendo %s/%s do .vbf: %w", kind, id, eerr).Error())
 					return written, fmt.Errorf("lendo %s/%s do .vbf: %w", kind, id, eerr)
@@ -564,13 +569,13 @@ func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []str
 		}
 		// text/source vêm do CONTAINER (é o export do .vbf); target vem de
 		// mods/ — a tradução, quando existir.
-		collection = s.projectTargets(kind, version, collection)
+		collection = s.projectTargets(env, kind, version, collection)
 		collection = filterExportRows(collection)
 		if len(collection) == 0 {
 			step.End()
 			continue
 		}
-		outputs, werr := writeVbfExport(kind, version, ids, collection, format, langs)
+		outputs, werr := writeVbfExport(env, kind, version, ids, collection, format, langs)
 		if werr != nil {
 			step.Fail(fmt.Errorf("export %s do .vbf: %w", kind, werr).Error())
 			return written, fmt.Errorf("export %s do .vbf: %w", kind, werr)
@@ -586,10 +591,10 @@ func (s *MetadataService) ExportVbfSelection(vbfPath, format string, paths []str
 // produzir refs a arquivos que não fazem parte da seleção do export. A
 // leitura é do CONTAINER (SourceVbf): o export do .vbf não deve herdar o
 // texto de mods/ — o target da tradução é projetado pelo chamador.
-func (s *MetadataService) vbfExportEntry(a *vbf.Archive, kind, id, clicked string, version common.GameVersion) (dto.FileEntry, error) {
+func (s *MetadataService) vbfExportEntry(env *common.Env, a *vbf.Archive, kind, id, clicked string, version common.GameVersion) (dto.FileEntry, error) {
 	target := vbfTarget{Kind: kind, ID: id, Version: version}
-	return vbfRun(a, target, clicked, func() (dto.FileEntry, error) {
-		_, entry, exists, err := s.decodeVbfEstado(target, common.SourceVbf)
+	return vbfRun(env, a, target, clicked, func(vbfEnv *common.Env) (dto.FileEntry, error) {
+		_, entry, exists, err := s.decodeVbfEstado(vbfEnv, target, common.SourceVbf)
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
@@ -605,7 +610,7 @@ func (s *MetadataService) vbfExportEntry(a *vbf.Archive, kind, id, clicked strin
 // container. O formatter vem do registry; a gravação é a camada de
 // arquivo padronizada (formatters.NewWriter) — o MESMO shape do
 // exportKind, com a extensão trocada pelo formato pedido.
-func writeVbfExport(kind string, version common.GameVersion, ids []string, c dto.Collection, format string, langs []string) ([]string, error) {
+func writeVbfExport(env *common.Env, kind string, version common.GameVersion, ids []string, c dto.Collection, format string, langs []string) ([]string, error) {
 	format = strings.ToLower(strings.TrimSpace(format))
 	switch format {
 	case "":
@@ -618,14 +623,14 @@ func writeVbfExport(kind string, version common.GameVersion, ids []string, c dto
 	if !ok {
 		return nil, fmt.Errorf("formatter %s não registrado", format)
 	}
-	opts := common.TextArtifactOptions(version, langs)
+	opts := env.TextArtifactOptions(version, langs)
 	write := func(col dto.Collection, jsonPath string) (string, error) {
 		return formatters.NewWriter(f, col, formatters.SwapExt(f, jsonPath), opts).Write()
 	}
 
 	switch kind {
 	case KindEvents:
-		p, err := eventsExportPath(version, ids, "")
+		p, err := eventsExportPath(env, version, ids, "")
 		if err != nil {
 			return nil, err
 		}
@@ -636,7 +641,7 @@ func writeVbfExport(kind string, version common.GameVersion, ids []string, c dto
 		// intra-arquivo = self-contained).
 		var paths []string
 		for _, key := range c.SortedKeys() {
-			jp, perr := ffxpaths.ObjectsJSONPath(key, version)
+			jp, perr := ffxpaths.ObjectsJSONPath(env, key, version)
 			if perr != nil {
 				return nil, perr
 			}
@@ -648,14 +653,14 @@ func writeVbfExport(kind string, version common.GameVersion, ids []string, c dto
 		}
 		return paths, nil
 	case KindMacro:
-		p, err := macroExportPath(version, nil, "")
+		p, err := macroExportPath(env, version, nil, "")
 		if err != nil {
 			return nil, err
 		}
 		written, werr := write(c, p)
 		return []string{written}, werr
 	case KindHelp:
-		p, err := ffxpaths.HelpJSONPath(version, "")
+		p, err := ffxpaths.HelpJSONPath(env, version, "")
 		if err != nil {
 			return nil, err
 		}

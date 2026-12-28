@@ -6,11 +6,11 @@ import (
 	"reflect"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx2"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
 )
 
@@ -87,7 +87,7 @@ func makeSequentialTextBinary(t *testing.T, values ...string) []byte {
 func TestEditingOneCharacterMovesFollowingTextPointersByOne(t *testing.T) {
 	original := makeSequentialTextBinary(t, "abcd", "X", "yz")
 	file, err := chunkmap.LoadFileFromBytes[sequentialTextChunk](
-		common.GameVersionFFX, "sequential.bin", original,
+		chunkmapTestEnv(common.GameVersionFFX), common.GameVersionFFX, "sequential.bin", original,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +144,7 @@ func TestEditingOneCharacterMovesFollowingTextPointersByOne(t *testing.T) {
 func TestTextPairExportsOnlyDistinctSimplifiedAndImportsItFromStandard(t *testing.T) {
 	t.Run("equal texts export once and standard import updates both refs", func(t *testing.T) {
 		data := makePairTextBinary(t, "same", "same")
-		file, err := chunkmap.LoadFileFromBytes[pairTextChunk](common.GameVersionFFX, "pair.bin", data)
+		file, err := chunkmap.LoadFileFromBytes[pairTextChunk](chunkmapTestEnv(common.GameVersionFFX), common.GameVersionFFX, "pair.bin", data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func TestTextPairExportsOnlyDistinctSimplifiedAndImportsItFromStandard(t *testin
 		if err != nil {
 			t.Fatal(err)
 		}
-		reloaded, err := chunkmap.LoadFileFromBytes[pairTextChunk](common.GameVersionFFX, "pair.bin", out)
+		reloaded, err := chunkmap.LoadFileFromBytes[pairTextChunk](chunkmapTestEnv(common.GameVersionFFX), common.GameVersionFFX, "pair.bin", out)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +189,7 @@ func TestTextPairExportsOnlyDistinctSimplifiedAndImportsItFromStandard(t *testin
 		segments := decoded.Value.Pair.ExportTextSegments()
 		charset := common.LanguageCodeToCharset(lang)
 		for i, segment := range segments {
-			got := converter.BytesToString(converter.GetStringBytesAtLookupOffset(stringTable, int(segment.Segment.Offset)), charset, common.GameVersionFFX)
+			got := converter.BytesToString(chunkmapTestEnv(common.GameVersionFFX), converter.GetStringBytesAtLookupOffset(stringTable, int(segment.Segment.Offset)), charset, common.GameVersionFFX)
 			if got != "traduzido" {
 				t.Fatalf("pair part %d = %q, want both refs to resolve to the standard translation", i, got)
 			}
@@ -198,7 +198,7 @@ func TestTextPairExportsOnlyDistinctSimplifiedAndImportsItFromStandard(t *testin
 
 	t.Run("export is scoped to the requested localization", func(t *testing.T) {
 		otherLanguage := "fr"
-		file, err := chunkmap.LoadFileFromBytes[pairTextChunk](common.GameVersionFFX, "pair.bin", makePairTextBinary(t, "same", "same"))
+		file, err := chunkmap.LoadFileFromBytes[pairTextChunk](chunkmapTestEnv(common.GameVersionFFX), common.GameVersionFFX, "pair.bin", makePairTextBinary(t, "same", "same"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -220,7 +220,7 @@ func TestTextPairExportsOnlyDistinctSimplifiedAndImportsItFromStandard(t *testin
 
 	t.Run("different texts export simplified separately", func(t *testing.T) {
 		data := makePairTextBinary(t, "standard", "simplified")
-		file, err := chunkmap.LoadFileFromBytes[pairTextChunk](common.GameVersionFFX, "pair.bin", data)
+		file, err := chunkmap.LoadFileFromBytes[pairTextChunk](chunkmapTestEnv(common.GameVersionFFX), common.GameVersionFFX, "pair.bin", data)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -244,7 +244,7 @@ func checkTextRoundTrip[T any](t *testing.T, patternPath string, version common.
 	if err != nil {
 		t.Fatalf("%s: %v", relPath, err)
 	}
-	obj, err := chunkmap.NewMappedTextObject[T](h.Chunk(chunks, 0), strtab, h.IndividualLength, lang, version, patternPath)
+	obj, err := chunkmap.NewMappedTextObject[T](chunkmapTestEnv(version), h.Chunk(chunks, 0), strtab, h.IndividualLength, lang, version, patternPath)
 	if err != nil {
 		t.Fatalf("NewMappedTextObject: %v", err)
 	}

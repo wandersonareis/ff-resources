@@ -12,10 +12,10 @@ import (
 // ObjectsJSONPath resolve o caminho do JSON de um arquivo de objetos em
 // exports/: <chave>_all_localizations<par>[_<versão>]_<plat>.json (chave =
 // basename sem extensão).
-func ObjectsJSONPath(key string, version common.GameVersion) (string, error) {
-	return canonicalPath("", "", key, nil, version)
+func ObjectsJSONPath(env *common.Env, key string, version common.GameVersion) (string, error) {
+	return canonicalPath(env, "", "", key, nil, version)
 }
 
-func ObjectsJSONReadPath(key string, version common.GameVersion) (string, error) {
-	return readCandidate("", "", key, nil, version)
+func ObjectsJSONReadPath(env *common.Env, key string, version common.GameVersion) (string, error) {
+	return readCandidate(env, "", "", key, nil, version)
 }

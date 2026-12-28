@@ -1,9 +1,9 @@
 package event_test
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -52,7 +52,7 @@ var _ = Describe("FieldString", func() {
 	Describe("NewFieldString", func() {
 		Context("when creating a new FieldString", func() {
 			It("should correctly parse header data", func() {
-				fs := event.NewFieldString(charset, 0x0014, 0x01, 0x02, 0x0018, 0x02, 0x03, testBytes, common.GameVersionFFX)
+				fs := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x01, 0x02, 0x0018, 0x02, 0x03, testBytes, common.GameVersionFFX)
 
 				Expect(fs.Charset).To(Equal(charset))
 				Expect(fs.RegularOffset).To(Equal(20))
@@ -64,7 +64,7 @@ var _ = Describe("FieldString", func() {
 			})
 
 			It("should extract correct byte sequences", func() {
-				fs := event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0018, 0x00, 0x00, testBytes, common.GameVersionFFX)
+				fs := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0018, 0x00, 0x00, testBytes, common.GameVersionFFX)
 
 				// Should extract "ABC" and "DE"
 				Expect(fs.RegularBytes).To(Equal([]byte{0x50, 0x51, 0x52}))
@@ -72,7 +72,7 @@ var _ = Describe("FieldString", func() {
 			})
 
 			It("should handle same offset for regular and simplified", func() {
-				fs := event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
+				fs := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
 
 				// Both should point to same byte sequence
 				Expect(fs.RegularBytes).To(Equal(fs.SimplifiedBytes))
@@ -83,7 +83,7 @@ var _ = Describe("FieldString", func() {
 	Describe("FromFieldStringData", func() {
 		Context("when parsing field string data", func() {
 			It("should correctly parse multiple field strings", func() {
-				strings, err := event.FromFieldStringData(testBytes, charset, common.GameVersionFFX)
+				strings, err := event.FromFieldStringData(eventTestEnv(common.GameVersionFFX), testBytes, charset, common.GameVersionFFX)
 
 				Expect(err).ToNot(HaveOccurred())
 				Expect(strings).To(HaveLen(2))
@@ -100,7 +100,7 @@ var _ = Describe("FieldString", func() {
 			})
 
 			It("should handle empty byte arrays", func() {
-				strings, err := event.FromFieldStringData([]byte{}, charset, common.GameVersionFFX)
+				strings, err := event.FromFieldStringData(eventTestEnv(common.GameVersionFFX), []byte{}, charset, common.GameVersionFFX)
 
 				Expect(err).ToNot(HaveOccurred())
 				Expect(strings).To(BeEmpty())
@@ -108,7 +108,7 @@ var _ = Describe("FieldString", func() {
 
 			It("should support print option", func() {
 				// This mainly tests that print doesn't cause errors
-				strings, err := event.FromFieldStringData(testBytes, charset, common.GameVersionFFX)
+				strings, err := event.FromFieldStringData(eventTestEnv(common.GameVersionFFX), testBytes, charset, common.GameVersionFFX)
 
 				Expect(err).ToNot(HaveOccurred())
 				Expect(strings).To(HaveLen(2))
@@ -147,7 +147,7 @@ var _ = Describe("FieldString", func() {
 		var fs *event.FieldString
 
 		BeforeEach(func() {
-			fs = event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0018, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fs = event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0018, 0x00, 0x00, testBytes, common.GameVersionFFX)
 		})
 
 		It("should return regular string", func() {
@@ -165,7 +165,7 @@ var _ = Describe("FieldString", func() {
 		})
 
 		It("should detect same simplified strings", func() {
-			sameFs := event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			sameFs := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			Expect(sameFs.HasDistinctSimplified()).To(BeFalse())
 		})
 
@@ -175,13 +175,13 @@ var _ = Describe("FieldString", func() {
 		})
 
 		It("should format string representation without simplified when same", func() {
-			sameFs := event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			sameFs := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			result := sameFs.String()
 			Expect(result).To(Equal("ABC"))
 		})
 
 		It("should detect empty strings", func() {
-			emptyFs := event.NewFieldString(charset, 0x001E, 0x00, 0x00, 0x001E, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			emptyFs := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x001E, 0x00, 0x00, 0x001E, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			Expect(emptyFs.IsEmpty()).To(BeTrue())
 		})
 	})
@@ -190,7 +190,7 @@ var _ = Describe("FieldString", func() {
 		var fs *event.FieldString
 
 		BeforeEach(func() {
-			fs = event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0018, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fs = event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0018, 0x00, 0x00, testBytes, common.GameVersionFFX)
 		})
 
 		It("should set regular string", func() {
@@ -205,7 +205,7 @@ var _ = Describe("FieldString", func() {
 
 		It("should sync simplified when setting regular on synced strings", func() {
 			// Create a synced field string
-			syncedFs := event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			syncedFs := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			Expect(syncedFs.HasDistinctSimplified()).To(BeFalse())
 
 			syncedFs.SetRegularString("SYNCED")
@@ -346,7 +346,7 @@ var _ = Describe("FieldString", func() {
 					0x41, 0x42, 0x43, 0x00, // "ABC" + null
 				}
 
-				localizedObj.ReadAndSetLocalizedContent("us", testBytes, 0x0000, 0x00, 0x00, 0x0000, 0x00, 0x00, common.GameVersionFFX)
+				localizedObj.ReadAndSetLocalizedContent(eventTestEnv(common.GameVersionFFX), "us", testBytes, 0x0000, 0x00, 0x00, 0x0000, 0x00, 0x00, common.GameVersionFFX)
 
 				content := localizedObj.GetLocalizedContent("us")
 				Expect(content).ToNot(BeNil())
@@ -354,7 +354,7 @@ var _ = Describe("FieldString", func() {
 			})
 
 			It("should handle nil bytes gracefully", func() {
-				localizedObj.ReadAndSetLocalizedContent("us", nil, 0x0000, 0x00, 0x00, 0x0000, 0x00, 0x00, common.GameVersionFFX)
+				localizedObj.ReadAndSetLocalizedContent(eventTestEnv(common.GameVersionFFX), "us", nil, 0x0000, 0x00, 0x00, 0x0000, 0x00, 0x00, common.GameVersionFFX)
 				Expect(localizedObj.GetLocalizedContent("us")).To(BeNil())
 			})
 		})

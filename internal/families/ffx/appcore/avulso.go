@@ -34,10 +34,10 @@ import (
 // decodeAvulso decodifica o binário apontado no DTO pronto de sua entrada
 // (chave da Collection = id canônico). A detecção já rodou: d.Kind diz qual
 // codec usar; lang é o idioma do ARQUIVO (lockit/events por localização).
-func decodeAvulso(d Detection, version common.GameVersion, path string, data []byte, lang string) (dto.Collection, error) {
+func decodeAvulso(env *common.Env, d Detection, version common.GameVersion, path string, data []byte, lang string) (dto.Collection, error) {
 	switch d.Kind {
 	case services.KindEvents:
-		objs, err := parseFieldStringObjects(data, version, lang)
+		objs, err := parseFieldStringObjects(env, data, version, lang)
 		if err != nil {
 			return nil, err
 		}
@@ -53,7 +53,7 @@ func decodeAvulso(d Detection, version common.GameVersion, path string, data []b
 		if _, ok := eventtable.RelPath(d.Kind, id); !ok {
 			return nil, Incompatible(path, d.Kind, "", "id de tabela desconhecido (fora da família "+d.Kind+")")
 		}
-		objs, err := parseFieldStringObjects(data, version, lang)
+		objs, err := parseFieldStringObjects(env, data, version, lang)
 		if err != nil {
 			return nil, err
 		}
@@ -68,10 +68,10 @@ func decodeAvulso(d Detection, version common.GameVersion, path string, data []b
 		if !ok {
 			return nil, Incompatible(path, services.KindObjects, "", "binário de objects sem schema registrado (arquivo não servido pelo app)")
 		}
-		return load(version, data)
+		return load(env, version, data)
 
 	case services.KindMacro:
-		containers, err := macroContainerFromBytes(data, version, lang)
+		containers, err := macroContainerFromBytes(env, data, version, lang)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
@@ -82,7 +82,7 @@ func decodeAvulso(d Detection, version common.GameVersion, path string, data []b
 		if !ok {
 			return nil, Incompatible(path, services.KindLockit, "", "stem não é um kit de localização conhecido")
 		}
-		f, err := lockit.LoadFromBytes(layout, lang, data)
+		f, err := lockit.LoadFromBytes(env, layout, lang, data)
 		if err != nil {
 			return nil, err
 		}
@@ -90,7 +90,7 @@ func decodeAvulso(d Detection, version common.GameVersion, path string, data []b
 
 	case services.KindHelp:
 		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-		panel, err := helpPanelFromBytes(data, name, version, lang)
+		panel, err := helpPanelFromBytes(env, data, name, version, lang)
 		if err != nil {
 			return nil, err
 		}
@@ -108,21 +108,21 @@ func decodeAvulso(d Detection, version common.GameVersion, path string, data []b
 // applyAvulso aplica as rows do artefato (uma entrada já filtrada pelo
 // casamento de basename) nos bytes do binário apontado e devolve os bytes
 // reconstruídos — nada é gravado aqui.
-func applyAvulso(d Detection, version common.GameVersion, path string, data []byte, lang string, c dto.Collection) ([]byte, error) {
+func applyAvulso(env *common.Env, d Detection, version common.GameVersion, path string, data []byte, lang string, c dto.Collection) ([]byte, error) {
 	switch d.Kind {
 	case services.KindEvents:
-		objs, err := parseFieldStringObjectsAllLangs(data, version, lang)
+		objs, err := parseFieldStringObjectsAllLangs(env, data, version, lang)
 		if err != nil {
 			return nil, err
 		}
-		return applyWithTableScope(services.KindEvents, c, objs, version, lang, data)
+		return applyWithTableScope(env, services.KindEvents, c, objs, version, lang, data)
 
 	case services.KindBattleText, services.KindCloud, services.KindTutorial, services.KindMenuMain:
-		objs, err := parseFieldStringObjectsAllLangs(data, version, lang)
+		objs, err := parseFieldStringObjectsAllLangs(env, data, version, lang)
 		if err != nil {
 			return nil, err
 		}
-		return applyWithTableScope(d.Kind, c, objs, version, lang, data)
+		return applyWithTableScope(env, d.Kind, c, objs, version, lang, data)
 
 	case services.KindObjects:
 		_, _, rebuild, ok := objectSchemaFor(path, version)
@@ -133,13 +133,13 @@ func applyAvulso(d Detection, version common.GameVersion, path string, data []by
 		if err != nil {
 			return nil, err
 		}
-		return rebuild(version, data, entry.Rows)
+		return rebuild(env, version, data, entry.Rows)
 
 	case services.KindMacro:
 		// Base = o próprio container apontado; o artefato sobrepõe os chunks
 		// que traz. O rebuild reconstrói o dicionário INTEIRO (um arquivo só
 		// por localização) e a saída é o container do idioma do arquivo.
-		containers, err := macroContainerFromBytes(data, version, lang)
+		containers, err := macroContainerFromBytes(env, data, version, lang)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
 		}
@@ -150,7 +150,7 @@ func applyAvulso(d Detection, version common.GameVersion, path string, data []by
 		merged := make(dto.Collection, len(base)+len(c))
 		maps.Copy(merged, base)
 		maps.Copy(merged, c)
-		rebuilt, err := builders.RebuildMacroContainers(version, builders.ResolveDedupRefs(merged))
+		rebuilt, err := builders.RebuildMacroContainers(env, version, builders.ResolveDedupRefs(merged))
 		if err != nil {
 			return nil, err
 		}
@@ -165,7 +165,7 @@ func applyAvulso(d Detection, version common.GameVersion, path string, data []by
 		if !ok {
 			return nil, Incompatible(path, services.KindLockit, "", "stem não é um kit de localização conhecido")
 		}
-		f, err := lockit.LoadFromBytes(layout, lang, data)
+		f, err := lockit.LoadFromBytes(env, layout, lang, data)
 		if err != nil {
 			return nil, err
 		}
@@ -195,7 +195,7 @@ func applyAvulso(d Detection, version common.GameVersion, path string, data []by
 
 	case services.KindHelp:
 		name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-		panel, err := helpPanelFromBytes(data, name, version, lang)
+		panel, err := helpPanelFromBytes(env, data, name, version, lang)
 		if err != nil {
 			return nil, err
 		}
@@ -230,13 +230,13 @@ func applyAvulso(d Detection, version common.GameVersion, path string, data []by
 // sobre os objetos decodificados do arquivo apontado. O Save captura os
 // bytes reconstruídos no idioma do arquivo; sem mudança o ORIGINAL volta
 // intacto (o import de um artefato que nada altera não regrava nada).
-func applyWithTableScope(kind string, c dto.Collection, objs []*event.LocalizedFieldStringObject, version common.GameVersion, lang string, original []byte) ([]byte, error) {
+func applyWithTableScope(env *common.Env, kind string, c dto.Collection, objs []*event.LocalizedFieldStringObject, version common.GameVersion, lang string, original []byte) ([]byte, error) {
 	var out []byte
 	scope := builders.TableApplyScope{
 		Ids:        idsOf(c),
 		StringsFor: func(string) []*event.LocalizedFieldStringObject { return objs },
 		Save: func(string) error {
-			b, err := event.EncodeLocalizedStrings(objs, lang, version)
+			b, err := event.EncodeLocalizedStrings(env, objs, lang, version)
 			if err != nil {
 				return err
 			}
@@ -255,8 +255,8 @@ func applyWithTableScope(kind string, c dto.Collection, objs []*event.LocalizedF
 
 // parseFieldStringObjects decodifica o binário de events/tabela no idioma
 // do arquivo — o objeto por posição carrega só esse idioma (export).
-func parseFieldStringObjects(data []byte, version common.GameVersion, lang string) ([]*event.LocalizedFieldStringObject, error) {
-	fs, err := event.FromFieldStringData(data, ffxencoding.GetCharsetForLanguage(lang), version)
+func parseFieldStringObjects(env *common.Env, data []byte, version common.GameVersion, lang string) ([]*event.LocalizedFieldStringObject, error) {
+	fs, err := event.FromFieldStringData(env, data, ffxencoding.GetCharsetForLanguage(lang), version)
 	if err != nil {
 		return nil, err
 	}
@@ -274,8 +274,8 @@ func parseFieldStringObjects(data []byte, version common.GameVersion, lang strin
 // valida `GetLocalizedContent(lang) != nil` para cada idioma das rows —
 // sem placeholder o artefato multi-idioma seria rejeitado. Os textos dos
 // placeholders não são gravados (só o idioma do arquivo é codificado).
-func parseFieldStringObjectsAllLangs(data []byte, version common.GameVersion, lang string) ([]*event.LocalizedFieldStringObject, error) {
-	objs, err := parseFieldStringObjects(data, version, lang)
+func parseFieldStringObjectsAllLangs(env *common.Env, data []byte, version common.GameVersion, lang string) ([]*event.LocalizedFieldStringObject, error) {
+	objs, err := parseFieldStringObjects(env, data, version, lang)
 	if err != nil {
 		return nil, err
 	}
@@ -284,7 +284,7 @@ func parseFieldStringObjectsAllLangs(data []byte, version common.GameVersion, la
 			if other == lang {
 				continue
 			}
-			obj.SetLocalizedContent(other, event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage(other), version))
+			obj.SetLocalizedContent(other, event.NewEmptyFieldString(env, ffxencoding.GetCharsetForLanguage(other), version))
 		}
 	}
 	return objs, nil
@@ -335,8 +335,8 @@ func objectSchemaFor(path string, version common.GameVersion) (string, chunkmap.
 
 // macroContainerFromBytes embrulha os bytes do macrodic.dcp apontado no
 // container do idioma do arquivo (a localização é um arquivo só).
-func macroContainerFromBytes(data []byte, version common.GameVersion, lang string) (map[string]*macrodic.MacroDictionaryBinaryFile, error) {
-	c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(data, lang, version)
+func macroContainerFromBytes(env *common.Env, data []byte, version common.GameVersion, lang string) (map[string]*macrodic.MacroDictionaryBinaryFile, error) {
+	c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(env, data, lang, version)
 	if err != nil {
 		return nil, err
 	}
@@ -362,12 +362,12 @@ func lockitLayoutFor(path string, version common.GameVersion) (lockit.Layout, bo
 
 // helpPanelFromBytes decodifica o painel .sps2 apontado no objeto agregado
 // que os builders consomem (uma localização carregada).
-func helpPanelFromBytes(data []byte, name string, version common.GameVersion, lang string) (*helpfile.HelpKeyedStringFile, error) {
-	bin, err := helpfile.ReadHelpBinary(data, name, lang, version)
+func helpPanelFromBytes(env *common.Env, data []byte, name string, version common.GameVersion, lang string) (*helpfile.HelpKeyedStringFile, error) {
+	bin, err := helpfile.ReadHelpBinary(env, data, name, lang, version)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
-	panel := helpfile.NewHelpKeyedStringFile(name)
+	panel := helpfile.NewHelpKeyedStringFile(env, name)
 	panel.Files[lang] = bin
 	return panel, nil
 }

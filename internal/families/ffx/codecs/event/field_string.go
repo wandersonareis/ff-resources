@@ -3,12 +3,13 @@ package event
 import (
 	"bytes"
 	"encoding/binary"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
+	"ffresources/internal/families/ffx/profile/common"
 	"fmt"
 )
 
 type FieldString struct {
+	env               *common.Env
 	Charset           string
 	Version           common.GameVersion
 	RegularOffset     int
@@ -23,15 +24,17 @@ type FieldString struct {
 	SimplifiedString  string
 }
 
-func NewEmptyFieldString(charset string, version common.GameVersion) *FieldString {
+func NewEmptyFieldString(env *common.Env, charset string, version common.GameVersion) *FieldString {
 	return &FieldString{
+		env:     env,
 		Charset: charset,
 		Version: version,
 	}
 }
 
-func NewFieldString(charset string, textOffset uint16, textFlags uint8, textChoices uint8, simplifiedTextOffset uint16, simplifiedTextFlags uint8, simplifiedTextChoices uint8, stringBytes []byte, version common.GameVersion) *FieldString {
+func NewFieldString(env *common.Env, charset string, textOffset uint16, textFlags uint8, textChoices uint8, simplifiedTextOffset uint16, simplifiedTextFlags uint8, simplifiedTextChoices uint8, stringBytes []byte, version common.GameVersion) *FieldString {
 	fs := &FieldString{
+		env:               env,
 		Charset:           charset,
 		Version:           version,
 		RegularOffset:     int(textOffset),
@@ -43,19 +46,19 @@ func NewFieldString(charset string, textOffset uint16, textFlags uint8, textChoi
 	}
 
 	fs.RegularBytes = converter.GetStringBytesAtLookupOffset(stringBytes, fs.RegularOffset)
-	fs.RegularString = converter.BytesToString(fs.RegularBytes, fs.Charset, fs.Version)
+	fs.RegularString = converter.BytesToString(fs.env, fs.RegularBytes, fs.Charset, fs.Version)
 
 	if fs.RegularOffset == fs.SimplifiedOffset {
 		fs.SimplifiedBytes = fs.RegularBytes
 	} else {
 		fs.SimplifiedBytes = converter.GetStringBytesAtLookupOffset(stringBytes, fs.SimplifiedOffset)
-		fs.SimplifiedString = converter.BytesToString(fs.SimplifiedBytes, fs.Charset, fs.Version)
+		fs.SimplifiedString = converter.BytesToString(fs.env, fs.SimplifiedBytes, fs.Charset, fs.Version)
 	}
 
 	return fs
 }
 
-func FromFieldStringData(bytes []byte, charset string, version common.GameVersion) ([]*FieldString, error) {
+func FromFieldStringData(env *common.Env, bytes []byte, charset string, version common.GameVersion) ([]*FieldString, error) {
 	if len(bytes) == 0 {
 		return []*FieldString{}, nil
 	}
@@ -77,6 +80,7 @@ func FromFieldStringData(bytes []byte, charset string, version common.GameVersio
 	for i := range count {
 		offset := i * 8
 		fieldString := NewFieldString(
+			env,
 			charset,
 			binary.LittleEndian.Uint16(bytes[offset:offset+2]),
 			bytes[offset+2],
@@ -154,11 +158,11 @@ func (fs *FieldString) IsEmpty() bool {
 }
 
 func (fs *FieldString) GetRegularString() string {
-	return converter.BytesToString(fs.RegularBytes, fs.Charset, fs.Version)
+	return converter.BytesToString(fs.env, fs.RegularBytes, fs.Charset, fs.Version)
 }
 
 func (fs *FieldString) GetSimplifiedString() string {
-	return converter.BytesToString(fs.SimplifiedBytes, fs.Charset, fs.Version)
+	return converter.BytesToString(fs.env, fs.SimplifiedBytes, fs.Charset, fs.Version)
 }
 
 func (fs *FieldString) HasDistinctSimplified() bool {

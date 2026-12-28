@@ -20,7 +20,6 @@ import (
 	"ffresources/internal/families/ffx/codecs/reader"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
-	"ffresources/internal/families/ffx/profile/interactions"
 )
 
 var rePUA = regexp.MustCompile(`\{PUA:([0-9A-Fa-f]+):`)
@@ -40,23 +39,15 @@ func main() {
 		panic("jogo desconhecido: " + os.Args[1])
 	}
 
-	common.SetGameFilesRoot(filepath.Join(`F:\ffxWails\FFX_Resources\testData`, os.Args[1], "binary"))
-	common.SetCurrentGameVersion(version)
-
-	// Cria o singleton de interactions com config apontando para o testData:
-	// os loaders de objects consultam o config (GameFilesLocation) e o
-	// NewInteractionService() padrão sobrescreveria o GameFilesRoot com o
-	// diretório do executável.
-	cfg := interactions.NewAppConfig()
-	cfg.SetLocation("GameFilesLocation", common.GameFilesRoot)
-	interactions.NewInteractionServiceWithConfig(cfg)
+	root := filepath.Join(`F:\ffxWails\FFX_Resources\testData`, os.Args[1], "binary")
+	env := common.NewEnv(common.EnvConfig{Root: root, Platform: common.PlatformSteam, Version: version, ModsEnabled: true})
 
 	for _, cs := range common.Charsets {
 		if err := ffxencoding.PrepareCharset(version, cs); err != nil {
 			panic(err)
 		}
 	}
-	if err := reader.PrepareVersion(version); err != nil {
+	if err := reader.PrepareVersion(env, version); err != nil {
 		panic(err)
 	}
 
@@ -76,7 +67,7 @@ func main() {
 		}
 	}
 
-	ev := event.NewEventsBinaryFile(version)
+	ev := event.NewEventsBinaryFile(env, version)
 	if err := ev.LoadFromBinary(); err != nil {
 		panic(err)
 	}
@@ -89,7 +80,7 @@ func main() {
 		}
 	}
 
-	if macros := datastore.GetMacros(version); macros != nil {
+	if macros := datastore.StoreFor(env).GetMacros(version); macros != nil {
 		macroTexts := 0
 		macros.ForEach(func(_ int, m datastore.IGlobalLocalizedMacroStringObject) {
 			for loc := range common.SupportedLanguages {
@@ -109,7 +100,7 @@ func main() {
 		if !strings.HasPrefix(key, version.String()+"/") {
 			continue
 		}
-		c, err := load(version, strings.TrimPrefix(key, version.String()+"/"))
+		c, err := load(env, version, strings.TrimPrefix(key, version.String()+"/"))
 		if err != nil {
 			continue
 		}

@@ -3,6 +3,7 @@ package interactions
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 )
 
 type interactionBase struct {
@@ -13,6 +14,21 @@ type interactionBase struct {
 
 func (e *interactionBase) GetTargetDirectory() string {
 	return e.targetDir
+}
+
+// seedTargetDirectory carrega o caminho no snapshot (sem persistir nem
+// criar diretórios): vazio continua vazio - nunca vira o cwd via Abs("").
+func (e *interactionBase) seedTargetDirectory(path string) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		e.targetDir = ""
+		return
+	}
+	if abs, err := filepath.Abs(path); err == nil {
+		e.targetDir = abs
+		return
+	}
+	e.targetDir = path
 }
 
 func (e *interactionBase) SetTargetDirectory(path string) error {

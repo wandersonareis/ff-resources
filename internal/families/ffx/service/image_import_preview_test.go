@@ -8,7 +8,6 @@ import (
 
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/families/ffx/service"
 	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx"
@@ -28,7 +27,7 @@ import (
 // testes pulam (regra do projeto: teste por existência). O teste grava em
 // translated/images o .dds extraído desse container — a FONTE aceita; o
 // .dds.phyre é o binário gerado em mods/.
-func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string, sampleDDS []byte) {
+func setupImageImport(t *testing.T) (env *common.Env, version common.GameVersion, translateRoot string, sampleDDS []byte) {
 	t.Helper()
 	testcommon.SetBuildBinPath()
 
@@ -71,7 +70,7 @@ func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string,
 	}
 
 	version = common.GameVersionFFX2
-	tmpRoot = t.TempDir()
+	tmpRoot := t.TempDir()
 
 	// Árvore de texturas da versão: grupo de 3 cópias idênticas (a, b, c) +
 	// uma imagem diferente (d).
@@ -89,33 +88,17 @@ func setupImageImport(t *testing.T) (version common.GameVersion, tmpRoot string,
 		writePhyreAt(t, game, "gamedata/ps3data/img/"+id, other)
 	}
 
-	// interactions: aponta GameFiles/TranslateLocation para o tmp.
-	config := interactions.NewAppConfig()
-	config.SetGameVersion(version)
-	config.SetLocation("GameFilesLocation", game)
-	config.SetLocation("TranslateLocation", filepath.Join(tmpRoot, "translated"))
-	interactions.NewInteractionServiceWithConfig(config)
-
-	// GameFilesRoot e a raiz de mods são EXPLÍCITOS: na plataforma Steam a
-	// resolução de data/ do app usa sempre <exec>/data/steam (o
-	// GameFilesLocation do config não encurta esse caminho), então sem estas
-	// linhas o teste leria a árvore do executável em vez da de tmp — e o
-	// resultado dependeria do estado salvo em <exec>/config/config.json
-	// (não-hermético: a plataforma detectada da amostra de textura mudava o
-	// ramo de applyConfig). A raiz de mods vai para tmp para o teste não
-	// gravar container nenhum fora dele.
-	prevRoot := common.GameFilesRoot
-	prevMods := common.ModsRoot()
-	common.GameFilesRoot = game
-	common.SetModsRoot(filepath.Join(tmpRoot, "mods"))
-
-	ddsphyre.InvalidateIndexes()
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.SetModsRoot(prevMods)
-		ddsphyre.InvalidateIndexes()
+	translateRoot = filepath.Join(tmpRoot, "translated")
+	env = common.NewEnv(common.EnvConfig{
+		Root:           game,
+		Platform:       common.PlatformSteam,
+		Version:        version,
+		ModsEnabled:    true,
+		ModsRoot:       filepath.Join(tmpRoot, "mods"),
+		TranslatedRoot: translateRoot,
 	})
-	return version, filepath.Join(tmpRoot, "translated"), sampleDDS
+	t.Cleanup(env.Close)
+	return env, version, translateRoot, sampleDDS
 }
 
 // writePhyreAt grava um container em <root>/<versão>/<id>.dds.phyre.
@@ -143,14 +126,14 @@ func writeTranslated(t *testing.T, translateRoot, id string, dds []byte) {
 	}
 }
 
-func modsContainerPath(t *testing.T, version common.GameVersion, id string) string {
+func modsContainerPath(t *testing.T, env *common.Env, version common.GameVersion, id string) string {
 	t.Helper()
-	return filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(version, id))
+	return filepath.Join(env.ModsDirFor(), ddsphyre.RelPath(version, id))
 }
 
-func dataContainerPath(t *testing.T, version common.GameVersion, id string) string {
+func dataContainerPath(t *testing.T, env *common.Env, version common.GameVersion, id string) string {
 	t.Helper()
-	return filepath.Join(common.GameFilesRoot, ddsphyre.RelPath(version, id))
+	return filepath.Join(env.Root(), ddsphyre.RelPath(version, id))
 }
 
 func findEntry(preview dto.ImageImportPreview, id string) *dto.ImageImportPreviewEntry {
@@ -166,8 +149,8 @@ func findEntry(preview dto.ImageImportPreview, id string) *dto.ImageImportPrevie
 // 2 cópias ausentes (i, j) → lista PLANA com caminho relativo COM extensão,
 // novas marcadas, cópias ausentes só no collapse da primeira do grupo.
 func TestPreviewImportImagesDefaults(t *testing.T) {
-	version, translateRoot, sample := setupImageImport(t)
-	svc := services.NewMetadataService(nil)
+	env, version, translateRoot, sample := setupImageImport(t)
+	svc := services.NewMetadataServiceForEnv(env, nil)
 
 	// Mesmo grupo: a, b, c em data/; pasta traduzida com a, b (c ausente)
 	// e mais 6 entradas solo (h1..h6) e a imagem diferente d.
@@ -232,11 +215,11 @@ func TestPreviewImportImagesDefaults(t *testing.T) {
 // TestPreviewImportImagesComparaBinario: container idêntico em mods/ nasce
 // desmarcado com Differs=false; inválido nasce com erro e desmarcado.
 func TestPreviewImportImagesComparaBinario(t *testing.T) {
-	version, translateRoot, sample := setupImageImport(t)
-	svc := services.NewMetadataService(nil)
+	env, version, translateRoot, sample := setupImageImport(t)
+	svc := services.NewMetadataServiceForEnv(env, nil)
 
 	// a já importada: container em mods/ idêntico ao traduzido.
-	if err := ddsphyre.ImportPayload(version, "gamedata/ps3data/img/a", sample); err != nil {
+	if err := ddsphyre.ImportPayload(env, version, "gamedata/ps3data/img/a", sample); err != nil {
 		t.Fatalf("semeando mods/: %v", err)
 	}
 	// h1 com lixo (validação falha).
@@ -268,8 +251,8 @@ func TestPreviewImportImagesComparaBinario(t *testing.T) {
 // TestImportImagesSelectionAplicaSomenteMarcado: só a seleção grava; cópia
 // ausente marcada recebe os bytes; entrada não marcada não é tocada.
 func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
-	version, translateRoot, sample := setupImageImport(t)
-	svc := services.NewMetadataService(nil)
+	env, version, translateRoot, sample := setupImageImport(t)
+	svc := services.NewMetadataServiceForEnv(env, nil)
 
 	// Traduzido: imagem NOVA para a (payload diferente do pristine) + h1 nova.
 	novo := append([]byte(nil), sample...)
@@ -277,7 +260,7 @@ func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/a", novo)
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/h1", sample)
 
-	pristine, err := os.ReadFile(dataContainerPath(t, version, "gamedata/ps3data/img/a"))
+	pristine, err := os.ReadFile(dataContainerPath(t, env, version, "gamedata/ps3data/img/a"))
 	if err != nil {
 		t.Fatalf("lendo pristine de a: %v", err)
 	}
@@ -312,7 +295,7 @@ func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
 		t.Fatalf("total/updated = %d/%d (%v)", result.Total, len(result.Updated), result.Updated)
 	}
 
-	gravado, err := os.ReadFile(modsContainerPath(t, version, "gamedata/ps3data/img/a"))
+	gravado, err := os.ReadFile(modsContainerPath(t, env, version, "gamedata/ps3data/img/a"))
 	if err != nil {
 		t.Fatalf("container de a não foi gravado: %v", err)
 	}
@@ -320,7 +303,7 @@ func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
 		t.Error("container de a não tem o DDS reempacotado")
 	}
 	// A cópia marcada (b) recebe o MESMO DDS reempacotado sobre o pristine dela.
-	copia, err := os.ReadFile(modsContainerPath(t, version, "gamedata/ps3data/img/b"))
+	copia, err := os.ReadFile(modsContainerPath(t, env, version, "gamedata/ps3data/img/b"))
 	if err != nil {
 		t.Fatalf("container da cópia b não foi gravado: %v", err)
 	}
@@ -329,7 +312,7 @@ func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
 	}
 	// h1 (não selecionado) e a cópia c (não marcada) seguem intocados.
 	for _, id := range []string{"gamedata/ps3data/img/h1", "gamedata/ps3data/img/c"} {
-		if _, err := os.Stat(modsContainerPath(t, version, id)); !os.IsNotExist(err) {
+		if _, err := os.Stat(modsContainerPath(t, env, version, id)); !os.IsNotExist(err) {
 			t.Errorf("%s não deveria ter sido gravado (err=%v)", id, err)
 		}
 	}
@@ -338,10 +321,10 @@ func TestImportImagesSelectionAplicaSomenteMarcado(t *testing.T) {
 // TestImportImagesRegravaBinarioIdentico: imagem igual ao binário só é
 // regravada quando o modal pede (Image=true) — sem isso nada é escrito.
 func TestImportImagesRegravaBinarioIdentico(t *testing.T) {
-	version, translateRoot, sample := setupImageImport(t)
-	svc := services.NewMetadataService(nil)
+	env, version, translateRoot, sample := setupImageImport(t)
+	svc := services.NewMetadataServiceForEnv(env, nil)
 
-	if err := ddsphyre.ImportPayload(version, "gamedata/ps3data/img/a", sample); err != nil {
+	if err := ddsphyre.ImportPayload(env, version, "gamedata/ps3data/img/a", sample); err != nil {
 		t.Fatalf("semeando mods/: %v", err)
 	}
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/a", sample)
@@ -356,7 +339,7 @@ func TestImportImagesRegravaBinarioIdentico(t *testing.T) {
 	}
 
 	// Forçada (modal marcou a linha cinza): regrava o binário.
-	before, _ := os.Stat(modsContainerPath(t, version, "gamedata/ps3data/img/a"))
+	before, _ := os.Stat(modsContainerPath(t, env, version, "gamedata/ps3data/img/a"))
 	result, err := svc.ImportImages(version, dto.ImageImportSelection{
 		Entries: []dto.ImageImportSelectionEntry{
 			{ID: "gamedata/ps3data/img/a", Image: true},
@@ -368,7 +351,7 @@ func TestImportImagesRegravaBinarioIdentico(t *testing.T) {
 	if len(result.Updated) != 1 {
 		t.Fatalf("updated = %v, queria 1 regravação", result.Updated)
 	}
-	after, _ := os.Stat(modsContainerPath(t, version, "gamedata/ps3data/img/a"))
+	after, _ := os.Stat(modsContainerPath(t, env, version, "gamedata/ps3data/img/a"))
 	if !after.ModTime().After(before.ModTime()) {
 		t.Error("binário idêntico deveria ter sido regravado (mtime)")
 	}
@@ -386,8 +369,8 @@ func TestImportImagesRegravaBinarioIdentico(t *testing.T) {
 // TestImportImagesCopiasForaDoGrupoSaoRecusadas: cópia que não é do grupo
 // de payload original da imagem não recebe bytes.
 func TestImportImagesCopiasForaDoGrupoSaoRecusadas(t *testing.T) {
-	version, translateRoot, sample := setupImageImport(t)
-	svc := services.NewMetadataService(nil)
+	env, version, translateRoot, sample := setupImageImport(t)
+	svc := services.NewMetadataServiceForEnv(env, nil)
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/a", sample)
 	writeTranslated(t, translateRoot, "gamedata/ps3data/img/d", sample)
 

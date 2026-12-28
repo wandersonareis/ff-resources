@@ -14,15 +14,10 @@ import (
 // original de data.
 func TestResolvePathModsFirst(t *testing.T) {
 	gameFiles := tempdir.TempDir(t)
-	prevRoot, prevMods := GameFilesRoot, DisableMods
-	GameFilesRoot = gameFiles
-	defer func() {
-		GameFilesRoot = prevRoot
-		DisableMods = prevMods
-	}()
+	env := NewEnv(EnvConfig{Root: gameFiles, ModsEnabled: true})
 
 	rel := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
-	modPath := ModsPathFor(rel)
+	modPath := env.ModsPathFor(rel)
 	dataPath := filepath.Join(gameFiles, rel)
 	if err := os.MkdirAll(filepath.Dir(modPath), 0755); err != nil {
 		t.Fatal(err)
@@ -37,8 +32,7 @@ func TestResolvePathModsFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	SetModsEnabled(true)
-	acc, err := NewFileAccessor(rel)
+	acc, err := env.NewFileAccessor(rel)
 	if err != nil {
 		t.Fatalf("NewFileAccessor: %v", err)
 	}
@@ -50,7 +44,7 @@ func TestResolvePathModsFirst(t *testing.T) {
 	if err := os.Remove(modPath); err != nil {
 		t.Fatal(err)
 	}
-	acc2, err := NewFileAccessor(rel)
+	acc2, err := env.NewFileAccessor(rel)
 	if err != nil {
 		t.Fatalf("NewFileAccessor fallback: %v", err)
 	}
@@ -62,8 +56,8 @@ func TestResolvePathModsFirst(t *testing.T) {
 	if err := os.WriteFile(modPath, []byte("MODS"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	SetModsEnabled(false)
-	acc3, err := NewFileAccessor(rel)
+	envNoMods := NewEnv(EnvConfig{Root: gameFiles, ModsEnabled: false})
+	acc3, err := envNoMods.NewFileAccessor(rel)
 	if err != nil {
 		t.Fatalf("NewFileAccessor com mods off: %v", err)
 	}
@@ -73,35 +67,21 @@ func TestResolvePathModsFirst(t *testing.T) {
 }
 
 func TestSetModsEnabled(t *testing.T) {
-	prev := DisableMods
-	defer func() { DisableMods = prev }()
-
-	SetModsEnabled(true)
-	if !AreModsEnabled() {
-		t.Fatal("SetModsEnabled(true) deve habilitar AreModsEnabled")
+	if !NewEnv(EnvConfig{ModsEnabled: true}).ModsEnabled() {
+		t.Fatal("NewEnv(ModsEnabled) deve habilitar ModsEnabled")
 	}
-	SetModsEnabled(false)
-	if AreModsEnabled() {
-		t.Fatalf("SetModsEnabled(false) deve desabilitar AreModsEnabled")
+	if NewEnv(EnvConfig{ModsEnabled: false}).ModsEnabled() {
+		t.Fatalf("NewEnv(!ModsEnabled) deve desabilitar ModsEnabled")
 	}
 }
 
 // TestModsLayoutPerPlatform cobre o layout por plataforma: o overlay da
-// plataforma ativa (<mods>/<plataforma>/<rel>) vence; o layout ANTIGO
-// (<gamefiles>/mods/<rel>) continua legível SÓ no Steam — no PS3 o mesmo
-// caminho guardaria bytes de outra plataforma.
+// plataforma ativa (<mods>/<plataforma>/<rel>) vence; cada plataforma tem o
+// seu próprio subtree, sem fallback para o layout antigo.
 func TestModsLayoutPerPlatform(t *testing.T) {
 	gameFiles := tempdir.TempDir(t)
-	prevRoot, prevPlatform, prevMods := GameFilesRoot, CurrentPlatform(), DisableMods
-	defer func() {
-		GameFilesRoot = prevRoot
-		SetCurrentPlatform(prevPlatform)
-		DisableMods = prevMods
-	}()
-	SetGameFilesRoot(gameFiles)
-	SetModsRoot("")
-	SetModsEnabled(true)
-	SetCurrentPlatform(PlatformSteam)
+	steam := NewEnv(EnvConfig{Root: gameFiles, Platform: PlatformSteam, ModsEnabled: true})
+	ps3 := NewEnv(EnvConfig{Root: gameFiles, Platform: PlatformPS3, ModsEnabled: true})
 
 	rel := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "event", "azit0300.bin")
 	write := func(path, content string) {
@@ -113,9 +93,9 @@ func TestModsLayoutPerPlatform(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	read := func() string {
+	read := func(env *Env) string {
 		t.Helper()
-		acc, err := NewFileAccessor(rel)
+		acc, err := env.NewFileAccessor(rel)
 		if err != nil {
 			t.Fatalf("NewFileAccessor: %v", err)
 		}
@@ -129,28 +109,26 @@ func TestModsLayoutPerPlatform(t *testing.T) {
 		return string(data)
 	}
 
-	// Steam: o subtree da plataforma vence e o layout antigo é o fallback.
-	write(ModsPathFor(rel), "STEAM")
-	if got := read(); got != "STEAM" {
+	// Steam: o subtree da plataforma vence.
+	write(steam.ModsPathFor(rel), "STEAM")
+	if got := read(steam); got != "STEAM" {
 		t.Fatalf("subtree do Steam = %q", got)
 	}
 	write(filepath.Join(gameFiles, ModsFolderName, rel), "LEGADO")
-	if got := read(); got != "STEAM" {
+	if got := read(steam); got != "STEAM" {
 		t.Fatalf("o subtree da plataforma deve vencer o legado: %q", got)
 	}
 
 	// PS3: só o subtree do PS3 é lido — nem o Steam novo nem o legado.
-	write(ModsPathFor(rel), "PS3")
-	SetCurrentPlatform(PlatformPS3)
-	write(ModsPathFor(rel), "PS3")
-	if got := read(); got != "PS3" {
+	write(ps3.ModsPathFor(rel), "PS3")
+	if got := read(ps3); got != "PS3" {
 		t.Fatalf("subtree do PS3 = %q", got)
 	}
 	// Sem arquivo no PS3, o legado do Steam NÃO é lido.
-	if err := os.Remove(ModsPathFor(rel)); err != nil {
+	if err := os.Remove(ps3.ModsPathFor(rel)); err != nil {
 		t.Fatal(err)
 	}
-	if got := read(); got != "" {
+	if got := read(ps3); got != "" {
 		t.Fatalf("PS3 não pode ler o mods legado do Steam: %q", got)
 	}
 }
@@ -162,48 +140,39 @@ func TestModsLayoutPerPlatform(t *testing.T) {
 func TestModsRootPerPlatform(t *testing.T) {
 	gameFiles := tempdir.TempDir(t)
 	modsRoot := tempdir.TempDir(t)
-	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
-	defer func() {
-		GameFilesRoot = prevRoot
-		SetModsRoot("")
-		SetModsExportsRoot("")
-		SetCurrentPlatform(prevPlatform)
-	}()
-	SetGameFilesRoot(gameFiles)
-	SetModsRoot(modsRoot)
-	SetCurrentPlatform(PlatformPS3)
+	env := NewEnv(EnvConfig{Root: gameFiles, Platform: PlatformPS3, ModsRoot: modsRoot})
 
-	if got, want := ModsRoot(), modsRoot; got != want {
+	if got, want := env.ModsRoot(), modsRoot; got != want {
 		t.Fatalf("ModsRoot = %q (esperado %q)", got, want)
 	}
 	textRel := filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
-	if got, want := ModsPathFor(textRel), filepath.Join(modsRoot, "ps3", textRel); got != want {
+	if got, want := env.ModsPathFor(textRel), filepath.Join(modsRoot, "ps3", textRel); got != want {
 		t.Fatalf("ModsPathFor = %q (esperado %q)", got, want)
 	}
-	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
+	if got, want := env.ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
 		t.Fatalf("ModsExportsDir = %q (esperado %q, sem subpasta de plataforma)", got, want)
 	}
-	if got, want := ModsImagesRoot(), filepath.Join(modsRoot, ModsImagesDir); got != want {
+	if got, want := env.ModsImagesRoot(), filepath.Join(modsRoot, ModsImagesDir); got != want {
 		t.Fatalf("ModsImagesRoot = %q (esperado %q)", got, want)
 	}
-	if got, want := DefaultTranslatedDir(ModsRoot()), filepath.Join(modsRoot, ModsTranslatedDir); got != want {
+	if got, want := env.TranslatedRoot(), filepath.Join(modsRoot, ModsTranslatedDir); got != want {
 		t.Fatalf("translated = %q (esperado %q)", got, want)
 	}
 
 	// ModsRoot fora da árvore do jogo: gravável; data/ continua bloqueado.
-	if err := CheckWritablePath(ModsPathFor(textRel)); err != nil {
+	if err := env.CheckWritablePath(env.ModsPathFor(textRel)); err != nil {
 		t.Fatalf("gravação no ModsRoot deveria ser aceita: %v", err)
 	}
-	if err := CheckWritablePath(filepath.Join(gameFiles, "ffx_ps2", "x.bin")); err == nil {
+	if err := env.CheckWritablePath(filepath.Join(gameFiles, "ffx_ps2", "x.bin")); err == nil {
 		t.Fatal("gravação em data/ deveria ser bloqueada")
 	}
 
 	// Sem ModsLocation, a raiz deriva de <gamefiles>/mods.
-	SetModsRoot("")
-	if got, want := ModsRoot(), filepath.Join(gameFiles, ModsFolderName); got != want {
+	envDefault := NewEnv(EnvConfig{Root: gameFiles, Platform: PlatformPS3})
+	if got, want := envDefault.ModsRoot(), filepath.Join(gameFiles, ModsFolderName); got != want {
 		t.Fatalf("ModsRoot default = %q (esperado %q)", got, want)
 	}
-	if got := strings.ToLower(ModsDirFor()); !strings.HasSuffix(got, filepath.Join(ModsFolderName, "ps3")) {
+	if got := strings.ToLower(envDefault.ModsDirFor()); !strings.HasSuffix(got, filepath.Join(ModsFolderName, "ps3")) {
 		t.Fatalf("ModsDirFor sem ModsRoot custom = %q", got)
 	}
 }
@@ -214,43 +183,40 @@ func TestModsRootPerPlatform(t *testing.T) {
 // ganham prefixo nenhum.
 func TestModsPathForNSWTitleRomfs(t *testing.T) {
 	modsRoot := tempdir.TempDir(t)
-	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
-	defer func() {
-		GameFilesRoot = prevRoot
-		SetModsRoot("")
-		SetModsExportsRoot("")
-		SetCurrentPlatform(prevPlatform)
-		SetNSWTitleSegmentFromPath("") // volta ao fallback constante
-	}()
-	SetGameFilesRoot(tempdir.TempDir(t))
-	SetModsRoot(modsRoot)
-	SetCurrentPlatform(PlatformNSW)
+	env := NewEnv(EnvConfig{
+		Root: tempdir.TempDir(t), Platform: PlatformNSW, ModsRoot: modsRoot,
+	})
 
 	textRel := filepath.FromSlash("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
 	want := filepath.Join(modsRoot, "nsw", NSWTitleID, "romfs", textRel)
-	if got := ModsPathFor(textRel); got != want {
+	if got := env.ModsPathFor(textRel); got != want {
 		t.Fatalf("ModsPathFor NSW (fallback) = %q (esperado %q)", got, want)
 	}
-	if got, want := ModsDirFor(), filepath.Join(modsRoot, "nsw", NSWTitleID, "romfs"); got != want {
+	if got, want := env.ModsDirFor(), filepath.Join(modsRoot, "nsw", NSWTitleID, "romfs"); got != want {
 		t.Fatalf("ModsDirFor NSW = %q (esperado %q)", got, want)
 	}
-	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
+	if got, want := env.ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
 		t.Fatalf("ModsExportsDir NSW = %q (esperado %q, sem título/romfs nem subpasta nsw)", got, want)
 	}
-	if err := CheckWritablePath(want); err != nil {
+	if err := env.CheckWritablePath(want); err != nil {
 		t.Fatalf("binário do NSW deveria ser gravável: %v", err)
 	}
 
 	// Origem com outro título: o overlay acompanha a pasta do dump.
-	SetNSWTitleSegmentFromPath(filepath.Join("D:", "dump", "0100ABCDEF012345", "romfs"))
+	envTitled := NewEnv(EnvConfig{
+		Root:            env.Root(),
+		Platform:        PlatformNSW,
+		ModsRoot:        modsRoot,
+		NSWTitleSegment: "0100ABCDEF012345/romfs",
+	})
 	want = filepath.Join(modsRoot, "nsw", "0100ABCDEF012345", "romfs", textRel)
-	if got := ModsPathFor(textRel); got != want {
+	if got := envTitled.ModsPathFor(textRel); got != want {
 		t.Fatalf("ModsPathFor NSW (título da origem) = %q (esperado %q)", got, want)
 	}
 
 	// Fora do NSW o segmento volta a ser o simples da plataforma.
-	SetCurrentPlatform(PlatformSteam)
-	if got, want := ModsPathFor(textRel), filepath.Join(modsRoot, "steam", textRel); got != want {
+	steam := NewEnv(EnvConfig{Root: env.Root(), Platform: PlatformSteam, ModsRoot: modsRoot})
+	if got, want := steam.ModsPathFor(textRel), filepath.Join(modsRoot, "steam", textRel); got != want {
 		t.Fatalf("ModsPathFor steam = %q (esperado %q)", got, want)
 	}
 }
@@ -261,29 +227,24 @@ func TestModsPathForNSWTitleRomfs(t *testing.T) {
 func TestModsExportsRootOverride(t *testing.T) {
 	modsRoot := tempdir.TempDir(t)
 	exportsRoot := tempdir.TempDir(t)
-	prevRoot, prevPlatform := GameFilesRoot, CurrentPlatform()
-	defer func() {
-		GameFilesRoot = prevRoot
-		SetModsRoot("")
-		SetModsExportsRoot("")
-		SetCurrentPlatform(prevPlatform)
-	}()
-	SetGameFilesRoot(tempdir.TempDir(t))
-	SetModsRoot(modsRoot)
-	SetCurrentPlatform(PlatformPS3)
+	base := EnvConfig{Root: tempdir.TempDir(t), ModsRoot: modsRoot, ExportsRoot: exportsRoot}
 
-	SetModsExportsRoot(exportsRoot)
-	if got := ModsExportsDir(); got != exportsRoot {
+	ps3 := NewEnv(withPlatformCfg(base, PlatformPS3))
+	if got := ps3.ModsExportsDir(); got != exportsRoot {
 		t.Fatalf("ModsExportsDir = %q (esperado %q, sem subpasta)", got, exportsRoot)
 	}
-
-	SetCurrentPlatform(PlatformPS4)
-	if got := ModsExportsDir(); got != exportsRoot {
+	ps4 := NewEnv(withPlatformCfg(base, PlatformPS4))
+	if got := ps4.ModsExportsDir(); got != exportsRoot {
 		t.Fatalf("ModsExportsDir ps4 = %q (esperado %q, a mesma raiz)", got, exportsRoot)
 	}
 
-	SetModsExportsRoot("")
-	if got, want := ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
+	def := NewEnv(withPlatformCfg(EnvConfig{Root: base.Root, ModsRoot: modsRoot}, PlatformPS3))
+	if got, want := def.ModsExportsDir(), filepath.Join(modsRoot, ModsExportsDirName); got != want {
 		t.Fatalf("ModsExportsDir default = %q (esperado %q)", got, want)
 	}
+}
+
+func withPlatformCfg(cfg EnvConfig, p Platform) EnvConfig {
+	cfg.Platform = p
+	return cfg
 }

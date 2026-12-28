@@ -16,22 +16,22 @@ import (
 // seedEventOnDisk grava um evento VÁLIDO nas duas árvores (mods/ via export,
 // data/ por cópia do binário da localização padrão) - o suficiente para a
 // descoberta (nome) e a leitura (conteúdo).
-func seedEventOnDisk(t *testing.T, version common.GameVersion, id string, texts []string) {
+func seedEventOnDisk(t *testing.T, env *common.Env, version common.GameVersion, id string, texts []string) {
 	t.Helper()
 	charset := ffxencoding.GetCharsetForLanguage(common.DefaultLocalization)
 	objs := make([]*event.LocalizedFieldStringObject, 0, len(texts))
 	for _, text := range texts {
-		fs := event.NewEmptyFieldString(charset, version)
+		fs := event.NewEmptyFieldString(env, charset, version)
 		fs.SetRegularString(text)
 		objs = append(objs, event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs))
 	}
-	event.SetEvent(version, id, &event.EventFile{ID: id, Version: version, Strings: objs})
+	event.SetEvent(env, version, id, &event.EventFile{ID: id, Version: version, Strings: objs})
 	rel, err := event.EventRelPath(id)
 	if err != nil {
 		t.Fatalf("relpath %s: %v", id, err)
 	}
 	lroot := common.GetLocalizationRootForVersion(version, common.DefaultLocalization)
-	dst := filepath.Join(common.GameFilesRoot, lroot, rel)
+	dst := filepath.Join(env.Root(), lroot, rel)
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -41,10 +41,10 @@ func seedEventOnDisk(t *testing.T, version common.GameVersion, id string, texts 
 	if err := os.WriteFile(dst, nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := event.ExportEventStringsToLocalizations(version, id); err != nil {
+	if err := event.ExportEventStringsToLocalizations(env, version, id); err != nil {
 		t.Fatalf("export %s: %v", id, err)
 	}
-	src := filepath.Join(common.ModsDirFor(), lroot, rel)
+	src := filepath.Join(env.ModsDirFor(), lroot, rel)
 	data, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatalf("ler binário exportado: %v", err)
@@ -54,16 +54,9 @@ func seedEventOnDisk(t *testing.T, version common.GameVersion, id string, texts 
 	}
 }
 
-func prepareEventTestRoot(t *testing.T) {
+func prepareEventTestRoot(t *testing.T) *common.Env {
 	t.Helper()
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = tempdir.TempDir(t)
-	common.DisableMods = false
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
-		event.ClearEvents(common.GameVersionFFX)
-	})
+	env := eventTestEnvAt(tempdir.TempDir(t), common.GameVersionFFX)
 	if err := ffxencoding.EnsureAllCharsetsLoaded(common.GameVersionFFX); err != nil {
 		// Charsets vêm de dados do jogo (não das fixtures): prepara pelo mapa
 		// estático quando o ambiente de teste ainda não carregou.
@@ -73,6 +66,7 @@ func prepareEventTestRoot(t *testing.T) {
 			}
 		}
 	}
+	return env
 }
 
 // TestDiscoverSeparaUniversoDeConteudo: a descoberta publica o universo de ids
@@ -80,18 +74,18 @@ func prepareEventTestRoot(t *testing.T) {
 // completa enquanto o conteúdo carrega. Pasta sem <id>.bin não é evento e a
 // lista estática de skip continua fora do universo da árvore.
 func TestDiscoverSeparaUniversoDeConteudo(t *testing.T) {
-	prepareEventTestRoot(t)
+	env := prepareEventTestRoot(t)
 	version := common.GameVersionFFX
-	event.ClearEvents(version)
+	event.ClearEvents(env, version)
 
-	seedEventOnDisk(t, version, "zev001", []string{"Frase do zev001"})
-	seedEventOnDisk(t, version, "zev002", []string{"Frase do zev002"})
+	seedEventOnDisk(t, env, version, "zev001", []string{"Frase do zev001"})
+	seedEventOnDisk(t, env, version, "zev002", []string{"Frase do zev002"})
 
 	// Os arquivos já estão no disco: zera o store para provar que a
 	// descoberta lista o universo sem depender de conteúdo carregado.
-	event.ClearEvents(version)
+	event.ClearEvents(env, version)
 
-	objRoot := filepath.Join(common.GameFilesRoot,
+	objRoot := filepath.Join(env.Root(),
 		common.GetLocalizationRootForVersion(version, common.DefaultLocalization),
 		"event", "obj_ps3")
 
@@ -108,7 +102,7 @@ func TestDiscoverSeparaUniversoDeConteudo(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	b := event.NewEventsBinaryFile(version)
+	b := event.NewEventsBinaryFile(env, version)
 	if err := b.Discover(); err != nil {
 		t.Fatalf("Discover: %v", err)
 	}
@@ -116,21 +110,21 @@ func TestDiscoverSeparaUniversoDeConteudo(t *testing.T) {
 		t.Fatalf("universo descoberto = %v, quero %v", b.Discovered, want)
 	}
 	// Descoberta NÃO publica conteúdo: a lista pode ser servida antes da carga.
-	if got := event.GetAllEventIDs(version); len(got) != 0 {
+	if got := event.GetAllEventIDs(env, version); len(got) != 0 {
 		t.Fatalf("Discover publicou conteúdo no store: %v", got)
 	}
 
 	if err := b.LoadDiscovered(); err != nil {
 		t.Fatalf("LoadDiscovered: %v", err)
 	}
-	got := event.GetAllEventIDs(version)
+	got := event.GetAllEventIDs(env, version)
 	if len(got) != 2 {
 		t.Fatalf("store após a carga = %v, quero 2 eventos", got)
 	}
 
 	// O inventário de mods usa a descoberta de DISCO (inclui a skip list):
 	// sysfp existe em data/ e não pode ser denunciado como "só em mods".
-	dataIDs, err := event.DiscoverEventIDsFromData(version)
+	dataIDs, err := event.DiscoverEventIDsFromData(env, version)
 	if err != nil {
 		t.Fatalf("DiscoverEventIDsFromData: %v", err)
 	}

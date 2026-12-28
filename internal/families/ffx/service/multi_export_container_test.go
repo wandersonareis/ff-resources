@@ -12,7 +12,6 @@ import (
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/testdata/ffx/tempdir"
 )
 
@@ -126,14 +125,18 @@ func TestExportMultiContainerMaterializedOncePerPlatform(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cfg := interactions.NewAppConfig()
-	cfg.SetGameVersion(common.GameVersionFFX)
-	cfg.SetLocation("ModsLocation", filepath.Join(tmp, "mods"))
-	cfg.SetLocation("ExportsLocation", filepath.Join(tmp, "exports"))
-	interactions.NewInteractionServiceWithConfig(cfg)
-	cfg.SetPlatformLocation(common.PlatformSteam, containerDir)
+	env := common.NewEnv(common.EnvConfig{
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+		ModsRoot:    filepath.Join(tmp, "mods"),
+		ExportsRoot: filepath.Join(tmp, "exports"),
+		PlatformLocations: map[string]string{
+			common.PlatformSteam.String(): containerDir,
+		},
+	})
 
-	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
+	res, err := NewMetadataServiceForEnv(env, nil).ExportMultiText(MultiExportRequest{
 		Versions:  []string{"ffx", "ffx2"},
 		Platforms: []string{"steam"},
 	})

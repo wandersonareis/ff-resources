@@ -95,7 +95,7 @@ func (part3) EntryType(rel string) string {
 //
 // Usar a chave do par (e nao "qualquer nome que termina em a/v") evita
 // rotular como idioma um arquivo que so termine em "a".
-func (part3) LanguageOf(fileName string) string {
+func (part3) LanguageOf(fileName string, _ common.Platform) string {
 	key, ok := part3{}.PairKey(fileName)
 	if !ok || key == "" {
 		return ""

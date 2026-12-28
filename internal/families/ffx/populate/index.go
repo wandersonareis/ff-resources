@@ -43,9 +43,9 @@ type Index struct {
 // ffx_data/ffx-2_data são varridos, e solto só entra quando o container não
 // tem o caminho. Sem nenhuma fonte (container ou solto com arquivo), devolve
 // ErrNoSource.
-func BuildIndex(platform common.Platform, roots, looseRoots []string) (*Index, error) {
+func BuildIndex(env *common.Env, platform common.Platform, roots, looseRoots []string) (*Index, error) {
 	ix := &Index{platform: platform, ix: sharedpop.NewMapIndex(normalizeRelKey)}
-	sources := FindSources(platform, roots...)
+	sources := FindSources(env, platform, roots...)
 	for _, src := range sources {
 		if err := ix.addSource(src); err != nil {
 			ix.Close()

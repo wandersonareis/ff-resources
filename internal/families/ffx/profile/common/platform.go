@@ -167,32 +167,6 @@ func ConfigurablePlatforms() []Platform {
 	return []Platform{PlatformSteam, PlatformPS3, PlatformPS4, PlatformNSW}
 }
 
-var currentPlatform = PlatformSteam
-
-// CurrentPlatform devolve a plataforma ativa do processo.
-func CurrentPlatform() Platform { return currentPlatform }
-
-// SetCurrentPlatform define a plataforma ativa.
-func SetCurrentPlatform(p Platform) { currentPlatform = p }
-
-// nswTitleSegment é o prefixo "<TITLE_ID>/romfs" ativo do overlay de mods
-// do NSW, resolvido da origem configurada (ver ResolveNSWTitleSegment).
-// Sem origem configurada vale o fallback constante — o destino em mods/
-// precisa ser estável mesmo antes de o usuário apontar o dump.
-var nswTitleSegment = ResolveNSWTitleSegment("")
-
-// NSWTitleSegment devolve o prefixo "<TITLE_ID>/romfs" ativo do overlay
-// do NSW (formato de caminho interno, com "/").
-func NSWTitleSegment() string { return nswTitleSegment }
-
-// SetNSWTitleSegmentFromPath resolve o prefixo de título/romfs a partir
-// da origem configurada e o aplica ao overlay. É chamado pela config
-// sempre que a plataforma muda para o NSW ou o caminho do romfs muda;
-// origem vazia/inválida volta ao fallback constante.
-func SetNSWTitleSegmentFromPath(origin string) {
-	nswTitleSegment = ResolveNSWTitleSegment(origin)
-}
-
 // DetectPlatform tenta descobrir a plataforma a partir da raiz de dados
 // (GameFilesLocation ou pasta do jogo):
 //
@@ -346,13 +320,6 @@ func FindEntryCI(dir, name string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-// ResolvePathCI resolve um caminho relativo ao GameFilesRoot componente a
-// componente, sem diferenciar caixa. É o fallback dos caminhos canônicos do
-// app (lockit, psarc) quando a árvore veio com outra caixa (PS3).
-func ResolvePathCI(rel string) (string, bool) {
-	return resolvePathCIFrom(GameFilesRoot, rel)
 }
 
 // ResolvePathCIFrom resolve rel a partir de root mantendo a CAIXA REAL de

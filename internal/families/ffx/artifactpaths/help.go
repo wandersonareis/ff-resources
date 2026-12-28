@@ -13,10 +13,10 @@ import (
 // exports/ (padrão dos demais kinds): [<prefix>]help_all_localizations
 // <par>[_<versão>]_<plat>.json. prefix não vazio marca a origem do artefato
 // (a seleção completa da árvore) sem colidir com o canônico.
-func HelpJSONPath(version common.GameVersion, prefix string) (string, error) {
-	return canonicalPath("", prefix, "help", nil, version)
+func HelpJSONPath(env *common.Env, version common.GameVersion, prefix string) (string, error) {
+	return canonicalPath(env, "", prefix, "help", nil, version)
 }
 
-func HelpJSONReadPath(version common.GameVersion, prefix string) (string, error) {
-	return readCandidate("", prefix, "help", nil, version)
+func HelpJSONReadPath(env *common.Env, version common.GameVersion, prefix string) (string, error) {
+	return readCandidate(env, "", prefix, "help", nil, version)
 }

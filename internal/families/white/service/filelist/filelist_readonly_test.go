@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ffresources/internal/families/white/profile/config"
 )
 
 // Endurecimento da LISTAGEM do filelist: nada em ListFilelistRoots/Dir/Zone pode
@@ -85,7 +87,7 @@ func TestListingDoesNotModifyGameFolder(t *testing.T) {
 	if err := os.WriteFile(binPath, make([]byte, 4096), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	before := snapshotTree(t, gameRoot)
 
@@ -141,7 +143,7 @@ func TestEmbeddedListingDoesNotTouchGameFolder(t *testing.T) {
 	if err := os.WriteFile(zoneBinPath, make([]byte, 4096), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	before := snapshotTree(t, gameRoot)
 
@@ -189,7 +191,7 @@ func TestListingWithReadOnlyGameFiles(t *testing.T) {
 	if err := os.WriteFile(binPath, make([]byte, 4096), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	var files []string
 	werr := filepath.WalkDir(gameRoot, func(path string, d fs.DirEntry, err error) error {

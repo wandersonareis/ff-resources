@@ -95,7 +95,7 @@ type Result struct {
 // CandidateRoots devolve as pastas varridas atrás de containers para a
 // plataforma. A raiz explícita do ambiente vem primeiro; a árvore ativa
 // (GameFilesRoot) e o workspace data/<plataforma> fecham a lista.
-func CandidateRoots(platform common.Platform) []string {
+func CandidateRoots(env *common.Env, platform common.Platform) []string {
 	var out []string
 	add := func(p string) {
 		if p == "" {
@@ -118,8 +118,8 @@ func CandidateRoots(platform common.Platform) []string {
 		add(dir)
 		add(filepath.Join(dir, common.DirData))
 	}
-	if common.GameFilesRoot != "" {
-		add(common.GameFilesRoot)
+	if env != nil && env.Root() != "" {
+		add(env.Root())
 	}
 	add(common.DataPlatformDir(platform))
 	if root := common.GetExecDir(); root != "" {
@@ -130,9 +130,9 @@ func CandidateRoots(platform common.Platform) []string {
 
 // FindSources devolve os containers encontrados nas raízes informadas (vazio
 // = CandidateRoots). A ordem é a de busca: o primeiro que abre é usado.
-func FindSources(platform common.Platform, roots ...string) []Source {
+func FindSources(env *common.Env, platform common.Platform, roots ...string) []Source {
 	if len(roots) == 0 {
-		roots = CandidateRoots(platform)
+		roots = CandidateRoots(env, platform)
 	}
 	var out []Source
 	seen := map[string]bool{}
@@ -224,11 +224,11 @@ func isNSWContentVBF(path string) bool {
 // Populate extrai a árvore do container da plataforma para dest. Tenta cada
 // fonte encontrada e devolve a primeira que abre; erro só quando nenhuma
 // existe ou todas falham.
-func Populate(platform common.Platform, dest string, opts Options) (Result, error) {
+func Populate(env *common.Env, platform common.Platform, dest string, opts Options) (Result, error) {
 	if strings.TrimSpace(dest) == "" {
 		return Result{}, errors.New("destino vazio")
 	}
-	sources := FindSources(platform, opts.Roots...)
+	sources := FindSources(env, platform, opts.Roots...)
 	if len(sources) == 0 {
 		return Result{}, ErrNoSource
 	}
@@ -337,4 +337,3 @@ func writeOne(rel string, read func() ([]byte, error), dest string, opts Options
 	}
 	return nil
 }
-

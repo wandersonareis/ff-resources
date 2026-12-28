@@ -2,6 +2,7 @@ package text
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -34,7 +35,7 @@ func TestInsertBlobsVariantFiltersFilelist(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 	if _, err := (&filelist.FilelistService{}).InsertBlobs("part1", []filelist.InsertItem{{
 		RelPath: "txtres/a_us.ztr", Data: []byte("novo"), Variant: "c",
 	}}); err != nil {
@@ -109,8 +110,9 @@ func readEntryLocation(t *testing.T, filelistPath, entry string) fl.FileLocation
 
 func TestListImportSourcesDetectsOnlyExisting(t *testing.T) {
 	_, _ = servicetest.SetupInsertEnv(t)
+	env := config.LoadEnv()
 	for _, variant := range []string{"neutral", "c"} {
-		root := core.TranslatedTextRootVariant("part1", variant)
+		root := core.TranslatedTextRootVariant(env, "part1", variant)
 		if err := os.MkdirAll(root, 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -137,10 +139,11 @@ func TestImportBulkSourcesWholeSourcePrecedence(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
-	neutral := filepath.Join(core.TranslatedTextRootVariant("part1", "neutral"), "book.json")
+	env := config.LoadEnv()
+	neutral := filepath.Join(core.TranslatedTextRootVariant(env, "part1", "neutral"), "book.json")
 	writeTextArtifact(t, neutral, textUnitCollection(unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Neutro"}))
-	english := filepath.Join(core.TranslatedTextRootVariant("part1", "u"), "book.json")
+	english := filepath.Join(core.TranslatedTextRootVariant(env, "part1", "u"), "book.json")
 	writeTextArtifact(t, english, textUnitCollection(unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ingles"}))
 	if _, err := (&TextService{}).ImportBulk("part1", BulkModeTextImage, "json", common.TextImportOptions{
@@ -163,7 +166,8 @@ func TestImportBulkSourcesWholeSourcePrecedence(t *testing.T) {
 }
 
 func TestResolveTargetSourcesPrecedence(t *testing.T) {
-	got, err := core.ResolveTargetSources("part1", []string{"neutral", "u"})
+	env := config.LoadEnv()
+	got, err := core.ResolveTargetSources(env, "part1", []string{"neutral", "u"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +175,7 @@ func TestResolveTargetSourcesPrecedence(t *testing.T) {
 		t.Fatalf("neutral+u = %+v", got)
 	}
 
-	got, err = core.ResolveTargetSources("part1", []string{"neutral", "c"})
+	got, err = core.ResolveTargetSources(env, "part1", []string{"neutral", "c"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +183,7 @@ func TestResolveTargetSourcesPrecedence(t *testing.T) {
 		t.Fatalf("neutral+c = %+v", got)
 	}
 
-	got, err = core.ResolveTargetSources("part1", []string{"u", "c", "neutral"})
+	got, err = core.ResolveTargetSources(env, "part1", []string{"u", "c", "neutral"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +191,7 @@ func TestResolveTargetSourcesPrecedence(t *testing.T) {
 		t.Fatalf("u+c+neutral = %+v", got)
 	}
 
-	got, err = core.ResolveTargetSources("part1", []string{"neutral"})
+	got, err = core.ResolveTargetSources(env, "part1", []string{"neutral"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,14 +201,15 @@ func TestResolveTargetSourcesPrecedence(t *testing.T) {
 }
 
 func TestResolveNodeSourceRejectsMismatch(t *testing.T) {
-	if _, err := core.ResolveNodeSource("part1", "c", []string{"u"}); err == nil {
+	env := config.LoadEnv()
+	if _, err := core.ResolveNodeSource(env, "part1", "c", []string{"u"}); err == nil {
 		t.Fatal("esperava erro de sigla incompatível")
 	}
-	got, err := core.ResolveNodeSource("part1", "c", []string{"neutral"})
+	got, err := core.ResolveNodeSource(env, "part1", "c", []string{"neutral"})
 	if err != nil || got != "neutral" {
 		t.Fatalf("node neutral = %q, %v", got, err)
 	}
-	got, err = core.ResolveNodeSource("part1", "c", []string{"c"})
+	got, err = core.ResolveNodeSource(env, "part1", "c", []string{"c"})
 	if err != nil || got != "c" {
 		t.Fatalf("node c = %q, %v", got, err)
 	}
@@ -212,13 +217,14 @@ func TestResolveNodeSourceRejectsMismatch(t *testing.T) {
 
 func TestSourceVariantForPathUsesParentDirectory(t *testing.T) {
 	_, _ = servicetest.SetupInsertEnv(t)
-	if got := core.SourceVariantForPath("part1", filepath.Join(core.TranslatedTextRootVariant("part1", "c"), "x.json")); got != "c" {
+	env := config.LoadEnv()
+	if got := core.SourceVariantForPath(env, "part1", filepath.Join(core.TranslatedTextRootVariant(env, "part1", "c"), "x.json")); got != "c" {
 		t.Fatalf("source c = %q", got)
 	}
-	if got := core.SourceVariantForPath("part1", filepath.Join(core.TranslatedTextRootVariant("part1", "u"), "x.json")); got != "u" {
+	if got := core.SourceVariantForPath(env, "part1", filepath.Join(core.TranslatedTextRootVariant(env, "part1", "u"), "x.json")); got != "u" {
 		t.Fatalf("source u = %q", got)
 	}
-	if got := core.SourceVariantForPath("part1", filepath.Join(core.TranslatedTextRootVariant("part1", "neutral"), "x.json")); got != "neutral" {
+	if got := core.SourceVariantForPath(env, "part1", filepath.Join(core.TranslatedTextRootVariant(env, "part1", "neutral"), "x.json")); got != "neutral" {
 		t.Fatalf("source neutral = %q", got)
 	}
 }

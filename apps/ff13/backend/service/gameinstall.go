@@ -45,6 +45,7 @@ type partResolution struct {
 // filelists espera a resolução da sua part para não exibir um estado
 // transitório de "sem instalação" que sumiria logo em seguida.
 type GameInstallService struct {
+	svc       *whiteservice.Service
 	locateAll func(uint32) []string
 	validate  func(part, root string) whiteservice.GameRootValidation
 
@@ -54,15 +55,43 @@ type GameInstallService struct {
 }
 
 // NewGameInstallService monta o serviço com detector e validador padrão.
-func NewGameInstallService() *GameInstallService {
+func NewGameInstallService(svc ...*whiteservice.Service) *GameInstallService {
 	locator := steam.Locator{}
-	return &GameInstallService{
-		locateAll: locator.LocateAll,
-		validate: func(part, root string) whiteservice.GameRootValidation {
-			return whiteservice.Service{}.ValidateGameRootAt(part, root)
-		},
-		parts: map[string]*partResolution{},
+	var service *whiteservice.Service
+	if len(svc) > 0 {
+		service = svc[0]
 	}
+	s := &GameInstallService{
+		svc:       service,
+		locateAll: locator.LocateAll,
+		parts:     map[string]*partResolution{},
+	}
+	s.validate = func(part, root string) whiteservice.GameRootValidation {
+		return s.service().ValidateGameRootAt(part, root)
+	}
+	return s
+}
+
+func (s *GameInstallService) service() *whiteservice.Service {
+	if s.svc != nil {
+		return s.svc
+	}
+	return &whiteservice.Service{}
+}
+
+func (s *GameInstallService) env() *common.Env {
+	if s.svc != nil {
+		return s.svc.Env()
+	}
+	return config.LoadEnv()
+}
+
+func (s *GameInstallService) setGameRoot(part, root string) {
+	if s.svc != nil {
+		_ = s.svc.SetGameRoot(part, root)
+		return
+	}
+	_ = (&whiteservice.Service{}).SetGameRoot(part, root)
 }
 
 // EnsureGameRootResolved resolve a part (uma vez) e espera o término.
@@ -82,10 +111,10 @@ func (s *GameInstallService) GameRootStatus(part string) PartRootStatus {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if resolution := s.parts[installKey(p)]; resolution != nil {
+	if resolution := s.parts[s.installKey(p)]; resolution != nil {
 		return statusOf(p, resolution)
 	}
-	root := config.GameRoot(p)
+	root := s.env().GameRoot(p)
 	return PartRootStatus{Part: p, Root: root, Configured: root != "", Resolved: false}
 }
 
@@ -98,13 +127,13 @@ func (s *GameInstallService) DetectAndApplyGameRoot(part string) PartRootStatus 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	resolution := s.parts[installKey(p)]
+	resolution := s.parts[s.installKey(p)]
 	if resolution == nil {
 		resolution = &partResolution{done: make(chan struct{})}
-		s.parts[installKey(p)] = resolution
+		s.parts[s.installKey(p)] = resolution
 	}
 
-	current := config.GameRoot(p)
+	current := s.env().GameRoot(p)
 	if current != "" {
 		if validation := s.validate(p, current); validation.Configured && validation.OK {
 			updateResolution(resolution, current, true, true)
@@ -113,11 +142,11 @@ func (s *GameInstallService) DetectAndApplyGameRoot(part string) PartRootStatus 
 	}
 
 	for _, root := range s.locateAll(partSteamAppIDs[p]) {
-		if config.Platform() != common.PlatformWin32 {
+		if s.env().Platform() != common.PlatformWin32 {
 			break
 		}
 		if validation := s.validate(p, root); validation.Configured && validation.OK {
-			whiteservice.Service{}.SetGameRoot(p, root)
+			s.setGameRoot(p, root)
 			updateResolution(resolution, root, true, true)
 			return statusOf(p, resolution)
 		}
@@ -130,7 +159,7 @@ func (s *GameInstallService) DetectAndApplyGameRoot(part string) PartRootStatus 
 func (s *GameInstallService) state(part string) *partResolution {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := installKey(part)
+	key := s.installKey(part)
 	resolution := s.parts[key]
 	if resolution == nil {
 		resolution = &partResolution{done: make(chan struct{})}
@@ -141,15 +170,15 @@ func (s *GameInstallService) state(part string) *partResolution {
 
 // installKey separa a resolução por plataforma: trocar PS3 ↔ Steam não pode
 // reutilizar o once/raiz da outra.
-func installKey(part string) string {
-	return config.NormalizePart(part) + "|" + config.Platform().String()
+func (s *GameInstallService) installKey(part string) string {
+	return config.NormalizePart(part) + "|" + s.env().Platform().String()
 }
 
 func (s *GameInstallService) resolve(part string, resolution *partResolution) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	current := config.GameRoot(part)
+	current := s.env().GameRoot(part)
 	if current != "" {
 		if validation := s.validate(part, current); validation.Configured && validation.OK {
 			updateResolution(resolution, current, true, true)
@@ -161,11 +190,11 @@ func (s *GameInstallService) resolve(part string, resolution *partResolution) {
 	for _, root := range s.locateAll(partSteamAppIDs[part]) {
 		// A detecção da Steam só vale para o jogo no PC; em console a raiz é
 		// escolhida à mão e não existe instalação para localizar.
-		if config.Platform() != common.PlatformWin32 {
+		if s.env().Platform() != common.PlatformWin32 {
 			break
 		}
 		if validation := s.validate(part, root); validation.Configured && validation.OK {
-			whiteservice.Service{}.SetGameRoot(part, root)
+			s.setGameRoot(part, root)
 			updateResolution(resolution, root, true, true)
 			close(resolution.done)
 			return

@@ -9,12 +9,12 @@ package filelist
 // em data/partN.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"path/filepath"
 	"sort"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 )
@@ -23,9 +23,9 @@ import (
 // em disco, "pai#virtual" ou "zone:z000"). `unitID` é o id da unidade
 // ("<dir>/<base>"); `indexPath` é o caminho clicado e só serve de preferência
 // quando o índice repete o mesmo idioma em mais de uma entrada.
-func ResolveFilelistTextUnit(part, root, indexPath, unitID string) (*core.TextUnit, error) {
+func ResolveFilelistTextUnit(env *common.Env, part, root, indexPath, unitID string) (*core.TextUnit, error) {
 	p := parts.Get(part)
-	idx, zone, err := ResolveFilelistIndex(p, root)
+	idx, zone, err := ResolveFilelistIndex(env, p, root)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func ResolveFilelistTextUnit(part, root, indexPath, unitID string) (*core.TextUn
 	// O filelist é uma fonte de CONSULTA e não pode ficar refém do source da
 	// config: se a unidade não tem o source, abrimos com o idioma clicado (ou
 	// o primeiro disponível) e o editor a trata como referência.
-	source := config.DefaultLanguage()
+	source := env.DefaultLanguage()
 	if _, ok := files[source]; !ok {
 		_, clicked := core.ParseUnitFileName(filepath.Base(normalizeInsertRel(indexPath)))
 		if _, ok := files[clicked]; ok && clicked != "" {

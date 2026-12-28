@@ -22,15 +22,15 @@ func displayRowIsRef(r dto.TextRow) bool {
 // seedEventsMultiLang semeia um evento com texto em VÁRIOS idiomas ('us' +
 // jp): é o caso que o editor abre-pela-ref precisa exibir na coluna de
 // idiomas extras (RefLink.Originals).
-func seedEventsMultiLang(version common.GameVersion, id, usText, jpText string) {
+func seedEventsMultiLang(env *common.Env, version common.GameVersion, id, usText, jpText string) {
 	obj := event.NewLocalizedFieldStringObject()
-	us := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), version)
+	us := event.NewEmptyFieldString(env, ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), version)
 	us.SetRegularString(usText)
 	obj.SetLocalizedContent(common.DefaultLocalization, us)
-	jp := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage("jp"), version)
+	jp := event.NewEmptyFieldString(env, ffxencoding.GetCharsetForLanguage("jp"), version)
 	jp.SetRegularString(jpText)
 	obj.SetLocalizedContent("jp", jp)
-	event.SetEvent(version, id, &event.EventFile{
+	event.SetEvent(env, version, id, &event.EventFile{
 		ID: id, Version: version, Strings: []*event.LocalizedFieldStringObject{obj},
 	})
 }
@@ -38,43 +38,40 @@ func seedEventsMultiLang(version common.GameVersion, id, usText, jpText string) 
 const sharedOriginal = "Frase compartilhada entre eventos"
 
 // seedDisplayRoot prepara o ambiente sintético comum aos testes de display.
-func seedDisplayRoot(t *testing.T) *MetadataService {
+func seedDisplayRoot(t *testing.T) (*MetadataService, *common.Env) {
 	t.Helper()
-	seedEventsTempRoot(t)
-	event.ClearEvents(common.GameVersionFFX2)
-	t.Cleanup(func() { event.ClearEvents(common.GameVersionFFX2) })
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	event.ClearEvents(env, common.GameVersionFFX2)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
-	return NewMetadataService(nil)
+	return NewMetadataServiceForEnv(env, nil), env
 }
 
 // seedEventsData grava o binário dos events no gamefiles e o espelha em
 // data/ (o export vai sempre para mods/; data/ é a fonte do original).
-func seedEventsData(t *testing.T, version common.GameVersion, id string) {
+func seedEventsData(t *testing.T, env *common.Env, version common.GameVersion, id string) {
 	t.Helper()
-	ensureEventSource(t, version, id)
-	if err := event.ExportEventStringsToLocalizations(version, id); err != nil {
+	ensureEventSource(t, env, version, id)
+	if err := event.ExportEventStringsToLocalizations(env, version, id); err != nil {
 		t.Fatalf("export %s: %v", id, err)
 	}
 	rel, err := event.EventRelPath(id)
 	if err != nil {
 		t.Fatalf("relpath %s: %v", id, err)
 	}
-	ev := event.GetEvent(version, id)
+	ev := event.GetEvent(env, version, id)
 	for loc := range common.SupportedLanguages {
 		lroot := common.GetLocalizationRootForVersion(version, loc)
-		modsPath := filepath.Join(common.ModsDirFor(), lroot, rel)
-		dataPath := filepath.Join(common.GameFilesRoot, lroot, rel)
+		modsPath := filepath.Join(env.ModsDirFor(), lroot, rel)
+		dataPath := filepath.Join(env.Root(), lroot, rel)
 		var b []byte
 		if loc == common.DefaultLocalization {
 			b, err = os.ReadFile(modsPath)
 		} else {
 			// O writer só grava `us`; o pristine dos outros idiomas é o
 			// placeholder do MESMO codec (content vazio naquela localização).
-			b, err = event.EncodeLocalizedStrings(ev.Strings, loc, version)
+			b, err = event.EncodeLocalizedStrings(env, ev.Strings, loc, version)
 		}
 		if err != nil {
 			t.Fatalf("ler/gerar %s/%s: %v", loc, rel, err)
@@ -89,9 +86,9 @@ func seedEventsData(t *testing.T, version common.GameVersion, id string) {
 }
 
 // mutateStoreEvent troca o texto 'us' de strings[0] no STORE (sem gravar).
-func mutateStoreEvent(t *testing.T, version common.GameVersion, id, newText string) {
+func mutateStoreEvent(t *testing.T, env *common.Env, version common.GameVersion, id, newText string) {
 	t.Helper()
-	ev := event.GetEvent(version, id)
+	ev := event.GetEvent(env, version, id)
 	if ev == nil || len(ev.Strings) == 0 || ev.Strings[0] == nil {
 		t.Fatalf("evento %s não semeado", id)
 	}
@@ -107,22 +104,22 @@ func mutateStoreEvent(t *testing.T, version common.GameVersion, id, newText stri
 // do ORIGINAL nos dois), mas a twin NÃO colapsa: dedupe é só de original
 // para original, e gêmea em inglês é exibida em inglês.
 func TestGetEntryDisplayPointerIsOriginalHash(t *testing.T) {
-	svc := seedDisplayRoot(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{sharedOriginal})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{sharedOriginal})
+	svc, env := seedDisplayRoot(t)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{sharedOriginal})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{sharedOriginal})
 
 	// data/ recebe o ORIGINAL pristine dos dois eventos.
-	seedEventsData(t, common.GameVersionFFX2, "zev001")
-	seedEventsData(t, common.GameVersionFFX2, "zev002")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002")
 
 	// zev001 é traduzido no store e gravado em mods/ (zev002 fica sem mods:
 	// continua não traduzido, lendo o original de data/).
 	const translation = "Tradução da frase compartilhada"
-	mutateStoreEvent(t, common.GameVersionFFX2, "zev001", translation)
-	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, "zev001"); err != nil {
+	mutateStoreEvent(t, env, common.GameVersionFFX2, "zev001", translation)
+	if err := event.ExportEventStringsToLocalizations(env, common.GameVersionFFX2, "zev001"); err != nil {
 		t.Fatalf("export pós-tradução: %v", err)
 	}
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 
 	defEntry, err := svc.GetEntry(KindEvents, "zev001", common.GameVersionFFX2)
 	if err != nil {
@@ -160,24 +157,24 @@ func TestGetEntryDisplayPointerIsOriginalHash(t *testing.T) {
 // TestGetEntryTranslatedTwinStaysLiteral: traduções divergentes NÃO
 // colapsam — dupe sobre texto já traduzido é proibido por decisão.
 func TestGetEntryTranslatedTwinStaysLiteral(t *testing.T) {
-	svc := seedDisplayRoot(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{sharedOriginal})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{sharedOriginal})
+	svc, env := seedDisplayRoot(t)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{sharedOriginal})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{sharedOriginal})
 
-	seedEventsData(t, common.GameVersionFFX2, "zev001")
-	seedEventsData(t, common.GameVersionFFX2, "zev002")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002")
 
 	const a = "Tradução A da frase"
 	const b = "Tradução B divergente"
-	mutateStoreEvent(t, common.GameVersionFFX2, "zev001", a)
-	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, "zev001"); err != nil {
+	mutateStoreEvent(t, env, common.GameVersionFFX2, "zev001", a)
+	if err := event.ExportEventStringsToLocalizations(env, common.GameVersionFFX2, "zev001"); err != nil {
 		t.Fatalf("export zev001: %v", err)
 	}
-	mutateStoreEvent(t, common.GameVersionFFX2, "zev002", b)
-	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, "zev002"); err != nil {
+	mutateStoreEvent(t, env, common.GameVersionFFX2, "zev002", b)
+	if err := event.ExportEventStringsToLocalizations(env, common.GameVersionFFX2, "zev002"); err != nil {
 		t.Fatalf("export zev002: %v", err)
 	}
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 
 	e1, err := svc.GetEntry(KindEvents, "zev001", common.GameVersionFFX2)
 	if err != nil {
@@ -215,7 +212,7 @@ func TestGetEntryTranslatedTwinStaysLiteral(t *testing.T) {
 // stripEventMods remove o binário de mods/ do evento: simula a entrada NÃO
 // traduzida (pristine só em data/) — o cenário em que o HashOrder cru nasce
 // sem a coluna Original para a def.
-func stripEventMods(t *testing.T, version common.GameVersion, id string) {
+func stripEventMods(t *testing.T, env *common.Env, version common.GameVersion, id string) {
 	t.Helper()
 	rel, err := event.EventRelPath(id)
 	if err != nil {
@@ -223,7 +220,7 @@ func stripEventMods(t *testing.T, version common.GameVersion, id string) {
 	}
 	for loc := range common.SupportedLanguages {
 		lroot := common.GetLocalizationRootForVersion(version, loc)
-		modsPath := filepath.Join(common.ModsDirFor(), lroot, rel)
+		modsPath := filepath.Join(env.ModsDirFor(), lroot, rel)
 		if err := os.Remove(modsPath); err != nil && !os.IsNotExist(err) {
 			t.Fatalf("remover mods %s: %v", modsPath, err)
 		}
@@ -237,15 +234,15 @@ func stripEventMods(t *testing.T, version common.GameVersion, id string) {
 // entradas COM mods/, então a anotação da def não traduzida vinha vazia e o
 // tooltip saía truncado ("Repetição de: " sem texto).
 func TestGetEntryRefAnnotationCarriesDefOriginal(t *testing.T) {
-	svc := seedDisplayRoot(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{sharedOriginal})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{sharedOriginal})
+	svc, env := seedDisplayRoot(t)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{sharedOriginal})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{sharedOriginal})
 
-	seedEventsData(t, common.GameVersionFFX2, "zev001")
-	seedEventsData(t, common.GameVersionFFX2, "zev002")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002")
 	// Def e twin sem mods/: nenhuma tradução — o caso comum do dedup.
-	stripEventMods(t, common.GameVersionFFX2, "zev001")
-	stripEventMods(t, common.GameVersionFFX2, "zev002")
+	stripEventMods(t, env, common.GameVersionFFX2, "zev001")
+	stripEventMods(t, env, common.GameVersionFFX2, "zev002")
 
 	twin, err := svc.GetEntry(KindEvents, "zev002", common.GameVersionFFX2)
 	if err != nil {
@@ -274,14 +271,14 @@ func TestGetEntryRefAnnotationCarriesDefOriginal(t *testing.T) {
 // só 'us' (o Original acima é string única de 'us').
 func TestGetEntryRefAnnotationCarriesAllLangOriginals(t *testing.T) {
 	const jpOriginal = "共有フレーズ"
-	svc := seedDisplayRoot(t)
-	seedEventsMultiLang(common.GameVersionFFX2, "zev001", sharedOriginal, jpOriginal)
-	seedEventsMultiLang(common.GameVersionFFX2, "zev002", sharedOriginal, jpOriginal)
+	svc, env := seedDisplayRoot(t)
+	seedEventsMultiLang(env, common.GameVersionFFX2, "zev001", sharedOriginal, jpOriginal)
+	seedEventsMultiLang(env, common.GameVersionFFX2, "zev002", sharedOriginal, jpOriginal)
 
-	seedEventsData(t, common.GameVersionFFX2, "zev001")
-	seedEventsData(t, common.GameVersionFFX2, "zev002")
-	stripEventMods(t, common.GameVersionFFX2, "zev001")
-	stripEventMods(t, common.GameVersionFFX2, "zev002")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002")
+	stripEventMods(t, env, common.GameVersionFFX2, "zev001")
+	stripEventMods(t, env, common.GameVersionFFX2, "zev002")
 
 	twin, err := svc.GetEntry(KindEvents, "zev002", common.GameVersionFFX2)
 	if err != nil {
@@ -312,13 +309,13 @@ func TestGetEntryRefAnnotationCarriesAllLangOriginals(t *testing.T) {
 // ao aplicar em binário, a def e as cópias normais recebem A, a cópia marcada
 // recebe B; ao recarregar, A/B são traduções literais (não refs azuis).
 func TestApplyDivergentCopyKeepsDefinitionGroupSeparate(t *testing.T) {
-	svc := seedDisplayRoot(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{sharedOriginal})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{sharedOriginal})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev003", []string{sharedOriginal})
+	svc, env := seedDisplayRoot(t)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{sharedOriginal})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{sharedOriginal})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev003", []string{sharedOriginal})
 	for _, id := range []string{"zev001", "zev002", "zev003"} {
-		seedEventsData(t, common.GameVersionFFX2, id)
-		stripEventMods(t, common.GameVersionFFX2, id)
+		seedEventsData(t, env, common.GameVersionFFX2, id)
+		stripEventMods(t, env, common.GameVersionFFX2, id)
 	}
 
 	def, err := svc.GetEntry(KindEvents, "zev001", common.GameVersionFFX2)
@@ -351,7 +348,7 @@ func TestApplyDivergentCopyKeepsDefinitionGroupSeparate(t *testing.T) {
 		"zev002": translationB,
 		"zev003": translationA,
 	} {
-		got := event.GetEvent(common.GameVersionFFX2, id).Strings[0].GetLocalizedContent(common.DefaultLocalization).GetRegularString()
+		got := event.GetEvent(env, common.GameVersionFFX2, id).Strings[0].GetLocalizedContent(common.DefaultLocalization).GetRegularString()
 		if got != want {
 			t.Errorf("binary %s = %q, esperado %q", id, got, want)
 		}
@@ -400,9 +397,9 @@ func TestApplyDivergentCopyKeepsDefinitionGroupSeparate(t *testing.T) {
 // a entrada degrada — sem Original e sem reescrita de ponteiro; o colapso
 // cai no ramo por texto, sem ponteiros de origem mista.
 func TestGetEntryWithoutOriginalKeepsRawPointers(t *testing.T) {
-	svc := seedDisplayRoot(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{sharedOriginal})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{sharedOriginal})
+	svc, env := seedDisplayRoot(t)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{sharedOriginal})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{sharedOriginal})
 
 	// GameFilesRoot é um temp dir: nenhum arquivo em data/ nem mods/.
 	e, err := svc.GetEntry(KindEvents, "zev002", common.GameVersionFFX2)
@@ -421,18 +418,18 @@ func TestGetEntryWithoutOriginalKeepsRawPointers(t *testing.T) {
 // O delete manual de órfãs não muda texto nenhum: o save precisa remover os
 // objetos físicos e regravar mesmo assim, em vez de apenas podá-los do DTO.
 func TestApplyTextCollectionDeletesTrailingOrphansAndRewritesBinary(t *testing.T) {
-	svc := seedDisplayRoot(t)
+	svc, env := seedDisplayRoot(t)
 	const id = "zev001"
-	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
-	seedEventsData(t, common.GameVersionFFX2, id)
+	seedEventsSynthetic(env, common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, env, common.GameVersionFFX2, id)
 
 	// O pristine fica com uma row; o mods corrente ganha duas vazias, como
 	// nagi0000 (361 no original e 363 no mods).
-	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal, "", ""})
-	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, id); err != nil {
+	seedEventsSynthetic(env, common.GameVersionFFX2, id, []string{sharedOriginal, "", ""})
+	if err := event.ExportEventStringsToLocalizations(env, common.GameVersionFFX2, id); err != nil {
 		t.Fatalf("export com órfãs: %v", err)
 	}
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("get com órfãs: %v", err)
@@ -445,7 +442,7 @@ func TestApplyTextCollectionDeletesTrailingOrphansAndRewritesBinary(t *testing.T
 		t.Fatalf("save sem mudança de texto: %v", err)
 	}
 
-	ev := event.GetEvent(common.GameVersionFFX2, id)
+	ev := event.GetEvent(env, common.GameVersionFFX2, id)
 	if got := len(ev.Strings); got != 1 {
 		t.Errorf("estado após save tem %d rows, esperava 1", got)
 	} else if got := ev.Strings[0].GetLocalizedString(common.DefaultLocalization); got != sharedOriginal {
@@ -455,12 +452,12 @@ func TestApplyTextCollectionDeletesTrailingOrphansAndRewritesBinary(t *testing.T
 	if err != nil {
 		t.Fatalf("relpath: %v", err)
 	}
-	path := filepath.Join(common.ModsDirFor(), common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization), rel)
+	path := filepath.Join(env.ModsDirFor(), common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization), rel)
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("ler mods salvo: %v", err)
 	}
-	fields, err := event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), common.GameVersionFFX2)
+	fields, err := event.FromFieldStringData(env, raw, ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("decodificar mods salvo: %v", err)
 	}
@@ -483,17 +480,17 @@ func TestApplyTextCollectionDeletesTrailingOrphansAndRewritesBinary(t *testing.T
 // estrutural precisa truncar as cópias já existentes em mods/ dos demais
 // idiomas (sem criar as que não existem nem tocar nas mais curtas).
 func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.T) {
-	svc := seedDisplayRoot(t)
+	svc, env := seedDisplayRoot(t)
 	const id = "zev001"
-	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
-	seedEventsData(t, common.GameVersionFFX2, id)
+	seedEventsSynthetic(env, common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, env, common.GameVersionFFX2, id)
 
 	mkObj := func(us, jp string) *event.LocalizedFieldStringObject {
 		obj := event.NewLocalizedFieldStringObject()
-		u := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), common.GameVersionFFX2)
+		u := event.NewEmptyFieldString(env, ffxencoding.GetCharsetForLanguage(common.DefaultLocalization), common.GameVersionFFX2)
 		u.SetRegularString(us)
 		obj.SetLocalizedContent(common.DefaultLocalization, u)
-		j := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
+		j := event.NewEmptyFieldString(env, ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
 		j.SetRegularString(jp)
 		obj.SetLocalizedContent("jp", j)
 		return obj
@@ -503,8 +500,8 @@ func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.
 		mkObj("", "よぶんいち"),
 		mkObj("", "よぶんに"),
 	}
-	event.SetEvent(common.GameVersionFFX2, id, &event.EventFile{ID: id, Version: common.GameVersionFFX2, Strings: objs})
-	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, id); err != nil {
+	event.SetEvent(env, common.GameVersionFFX2, id, &event.EventFile{ID: id, Version: common.GameVersionFFX2, Strings: objs})
+	if err := event.ExportEventStringsToLocalizations(env, common.GameVersionFFX2, id); err != nil {
 		t.Fatalf("export us com órfãs: %v", err)
 	}
 	rel, err := event.EventRelPath(id)
@@ -512,11 +509,11 @@ func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.
 		t.Fatalf("relpath: %v", err)
 	}
 	modsPathFor := func(loc string) string {
-		return filepath.Join(common.ModsDirFor(), common.GetLocalizationRootForVersion(common.GameVersionFFX2, loc), rel)
+		return filepath.Join(env.ModsDirFor(), common.GetLocalizationRootForVersion(common.GameVersionFFX2, loc), rel)
 	}
 	writeModsLang := func(loc string, rows []*event.LocalizedFieldStringObject) []byte {
 		t.Helper()
-		buf, err := event.EncodeLocalizedStrings(rows, loc, common.GameVersionFFX2)
+		buf, err := event.EncodeLocalizedStrings(env, rows, loc, common.GameVersionFFX2)
 		if err != nil {
 			t.Fatalf("codificar mods %s: %v", loc, err)
 		}
@@ -536,9 +533,9 @@ func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.
 	krBefore := writeModsLang("kr", objs[:1])
 	// Carimbo sobre o `us` de 3 rows: o reload pós-save percebe a troca e
 	// relê os binários do disco (é a prova de que nada ressuscita).
-	event.StampEvent(common.GameVersionFFX2, id)
+	event.StampEvent(env, common.GameVersionFFX2, id)
 
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("get com órfãs: %v", err)
@@ -557,7 +554,7 @@ func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.
 		if err != nil {
 			t.Fatalf("ler mods %s: %v", loc, err)
 		}
-		fields, err := event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(loc), common.GameVersionFFX2)
+		fields, err := event.FromFieldStringData(env, raw, ffxencoding.GetCharsetForLanguage(loc), common.GameVersionFFX2)
 		if err != nil {
 			t.Fatalf("decodificar mods %s: %v", loc, err)
 		}
@@ -602,18 +599,18 @@ func TestApplyTextCollectionAlignsOtherLanguageModsAfterOrphanDelete(t *testing.
 // lida, não o idioma mais longo: um jp pristine mais longo (credits-like)
 // não pode esticar a tabela nem criar rows-fantasma no original.
 func TestOriginalLengthFollowsSourceUsNotLongestLanguage(t *testing.T) {
-	svc := seedDisplayRoot(t)
+	svc, env := seedDisplayRoot(t)
 	const id = "zev001"
-	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
-	seedEventsData(t, common.GameVersionFFX2, id)
+	seedEventsSynthetic(env, common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, env, common.GameVersionFFX2, id)
 
 	// data/jp passa a ter 3 rows; data/us continua com 1.
 	mkJp := func(text string) *event.LocalizedFieldStringObject {
-		fs := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
+		fs := event.NewEmptyFieldString(env, ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
 		fs.SetRegularString(text)
 		return event.NewLocalizedFieldStringObjectWithContent("jp", fs)
 	}
-	buf, err := event.EncodeLocalizedStrings([]*event.LocalizedFieldStringObject{
+	buf, err := event.EncodeLocalizedStrings(env, []*event.LocalizedFieldStringObject{
 		mkJp("きょうゆう"), mkJp("よぶんいち"), mkJp("よぶんに"),
 	}, "jp", common.GameVersionFFX2)
 	if err != nil {
@@ -623,11 +620,11 @@ func TestOriginalLengthFollowsSourceUsNotLongestLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("relpath: %v", err)
 	}
-	jpData := filepath.Join(common.GameFilesRoot, common.GetLocalizationRootForVersion(common.GameVersionFFX2, "jp"), rel)
+	jpData := filepath.Join(env.Root(), common.GetLocalizationRootForVersion(common.GameVersionFFX2, "jp"), rel)
 	if err := os.WriteFile(jpData, buf, 0o644); err != nil {
 		t.Fatalf("gravar data jp longo: %v", err)
 	}
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 
 	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
 	if err != nil {
@@ -645,10 +642,10 @@ func TestOriginalLengthFollowsSourceUsNotLongestLanguage(t *testing.T) {
 // rows casadas com o original — é ela que o payload do editor e a poda do save
 // usam para casar sem confiar só no índice.
 func TestGetEntryAssignsGTK1FromOriginal(t *testing.T) {
-	svc := seedDisplayRoot(t)
+	svc, env := seedDisplayRoot(t)
 	const id = "zev001"
-	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
-	seedEventsData(t, common.GameVersionFFX2, id)
+	seedEventsSynthetic(env, common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, env, common.GameVersionFFX2, id)
 
 	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
 	if err != nil {
@@ -662,7 +659,7 @@ func TestGetEntryAssignsGTK1FromOriginal(t *testing.T) {
 		t.Fatalf("row.Key=%q não é gtk1: %v", entry.Rows[0].Key, kerr)
 	}
 	if key.Title != "ffx2" || key.Version != common.GameVersionFFX2.String() ||
-		key.Platform != common.CurrentPlatform().String() || key.Part != "" ||
+		key.Platform != env.Platform().String() || key.Part != "" ||
 		key.Locale != common.DefaultLocalization || key.Path != entry.Metadata.Key ||
 		key.Order != 0 || key.XXH64 != textkey.ContentHash(sharedOriginal) ||
 		key.Raw != "" || !key.HasPair() ||
@@ -678,10 +675,10 @@ func TestGetEntryAssignsGTK1FromOriginal(t *testing.T) {
 // Round-trip display → save: a row exibida com chave gtk1 atravessa a poda do
 // payload (prunePayload) sem ser descartada e mantém a coordenada do binário.
 func TestDisplayGTK1RowSurvivesPrunePayload(t *testing.T) {
-	svc := seedDisplayRoot(t)
+	svc, env := seedDisplayRoot(t)
 	const id = "zev001"
-	seedEventsSynthetic(common.GameVersionFFX2, id, []string{sharedOriginal})
-	seedEventsData(t, common.GameVersionFFX2, id)
+	seedEventsSynthetic(env, common.GameVersionFFX2, id, []string{sharedOriginal})
+	seedEventsData(t, env, common.GameVersionFFX2, id)
 
 	entry, err := svc.GetEntry(KindEvents, id, common.GameVersionFFX2)
 	if err != nil {
@@ -692,7 +689,7 @@ func TestDisplayGTK1RowSurvivesPrunePayload(t *testing.T) {
 	}
 	entry.Rows[0].Text[common.DefaultLocalization] = "Traduzido"
 
-	pruned, err := svc.prunePayload(KindEvents, common.GameVersionFFX2, dto.Collection{id: entry})
+	pruned, err := svc.prunePayload(env, KindEvents, common.GameVersionFFX2, dto.Collection{id: entry})
 	if err != nil {
 		t.Fatalf("poda do payload gtk1: %v", err)
 	}
@@ -709,6 +706,7 @@ func TestDisplayGTK1RowSurvivesPrunePayload(t *testing.T) {
 // realinhada pela chave DO IDIOMA entre source e target — não pela posição:
 // o texto jp inserido não pode parar na row errada.
 func TestWithOriginalRealignsReferenceByLanguageKey(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
 	row := func(index int, us, jp string) dto.TextRow {
 		return dto.TextRow{
 			Index: index,
@@ -724,7 +722,7 @@ func TestWithOriginalRealignsReferenceByLanguageKey(t *testing.T) {
 		row(1, "Beta line", "あ"),  // jp do Alpha deslocado; jp do Beta sumiu
 	}}
 
-	merged, _ := withOriginal(entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}, current, orig)
+	merged, _ := withOriginal(env, entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}, current, orig)
 	if len(merged.Rows) != 2 {
 		t.Fatalf("rows=%d, esperado 2: %+v", len(merged.Rows), merged.Rows)
 	}

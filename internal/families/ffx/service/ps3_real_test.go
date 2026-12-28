@@ -24,29 +24,18 @@ func TestPS3TextAndImageReal(t *testing.T) {
 	}
 	root = common.EffectiveRoot(root, common.PlatformPS3)
 
-	prevRoot := common.GameFilesRoot
-	prevMods := common.ModsRoot()
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	prevDisable := common.DisableMods
-	t.Cleanup(func() {
-		common.ClosePsarcArchive()
-		common.SetGameFilesRoot(prevRoot)
-		common.SetModsRoot(prevMods)
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-		common.SetModsEnabled(!prevDisable)
-	})
-	common.SetGameFilesRoot(root)
-	common.SetCurrentPlatform(common.PlatformPS3)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
-	common.SetModsRoot(t.TempDir())
-	common.SetModsEnabled(false)
-	common.ReopenPsarcForRoot(root, common.GameVersionFFX)
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformPS3,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: false,
+		ModsRoot:    t.TempDir(),
+	}).ReopenPSARC()
+	t.Cleanup(env.Close)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
-	val := ValidateGameInstallAt(root)
+	val := ValidateGameInstallAt(env, root)
 	if !val.OK || val.Platform != "ps3" {
 		t.Fatalf("ValidateGameInstallAt: %+v", val)
 	}
@@ -66,7 +55,7 @@ func TestPS3TextAndImageReal(t *testing.T) {
 		t.Fatal("evento azit0600 sem rows no PS3")
 	}
 
-	imgID := firstPsarcImageID(t)
+	imgID := firstPsarcImageID(t, env)
 	image, err := svc.GetImageFrom(KindImages, imgID, common.GameVersionFFX, common.SourceData)
 	if err != nil {
 		t.Fatalf("GetImageFrom %s: %v", imgID, err)

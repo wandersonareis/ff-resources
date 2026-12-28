@@ -7,11 +7,11 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 type paddedTextChunk struct {
@@ -24,18 +24,17 @@ type oversizedTextChunk struct {
 
 func TestReadFileBytesResolvesPatternAgainstGameFilesRoot(t *testing.T) {
 	root := tempdir.TempDir(t)
-	previousRoot, previousDisableMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	common.DisableMods = false
-	t.Cleanup(func() {
-		common.GameFilesRoot = previousRoot
-		common.DisableMods = previousDisableMods
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
 	})
 
 	pattern := filepath.Join("battle", "kernel", "command.bin")
 	localized := filepath.Join(common.GetLocalizationRootForVersion(common.GameVersionFFX, common.DefaultLocalization), pattern)
 	dataPath := filepath.Join(root, localized)
-	modsPath := filepath.Join(common.ModsDirFor(), localized)
+	modsPath := filepath.Join(env.ModsDirFor(), localized)
 	if err := os.MkdirAll(filepath.Dir(dataPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -49,15 +48,17 @@ func TestReadFileBytesResolvesPatternAgainstGameFilesRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := readFileBytes(common.GameVersionFFX, common.DefaultLocalization, pattern)
+	got, err := readFileBytes(env, common.GameVersionFFX, common.DefaultLocalization, pattern)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, []byte("mods")) {
 		t.Fatalf("preferred read = %q, want mods overlay", got)
 	}
-	common.DisableMods = true
-	got, err = readFileBytes(common.GameVersionFFX, common.DefaultLocalization, pattern)
+	cfg := env.Config()
+	cfg.ModsEnabled = false
+	envNoMods := common.NewEnv(cfg)
+	got, err = readFileBytes(envNoMods, common.GameVersionFFX, common.DefaultLocalization, pattern)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +85,7 @@ func TestLoadFileFromBytesPreservesTheRequestedLocalization(t *testing.T) {
 	}
 	copy(data[24:], encoded)
 
-	file, err := LoadFileFromBytesForLanguage[paddedTextChunk](common.GameVersionFFX, "localized.bin", language, data)
+	file, err := LoadFileFromBytesForLanguage[paddedTextChunk](chunkTestEnv(common.GameVersionFFX), common.GameVersionFFX, "localized.bin", language, data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,11 +114,11 @@ func TestLoadFilePreservesUnmappedChunkPadding(t *testing.T) {
 	copy(data[24:28], []byte{0, 0, 0, 0})
 	copy(data[28:], []byte{0})
 
-	file, err := LoadFileFromBytes[paddedTextChunk](common.GameVersionFFX, "padded.bin", data)
+	file, err := LoadFileFromBytes[paddedTextChunk](chunkTestEnv(common.GameVersionFFX), common.GameVersionFFX, "padded.bin", data)
 	if err != nil {
 		t.Fatalf("LoadFileFromBytes rejected a struct smaller than the physical chunk: %v", err)
 	}
-	if _, err := LoadFileFromBytes[oversizedTextChunk](common.GameVersionFFX, "oversized.bin", data); err == nil {
+	if _, err := LoadFileFromBytes[oversizedTextChunk](chunkTestEnv(common.GameVersionFFX), common.GameVersionFFX, "oversized.bin", data); err == nil {
 		t.Fatal("LoadFileFromBytes accepted a struct larger than individualLength")
 	}
 	if got, want := file.Objects[0].chunk.Tail, []byte{0, 0, 0, 0}; !bytes.Equal(got, want) {
@@ -141,7 +142,7 @@ func TestLoadFilePreservesUnmappedChunkPadding(t *testing.T) {
 	if got, want := out[24:28], []byte{0, 0, 0, 0}; !bytes.Equal(got, want) {
 		t.Fatalf("edited chunk did not preserve unmapped padding: got %v, want %v", got, want)
 	}
-	reloaded, err := LoadFileFromBytes[paddedTextChunk](common.GameVersionFFX, "padded.bin", out)
+	reloaded, err := LoadFileFromBytes[paddedTextChunk](chunkTestEnv(common.GameVersionFFX), common.GameVersionFFX, "padded.bin", out)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,11 +23,12 @@ type PsarcService struct {
 // repack faz sentido com o estado atual (overlay PS3/PS4 aberto) e onde a
 // saída é sugerida por padrão (<mods>/repack/<plataforma>).
 func (s *PsarcService) PsarcBuildDefaults() dto.PsarcBuildDefaults {
+	env := sessionEnv()
 	out := dto.PsarcBuildDefaults{
-		Available: services.PsarcBuildAvailable(),
-		OutDir:    services.DefaultPsarcBuildDir(),
+		Available: services.PsarcBuildAvailable(env),
+		OutDir:    services.DefaultPsarcBuildDir(env),
 	}
-	out.Platform = common.CurrentPlatform().String()
+	out.Platform = env.Platform().String()
 	return out
 }
 
@@ -95,9 +96,10 @@ func (s *PsarcService) CleanPsarcBuildFiles(nonUS bool) (common.PsarcBuildCleanu
 // SelectPsarcBuildDir abre o seletor nativo de pasta para o destino do
 // repack, começando na sugestão. Devolve "" no cancelamento.
 func (s *PsarcService) SelectPsarcBuildDir() string {
-	start := services.DefaultPsarcBuildDir()
+	env := sessionEnv()
+	start := services.DefaultPsarcBuildDir(env)
 	if start == "" {
-		start = common.ModsRoot()
+		start = env.ModsRoot()
 	}
 	return dialog.PickDirectory("Empacotar PSARC em…", start)
 }

@@ -25,31 +25,20 @@ func TestPS4TextLockitReal(t *testing.T) {
 		t.Skipf("FFX_PS4_ROOT inacessível: %v", err)
 	}
 
-	prevRoot := common.GameFilesRoot
-	prevMods := common.ModsRoot()
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	prevDisable := common.DisableMods
-	t.Cleanup(func() {
-		common.ClosePsarcArchive()
-		common.SetGameFilesRoot(prevRoot)
-		common.SetModsRoot(prevMods)
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-		common.SetModsEnabled(!prevDisable)
-	})
-	common.SetGameFilesRoot(root)
-	common.SetCurrentPlatform(common.PlatformPS4)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
-	common.SetModsRoot(t.TempDir())
-	common.SetModsEnabled(false)
-	common.ReopenPsarcForRoot(root, common.GameVersionFFX)
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformPS4,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: false,
+		ModsRoot:    t.TempDir(),
+	}).ReopenPSARC()
+	t.Cleanup(env.Close)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// Validação da instalação e raiz da sidebar: a pasta real precisa ser
 	// aceita como PS4 e as partes da VERSÃO ATIVA (13 FFX) listadas.
-	val := ValidateGameInstallAt(root)
+	val := ValidateGameInstallAt(env, root)
 	if !val.OK || val.Platform != "ps4" {
 		t.Fatalf("ValidateGameInstallAt: %+v", val)
 	}
@@ -67,7 +56,7 @@ func TestPS4TextLockitReal(t *testing.T) {
 
 	// Textura do conjunto PS4 (GNM): o id sai do próprio índice e a leitura
 	// decodifica via overlay, sem árvore extraída.
-	imgID := firstPsarcImageID(t)
+	imgID := firstPsarcImageID(t, env)
 	image, err := svc.GetImageFrom(KindImages, imgID, common.GameVersionFFX, common.SourceData)
 	if err != nil {
 		t.Fatalf("GetImageFrom %s: %v", imgID, err)
@@ -129,9 +118,9 @@ func TestPS4TextLockitReal(t *testing.T) {
 
 // firstPsarcImageID devolve o id de uma textura da árvore FFX no PSARC ativo
 // (caminho do índice → (kind, id) pelo mesmo matcher da árvore).
-func firstPsarcImageID(t *testing.T) string {
+func firstPsarcImageID(t *testing.T, env *common.Env) string {
 	t.Helper()
-	a := common.ActivePsarc()
+	a := env.ActivePsarc()
 	if a == nil {
 		t.Fatal("nenhum PSARC aberto")
 	}

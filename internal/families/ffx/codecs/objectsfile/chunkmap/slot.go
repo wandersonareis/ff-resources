@@ -5,10 +5,10 @@ import (
 	"encoding/binary"
 	"fmt"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/strings"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/models"
 )
 
@@ -18,6 +18,7 @@ import (
 // TextContent é o conteúdo de texto de um idioma num slot: o models.Segment
 // (offset na string table + key) e os bytes codificados no charset do idioma.
 type TextContent struct {
+	env     *common.Env
 	Charset string
 	Version common.GameVersion
 	Segment models.Segment
@@ -68,7 +69,7 @@ func (c *TextContent) SetCharset(charset string) {
 
 // GetString decodifica os bytes no charset do idioma.
 func (c *TextContent) GetString() string {
-	return converter.BytesToString(c.Bytes, c.GetCharset(), c.Version)
+	return converter.BytesToString(c.env, c.Bytes, c.GetCharset(), c.Version)
 }
 
 // SetString codifica str no charset e substitui os bytes.
@@ -113,12 +114,13 @@ func (c *TextContent) SetHeaderBytes(buf *bytes.Buffer) {
 //
 // O ponteiro é direção, não fato: fora de uma fronteira de bloco (ou fora da
 // tabela) não existe texto ali. O segmento original é mantido e o campo expõe "".
-func readTextContent(strtab []byte, seg models.Segment, languageCode string, version common.GameVersion) *TextContent {
+func readTextContent(env *common.Env, strtab []byte, seg models.Segment, languageCode string, version common.GameVersion) *TextContent {
 	if strtab == nil || (seg.Offset == 0 && seg.Key == 0) {
 		return nil
 	}
 	status := strings.PointerStatusAt(strtab, int(seg.Offset))
 	content := &TextContent{
+		env:     env,
 		Charset: ffxencoding.GetCharsetForLanguage(languageCode),
 		Version: version,
 		Segment: seg,
@@ -139,8 +141,8 @@ func newTextSlot() *TextSlot {
 	return &TextSlot{contents: make(map[string]*TextContent)}
 }
 
-func (s *TextSlot) read(languageCode string, table []byte, segment models.Segment, version common.GameVersion) {
-	if content := readTextContent(table, segment, languageCode, version); content != nil {
+func (s *TextSlot) read(env *common.Env, languageCode string, table []byte, segment models.Segment, version common.GameVersion) {
+	if content := readTextContent(env, table, segment, languageCode, version); content != nil {
 		s.contents[languageCode] = content
 	}
 }

@@ -4,13 +4,13 @@ package images
 // retângulos UV e das caixas pos para arrastar/redimensionar; a escrita vai
 // SEMPRE para mods/<part>/… (overlay), nunca para data/ nem para o white bin.
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/codecs/wpd"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 )
@@ -221,8 +221,8 @@ func buildXfvDocument(part, ref string, raw []byte, modded bool) XfvDocument {
 
 // xfvModPath devolve o caminho do overlay em mods/<part>_<sigla>/<rel>.
 // O neutro é somente leitura de legado.
-func xfvModPath(part, rel, variant string) (string, error) {
-	root, err := core.PartRootVariant("mods", part, variant)
+func xfvModPath(env *common.Env, part, rel, variant string) (string, error) {
+	root, err := core.PartRootVariant(env, "mods", part, variant)
 	if err != nil {
 		return "", err
 	}
@@ -232,12 +232,13 @@ func xfvModPath(part, rel, variant string) (string, error) {
 
 // ImageQuads lê um .xfv e devolve os retângulos dos registros vanm.
 func (ImageService) ImageQuads(part, ref string) (XfvDocument, error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return XfvDocument{}, err
 	}
-	f, err := filelist.ResolveImageFile(part, r)
+	f, err := filelist.ResolveImageFile(env, part, r)
 	if err != nil {
 		return XfvDocument{}, err
 	}
@@ -249,19 +250,20 @@ func (ImageService) ImageQuads(part, ref string) (XfvDocument, error) {
 	if len(recs) == 0 {
 		return XfvDocument{}, fmt.Errorf("imagem: %s não é um container WPD", r.Path)
 	}
-	return buildXfvDocument(part, ref, raw, imageFileInMods(part, f.Rel, r.Variant)), nil
+	return buildXfvDocument(part, ref, raw, imageFileInMods(env, part, f.Rel, r.Variant)), nil
 }
 
 // ImageQuadCount devolve quantos quads editáveis existem na ref. É usado pela
 // UI para esconder o botão do editor em containers que só têm textura (sem
 // vanm) — a prévia da imagem já existe no painel de imagem.
 func (ImageService) ImageQuadCount(part, ref string) int {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return 0
 	}
-	f, err := filelist.ResolveImageFile(part, r)
+	f, err := filelist.ResolveImageFile(env, part, r)
 	if err != nil {
 		return 0
 	}
@@ -278,12 +280,13 @@ func (ImageService) ImageQuadCount(part, ref string) int {
 // ImageQuadsApply aplica as edições e grava o .xfv em mods/<part>/.
 // Não há mudança de tamanho: só os 8 pares float16 dos quads.
 func (ImageService) ImageQuadsApply(part, ref string, edits []XfvQuadEditDTO) (XfvDocument, error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return XfvDocument{}, err
 	}
-	f, err := filelist.ResolveImageFile(part, r)
+	f, err := filelist.ResolveImageFile(env, part, r)
 	if err != nil {
 		return XfvDocument{}, err
 	}
@@ -305,7 +308,7 @@ func (ImageService) ImageQuadsApply(part, ref string, edits []XfvQuadEditDTO) (X
 			return XfvDocument{}, err
 		}
 	}
-	dst, err := xfvModPath(part, f.Rel, r.Variant)
+	dst, err := xfvModPath(env, part, f.Rel, r.Variant)
 	if err != nil {
 		return XfvDocument{}, err
 	}

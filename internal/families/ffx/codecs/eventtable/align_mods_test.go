@@ -28,12 +28,11 @@ func TestAlignModsLocalizationsTruncatesOnlyExistingLongerCopies(t *testing.T) {
 	}
 
 	tmp := tempdir.TempDir(t)
-	prevRoot, prevDisable := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = tmp
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevDisable
+	env := common.NewEnv(common.EnvConfig{
+		Root:        tmp,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: true,
 	})
 
 	// Fonte pristine (só existência): o alinhamento só grava o que o jogo carrega.
@@ -49,7 +48,7 @@ func TestAlignModsLocalizationsTruncatesOnlyExistingLongerCopies(t *testing.T) {
 
 	mk := func(text string) *event.LocalizedFieldStringObject {
 		obj := event.NewLocalizedFieldStringObject()
-		j := event.NewEmptyFieldString(ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
+		j := event.NewEmptyFieldString(env, ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
 		j.SetRegularString(text)
 		obj.SetLocalizedContent("jp", j)
 		return obj
@@ -57,8 +56,8 @@ func TestAlignModsLocalizationsTruncatesOnlyExistingLongerCopies(t *testing.T) {
 	kept := []*event.LocalizedFieldStringObject{mk("まもる")}
 	old := []*event.LocalizedFieldStringObject{mk("まもる"), mk("よぶんいち"), mk("よぶんに")}
 
-	jpMods := filepath.Join(common.ModsDirFor(), filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, "jp")), filepath.FromSlash(rel))
-	buf, err := event.EncodeLocalizedStrings(old, "jp", common.GameVersionFFX2)
+	jpMods := filepath.Join(env.ModsDirFor(), filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, "jp")), filepath.FromSlash(rel))
+	buf, err := event.EncodeLocalizedStrings(env, old, "jp", common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("codificar jp antigo: %v", err)
 	}
@@ -69,7 +68,7 @@ func TestAlignModsLocalizationsTruncatesOnlyExistingLongerCopies(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := eventtable.AlignModsLocalizations(kind, common.GameVersionFFX2, id, kept); err != nil {
+	if err := eventtable.AlignModsLocalizations(env, kind, common.GameVersionFFX2, id, kept); err != nil {
 		t.Fatalf("alinhar: %v", err)
 	}
 
@@ -77,7 +76,7 @@ func TestAlignModsLocalizationsTruncatesOnlyExistingLongerCopies(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ler jp alinhado: %v", err)
 	}
-	fields, err := event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
+	fields, err := event.FromFieldStringData(env, raw, ffxencoding.GetCharsetForLanguage("jp"), common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("decodificar jp alinhado: %v", err)
 	}
@@ -86,13 +85,13 @@ func TestAlignModsLocalizationsTruncatesOnlyExistingLongerCopies(t *testing.T) {
 	}
 
 	// Idioma sem cópia em mods continua sem binário (nunca criar).
-	frMods := filepath.Join(common.ModsDirFor(), filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, "fr")), filepath.FromSlash(rel))
+	frMods := filepath.Join(env.ModsDirFor(), filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, "fr")), filepath.FromSlash(rel))
 	if _, err := os.Stat(frMods); !os.IsNotExist(err) {
 		t.Errorf("cópia fr em mods não deveria existir (err=%v)", err)
 	}
 
 	// Idempotente: alinhar de novo não muda nada nem erra.
-	if err := eventtable.AlignModsLocalizations(kind, common.GameVersionFFX2, id, kept); err != nil {
+	if err := eventtable.AlignModsLocalizations(env, kind, common.GameVersionFFX2, id, kept); err != nil {
 		t.Fatalf("alinhar de novo: %v", err)
 	}
 }

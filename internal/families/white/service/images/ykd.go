@@ -17,7 +17,6 @@ import (
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/codecs/ykd"
 	"ffresources/internal/families/white/imagery"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	logging "ffresources/internal/shared/logging"
 )
@@ -43,15 +42,25 @@ type ykdTextureLocation struct {
 	Ext  string
 }
 
-var (
-	ykdTextureIndexMu    sync.Mutex
-	ykdTextureIndexCache sync.Map // part -> map[string]ykdTextureLocation
-	ykdTextureCache      sync.Map // ref -> common.YkdTexture
-)
+type ykdState struct {
+	mu       sync.Mutex
+	index    map[string]map[string]ykdTextureLocation
+	textures map[string]common.YkdTexture
+}
+
+func ykdStateFor(env *common.Env) *ykdState {
+	return common.StoreFor(env, "white.images.ykd", func() *ykdState {
+		return &ykdState{
+			index:    map[string]map[string]ykdTextureLocation{},
+			textures: map[string]common.YkdTexture{},
+		}
+	})
+}
 
 // GetYkdScreen lê o registro .ykd da ref e devolve o preview da tela.
 func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return common.YkdScreen{}, err
@@ -60,7 +69,7 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 		return common.YkdScreen{}, fmt.Errorf("ykd: a referência não aponta para um registro")
 	}
 
-	data, table, err := ImageSection(part, r)
+	data, table, err := ImageSection(env, part, r)
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
@@ -89,7 +98,7 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 	}
 
 	recordName, recordExt := core.SplitImageRecordKey(r.Entry)
-	pristine := ykdPristineTextParams(part, table.Rel, recordName, recordExt)
+	pristine := ykdPristineTextParams(env, part, table.Rel, recordName, recordExt)
 
 	screen := common.YkdScreen{
 		CanvasWidth:  ykdCanvasWidth,
@@ -126,7 +135,7 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 
 	resources := make(map[int32]*common.YkdResource, len(file.Resources))
 	resourcePositions := make(map[int32]int, len(file.Resources))
-	globalTextures := textureIndexFor(part)
+	globalTextures := textureIndexFor(env, part)
 	missing := make(map[string]bool)
 
 	for i := range file.Resources {
@@ -149,7 +158,7 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 		key := strings.TrimSpace(source.Name)
 		if source.Type == 1 || key == "" {
 			resource.Missing = source.Type != 1
-		} else if texture, ok := resolveYkdTexture(part, r, key, localTextures, globalTextures); ok {
+		} else if texture, ok := resolveYkdTexture(env, part, r, key, localTextures, globalTextures); ok {
 			screen.Textures[key] = texture
 			resource.Texture = key
 		} else {
@@ -315,7 +324,8 @@ func (ImageService) GetYkdScreen(part, ref string) (common.YkdScreen, error) {
 // de fonte (não pixels), então FontSize é recusado para eles. Flags, cores e
 // posição/pivô não são editados aqui.
 func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (screen common.YkdScreen, retErr error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("image.quads.apply", core.TextOperationFields(part, "ykd", "ykd", "text", nil))
 	defer func() {
 		written := 0
@@ -328,7 +338,7 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
-	ctx, err := loadYkdRecord(part, r)
+	ctx, err := loadYkdRecord(env, part, r)
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
@@ -357,7 +367,7 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 	}
 	world := ykdWorldOf(block, byIndex)
 	recordName, recordExt := core.SplitImageRecordKey(r.Entry)
-	pristine := ykdPristineTextParams(part, ctx.Rel, recordName, recordExt)
+	pristine := ykdPristineTextParams(env, part, ctx.Rel, recordName, recordExt)
 	originalWidth := text.Width
 	if params, ok := pristine[patch.BlockIndex]; ok {
 		originalWidth = params.Width
@@ -398,7 +408,7 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
 
-	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
+	if err := writeYkdModsWithPair(env, part, r, ctx); err != nil {
 		return common.YkdScreen{}, err
 	}
 
@@ -414,7 +424,8 @@ func (ImageService) ApplyYkdText(part, ref string, patch common.YkdTextPatch) (s
 // que o jogo recorta da textura atlas (ex.: para acomodar texto traduzido com
 // cedilha/acentos que extrapola a célula original).
 func (ImageService) ApplyYkdResourceSource(part, ref string, patch common.YkdResourcePatch) (screen common.YkdScreen, retErr error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("image.ykd.apply", core.TextOperationFields(part, "ykd", "ykd", "source", nil))
 	defer func() {
 		written := 0
@@ -427,7 +438,7 @@ func (ImageService) ApplyYkdResourceSource(part, ref string, patch common.YkdRes
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
-	ctx, err := loadYkdRecord(part, r)
+	ctx, err := loadYkdRecord(env, part, r)
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
@@ -460,7 +471,7 @@ func (ImageService) ApplyYkdResourceSource(part, ref string, patch common.YkdRes
 			}
 		}
 	}
-	if texture, ok := resolveYkdTexture(part, r, resource.Name, localTextures, textureIndexFor(part)); ok {
+	if texture, ok := resolveYkdTexture(env, part, r, resource.Name, localTextures, textureIndexFor(env, part)); ok {
 		if patch.SourceX < 0 || patch.SourceY < 0 || patch.SourceWidth < 1 || patch.SourceHeight < 1 ||
 			int(patch.SourceX)+int(patch.SourceWidth) > texture.Width ||
 			int(patch.SourceY)+int(patch.SourceHeight) > texture.Height {
@@ -479,7 +490,7 @@ func (ImageService) ApplyYkdResourceSource(part, ref string, patch common.YkdRes
 	if _, err := ykd.Parse(data); err != nil {
 		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
-	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
+	if err := writeYkdModsWithPair(env, part, r, ctx); err != nil {
 		return common.YkdScreen{}, err
 	}
 	return (ImageService{}).GetYkdScreen(part, ref)
@@ -490,7 +501,8 @@ func (ImageService) ApplyYkdResourceSource(part, ref string, patch common.YkdRes
 // bloco). É o que permite mudar quais posições repetem recurso sem criar nem
 // apagar recursos.
 func (ImageService) ApplyYkdResourceRef(part, ref string, patch common.YkdResourceRefPatch) (screen common.YkdScreen, retErr error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("image.ykd.apply", core.TextOperationFields(part, "ykd", "ykd", "ref", nil))
 	defer func() {
 		written := 0
@@ -503,7 +515,7 @@ func (ImageService) ApplyYkdResourceRef(part, ref string, patch common.YkdResour
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
-	ctx, err := loadYkdRecord(part, r)
+	ctx, err := loadYkdRecord(env, part, r)
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
@@ -538,7 +550,7 @@ func (ImageService) ApplyYkdResourceRef(part, ref string, patch common.YkdResour
 	if _, err := ykd.Parse(data); err != nil {
 		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
-	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
+	if err := writeYkdModsWithPair(env, part, r, ctx); err != nil {
 		return common.YkdScreen{}, err
 	}
 	return (ImageService{}).GetYkdScreen(part, ref)
@@ -550,7 +562,8 @@ func (ImageService) ApplyYkdResourceRef(part, ref string, patch common.YkdResour
 // mudar tamanho do arquivo), redistribui X/Y dos blocos para o novo
 // espaçamento e opcionalmente oculta as camadas pré-renderizadas em nlfont.
 func (ImageService) ApplyYkdNowLoading(part, ref string, patch common.YkdNowLoadingPatch) (screen common.YkdScreen, retErr error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("image.ykd.apply", core.TextOperationFields(part, "ykd", "ykd", "nowloading", nil))
 	defer func() {
 		written := 0
@@ -563,7 +576,7 @@ func (ImageService) ApplyYkdNowLoading(part, ref string, patch common.YkdNowLoad
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
-	ctx, err := loadYkdRecord(part, r)
+	ctx, err := loadYkdRecord(env, part, r)
 	if err != nil {
 		return common.YkdScreen{}, err
 	}
@@ -599,7 +612,7 @@ func (ImageService) ApplyYkdNowLoading(part, ref string, patch common.YkdNowLoad
 	if _, err := ykd.Parse(data); err != nil {
 		return common.YkdScreen{}, fmt.Errorf("ykd: edição inválida: %w", err)
 	}
-	if err := writeYkdModsWithPair(part, r, ctx); err != nil {
+	if err := writeYkdModsWithPair(env, part, r, ctx); err != nil {
 		return common.YkdScreen{}, err
 	}
 	return (ImageService{}).GetYkdScreen(part, ref)
@@ -615,12 +628,12 @@ type ykdRecordContext struct {
 }
 
 // loadYkdRecord resolve a ref e isola o dado do registro .ykd no container.
-func loadYkdRecord(part string, r core.ImageRef) (ykdRecordContext, error) {
+func loadYkdRecord(env *common.Env, part string, r core.ImageRef) (ykdRecordContext, error) {
 	var ctx ykdRecordContext
 	if strings.TrimSpace(r.Entry) == "" {
 		return ctx, fmt.Errorf("ykd: a referência não aponta para um registro")
 	}
-	_, table, err := ImageSection(part, r)
+	_, table, err := ImageSection(env, part, r)
 	if err != nil {
 		return ctx, err
 	}
@@ -655,18 +668,18 @@ func loadYkdRecord(part string, r core.ImageRef) (ykdRecordContext, error) {
 // editado. O jogo lê o container pela dupla xgr+imgb; mesmo quando os pixels
 // não foram tocados, o imgb precisa existir em mods/ junto do xgr. Um imgb já
 // existente em mods/ é preservado (pode conter edições de textura do usuário).
-func writeYkdModsWithPair(part string, r core.ImageRef, ctx ykdRecordContext) error {
-	variant := core.ImageVariantOfRef(part, r)
+func writeYkdModsWithPair(env *common.Env, part string, r core.ImageRef, ctx ykdRecordContext) error {
+	variant := core.ImageVariantOfRef(env, part, r)
 	if variant == "" {
 		return core.ErrNeutralReadOnly
 	}
-	if err := ensureYkdPayloadMods(part, r, ctx.Rel, variant); err != nil {
+	if err := ensureYkdPayloadMods(env, part, r, ctx.Rel, variant); err != nil {
 		return err
 	}
-	return writeYkdMods(part, ctx.Rel, ctx.Raw, variant)
+	return writeYkdMods(env, part, ctx.Rel, ctx.Raw, variant)
 }
 
-func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel, variant string) error {
+func ensureYkdPayloadMods(env *common.Env, part string, r core.ImageRef, tableRel, variant string) error {
 	pairRel := strings.TrimSpace(r.Payload)
 	if pairRel == "" {
 		pairRel = core.ImagePairPath(tableRel)
@@ -675,7 +688,7 @@ func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel, variant string
 	if pairRel == "" {
 		return fmt.Errorf("ykd: container sem .imgb pareado")
 	}
-	modsRoot, err := core.PartRootVariant("mods", part, variant)
+	modsRoot, err := core.PartRootVariant(env, "mods", part, variant)
 	if err != nil {
 		return err
 	}
@@ -683,7 +696,7 @@ func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel, variant string
 	if st, serr := os.Stat(target); serr == nil && !st.IsDir() {
 		return nil
 	}
-	payload, err := filelist.ResolveImagePayload(part, r, tableRel)
+	payload, err := filelist.ResolveImagePayload(env, part, r, tableRel)
 	if err != nil {
 		return fmt.Errorf("ykd: par .imgb do container não encontrado: %w", err)
 	}
@@ -702,8 +715,8 @@ func ensureYkdPayloadMods(part string, r core.ImageRef, tableRel, variant string
 
 // writeYkdMods grava o container completo em mods/<part>_<sigla> (o overlay lê
 // com prioridade sobre data/). O neutro é somente leitura de legado.
-func writeYkdMods(part, rel string, raw []byte, variant string) error {
-	modsRoot, err := core.PartRootVariant("mods", part, variant)
+func writeYkdMods(env *common.Env, part, rel string, raw []byte, variant string) error {
+	modsRoot, err := core.PartRootVariant(env, "mods", part, variant)
 	if err != nil {
 		return err
 	}
@@ -729,11 +742,11 @@ type ykdPristineText struct {
 
 // ykdPristineTextParams lê os valores originais das caixas de texto do mesmo
 // registro no container pristine (data/, sem mods).
-func ykdPristineTextParams(part, tableRel, recordName, recordExt string) map[int]ykdPristineText {
+func ykdPristineTextParams(env *common.Env, part, tableRel, recordName, recordExt string) map[int]ykdPristineText {
 	if tableRel == "" || recordName == "" {
 		return nil
 	}
-	pristine, ok := filelist.ResolveRelFilePristine(part, tableRel)
+	pristine, ok := filelist.ResolveRelFilePristine(env, part, tableRel)
 	if !ok {
 		return nil
 	}
@@ -803,7 +816,7 @@ func ykdMaxTextWidth(original, current int32, left float32) int32 {
 
 // resolveYkdTexture procura a textura no MESMO container e, se não achar, no
 // índice global de containers de GUI da part. Devolve o PNG já decodificado.
-func resolveYkdTexture(part string, base core.ImageRef, name string, local map[string]wpd.Record,
+func resolveYkdTexture(env *common.Env, part string, base core.ImageRef, name string, local map[string]wpd.Record,
 	global map[string]ykdTextureLocation) (common.YkdTexture, bool) {
 	lower := strings.ToLower(strings.TrimSpace(name))
 
@@ -816,7 +829,7 @@ func resolveYkdTexture(part string, base core.ImageRef, name string, local map[s
 			Payload:  base.Payload,
 			Platform: base.Platform,
 		}
-		if texture, err := decodeYkdTexture(part, ref); err == nil {
+		if texture, err := decodeYkdTexture(env, part, ref); err == nil {
 			return texture, true
 		}
 	}
@@ -829,7 +842,7 @@ func resolveYkdTexture(part string, base core.ImageRef, name string, local map[s
 			Payload:  core.ImagePairPath(location.Rel),
 			Platform: core.ImagePlatformOf(location.Rel),
 		}
-		if texture, err := decodeYkdTexture(part, ref); err == nil {
+		if texture, err := decodeYkdTexture(env, part, ref); err == nil {
 			return texture, true
 		}
 	}
@@ -840,13 +853,17 @@ func resolveYkdTexture(part string, base core.ImageRef, name string, local map[s
 // decodeYkdTexture decodifica um registro WPD de textura para PNG (data URL),
 // com cache por ref. Diferente de GetImageEntry, não calcula duplicatas nem
 // o estado de mods: é só preview.
-func decodeYkdTexture(part string, ref core.ImageRef) (common.YkdTexture, error) {
+func decodeYkdTexture(env *common.Env, part string, ref core.ImageRef) (common.YkdTexture, error) {
+	st := ykdStateFor(env)
 	key := core.EncodeImageRef(ref)
-	if cached, ok := ykdTextureCache.Load(key); ok {
-		return cached.(common.YkdTexture), nil
+	st.mu.Lock()
+	if cached, ok := st.textures[key]; ok {
+		st.mu.Unlock()
+		return cached, nil
 	}
+	st.mu.Unlock()
 
-	dds, info, err := DecodeImageDDS(part, ref, false)
+	dds, info, err := DecodeImageDDS(env, part, ref, false)
 	if err != nil {
 		return common.YkdTexture{}, err
 	}
@@ -861,27 +878,33 @@ func decodeYkdTexture(part string, ref core.ImageRef) (common.YkdTexture, error)
 		Height:  int(info.Height),
 		Source:  ref.Entry,
 	}
-	ykdTextureCache.Store(key, texture)
+	st.mu.Lock()
+	st.textures[key] = texture
+	st.mu.Unlock()
 	return texture, nil
 }
 
 // textureIndexFor monta (uma vez por part) um índice nome -> container de
 // textura para os .xgr de GUI. É o fallback para recursos que referenciam
 // texturas de outro pacote (ex.: review usa btl_number01 de system).
-func textureIndexFor(part string) map[string]ykdTextureLocation {
-	part = config.NormalizePart(part)
-	if cached, ok := ykdTextureIndexCache.Load(part); ok {
-		return cached.(map[string]ykdTextureLocation)
+func textureIndexFor(env *common.Env, part string) map[string]ykdTextureLocation {
+	part = common.NormalizePartID(part)
+	st := ykdStateFor(env)
+	st.mu.Lock()
+	if cached, ok := st.index[part]; ok {
+		st.mu.Unlock()
+		return cached
 	}
+	st.mu.Unlock()
 
-	ykdTextureIndexMu.Lock()
-	defer ykdTextureIndexMu.Unlock()
-	if cached, ok := ykdTextureIndexCache.Load(part); ok {
-		return cached.(map[string]ykdTextureLocation)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if cached, ok := st.index[part]; ok {
+		return cached
 	}
 
 	index := make(map[string]ykdTextureLocation)
-	for rel, file := range filelist.ImageFileIndexFor(parts.Get(part)) {
+	for rel, file := range filelist.ImageFileIndexFor(env, parts.Get(part)) {
 		lower := strings.ToLower(rel)
 		if !(strings.HasPrefix(lower, "gui/") || strings.Contains(lower, "/gui/")) ||
 			!strings.HasSuffix(lower, ".win32.xgr") {
@@ -889,7 +912,7 @@ func textureIndexFor(part string) map[string]ykdTextureLocation {
 		}
 		var raw []byte
 		var err error
-		if resolved, ok := filelist.ResolveRelFile(part, rel); ok {
+		if resolved, ok := filelist.ResolveRelFile(env, part, rel); ok {
 			raw, err = resolved.Read()
 		} else {
 			raw, err = file.Read()
@@ -913,21 +936,16 @@ func textureIndexFor(part string) map[string]ykdTextureLocation {
 		}
 	}
 
-	ykdTextureIndexCache.Store(part, index)
+	st.index[part] = index
 	return index
 }
 
-func init() { core.OnInvalidateYkd(InvalidateYkdCaches) }
-
 // InvalidateYkdCaches descarta o índice de texturas e as texturas decodificadas
 // da part (chamado quando data/mods mudam).
-func InvalidateYkdCaches(part string) {
-	part = config.NormalizePart(part)
-	ykdTextureIndexCache.Delete(part)
-	ykdTextureCache.Range(func(key, _ any) bool {
-		ykdTextureCache.Delete(key)
-		return true
-	})
+func InvalidateYkdCaches(env *common.Env, part string) {
+	if env != nil {
+		env.ResetStores()
+	}
 }
 
 func ykdBlockDTO(block *ykd.Block) common.YkdBlock {

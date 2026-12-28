@@ -16,19 +16,12 @@ import (
 func testcommonTreeFor(game string) string { return testcommon.TreeFor(game) }
 
 // TestLoadFromBinaryModsPerFile valida o fluxo de carga com mods:
-//   - a descoberta de eventos acontece na árvore ORIGINAL (gamefiles) — um
+//   - a descoberta de eventos acontece na árvore ORIGINAL (gamefiles) - um
 //     diretório parcial em mods não pode esconder os demais eventos;
 //   - o conteúdo de cada arquivo prefere o binário de mods quando existe.
 func TestLoadFromBinaryModsPerFile(t *testing.T) {
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.SetModsEnabled(true)
-	defer func() {
-		common.GameFilesRoot = prevRoot
-		common.SetModsEnabled(prevMods)
-	}()
-
 	// Copia a árvore de eventos do FFX-2 para um temp. Sem fixture, o teste
-	// ABORTA — a falha por arquivo ausente seria ruído.
+	// ABORTA - a falha por arquivo ausente seria ruído.
 	srcTree := testcommonTreeFor("FFX-2")
 	if srcTree == "" {
 		t.Skip("fixtures do FFX-2 indisponíveis")
@@ -40,9 +33,9 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 	if err := os.CopyFS(dst, os.DirFS(src)); err != nil {
 		t.Fatal(err)
 	}
-	common.SetGameFilesRoot(game)
 
 	version := common.GameVersionFFX2
+	env := eventTestEnvAt(game, version)
 	for _, cs := range common.Charsets {
 		if err := ffxencoding.PrepareCharset(version, cs); err != nil {
 			t.Fatal(err)
@@ -51,11 +44,11 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 
 	// Carga baseline (sem mods): todos os eventos + contagem original do alvo.
 	loadAll := func() []string {
-		ev := event.NewEventsBinaryFile(version)
+		ev := event.NewEventsBinaryFile(env, version)
 		if err := ev.LoadFromBinary(); err != nil {
 			t.Fatalf("LoadFromBinary: %v", err)
 		}
-		return event.GetAllEventIDs(version)
+		return event.GetAllEventIDs(env, version)
 	}
 	ids := loadAll()
 	if len(ids) == 0 {
@@ -64,14 +57,14 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 	baseline := len(ids)
 
 	targetID := "hiku2800"
-	targetRows := len(event.GetEvent(version, targetID).Strings)
+	targetRows := len(event.GetEvent(env, version, targetID).Strings)
 
 	// Donor: evento com contagem de rows diferente do alvo (e arquivo no disco).
-	donorID, donorRows := donorFor(t, version, ids, targetID, targetRows)
+	donorID, donorRows := donorFor(t, env, version, ids, targetID, targetRows)
 
 	// Semeia mods com UM evento (alvo) cujo conteúdo é o do donor. Com a
 	// descoberta por mods (bug), carregaria apenas 1 evento.
-	modFile := filepath.Join(common.ModsDirFor(), "ffx_ps2", "ffx2", "master", "new_uspc",
+	modFile := filepath.Join(env.ModsDirFor(), "ffx_ps2", "ffx2", "master", "new_uspc",
 		"event", "obj_ps3", targetID[:2], targetID, targetID+".bin")
 	if err := os.MkdirAll(filepath.Dir(modFile), 0755); err != nil {
 		t.Fatal(err)
@@ -92,7 +85,7 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 	}
 
 	// E o conteúdo do alvo deve vir do binário de mods (por arquivo).
-	got := len(event.GetEvent(version, targetID).Strings)
+	got := len(event.GetEvent(env, version, targetID).Strings)
 	if got != donorRows {
 		t.Fatalf("mods-first por arquivo: %s com %d rows, want %d (do donor %s)",
 			targetID, got, donorRows, donorID)
@@ -101,13 +94,13 @@ func TestLoadFromBinaryModsPerFile(t *testing.T) {
 
 // donorFor escolhe um evento cujo binário tenha contagem de rows diferente do
 // alvo (prova inequívoca de que o conteúdo lido veio do donor).
-func donorFor(t *testing.T, version common.GameVersion, ids []string, targetID string, targetRows int) (string, int) {
+func donorFor(t *testing.T, env *common.Env, version common.GameVersion, ids []string, targetID string, targetRows int) (string, int) {
 	t.Helper()
 	for _, id := range ids {
 		if id == targetID {
 			continue
 		}
-		rows := len(event.GetEvent(version, id).Strings)
+		rows := len(event.GetEvent(env, version, id).Strings)
 		if rows != targetRows {
 			return id, rows
 		}

@@ -101,17 +101,11 @@ func synthPut40(b []byte, v uint64) {
 // ReadBytes. Era o oposto: a existência de 40k+ texturas do PS3 descompia
 // 40k+ arquivos por listagem de árvore (2+ minutos por reload).
 func TestPsarcAccessorExistsWithoutReading(t *testing.T) {
-	prevPlatform, prevRoot := CurrentPlatform(), GameFilesRoot
-	SetCurrentPlatform(PlatformPS3)
-
 	gameFiles := t.TempDir()
-	GameFilesRoot = gameFiles
-	// Depois do TempDir (os cleanups rodam em LIFO: o overlay fecha antes
-	// da remoção da pasta, senão o handle aberto trava o unlink no Windows).
-	t.Cleanup(func() {
-		SetCurrentPlatform(prevPlatform)
-		GameFilesRoot = prevRoot
-		SetPsarcSet(nil)
+	env := NewEnv(EnvConfig{
+		Root:     gameFiles,
+		Platform: PlatformPS3,
+		Version:  GameVersionFFX,
 	})
 	writeSynthPsarc(t, filepath.Join(gameFiles, "FFX_Data.psarc"), []synthFile{
 		{name: "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp", data: []byte("payload-macro")},
@@ -121,10 +115,11 @@ func TestPsarcAccessorExistsWithoutReading(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenSet: %v", err)
 	}
-	SetPsarcSet(set)
+	env = env.WithPSARC(set)
+	t.Cleanup(env.Close)
 
 	rel := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
-	acc, err := NewFileAccessorFrom(rel, SourceData)
+	acc, err := env.NewFileAccessorFrom(rel, SourceData)
 	if err != nil {
 		t.Fatalf("NewFileAccessorFrom: %v", err)
 	}
@@ -141,7 +136,7 @@ func TestPsarcAccessorExistsWithoutReading(t *testing.T) {
 		t.Fatalf("Info.Size() = %v, esperado %d", acc.Info, len("payload-macro"))
 	}
 
-	// A LEITURA é que materializa o payload — e memoiza para a próxima.
+	// A LEITURA é que materializa o payload - e memoiza para a próxima.
 	got, err := acc.ReadBytes()
 	if err != nil {
 		t.Fatalf("ReadBytes: %v", err)
@@ -155,7 +150,7 @@ func TestPsarcAccessorExistsWithoutReading(t *testing.T) {
 	}
 
 	// Diretório do archive: existe, é diretório, e continua sem payload.
-	dirAcc, err := NewFileAccessorFrom(filepath.Join("ffx_ps2", "ffx", "master", "new_uspc"), SourceData)
+	dirAcc, err := env.NewFileAccessorFrom(filepath.Join("ffx_ps2", "ffx", "master", "new_uspc"), SourceData)
 	if err != nil {
 		t.Fatalf("NewFileAccessorFrom(dir): %v", err)
 	}
@@ -164,7 +159,7 @@ func TestPsarcAccessorExistsWithoutReading(t *testing.T) {
 	}
 
 	// Ausente no archive e no disco: não existe (mesma resposta de antes).
-	missing, err := NewFileAccessorFrom(filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "nao_existe.bin"), SourceData)
+	missing, err := env.NewFileAccessorFrom(filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "nao_existe.bin"), SourceData)
 	if err != nil {
 		t.Fatalf("NewFileAccessorFrom(ausente): %v", err)
 	}
@@ -181,7 +176,7 @@ func TestPsarcAccessorExistsWithoutReading(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(gameFiles, rel), onDisk, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	diskAcc, err := NewFileAccessorFrom(rel, SourceData)
+	diskAcc, err := env.NewFileAccessorFrom(rel, SourceData)
 	if err != nil {
 		t.Fatalf("NewFileAccessorFrom(disco): %v", err)
 	}
@@ -197,19 +192,12 @@ func TestPsarcAccessorExistsWithoutReading(t *testing.T) {
 // TestPsarcAccessorPrefersMods garante que mods/ continua vencendo o overlay
 // no caminho de leitura (o overlay só é consultado para SourceData).
 func TestPsarcAccessorPrefersMods(t *testing.T) {
-	prevPlatform, prevRoot, prevDisableMods := CurrentPlatform(), GameFilesRoot, DisableMods
-	SetCurrentPlatform(PlatformPS3)
-
 	gameFiles := t.TempDir()
-	GameFilesRoot = gameFiles
-	// Restaura a variável DIRETO (como os demais testes do pacote):
-	// `SetModsEnabled(DisableMods)` inverteria a semântica e deixaria os
-	// mods desabilitados para o teste seguinte.
-	t.Cleanup(func() {
-		SetCurrentPlatform(prevPlatform)
-		GameFilesRoot = prevRoot
-		DisableMods = prevDisableMods
-		SetPsarcSet(nil)
+	env := NewEnv(EnvConfig{
+		Root:        gameFiles,
+		Platform:    PlatformPS3,
+		Version:     GameVersionFFX,
+		ModsEnabled: true,
 	})
 	writeSynthPsarc(t, filepath.Join(gameFiles, "FFX_Data.psarc"), []synthFile{
 		{name: "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp", data: []byte("payload-macro")},
@@ -218,19 +206,19 @@ func TestPsarcAccessorPrefersMods(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenSet: %v", err)
 	}
-	SetPsarcSet(set)
+	env = env.WithPSARC(set)
+	t.Cleanup(env.Close)
 
 	rel := filepath.Join("ffx_ps2", "ffx", "master", "new_uspc", "menu", "macrodic.dcp")
-	modPath := ModsPathFor(rel)
+	modPath := env.ModsPathFor(rel)
 	if err := os.MkdirAll(filepath.Dir(modPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(modPath, []byte("traduzido"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	SetModsEnabled(true)
 
-	acc, err := NewFileAccessor(rel)
+	acc, err := env.NewFileAccessor(rel)
 	if err != nil {
 		t.Fatalf("NewFileAccessor: %v", err)
 	}

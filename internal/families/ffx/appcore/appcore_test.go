@@ -21,48 +21,52 @@ import (
 	"ffresources/testdata/fixtures"
 )
 
-// useFFXRoot aponta a raiz de gamefiles para os fixtures do FFX (macrodic,
-// lockit e afins são lidos da árvore pelo runtime de texto).
-func useFFXRoot(t *testing.T) string {
+// ffxRoot devolve a raiz dos fixtures do FFX.
+func ffxRoot(t *testing.T) string {
 	t.Helper()
-	root := fixtures.RequireTree(t, "FFX")
+	return fixtures.RequireTree(t, "FFX")
+}
 
-	prev, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	t.Cleanup(func() {
-		common.GameFilesRoot = prev
-		common.DisableMods = prevMods
-	})
-	return root
+// useFFXRoot cria um Env apontando para os fixtures do FFX (macrodic,
+// lockit e afins são lidos da árvore pelo runtime de texto).
+func useFFXRoot(t *testing.T) (*common.Env, string) {
+	t.Helper()
+	root := ffxRoot(t)
+	return common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+	}), root
 }
 
 // useFFX2Root é o useFFXRoot da árvore do FFX-2.
-func useFFX2Root(t *testing.T) string {
+func useFFX2Root(t *testing.T) (*common.Env, string) {
 	t.Helper()
 	root := fixtures.Tree("FFX-2")
 	if root == "" {
 		t.Skip("fixtures do FFX-2 indisponíveis")
 	}
-	prev, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	t.Cleanup(func() {
-		common.GameFilesRoot = prev
-		common.DisableMods = prevMods
-	})
-	return root
+	return common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: true,
+	}), root
 }
 
 // ffxFixture devolve o caminho absoluto de um fixture do FFX (relativo à
 // raiz new_uspc).
 func ffxFixture(t *testing.T, rel string) string {
 	t.Helper()
-	return filepath.Join(useFFXRoot(t), "ffx_ps2", "ffx", "master", "new_uspc", filepath.FromSlash(rel))
+	return filepath.Join(ffxRoot(t), "ffx_ps2", "ffx", "master", "new_uspc", filepath.FromSlash(rel))
 }
 
 // ffx2Fixture devolve o caminho absoluto de um fixture do FFX-2.
 func ffx2Fixture(t *testing.T, rel string) string {
 	t.Helper()
-	return filepath.Join(useFFX2Root(t), "ffx_ps2", "ffx2", "master", "new_uspc", filepath.FromSlash(rel))
+	_, root := useFFX2Root(t)
+	return filepath.Join(root, "ffx_ps2", "ffx2", "master", "new_uspc", filepath.FromSlash(rel))
 }
 
 // ---- detecção -----------------------------------------------------------------
@@ -120,7 +124,7 @@ func TestDetectMacroDic(t *testing.T) {
 }
 
 func TestDetectLockit(t *testing.T) {
-	path := filepath.Join(useFFXRoot(t), "ffx_data", "gamedata", "ps3data", "lockit", "ffx_loc_kit_ps3_us.bin")
+	path := filepath.Join(ffxRoot(t), "ffx_data", "gamedata", "ps3data", "lockit", "ffx_loc_kit_ps3_us.bin")
 	d, err := DetectFile(path)
 	if err != nil {
 		t.Fatalf("detect: %v", err)
@@ -201,21 +205,22 @@ func TestDetectArtefatos(t *testing.T) {
 // ---- nomes canônicos ----------------------------------------------------------
 
 func TestExportBaseName(t *testing.T) {
-	got, err := ExportBaseName(services.KindEvents, common.GameVersionFFX, "azit0000", FormatJSON)
+	env := common.NewEnv(common.EnvConfig{Platform: common.PlatformSteam})
+	got, err := ExportBaseName(env, services.KindEvents, common.GameVersionFFX, "azit0000", FormatJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != "event_azit0000_all_localizations_US_BR_ffx_steam.json" {
 		t.Errorf("events: %q", got)
 	}
-	got, err = ExportBaseName(services.KindObjects, common.GameVersionFFX2, "command", FormatStrings)
+	got, err = ExportBaseName(env, services.KindObjects, common.GameVersionFFX2, "command", FormatStrings)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got != "command_all_localizations_US_BR_ffx2_steam.strings" {
 		t.Errorf("objects: %q", got)
 	}
-	got, err = ExportBaseName(services.KindMacro, common.GameVersionFFX, "chunk_00", FormatJSON)
+	got, err = ExportBaseName(env, services.KindMacro, common.GameVersionFFX, "chunk_00", FormatJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,6 +253,7 @@ func sampleDedupeCollection(t *testing.T) dto.Collection {
 func TestDedupeDupeRoundTrip(t *testing.T) {
 	dir := tempdir.TempDir(t)
 	ctx := context.Background()
+	env := common.NewEnv(common.EnvConfig{Platform: common.PlatformSteam, Version: common.GameVersionFFX})
 
 	c := sampleDedupeCollection(t)
 
@@ -262,7 +268,7 @@ func TestDedupeDupeRoundTrip(t *testing.T) {
 	}
 
 	// DEDUPE: lê e reescreve em v3 — sem refs, o texto repetido fica literal.
-	out, err := DedupeArtifact(ctx, ArtifactRequest{Path: artifact})
+	out, err := DedupeArtifact(ctx, env, ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -284,7 +290,7 @@ func TestDedupeDupeRoundTrip(t *testing.T) {
 	}
 
 	// DUPE: em v3 nada a resolver — o conteúdo continua literal e idêntico.
-	out, err = DupeArtifact(ctx, ArtifactRequest{Path: out.Output})
+	out, err = DupeArtifact(ctx, env, ArtifactRequest{Path: out.Output})
 	if err != nil {
 		t.Fatalf("dupe: %v", err)
 	}
@@ -333,13 +339,10 @@ func TestDedupeConvertV1ToV4UsesFFXRowKey(t *testing.T) {
 	dir := tempdir.TempDir(t)
 	ctx := context.Background()
 
-	prevVersion := common.CurrentGameVersion()
-	t.Cleanup(func() { common.SetCurrentGameVersion(prevVersion) })
-	common.SetCurrentGameVersion(common.GameVersionFFX)
-
-	prevPlatform := common.CurrentPlatform()
-	common.SetCurrentPlatform(common.PlatformPS3)
-	t.Cleanup(func() { common.SetCurrentPlatform(prevPlatform) })
+	env := common.NewEnv(common.EnvConfig{
+		Platform: common.PlatformPS3,
+		Version:  common.GameVersionFFX,
+	})
 
 	key := "ffx2/event/obj_ps3/az/azit0000/azit0000.bin"
 	entry := dto.FileEntry{
@@ -361,7 +364,7 @@ func TestDedupeConvertV1ToV4UsesFFXRowKey(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := DedupeArtifact(ctx, ArtifactRequest{Path: artifact})
+	out, err := DedupeArtifact(ctx, env, ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -408,7 +411,7 @@ func TestDedupeConvertV1ToV4UsesFFXRowKey(t *testing.T) {
 	if rowOut.Target != "Olá" || rowOut.Source != "Hello" {
 		t.Fatalf("textos source/target = %q/%q", rowOut.Source, rowOut.Target)
 	}
-	tgt, err := common.TextRowKeyOf(common.GameVersionFFX2, entry, entry.Rows[0], "br")
+	tgt, err := env.TextRowKeyOf(common.GameVersionFFX2, entry, entry.Rows[0], "br")
 	if err != nil {
 		t.Fatalf("TextRowKeyOf(target): %v", err)
 	}
@@ -421,10 +424,10 @@ func TestDedupeConvertV1ToV4UsesFFXRowKey(t *testing.T) {
 // ---- export/import arquivo→arquivo ---------------------------------------------
 
 func TestExportTextEvents(t *testing.T) {
-	root := useFFXRoot(t)
+	env, _ := useFFXRoot(t)
 	out := tempdir.TempDir(t)
 
-	res, err := ExportText(context.Background(), ExportRequest{
+	res, err := ExportText(context.Background(), env, ExportRequest{
 		Inputs:    []string{ffxFixture(t, "event/obj_ps3/az/azit0000/azit0000.bin")},
 		Kind:      services.KindEvents,
 		Format:    FormatJSON,
@@ -448,7 +451,6 @@ func TestExportTextEvents(t *testing.T) {
 	if _, err := os.Stat(o.Output); err != nil {
 		t.Fatalf("artefato não gravado: %v", err)
 	}
-	_ = root
 }
 
 // TestExportDome0100GTK1Keys: o caso real do plano — `dome0100` tem linhas no
@@ -457,10 +459,10 @@ func TestExportTextEvents(t *testing.T) {
 // pristine, e o `source` literal de cada uma: é esse arquivo que, importado
 // na outra plataforma, casa as linhas comuns e reporta as ausentes.
 func TestExportDome0100GTK1Keys(t *testing.T) {
-	useFFXRoot(t)
+	env, _ := useFFXRoot(t)
 	out := tempdir.TempDir(t)
 
-	res, err := ExportText(context.Background(), ExportRequest{
+	res, err := ExportText(context.Background(), env, ExportRequest{
 		Inputs:    []string{ffxFixture(t, "event/obj_ps3/do/dome0100/dome0100.bin")},
 		Kind:      services.KindEvents,
 		Format:    FormatJSON,
@@ -502,7 +504,7 @@ func TestExportDome0100GTK1Keys(t *testing.T) {
 			t.Fatalf("row %d: chave %q não é gtk1: %v", i, row.Key, kerr)
 		}
 		if k.Title != "ffx" || k.Version != common.GameVersionFFX.String() ||
-			k.Platform != common.CurrentPlatform().String() || k.Part != "" ||
+			k.Platform != env.Platform().String() || k.Part != "" ||
 			k.Locale != common.DefaultLocalization || k.Path != entry.Metadata.Key ||
 			k.Order != uint64(row.Index) || k.Raw != "" || !k.HasPair() ||
 			k.XXH64 != textkey.ContentHash(row.Source) {
@@ -518,10 +520,10 @@ func TestExportDome0100GTK1Keys(t *testing.T) {
 }
 
 func TestExportTextKindDivergente(t *testing.T) {
-	useFFXRoot(t)
+	env, _ := useFFXRoot(t)
 	out := tempdir.TempDir(t)
 
-	res, err := ExportText(context.Background(), ExportRequest{
+	res, err := ExportText(context.Background(), env, ExportRequest{
 		Inputs:  []string{ffxFixture(t, "battle/kernel/command.bin")},
 		Kind:    services.KindEvents, // submenu errado de propósito
 		Format:  FormatJSON,
@@ -544,13 +546,13 @@ func TestExportTextKindDivergente(t *testing.T) {
 // export do evento → edição do artefato → import numa CÓPIA avulsa (pasta
 // temporária, fora da árvore) → o binário em imported/ traz o texto editado.
 func TestImportTextEventsRoundTrip(t *testing.T) {
-	root := useFFXRoot(t)
+	env, _ := useFFXRoot(t)
 	ctx := context.Background()
 	work := tempdir.TempDir(t)
 
 	// (1) Export do fixture para o diretório de trabalho.
 	src := ffxFixture(t, "event/obj_ps3/az/azit0000/azit0000.bin")
-	res, err := ExportText(ctx, ExportRequest{
+	res, err := ExportText(ctx, env, ExportRequest{
 		Inputs:  []string{src},
 		Kind:    services.KindEvents,
 		Format:  FormatJSON,
@@ -597,7 +599,7 @@ func TestImportTextEventsRoundTrip(t *testing.T) {
 	}
 
 	// (4) Import: a versão vem da metadata.key do artefato (sem perguntar).
-	ires, err := ImportText(ctx, ImportRequest{
+	ires, err := ImportText(ctx, env, ImportRequest{
 		Text:      artifact,
 		Binaries:  []string{avulso},
 		Kind:      services.KindEvents,
@@ -624,7 +626,7 @@ func TestImportTextEventsRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := Detection{Format: FormatEvent, Kind: services.KindEvents}
-	decoded, err := decodeAvulso(d, common.GameVersionFFX, want, rebuilt, "us")
+	decoded, err := decodeAvulso(env, d, common.GameVersionFFX, want, rebuilt, "us")
 	if err != nil {
 		t.Fatalf("decode da saída: %v", err)
 	}
@@ -640,18 +642,17 @@ func TestImportTextEventsRoundTrip(t *testing.T) {
 			t.Errorf("row %d: texto %q, esperado %q", row.Index, got, edited[itoa(int(row.Index))])
 		}
 	}
-	_ = root
 }
 
 // TestImportTextIgnoraSemCorrespondencia: binário que não está no texto é
 // ignorado SEM erro — só conta no resumo.
 func TestImportTextIgnoraSemCorrespondencia(t *testing.T) {
-	useFFXRoot(t)
+	env, _ := useFFXRoot(t)
 	ctx := context.Background()
 	work := tempdir.TempDir(t)
 
 	src := ffxFixture(t, "event/obj_ps3/az/azit0000/azit0000.bin")
-	res, err := ExportText(ctx, ExportRequest{
+	res, err := ExportText(ctx, env, ExportRequest{
 		Inputs:  []string{src},
 		Kind:    services.KindEvents,
 		Format:  FormatJSON,
@@ -664,7 +665,7 @@ func TestImportTextIgnoraSemCorrespondencia(t *testing.T) {
 
 	// Binário de OUTRO evento: não há entrada dele no artefato.
 	other := ffxFixture(t, "event/obj_ps3/az/azit0300/azit0300.bin")
-	ires, err := ImportText(ctx, ImportRequest{
+	ires, err := ImportText(ctx, env, ImportRequest{
 		Text:     res.Outcomes[0].Output,
 		Binaries: []string{other},
 		Kind:     services.KindEvents,
@@ -680,12 +681,12 @@ func TestImportTextIgnoraSemCorrespondencia(t *testing.T) {
 // TestImportTextFormatoIncompativel: events no JSON de Sistema nomeia os
 // dois lados no erro.
 func TestImportTextFormatoIncompativel(t *testing.T) {
-	useFFXRoot(t)
+	env, _ := useFFXRoot(t)
 	ctx := context.Background()
 	work := tempdir.TempDir(t)
 
 	// Artefato de Sistema (objects).
-	res, err := ExportText(ctx, ExportRequest{
+	res, err := ExportText(ctx, env, ExportRequest{
 		Inputs:  []string{ffxFixture(t, "battle/kernel/command.bin")},
 		Kind:    services.KindObjects,
 		Format:  FormatJSON,
@@ -698,7 +699,7 @@ func TestImportTextFormatoIncompativel(t *testing.T) {
 
 	// Binário de events apontado contra o artefato de Sistema.
 	eventBin := ffxFixture(t, "event/obj_ps3/az/azit0000/azit0000.bin")
-	ires, err := ImportText(ctx, ImportRequest{
+	ires, err := ImportText(ctx, env, ImportRequest{
 		Text:     res.Outcomes[0].Output,
 		Binaries: []string{eventBin},
 	})
@@ -718,6 +719,7 @@ func TestImportTextFormatoIncompativel(t *testing.T) {
 
 func TestExportTextObjectsLockitMacroHelp(t *testing.T) {
 	ctx := context.Background()
+	env, root := useFFXRoot(t)
 	work := tempdir.TempDir(t)
 
 	cases := []struct {
@@ -727,13 +729,13 @@ func TestExportTextObjectsLockitMacroHelp(t *testing.T) {
 		quiet bool
 	}{
 		{"objects", ffxFixture(t, "battle/kernel/arms_txt.bin"), services.KindObjects, false},
-		{"lockit", filepath.Join(useFFXRoot(t), "ffx_data", "gamedata", "ps3data", "lockit", "ffx_loc_kit_ps3_us.bin"), services.KindLockit, false},
+		{"lockit", filepath.Join(root, "ffx_data", "gamedata", "ps3data", "lockit", "ffx_loc_kit_ps3_us.bin"), services.KindLockit, false},
 		{"macro", ffxFixture(t, "menu/macrodic.dcp"), services.KindMacro, false},
 		{"help", ffxFixture(t, "help/dvdcopy/dvdcopy.sps2"), services.KindHelp, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res, err := ExportText(ctx, ExportRequest{
+			res, err := ExportText(ctx, env, ExportRequest{
 				Inputs:  []string{tc.path},
 				Kind:    tc.kind,
 				Format:  FormatJSON,
@@ -775,9 +777,12 @@ func TestExportTextoLivreDentroDaArvore(t *testing.T) {
 	// Raiz de jogo temporária com o binário DENTRO de data/ (o cenário real
 	// que o menu pega: exportar ao lado do arquivo apontado na árvore).
 	root := tempdir.TempDir(t)
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() { common.GameFilesRoot = prev })
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+	})
 
 	inner := filepath.Join(root, "data", "new_uspc", "event", "obj_ps3", "az", "azit0000", "azit0000.bin")
 	if err := os.MkdirAll(filepath.Dir(inner), 0o755); err != nil {
@@ -787,7 +792,7 @@ func TestExportTextoLivreDentroDaArvore(t *testing.T) {
 		t.Fatalf("cópia: %v", err)
 	}
 
-	res, err := ExportText(ctx, ExportRequest{
+	res, err := ExportText(ctx, env, ExportRequest{
 		Inputs:       []string{inner},
 		Kind:         services.KindEvents,
 		Format:       FormatJSON,

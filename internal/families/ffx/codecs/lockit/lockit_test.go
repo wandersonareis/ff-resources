@@ -51,7 +51,7 @@ func gameTreeRootIn(base string) string {
 
 // setupTempData copia as árvores de lockit para um diretório temporário e
 // aponta o GameFilesRoot para lá (sem tocar nos originais).
-func setupTempData(t *testing.T) string {
+func setupTempData(t *testing.T) (string, *common.Env) {
 	t.Helper()
 	srcRoot := srcDataRoot()
 	if srcRoot == "" {
@@ -64,15 +64,17 @@ func setupTempData(t *testing.T) string {
 	} {
 		copyTree(t, filepath.Join(srcRoot, filepath.FromSlash(rel)), filepath.Join(tmp, filepath.FromSlash(rel)))
 	}
-	prev := common.GameFilesRoot
-	common.SetGameFilesRoot(tmp)
-	common.SetVerboseMode(false)
-	lockit.DataStore.Clear()
-	t.Cleanup(func() {
-		common.SetGameFilesRoot(prev)
-		lockit.DataStore.Clear()
+	env := common.NewEnv(common.EnvConfig{
+		Root:        tmp,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
 	})
-	return tmp
+	common.SetVerboseMode(false)
+	t.Cleanup(func() {
+		lockit.StoreFor(env).Clear()
+	})
+	return tmp, env
 }
 
 func copyTree(t *testing.T, src, dst string) {
@@ -129,7 +131,7 @@ func TestLockitLayoutRegistry(t *testing.T) {
 }
 
 func TestLockitRoundTripBytes(t *testing.T) {
-	tmp := setupTempData(t)
+	tmp, env := setupTempData(t)
 
 	cases := []struct {
 		version common.GameVersion
@@ -147,7 +149,7 @@ func TestLockitRoundTripBytes(t *testing.T) {
 		if !ok {
 			t.Fatalf("layout %s not found", tc.stem)
 		}
-		f, err := lockit.Load(l)
+		f, err := lockit.Load(env, l)
 		if err != nil {
 			t.Fatalf("load %s: %v", tc.stem, err)
 		}
@@ -176,11 +178,11 @@ func TestLockitRoundTripBytes(t *testing.T) {
 }
 
 func TestLockitDTOExportGroupingAndImportUsOnly(t *testing.T) {
-	setupTempData(t)
+	_, env := setupTempData(t)
 
 	l, _ := lockit.LayoutForID(common.GameVersionFFX, "ffx_loc_kit_ps3")
 
-	c, err := builders.BuildLockitDTO(common.GameVersionFFX, nil, nil)
+	c, err := builders.BuildLockitDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build dto: %v", err)
 	}
@@ -220,13 +222,13 @@ func TestLockitDTOExportGroupingAndImportUsOnly(t *testing.T) {
 		t.Fatalf("row[2] inesperada: name=%q index=%d", target.Name, target.Index)
 	}
 	entry.Rows[2].Text["us"] = "LOCKIT EDITADO"
-	if err := builders.ApplyLockitDTO(common.GameVersionFFX, dto.Collection{"ffx_loc_kit_ps3": entry}); err != nil {
+	if err := builders.ApplyLockitDTO(env, common.GameVersionFFX, dto.Collection{"ffx_loc_kit_ps3": entry}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 
 	// Reload: us vem do mods (editado); de continua o original.
-	lockit.DataStore.Clear()
-	f2, err := lockit.Load(l)
+	lockit.StoreFor(env).Clear()
+	f2, err := lockit.Load(env, l)
 	if err != nil {
 		t.Fatalf("reload: %v", err)
 	}
@@ -240,11 +242,11 @@ func TestLockitDTOExportGroupingAndImportUsOnly(t *testing.T) {
 	}
 
 	// O arquivo us foi gravado em mods; de permanece intacto no original.
-	modUs := filepath.Join(common.ModsDirFor(), filepath.FromSlash(l.RelPath("us")))
+	modUs := filepath.Join(env.ModsDirFor(), filepath.FromSlash(l.RelPath("us")))
 	if _, err := os.Stat(modUs); err != nil {
 		t.Fatalf("us mod não gravado: %v", err)
 	}
-	modDe := filepath.Join(common.ModsDirFor(), filepath.FromSlash(l.RelPath("de")))
+	modDe := filepath.Join(env.ModsDirFor(), filepath.FromSlash(l.RelPath("de")))
 	if _, err := os.Stat(modDe); err == nil {
 		t.Fatalf("de não deveria ter sido gravado no import (us-only)")
 	}
@@ -255,15 +257,15 @@ func TestLockitDTOExportGroupingAndImportUsOnly(t *testing.T) {
 // arquivo em mods/ é substituído externamente (tradução copiada com o app
 // aberto). A reutilização é comprovada pela identidade do ponteiro.
 func TestLockitStoreReloadOnExternalChange(t *testing.T) {
-	tmp := setupTempData(t)
+	tmp, env := setupTempData(t)
 
 	l, _ := lockit.LayoutForID(common.GameVersionFFX, "ffx_loc_kit_ps3")
 
-	f1, err := lockit.LoadFromStore(l)
+	f1, err := lockit.LoadFromStore(env, l)
 	if err != nil {
 		t.Fatalf("load 1: %v", err)
 	}
-	f2, err := lockit.LoadFromStore(l)
+	f2, err := lockit.LoadFromStore(env, l)
 	if err != nil {
 		t.Fatalf("load 2 (sem mudança): %v", err)
 	}
@@ -273,7 +275,7 @@ func TestLockitStoreReloadOnExternalChange(t *testing.T) {
 
 	// Substitui o binário us em mods/ externamente (mesma contagem de
 	// registros; conteúdo, tamanho e mtime novos).
-	modUs := filepath.Join(common.ModsDirFor(), filepath.FromSlash(l.RelPath("us")))
+	modUs := filepath.Join(env.ModsDirFor(), filepath.FromSlash(l.RelPath("us")))
 	data, err := os.ReadFile(filepath.Join(tmp, filepath.FromSlash(l.RelPath("us"))))
 	if err != nil {
 		t.Fatalf("ler original us: %v", err)
@@ -291,7 +293,7 @@ func TestLockitStoreReloadOnExternalChange(t *testing.T) {
 		t.Fatalf("chtimes mods us: %v", err)
 	}
 
-	f3, err := lockit.LoadFromStore(l)
+	f3, err := lockit.LoadFromStore(env, l)
 	if err != nil {
 		t.Fatalf("load 3 (mudou): %v", err)
 	}
@@ -307,7 +309,7 @@ func TestLockitStoreReloadOnExternalChange(t *testing.T) {
 	}
 
 	// De volta ao estado estável: a nova instância passa a ser reutilizada.
-	f4, err := lockit.LoadFromStore(l)
+	f4, err := lockit.LoadFromStore(env, l)
 	if err != nil {
 		t.Fatalf("load 4: %v", err)
 	}
@@ -317,9 +319,9 @@ func TestLockitStoreReloadOnExternalChange(t *testing.T) {
 }
 
 func TestLockitJSONExportShape(t *testing.T) {
-	setupTempData(t)
+	_, env := setupTempData(t)
 
-	c, err := builders.BuildLockitDTO(common.GameVersionFFX, nil, nil)
+	c, err := builders.BuildLockitDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build dto: %v", err)
 	}

@@ -124,8 +124,7 @@ func cmdBuild(args []string) {
 	}
 	// A fonte solta da plataforma (ex.: FFX_Data/.../LocKit) é relativa à
 	// pasta do jogo (USRDIR), que é o diretório do archive informado.
-	common.SetGameFilesRoot(filepath.Dir(*in))
-	common.SetCurrentPlatform(common.PlatformPS3)
+	env := common.NewEnv(common.EnvConfig{Root: filepath.Dir(*in), Platform: common.PlatformPS3, ModsEnabled: false})
 	modsDir := resolveModsDir(*mods, *platform)
 	if modsDir != filepath.Clean(*mods) {
 		fmt.Printf("mods: usando o subtree da plataforma %s\n", modsDir)
@@ -161,7 +160,7 @@ func cmdBuild(args []string) {
 		}
 		idx, ok := a.Lookup(rel)
 		if !ok {
-			loc := common.ResolveSourceLocation(rel)
+			loc := env.ResolveSourceLocation(rel)
 			if loc.Exists && !loc.Psarc {
 				loose = append(loose, rel)
 				loosePath[rel] = p
@@ -260,7 +259,7 @@ func resolveParts(in string, version common.GameVersion) []string {
 // scanMods coleta os arquivos do subtree do jogo (ffx_ps2/ffx_data/ffx-2_data)
 // para substituição, separando os que vivem FORA do archive (soltos) e os
 // ignorados. exports/, translated/, images/ e o resto ficam de fora.
-func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[string][]byte, []string, []string, error) {
+func scanMods(env *common.Env, modsDir, only string, lookup func(string) (string, bool)) (map[string][]byte, []string, []string, error) {
 	replacements := map[string][]byte{}
 	var loose, missing []string
 	err := filepath.WalkDir(modsDir, func(p string, d os.DirEntry, err error) error {
@@ -283,7 +282,7 @@ func scanMods(modsDir, only string, lookup func(string) (string, bool)) (map[str
 		}
 		name, ok := lookup(rel)
 		if !ok {
-			if loc := common.ResolveSourceLocation(rel); loc.Exists && !loc.Psarc {
+			if loc := env.ResolveSourceLocation(rel); loc.Exists && !loc.Psarc {
 				loose = append(loose, rel)
 				return nil
 			}
@@ -329,7 +328,7 @@ func cmdBuildSet(args []string) {
 	if st, serr := os.Stat(*in); serr == nil && !st.IsDir() {
 		gameRoot = filepath.Dir(*in)
 	}
-	common.SetGameFilesRoot(gameRoot)
+	env := common.NewEnv(common.EnvConfig{Root: gameRoot, Platform: common.PlatformPS3, Version: version, ModsEnabled: false})
 
 	parts := resolveParts(*in, version)
 	set, err := psarc.OpenSet(parts)
@@ -342,7 +341,7 @@ func cmdBuildSet(args []string) {
 		fmt.Printf("  ignorada: %s: %v\n", skipped.Path, skipped.Err)
 	}
 
-	replacements, loose, missing, err := scanMods(modsDir, *only, func(rel string) (string, bool) {
+	replacements, loose, missing, err := scanMods(env, modsDir, *only, func(rel string) (string, bool) {
 		a, local, ok := set.Owner(rel)
 		if !ok || local <= 0 {
 			return "", false

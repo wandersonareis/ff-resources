@@ -52,33 +52,33 @@ type TagCatalog struct {
 
 // tagFrequencyPath resolve exports/tag_frequency_<v>_<plat>.json (mesmo
 // diretório dos artefatos de export; plataforma no nome, como nos demais).
-func tagFrequencyPath(version common.GameVersion) string {
+func tagFrequencyPath(env *common.Env, version common.GameVersion) string {
 	name := "tag_frequency_" + version.String()
-	if seg, err := formatters.PlatformSuffix(common.CurrentPlatform().String()); err == nil {
+	if seg, err := formatters.PlatformSuffix(env.Platform().String()); err == nil {
 		name += seg
 	}
-	return filepath.Join(common.ModsExportsDir(), name+".json")
+	return filepath.Join(env.ModsExportsDir(), name+".json")
 }
 
 // tagFrequencyLegacyPaths são os lugares do layout anterior (sem plataforma
 // no nome / subpasta de plataforma), para o ranking antigo continuar lido.
-func tagFrequencyLegacyPaths(version common.GameVersion) []string {
+func tagFrequencyLegacyPaths(env *common.Env, version common.GameVersion) []string {
 	name := common.WithVersionSuffixFor("tag_frequency.json", version)
-	paths := []string{filepath.Join(common.ModsExportsDir(), name)}
-	if seg, err := formatters.PlatformSegment(common.CurrentPlatform().String()); err == nil {
-		paths = append(paths, filepath.Join(common.ModsExportsDir(), seg, name))
+	paths := []string{filepath.Join(env.ModsExportsDir(), name)}
+	if seg, err := formatters.PlatformSegment(env.Platform().String()); err == nil {
+		paths = append(paths, filepath.Join(env.ModsExportsDir(), seg, name))
 	}
 	return paths
 }
 
 // loadTagFrequency lê o ranking de uso. Ausente ou ilegível → mapa vazio
 // (ordem fixa por índice; o ranking é opcional).
-func loadTagFrequency(version common.GameVersion) map[string]int {
+func loadTagFrequency(env *common.Env, version common.GameVersion) map[string]int {
 	counts := map[string]int{}
-	path := tagFrequencyPath(version)
+	path := tagFrequencyPath(env, version)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		for _, legacy := range tagFrequencyLegacyPaths(version) {
+		for _, legacy := range tagFrequencyLegacyPaths(env, version) {
 			if raw, err = os.ReadFile(legacy); err == nil {
 				break
 			}
@@ -88,7 +88,7 @@ func loadTagFrequency(version common.GameVersion) map[string]int {
 		return counts
 	}
 	if err := json.Unmarshal(raw, &counts); err != nil {
-		common.LogError("tag catalog: ranking de frequência inválido em %s: %v", tagFrequencyPath(version), err)
+		common.LogError("tag catalog: ranking de frequência inválido em %s: %v", tagFrequencyPath(env, version), err)
 		return map[string]int{}
 	}
 	return counts
@@ -132,8 +132,8 @@ var mcrUnresolvedHash = regexp.MustCompile(`^\$[0-9a-fA-F]{16}$`)
 // reproduz o formato exato do decoder: {MCR:sXX:lYY:"texto"} com aspas quando
 // há macro e {MCR:sXX:lYY:<Missing>} sem aspas quando não há — assim o
 // round-trip byte-idêntico se mantém e a tag fecha certo no "}".
-func mcrValues(version common.GameVersion) []TagSuggestion {
-	macros := datastore.GetMacros(version)
+func mcrValues(env *common.Env, version common.GameVersion) []TagSuggestion {
+	macros := datastore.StoreFor(env).GetMacros(version)
 	if macros == nil || macros.Count() == 0 {
 		return nil
 	}
@@ -194,14 +194,14 @@ func mcrValues(version common.GameVersion) []TagSuggestion {
 // BuildTagCatalog monta o catálogo de tags nomeadas da versão. Garante a
 // versão pronta (charsets + macrodic) antes de ler; os valores vêm dos mapas
 // estáticos do encoding (PC/BUTTON/ICON) e do macrodic em memória (MCR).
-func BuildTagCatalog(version common.GameVersion) (TagCatalog, error) {
-	if err := ensureVersionReady(version); err != nil {
+func BuildTagCatalog(env *common.Env, version common.GameVersion) (TagCatalog, error) {
+	if err := ensureVersionReady(env, version); err != nil {
 		return TagCatalog{}, fmt.Errorf("tag catalog: %w", err)
 	}
-	freq := loadTagFrequency(version)
+	freq := loadTagFrequency(env, version)
 	entries := []TagCatalogEntry{
 		{Tag: "PC", Prefix: "{PC:", Hint: "Personagem", Values: byteTableValues("PC", ffxencoding.PlayerCharTable(version))},
-		{Tag: "MCR", Prefix: "{MCR:", Hint: "Macro (NPC, nomes, locais — filtre por sXX ou texto)", Values: mcrValues(version)},
+		{Tag: "MCR", Prefix: "{MCR:", Hint: "Macro (NPC, nomes, locais — filtre por sXX ou texto)", Values: mcrValues(env, version)},
 		{Tag: "BUTTON", Prefix: "{BUTTON:", Hint: "Botão", Values: byteTableValues("BUTTON", ffxencoding.ButtonTable())},
 		{Tag: "ICON", Prefix: "{ICON:", Hint: "Ícone", Values: byteTableValues("ICON", ffxencoding.IconTable())},
 	}

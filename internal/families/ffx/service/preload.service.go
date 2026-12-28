@@ -12,44 +12,38 @@
 package services
 
 import (
-	"sync"
-	"sync/atomic"
-
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/logging"
 )
 
-var (
-	preloadMu sync.Mutex
-	// preloadedVersions: versões já aquecidas na árvore ATUAL.
-	preloadedVersions = map[string]bool{}
-	// treeGeneration sobe a cada InvalidateViewCaches: o worker de pré-carga
-	// compara a geração capturada no início para abortar a fila.
-	treeGeneration atomic.Int64
-)
-
-func markPreloaded(version common.GameVersion) (first bool) {
+func markPreloaded(env *common.Env, version common.GameVersion) (first bool) {
+	state := stateFor(env)
 	key := version.String()
-	preloadMu.Lock()
-	defer preloadMu.Unlock()
-	if preloadedVersions[key] {
+	state.preloadMu.Lock()
+	defer state.preloadMu.Unlock()
+	if state.preloadedVersions[key] {
 		return false
 	}
-	preloadedVersions[key] = true
+	state.preloadedVersions[key] = true
 	return true
 }
 
 // PreloadVersions aquece as versões indicadas em uma goroutine worker,
 // sequencialmente. Chamada duplicada ignora as versões já aquecidas.
 func (s *MetadataService) PreloadVersions(versions []common.GameVersion) {
+	env := s.env()
+	if env == nil {
+		return
+	}
 	go func() {
-		gen := treeGeneration.Load()
+		state := stateFor(env)
+		gen := state.treeGeneration.Load()
 		for _, version := range versions {
-			if treeGeneration.Load() != gen {
+			if state.treeGeneration.Load() != gen {
 				loggingService.Info("pré-carga abortada: a árvore de gamefiles mudou no meio")
 				return
 			}
-			if err := s.preloadVersion(version, gen); err != nil {
+			if err := s.preloadVersion(env, version, gen); err != nil {
 				loggingService.Warn("pré-carga %s falhou", version)
 			}
 		}
@@ -60,20 +54,21 @@ func (s *MetadataService) PreloadVersions(versions []common.GameVersion) {
 // kind + a ordem global dos ponteiros dos kinds dedupados (a passagem
 // pesada de normalize — lê os originais dos arquivos traduzidos). gen é a
 // geração da árvore capturada no início da fila: se mudar no meio, aborta.
-func (s *MetadataService) preloadVersion(version common.GameVersion, gen int64) error {
-	if !markPreloaded(version) {
+func (s *MetadataService) preloadVersion(env *common.Env, version common.GameVersion, gen int64) error {
+	if !markPreloaded(env, version) {
 		return nil
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return err
 	}
-	if err := s.ensureEventsLoaded(version); err != nil {
+	if err := s.ensureEventsLoaded(env, version); err != nil {
 		return err
 	}
+	state := stateFor(env)
 	// KindImages fica de fora: não tem store nem coleção para aquecer — é
 	// um walk do disco por ListEntries, e o walk não é memoizado.
 	for _, kind := range []string{KindEvents, KindObjects, KindMacro, KindLockit, KindHelp} {
-		if treeGeneration.Load() != gen {
+		if state.treeGeneration.Load() != gen {
 			// A árvore mudou no meio da fila: os caches aquecidos serviam
 			// à árvore anterior — aborta sem tocar no estado novo.
 			return nil
@@ -84,7 +79,7 @@ func (s *MetadataService) preloadVersion(version common.GameVersion, gen int64) 
 		}
 	}
 	for kind := range dedupViewKinds {
-		if _, err := s.rawViewOf(kind, version); err != nil {
+		if _, err := s.rawViewOf(env, kind, version); err != nil {
 			loggingService.Verbose("pré-carga %s/%s sem view dedupada: %v", kind, version, err)
 		}
 	}

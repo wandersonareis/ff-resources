@@ -24,7 +24,7 @@ func TestFindSourcesVbf(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	srcs := FindSources(common.PlatformSteam, dir)
+	srcs := FindSources(testEnv(common.PlatformSteam), common.PlatformSteam, dir)
 	if len(srcs) != 1 {
 		t.Fatalf("fontes = %d, queria 1 (%+v)", len(srcs), srcs)
 	}
@@ -45,7 +45,7 @@ func TestFindSourcesPsarcParts(t *testing.T) {
 		}
 	}
 
-	srcs := FindSources(common.PlatformPS4, dir)
+	srcs := FindSources(testEnv(common.PlatformPS4), common.PlatformPS4, dir)
 	if len(srcs) != 1 {
 		t.Fatalf("fontes = %d, queria 1 (%+v)", len(srcs), srcs)
 	}
@@ -68,10 +68,10 @@ func TestFindSourcesPorPlataforma(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if srcs := FindSources(common.PlatformSteam, dir); len(srcs) != 0 {
+	if srcs := FindSources(testEnv(common.PlatformSteam), common.PlatformSteam, dir); len(srcs) != 0 {
 		t.Fatalf("Steam não devia achar PSARC: %+v", srcs)
 	}
-	if srcs := FindSources(common.PlatformPS3, dir); len(srcs) != 1 {
+	if srcs := FindSources(testEnv(common.PlatformPS3), common.PlatformPS3, dir); len(srcs) != 1 {
 		t.Fatalf("PS3 devia achar o .psarc único: %+v", srcs)
 	}
 }
@@ -79,7 +79,7 @@ func TestFindSourcesPorPlataforma(t *testing.T) {
 func TestFindSourcesNenhum(t *testing.T) {
 	dir := t.TempDir()
 	for _, p := range []common.Platform{common.PlatformSteam, common.PlatformPS3, common.PlatformPS4} {
-		if srcs := FindSources(p, dir); len(srcs) != 0 {
+		if srcs := FindSources(testEnv(p), p, dir); len(srcs) != 0 {
 			t.Fatalf("%s: fontes = %+v, queria nenhuma", p, srcs)
 		}
 	}
@@ -89,7 +89,7 @@ func TestFindSourcesNenhum(t *testing.T) {
 
 func TestPopulateErroSemFonte(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "out")
-	if _, err := Populate(common.PlatformSteam, dest, Options{Roots: []string{t.TempDir()}}); err == nil {
+	if _, err := Populate(testEnv(common.PlatformSteam), common.PlatformSteam, dest, Options{Roots: []string{t.TempDir()}}); err == nil {
 		t.Fatal("Populate devia falhar sem container")
 	}
 	if _, err := os.Stat(dest); !os.IsNotExist(err) {
@@ -113,7 +113,7 @@ func TestPopulateExtraiArvoreDoVBF(t *testing.T) {
 
 	dest := filepath.Join(t.TempDir(), "steam")
 	var seen []string
-	res, err := Populate(common.PlatformSteam, dest, Options{
+	res, err := Populate(testEnv(common.PlatformSteam), common.PlatformSteam, dest, Options{
 		Roots:  []string{dir},
 		OnFile: func(rel string, _ int64) { seen = append(seen, rel) },
 	})
@@ -160,7 +160,7 @@ func TestPopulateExtraiArvoreDoPsarc(t *testing.T) {
 	}
 
 	dest := filepath.Join(t.TempDir(), "ps4")
-	res, err := Populate(common.PlatformPS4, dest, Options{Roots: []string{dir}})
+	res, err := Populate(testEnv(common.PlatformPS4), common.PlatformPS4, dest, Options{Roots: []string{dir}})
 	if err != nil {
 		t.Fatalf("populate: %v", err)
 	}
@@ -193,7 +193,7 @@ func TestPopulatePrefixFiltra(t *testing.T) {
 	}
 
 	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := Populate(common.PlatformSteam, dest, Options{Roots: []string{dir}, Prefix: "ffx_ps2/ffx/master/new_uspc/help/"})
+	res, err := Populate(testEnv(common.PlatformSteam), common.PlatformSteam, dest, Options{Roots: []string{dir}, Prefix: "ffx_ps2/ffx/master/new_uspc/help/"})
 	if err != nil {
 		t.Fatalf("populate: %v", err)
 	}
@@ -214,14 +214,14 @@ func TestPopulateReextrairPulaIguais(t *testing.T) {
 	}
 	dest := filepath.Join(t.TempDir(), "steam")
 
-	first, err := Populate(common.PlatformSteam, dest, Options{Roots: []string{dir}})
+	first, err := Populate(testEnv(common.PlatformSteam), common.PlatformSteam, dest, Options{Roots: []string{dir}})
 	if err != nil {
 		t.Fatalf("1a extracao: %v", err)
 	}
 	if first.Files != 1 || first.Skipped != 0 {
 		t.Fatalf("1a extracao = %+v", first)
 	}
-	second, err := Populate(common.PlatformSteam, dest, Options{Roots: []string{dir}, SkipExisting: true})
+	second, err := Populate(testEnv(common.PlatformSteam), common.PlatformSteam, dest, Options{Roots: []string{dir}, SkipExisting: true})
 	if err != nil {
 		t.Fatalf("2a extracao: %v", err)
 	}
@@ -237,7 +237,7 @@ func TestPopulateContainerCorrompido(t *testing.T) {
 		t.Fatal(err)
 	}
 	dest := filepath.Join(t.TempDir(), "steam")
-	if _, err := Populate(common.PlatformSteam, dest, Options{Roots: []string{dir}}); err == nil {
+	if _, err := Populate(testEnv(common.PlatformSteam), common.PlatformSteam, dest, Options{Roots: []string{dir}}); err == nil {
 		t.Fatal("Populate devia reportar o container inválido")
 	}
 }

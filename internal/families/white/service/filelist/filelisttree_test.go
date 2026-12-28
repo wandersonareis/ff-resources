@@ -5,6 +5,7 @@ import (
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 )
@@ -122,7 +123,7 @@ func TestMergeChain(t *testing.T) {
 		{Path: "many/two.bin"},
 	}
 	tree := BuildIndexTree(entries)
-	nodes := ListDirNodes(parts.Get("part1"), tree, "", "")
+	nodes := ListDirNodes(config.LoadEnv(), parts.Get("part1"), tree, "", "")
 
 	if len(nodes) != 3 {
 		t.Fatalf("nós: %d, quer 3 (%+v)", len(nodes), nodes)
@@ -138,7 +139,7 @@ func TestMergeChain(t *testing.T) {
 		t.Errorf("nó fundido: got kind=%q isDir=%v, quer dir", merged.Kind, merged.IsDir)
 	}
 	// Os filhos do nó fundido são os do diretório final da cadeia.
-	children := ListDirNodes(parts.Get("part1"), tree, merged.Path, "")
+	children := ListDirNodes(config.LoadEnv(), parts.Get("part1"), tree, merged.Path, "")
 	if len(children) != 1 || children[0].Name != "item.bin" || children[0].IsDir {
 		t.Errorf("filhos do nó fundido: %+v", children)
 	}
@@ -164,7 +165,7 @@ func TestListDirNodesOrder(t *testing.T) {
 		{Path: "beta.bin"},
 		{Path: "Alpha.bin"},
 	}
-	nodes := ListDirNodes(parts.Get("part1"), BuildIndexTree(entries), "", "")
+	nodes := ListDirNodes(config.LoadEnv(), parts.Get("part1"), BuildIndexTree(entries), "", "")
 	got := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		got = append(got, n.Name)
@@ -202,7 +203,7 @@ func TestZoneUnionNodes(t *testing.T) {
 	)
 	disc := PartDiscovery{Indexes: []*core.FilelistIndex{zone, zoneC, scripts}}
 
-	nodes := ZoneNodes(parts.Get("part1"), disc, "z000", "")
+	nodes := ZoneNodes(config.LoadEnv(), parts.Get("part1"), disc, "z000", "")
 	got := make([]string, 0, len(nodes))
 	for _, n := range nodes {
 		got = append(got, n.Name)
@@ -245,7 +246,7 @@ func TestZoneUnionDedupe(t *testing.T) {
 	)
 	disc := PartDiscovery{Indexes: []*core.FilelistIndex{zone, scripts}}
 
-	nodes := ZoneNodes(parts.Get("part1"), disc, "z000", "")
+	nodes := ZoneNodes(config.LoadEnv(), parts.Get("part1"), disc, "z000", "")
 	if len(nodes) != 1 {
 		t.Fatalf("nós: %d, quer 1 (%+v)", len(nodes), nodes)
 	}
@@ -270,7 +271,7 @@ func TestOneFilelistOnePlatform(t *testing.T) {
 	idx := &core.FilelistIndex{Path: "filelistu.win32.bin", Level: 0}
 
 	// A listagem não carrega plataforma por entrada: a do índice é a única.
-	nodes := ListDirNodes(parts.Get("part1"), BuildIndexTree(entries), "mot/pc/sk_c001_lt", "")
+	nodes := ListDirNodes(config.LoadEnv(), parts.Get("part1"), BuildIndexTree(entries), "mot/pc/sk_c001_lt", "")
 	if len(nodes) != 2 {
 		t.Fatalf("nós: %d, quer 2 (%+v)", len(nodes), nodes)
 	}
@@ -282,5 +283,5 @@ func TestOneFilelistOnePlatform(t *testing.T) {
 
 	// A inconsistência (entrada de outra plataforma) é avisada, mas a
 	// plataforma do índice é mantida.
-	CheckSource(idx, common.SourceOf(name), entries)
+	CheckSource(config.LoadEnv(), idx, common.SourceOf(name), entries)
 }

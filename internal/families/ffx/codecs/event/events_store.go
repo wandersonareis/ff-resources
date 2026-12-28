@@ -8,25 +8,31 @@ import (
 
 var _ datastore.IEventObject = (*EventFile)(nil)
 
-// storeGeneration sobe a cada LIMPEZA do store (ClearEvents/ClearAllEvents).
-// O serviço usa para saber que o "carregado" que ele memorizou não vale mais
-// - sem isso, um store limpo por troca de árvore/teste continuaria sendo
-// tratado como completo.
-var storeGeneration atomic.Uint64
+type storeGenerationState struct {
+	gen atomic.Uint64
+}
 
-// StoreGeneration devolve a geração atual do store de events.
-func StoreGeneration() uint64 { return storeGeneration.Load() }
+func storeGenerationFor(env *common.Env) *storeGenerationState {
+	return common.StoreFor(env, "ffx.event.storeGeneration", func() *storeGenerationState {
+		return &storeGenerationState{}
+	})
+}
 
-// SetEvent registra um evento diretamente no datastore (fonte única da verdade)
-func SetEvent(gameVersion common.GameVersion, eventID string, eventFile *EventFile) {
+// StoreGeneration devolve a geração atual do store de events do contexto.
+func StoreGeneration(env *common.Env) uint64 {
+	return storeGenerationFor(env).gen.Load()
+}
+
+// SetEvent registra um evento diretamente no datastore do contexto.
+func SetEvent(env *common.Env, gameVersion common.GameVersion, eventID string, eventFile *EventFile) {
 	if eventFile != nil {
-		datastore.SetEvent(resolveEventVersion(eventFile, gameVersion), eventID, eventFile)
+		datastore.StoreFor(env).SetEvent(resolveEventVersion(eventFile, gameVersion), eventID, eventFile)
 	}
 }
 
-// GetEvent recupera um evento do datastore e converte de volta para *EventFile
-func GetEvent(gameVersion common.GameVersion, eventID string) *EventFile {
-	eventObj := datastore.GetEvent(gameVersion, eventID)
+// GetEvent recupera um evento do datastore do contexto.
+func GetEvent(env *common.Env, gameVersion common.GameVersion, eventID string) *EventFile {
+	eventObj := datastore.StoreFor(env).GetEvent(gameVersion, eventID)
 	if eventObj != nil {
 		if eventFile, ok := eventObj.(*EventFile); ok {
 			return eventFile
@@ -35,29 +41,25 @@ func GetEvent(gameVersion common.GameVersion, eventID string) *EventFile {
 	return nil
 }
 
-// ClearEvents limpa todos os eventos do datastore para a versão indicada.
-// Os carimbos de frescura da versão vão junto: o vigia só vigia eventos no
-// store — carimbos órfãos recarregariam por cima do store numa árvore nova
-// com o mesmo id de evento.
-func ClearEvents(gameVersion common.GameVersion) {
-	datastore.Instance.ClearEvents(gameVersion)
-	ClearEventStamps(gameVersion)
-	storeGeneration.Add(1)
+// ClearEvents limpa todos os eventos do datastore do contexto para a versão.
+func ClearEvents(env *common.Env, gameVersion common.GameVersion) {
+	datastore.StoreFor(env).ClearEvents(gameVersion)
+	ClearEventStamps(env, gameVersion)
+	storeGenerationFor(env).gen.Add(1)
 }
 
-// ClearAllEvents limpa os eventos de todas as versões (carimbos junto).
-func ClearAllEvents() {
-	datastore.Instance.ClearAllEvents()
-	ClearAllEventStamps()
-	storeGeneration.Add(1)
+// ClearAllEvents limpa os eventos de todas as versões no contexto.
+func ClearAllEvents(env *common.Env) {
+	datastore.StoreFor(env).ClearAllEvents()
+	ClearAllEventStamps(env)
+	storeGenerationFor(env).gen.Add(1)
 }
 
-// GetAllEventIDs recupera todos os IDs dos eventos registrados no datastore para a versão indicada
-func GetAllEventIDs(gameVersion common.GameVersion) []string {
-	return datastore.Instance.GetAllEventIDs(gameVersion)
+// GetAllEventIDs recupera todos os IDs dos eventos registrados no contexto.
+func GetAllEventIDs(env *common.Env, gameVersion common.GameVersion) []string {
+	return datastore.StoreFor(env).GetAllEventIDs(gameVersion)
 }
 
-// resolveEventVersion usa a versão do EventFile quando disponível, senão o fallback.
 func resolveEventVersion(eventFile *EventFile, fallback common.GameVersion) common.GameVersion {
 	if eventFile != nil && eventFile.Version.String() != "" {
 		return eventFile.Version

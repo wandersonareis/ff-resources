@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/textlint"
@@ -22,12 +23,12 @@ func TestLintTextRowFF13PairSuppressesSourceIssues(t *testing.T) {
 		Source: "{TEXT_ITALIC}origem",
 		Target: "{TEXT_ITALIC}traducao",
 	}
-	if got := LintTextRowFF13("part1", nil, "unit", "a.po", row, opts); len(got) != 0 {
+	if got := LintTextRowFF13(config.LoadEnv(), "part1", nil, "unit", "a.po", row, opts); len(got) != 0 {
 		t.Fatalf("source com o mesmo problema deveria suprimir o target: %+v", got)
 	}
 
 	row = dto.TextRow{Index: 0, Name: "id1", Source: "origem", Target: "{TEXT_ITALIC}traducao"}
-	got := LintTextRowFF13("part1", nil, "unit", "a.po", row, opts)
+	got := LintTextRowFF13(config.LoadEnv(), "part1", nil, "unit", "a.po", row, opts)
 	if len(got) != 1 || !got[0].Blocking {
 		t.Fatalf("target-only deveria bloquear: %+v", got)
 	}
@@ -36,7 +37,7 @@ func TestLintTextRowFF13PairSuppressesSourceIssues(t *testing.T) {
 // TestLintTextRowFF13RawNewlineBlocking: quebra crua é bloqueante.
 func TestLintTextRowFF13RawNewlineBlocking(t *testing.T) {
 	row := dto.TextRow{Index: 0, Name: "id1", Source: "abc", Target: "a\rb"}
-	got := LintTextRowFF13("part1", nil, "unit", "a.po", row, ff13TestLintOpts())
+	got := LintTextRowFF13(config.LoadEnv(), "part1", nil, "unit", "a.po", row, ff13TestLintOpts())
 	if len(got) != 1 || !got[0].Blocking || !strings.Contains(got[0].Reason, "quebra de linha crua") {
 		t.Fatalf("raw newline deveria bloquear: %+v", got)
 	}
@@ -50,12 +51,12 @@ func TestLintTextRowFF13RawNewlineBlocking(t *testing.T) {
 // é bloqueante.
 func TestLintTextRowFF13NLMismatchBlocking(t *testing.T) {
 	single := dto.TextRow{Index: 0, Name: "id1", Source: "a{NL:40:72}b", Target: "ab"}
-	if got := LintTextRowFF13("part1", nil, "unit", "a.po", single, ff13TestLintOpts()); len(got) != 0 {
+	if got := LintTextRowFF13(config.LoadEnv(), "part1", nil, "unit", "a.po", single, ff13TestLintOpts()); len(got) != 0 {
 		t.Fatalf("run de 1 não deveria ser comparado: %+v", got)
 	}
 
 	padding := dto.TextRow{Index: 0, Name: "id1", Source: "a{NL:40:72}{NL:40:72}b", Target: "ab"}
-	got := LintTextRowFF13("part1", nil, "unit", "a.po", padding, ff13TestLintOpts())
+	got := LintTextRowFF13(config.LoadEnv(), "part1", nil, "unit", "a.po", padding, ff13TestLintOpts())
 	if len(got) != 1 || !got[0].Blocking || !strings.Contains(got[0].Reason, "padding de quebra diferente") {
 		t.Fatalf("nl-mismatch de padding deveria bloquear: %+v", got)
 	}
@@ -87,7 +88,7 @@ func TestMatchTextRowsLintPolicy(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
-				return LintTextRowFF13("part1", tc.unit, "unit", "a.po", row, opts)
+				return LintTextRowFF13(config.LoadEnv(), "part1", tc.unit, "unit", "a.po", row, opts)
 			}
 			m := matchTextRows("unit",
 				[]dto.TextRow{{Index: 0, Name: "id1", Source: "origem", Target: tc.target}},
@@ -122,7 +123,7 @@ func TestForeignTagBytesSourceSuppression(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			row := dto.TextRow{Index: 0, Name: "id1", Source: tc.source, Target: tc.target}
-			got := LintTextRowFF13("part1", us, "unit", "a.po", row, ff13TestLintOpts())
+			got := LintTextRowFF13(config.LoadEnv(), "part1", us, "unit", "a.po", row, ff13TestLintOpts())
 			foreign := 0
 			for _, issue := range got {
 				if !strings.Contains(issue.Reason, "não existe no destino") {
@@ -149,7 +150,7 @@ func TestLintTextRowFF13ForeignTagBytes(t *testing.T) {
 	jp := &core.TextUnit{PrimaryLang: "jp"}
 
 	icon := dto.TextRow{Index: 0, Name: "id1", Source: "texto", Target: "{ICON:F0:4C:Boomerang}x"}
-	got := LintTextRowFF13("part1", us, "unit", "a.po", icon, opts)
+	got := LintTextRowFF13(config.LoadEnv(), "part1", us, "unit", "a.po", icon, opts)
 	if len(got) != 1 || !got[0].Blocking {
 		t.Fatalf("ICON F0:4C no part1 deveria bloquear: %+v", got)
 	}
@@ -158,25 +159,25 @@ func TestLintTextRowFF13ForeignTagBytes(t *testing.T) {
 	}
 	// No FF132 o par existe: nenhum foreign-tag-bytes.
 	iconIn2 := dto.TextRow{Index: 0, Name: "id1", Source: "{ICON:F0:4C:Boomerang}", Target: "{ICON:F0:4C:Boomerang}x"}
-	if got := LintTextRowFF13("part2", us, "unit", "a.po", iconIn2, opts); len(got) != 0 {
+	if got := LintTextRowFF13(config.LoadEnv(), "part2", us, "unit", "a.po", iconIn2, opts); len(got) != 0 {
 		t.Fatalf("ICON F0:4C no part2 (FF132) não deveria bloquear: %+v", got)
 	}
 
 	raw := dto.TextRow{Index: 0, Name: "id1", Source: "texto", Target: "{RAW:81:40}x"}
-	if got := LintTextRowFF13("part1", us, "unit", "a.po", raw, opts); len(got) != 1 || !got[0].Blocking {
+	if got := LintTextRowFF13(config.LoadEnv(), "part1", us, "unit", "a.po", raw, opts); len(got) != 1 || !got[0].Blocking {
 		t.Fatalf("RAW 81:40 só no target us deveria bloquear: %+v", got)
 	}
 	rawJP := dto.TextRow{Index: 0, Name: "id1", Source: "{RAW:81:40}", Target: "{RAW:81:40}x"}
-	if got := LintTextRowFF13("part1", jp, "unit", "a.po", rawJP, opts); len(got) != 0 {
+	if got := LintTextRowFF13(config.LoadEnv(), "part1", jp, "unit", "a.po", rawJP, opts); len(got) != 0 {
 		t.Fatalf("RAW 81:40 em jp deveria ser aceito: %+v", got)
 	}
 	named := dto.TextRow{Index: 0, Name: "id1", Source: "texto", Target: "{TEXT_U3000}x"}
-	if got := LintTextRowFF13("part1", us, "unit", "a.po", named, opts); len(got) != 1 || !got[0].Blocking {
+	if got := LintTextRowFF13(config.LoadEnv(), "part1", us, "unit", "a.po", named, opts); len(got) != 1 || !got[0].Blocking {
 		t.Fatalf("TEXT_U3000 só no target us deveria bloquear: %+v", got)
 	}
 
 	ok := dto.TextRow{Index: 0, Name: "id1", Source: "{CLR:F9:40:White}x{END}{ESC}", Target: "{CLR:F9:40:White}x{END}{ESC}"}
-	if got := LintTextRowFF13("part1", us, "unit", "a.po", ok, opts); len(got) != 0 {
+	if got := LintTextRowFF13(config.LoadEnv(), "part1", us, "unit", "a.po", ok, opts); len(got) != 0 {
 		t.Fatalf("cor branca do us não deveria bloquear: %+v", got)
 	}
 }

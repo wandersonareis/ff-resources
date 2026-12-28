@@ -121,14 +121,14 @@ func (f *HelpBinaryFile) Save() error {
 	if f.Name == "" {
 		return fmt.Errorf("helpfile: arquivo sem nome (use ReadHelpFile)")
 	}
-	target := HelpModsPathForVersion(f.Version, f.Charset(), f.Name)
+	target := HelpModsPathForVersion(f.env, f.Version, f.Charset(), f.Name)
 
 	data, err := f.Rebuild()
 	if err != nil {
 		return err
 	}
 
-	if err := common.WriteBytesToFile(target, data); err != nil {
+	if err := f.env.WriteBytesToFile(target, data); err != nil {
 		return fmt.Errorf("helpfile: falha ao gravar %s: %w", target, err)
 	}
 	// Gravação bem-sucedida: os segmentos voltam a "limpos" (RawBytes já

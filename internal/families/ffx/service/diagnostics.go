@@ -82,7 +82,7 @@ func (d divergeDiag) empty() bool {
 
 // logDivergence emite o aviso de divergência: console curto colorido,
 // arquivo com índices e contagens, e PUSH para a barra de status do frontend.
-func logDivergence(d divergeDiag) {
+func logDivergence(bridge IStatusBarService, d divergeDiag) {
 	if d.empty() {
 		return
 	}
@@ -102,7 +102,7 @@ func logDivergence(d divergeDiag) {
 
 	// Barra de status: o desalinhamento chega à UI (rotação + alert com os
 	// detalhes). Sem ponte instalada (testes): só os logs de sempre.
-	if bridge := statusBarService(); bridge != nil {
+	if bridge != nil {
 		bridge.PushWarning(StatusBarWarning{
 			ID:       d.ref.key(),
 			Kind:     d.ref.kind,
@@ -159,10 +159,10 @@ type treePresence struct {
 //
 // É DIAGNÓSTICO, não view: stat direto das duas árvores (o events usa o
 // store como presença de view; para o inventário o stat é quem conta).
-func (s *MetadataService) diagPresenceResolve(kind string, version common.GameVersion, keys []string) []treePresence {
+func (s *MetadataService) diagPresenceResolve(env *common.Env, kind string, version common.GameVersion, keys []string) []treePresence {
 	out := make([]treePresence, len(keys))
 	parallelFor(len(keys), func(i int) {
-		out[i] = diagFilePresence(kind, keys[i], version)
+		out[i] = diagFilePresence(env, kind, keys[i], version)
 	})
 	return out
 }
@@ -170,18 +170,18 @@ func (s *MetadataService) diagPresenceResolve(kind string, version common.GameVe
 // diagFilePresence faz o stat direto do binário nas duas árvores.
 // Nota: macro compartilha um único binário entre os chunks — a presença
 // repete por chunk, e o sumário reflete a unidade de tradução do kind.
-func diagFilePresence(kind, id string, version common.GameVersion) treePresence {
+func diagFilePresence(env *common.Env, kind, id string, version common.GameVersion) treePresence {
 	rel, ok := originalRelPath(kind, id, version)
 	if !ok {
 		return treePresence{}
 	}
-	inData := accessorExists(rel, common.SourceData)
-	inMods := accessorExists(rel, common.SourceMods)
+	inData := accessorExists(env, rel, common.SourceData)
+	inMods := accessorExists(env, rel, common.SourceMods)
 	return treePresence{inData: inData, inMods: inMods}
 }
 
-func accessorExists(rel string, src common.FileSource) bool {
-	acc, err := common.NewFileAccessorFrom(rel, src)
+func accessorExists(env *common.Env, rel string, src common.FileSource) bool {
+	acc, err := env.NewFileAccessorFrom(rel, src)
 	return err == nil && acc.Exists
 }
 
@@ -259,9 +259,9 @@ func (t *treeDiag) emit() {
 // quanto falta), WARN por arquivo só em mods/ (ausente em data/ —
 // investigação). extraMods soma arquivos só em mods/ que não são keys da
 // coleção (ex.: sobras de eventos na árvore mods/ — invisíveis na árvore).
-func (s *MetadataService) emitTreeDiag(kind string, version common.GameVersion, keys []string, extraModsRel []string) {
+func (s *MetadataService) emitTreeDiag(env *common.Env, kind string, version common.GameVersion, keys []string, extraModsRel []string) {
 	diag := newTreeDiag(kind, version)
-	presence := s.diagPresenceResolve(kind, version, keys)
+	presence := s.diagPresenceResolve(env, kind, version, keys)
 	for i, k := range keys {
 		rel, _ := originalRelPath(kind, k, version)
 		diag.add(presence[i], k, rel)
@@ -283,11 +283,11 @@ func (s *MetadataService) emitTreeDiag(kind string, version common.GameVersion, 
 // Só event/obj_ps3: a árvore mods/ do ffx2 também tem obj_psv (PS Vita), com
 // os MESMOS ids - varrer tudo dobrava a contagem (1060 arquivos, 530 entradas)
 // e denunciava arquivos que não são entradas de evento.
-func modsOnlyFilesForEvents(version common.GameVersion) []string {
+func modsOnlyFilesForEvents(env *common.Env, version common.GameVersion) []string {
 	lroot := common.GetLocalizationRootForVersion(version, common.DefaultLocalization)
-	modsRoot := filepath.Join(common.ModsDirFor(), lroot, "event", "obj_ps3")
+	modsRoot := filepath.Join(env.ModsDirFor(), lroot, "event", "obj_ps3")
 
-	dataIDs, err := event.DiscoverEventIDsFromData(version)
+	dataIDs, err := event.DiscoverEventIDsFromData(env, version)
 	if err != nil {
 		common.LogWarning("descoberta de events em data/ para o inventário falhou: %v", err)
 		return nil
@@ -312,7 +312,7 @@ func modsOnlyFilesForEvents(version common.GameVersion) []string {
 		if dataSet[strings.ToLower(id)] {
 			return nil
 		}
-		rel, rerr := filepath.Rel(filepath.Join(common.ModsDirFor(), lroot), path)
+		rel, rerr := filepath.Rel(filepath.Join(env.ModsDirFor(), lroot), path)
 		if rerr != nil {
 			rel = path
 		}

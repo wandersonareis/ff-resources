@@ -61,6 +61,7 @@ func (r *Record) encode(lang string, version common.GameVersion) ([]byte, error)
 // LockitFile é o conjunto lógico de registros de uma versão, agregando todos
 // os idiomas disponíveis em rows alinhadas por posição física.
 type LockitFile struct {
+	env        *common.Env
 	layout     Layout
 	terminated bool
 	langs      []string
@@ -102,14 +103,14 @@ func (f *LockitFile) IndexesByKind() (game, utf8 []int) {
 
 // Load lê os arquivos de todos os idiomas disponíveis do layout e monta o
 // conjunto lógico de registros. Idiomas ausentes são simplesmente ignorados.
-func Load(l Layout) (*LockitFile, error) {
-	return LoadFrom(l, common.SourcePreferred)
+func Load(env *common.Env, l Layout) (*LockitFile, error) {
+	return LoadFrom(env, l, common.SourcePreferred)
 }
 
 // LoadFrom é Load lendo os binários da árvore indicada. SourceData entrega o
 // lockit pristine de data/ (coluna Original); o resultado NÃO é registrado
 // no DataStore.
-func LoadFrom(l Layout, src common.FileSource, selectedLangs ...string) (*LockitFile, error) {
+func LoadFrom(env *common.Env, l Layout, src common.FileSource, selectedLangs ...string) (*LockitFile, error) {
 	if len(l.Languages) == 0 {
 		l.Languages = common.SupportedLanguageCodes()
 	}
@@ -124,7 +125,7 @@ func LoadFrom(l Layout, src common.FileSource, selectedLangs ...string) (*Lockit
 	terminated := true
 
 	for _, lang := range languages {
-		data, err := readFile(l.RelPath(lang), src)
+		data, err := readFile(env, l.RelPath(lang), src)
 		if err != nil {
 			if os.IsNotExist(err) {
 				continue
@@ -155,12 +156,12 @@ func LoadFrom(l Layout, src common.FileSource, selectedLangs ...string) (*Lockit
 		}
 		for _, lang := range langs {
 			rec.raw[lang] = rawByLang[lang][i]
-			rec.text[lang] = decodeRecord(rawByLang[lang][i], kinds[i], lang, l.Version)
+			rec.text[lang] = decodeRecord(env, rawByLang[lang][i], kinds[i], lang, l.Version)
 		}
 		records[i] = rec
 	}
 
-	return &LockitFile{layout: l, terminated: terminated, langs: langs, records: records}, nil
+	return &LockitFile{env: env, layout: l, terminated: terminated, langs: langs, records: records}, nil
 }
 
 // LoadFromBytes monta o LockitFile a partir dos bytes de UM arquivo físico
@@ -168,7 +169,7 @@ func LoadFrom(l Layout, src common.FileSource, selectedLangs ...string) (*Lockit
 // arquivo→arquivo), sem árvore do jogo. lang é o idioma do arquivo
 // (decide charset de decode/encode); a ausência dos outros idiomas é
 // esperada: rows só carregam o texto desse idioma.
-func LoadFromBytes(l Layout, lang string, data []byte) (*LockitFile, error) {
+func LoadFromBytes(env *common.Env, l Layout, lang string, data []byte) (*LockitFile, error) {
 	if len(l.Languages) == 0 {
 		l.Languages = common.SupportedLanguageCodes()
 	}
@@ -193,11 +194,11 @@ func LoadFromBytes(l Layout, lang string, data []byte) (*LockitFile, error) {
 			raw:  make(map[string][]byte, 1),
 		}
 		rec.raw[lang] = rawByLang[lang][i]
-		rec.text[lang] = decodeRecord(rawByLang[lang][i], kinds[i], lang, l.Version)
+		rec.text[lang] = decodeRecord(env, rawByLang[lang][i], kinds[i], lang, l.Version)
 		records[i] = rec
 	}
 
-	return &LockitFile{layout: l, terminated: terminated, langs: []string{lang}, records: records}, nil
+	return &LockitFile{env: env, layout: l, terminated: terminated, langs: []string{lang}, records: records}, nil
 }
 
 // Bytes codifica o arquivo de cada idioma carregado (lang -> bytes), sem gravar.
@@ -235,7 +236,7 @@ func (f *LockitFile) SaveLanguages(langs ...string) error {
 		if !f.HasLanguage(lang) {
 			continue
 		}
-		if err := writeFile(f.layout.RelPath(lang), byLang[lang]); err != nil {
+		if err := writeFile(f.env, f.layout.RelPath(lang), byLang[lang]); err != nil {
 			return fmt.Errorf("lockit %s: gravar %s: %w", f.layout.Stem, lang, err)
 		}
 	}
@@ -243,9 +244,9 @@ func (f *LockitFile) SaveLanguages(langs ...string) error {
 }
 
 // decodeRecord decodifica um registro bruto conforme a codificação.
-func decodeRecord(raw []byte, kind Kind, lang string, version common.GameVersion) string {
+func decodeRecord(env *common.Env, raw []byte, kind Kind, lang string, version common.GameVersion) string {
 	if kind == KindGame {
-		return converter.BytesToString(raw, lang, version)
+		return converter.BytesToString(env, raw, lang, version)
 	}
 	return string(raw)
 }
@@ -260,8 +261,8 @@ func encodeRecord(text string, kind Kind, lang string, version common.GameVersio
 
 // readFile lê um arquivo relativo ao GameFilesRoot na árvore indicada.
 // Retorna os.ErrNotExist quando o idioma não existe.
-func readFile(rel string, src common.FileSource) ([]byte, error) {
-	accessor, err := common.NewFileAccessorFrom(filepath.FromSlash(rel), src)
+func readFile(env *common.Env, rel string, src common.FileSource) ([]byte, error) {
+	accessor, err := env.NewFileAccessorFrom(filepath.FromSlash(rel), src)
 	if err != nil {
 		return nil, err
 	}
@@ -278,13 +279,13 @@ func readFile(rel string, src common.FileSource) ([]byte, error) {
 // toggle EnableMods — igual aos demais formatos (events/macro/objects/help).
 // O destino usa o nome/caixa REAIS da fonte (PS3 solto LocKit × entrada do
 // PSARC no PS4); sem fonte, a gravação é recusada em vez de criar fantasma.
-func writeFile(rel string, data []byte) error {
-	full, ok := common.ModsPathForSource(rel)
+func writeFile(env *common.Env, rel string, data []byte) error {
+	full, ok := env.ModsPathForSource(rel)
 	if !ok {
 		return fmt.Errorf("lockit: fonte ausente para %s (nada gravado)", rel)
 	}
 	if err := common.EnsurePathExists(full); err != nil {
 		return err
 	}
-	return common.WriteBytesToFile(full, data)
+	return env.WriteBytesToFile(full, data)
 }

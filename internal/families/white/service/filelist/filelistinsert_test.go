@@ -40,8 +40,8 @@ func testZtrBlob(t *testing.T, ids []string, texts []string) []byte {
 func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 	t.Helper()
 	gameRoot, modsRoot = servicetest.SetupInsertEnv(t)
-	InvalidateAfterFilelistWrite("part1")
-	t.Cleanup(func() { InvalidateAfterFilelistWrite("part1") })
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
+	t.Cleanup(func() { InvalidateAfterFilelistWrite(config.LoadEnv(), "part1") })
 	return gameRoot, modsRoot
 }
 
@@ -88,7 +88,7 @@ func TestInsertBlobRepointsAndRestores(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	outs, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -185,7 +185,7 @@ func TestInsertBlobDuplicatedPath(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	outs, err := (&FilelistService{}).InsertBlobs("part1", []InsertItem{{
 		RelPath: "txtres/dup_us.ztr",
@@ -230,7 +230,7 @@ func TestInsertBlobNotIndexed(t *testing.T) {
 	if err := os.WriteFile(binPath, make([]byte, 2048), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	out, err := (&FilelistService{}).InsertBlobs("part1", []InsertItem{{
 		RelPath: "txtres/nao_existe_us.ztr",
@@ -270,9 +270,9 @@ func TestFilelistImageReadIsSourceAware(t *testing.T) {
 	if err := os.WriteFile(dataCopy, []byte("data"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
-	f, err := ResolveImageFile("part1", core.ImageRef{
+	f, err := ResolveImageFile(config.LoadEnv(), "part1", core.ImageRef{
 		Source:   "filelist",
 		Root:     filelistPath,
 		Path:     "gui/test.win32.imgb",
@@ -329,7 +329,7 @@ func TestInsertEmbeddedChain(t *testing.T) {
 	if err := os.WriteFile(zoneBinPath, zoneBin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	outs, err := (&FilelistService{}).InsertBlobs("part1", []InsertItem{{
 		RelPath: "zone/z000/txtres/zone_us.ztr",
@@ -360,8 +360,8 @@ func TestInsertEmbeddedChain(t *testing.T) {
 	}
 
 	// Redescobre a cadeia: o índice embutido aponta para os bytes novos.
-	InvalidateAfterFilelistWrite("part1")
-	disc := DiscoverPart(parts.Get("part1"))
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
+	disc := DiscoverPart(config.LoadEnv(), parts.Get("part1"))
 	var child *core.FilelistIndex
 	for _, ix := range disc.Indexes {
 		if ix.Virtual == "zone/filelist_z000u.win32.bin" {
@@ -393,8 +393,8 @@ func TestInsertEmbeddedChain(t *testing.T) {
 			t.Fatalf("%s após restore = %d, esperado 4096", filepath.Base(p), st.Size())
 		}
 	}
-	InvalidateAfterFilelistWrite("part1")
-	disc = DiscoverPart(parts.Get("part1"))
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
+	disc = DiscoverPart(config.LoadEnv(), parts.Get("part1"))
 	for _, ix := range disc.Indexes {
 		if ix.Virtual == "zone/filelist_z000u.win32.bin" {
 			child = ix
@@ -426,7 +426,7 @@ func TestInsertBlobsDedupIdentical(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	item := InsertItem{RelPath: "txtres/test_us.ztr", Data: []byte("novo")}
@@ -464,7 +464,7 @@ func TestBaselineUsesBackupAfterInsert(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	dataDir, err := config.PartRoot("data", "part1")
+	dataDir, err := config.LoadEnv().PartRoot("data", "part1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,7 +474,7 @@ func TestBaselineUsesBackupAfterInsert(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dataDir, "txtres", "test_us.ztr"), []byte("data"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -483,14 +483,14 @@ func TestBaselineUsesBackupAfterInsert(t *testing.T) {
 		t.Fatalf("InsertBlobs: %v", err)
 	}
 
-	source, got, err := ResolveBaseline("part1", "txtres/test_us.ztr", core.BaselineCompress)
+	source, got, err := ResolveBaseline(config.LoadEnv(), "part1", "txtres/test_us.ztr", core.BaselineCompress)
 	if err != nil {
 		t.Fatalf("ResolveBaseline: %v", err)
 	}
 	if source != dto.ValidationSourceFilelist || !bytes.Equal(got, []byte("orig")) {
 		t.Fatalf("baseline source=%s bytes=%q, esperado filelist/orig", source, got)
 	}
-	if conflict := CheckFilelistConflict("part1", []string{"txtres/test_us.ztr"}); conflict.Changed {
+	if conflict := CheckFilelistConflict(config.LoadEnv(), "part1", []string{"txtres/test_us.ztr"}); conflict.Changed {
 		t.Fatalf("insert do próprio app não pode virar conflito: %+v", conflict)
 	}
 }
@@ -508,7 +508,7 @@ func TestInsertBlobsConflictRebaseAndAbort(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -521,7 +521,7 @@ func TestInsertBlobsConflictRebaseAndAbort(t *testing.T) {
 	if err := os.WriteFile(filelistPath, external, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
 		RelPath: "txtres/test_us.ztr", Data: []byte("mais"),
@@ -536,7 +536,7 @@ func TestInsertBlobsConflictRebaseAndAbort(t *testing.T) {
 	}}, dto.FilelistConflictRebase); err != nil {
 		t.Fatalf("insert com rebase: %v", err)
 	}
-	if conflict := CheckFilelistConflict("part1", []string{"txtres/test_us.ztr"}); conflict.Changed {
+	if conflict := CheckFilelistConflict(config.LoadEnv(), "part1", []string{"txtres/test_us.ztr"}); conflict.Changed {
 		t.Fatalf("após rebase não deveria haver conflito: %+v", conflict)
 	}
 }
@@ -554,7 +554,7 @@ func TestRestoreRefusesExternalFilelist(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -566,7 +566,7 @@ func TestRestoreRefusesExternalFilelist(t *testing.T) {
 	if err := os.WriteFile(filelistPath, external, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	res, err := svc.RestoreFilelistInserts("part1")
 	if err != nil {
@@ -599,7 +599,7 @@ func TestInsertBlobsDedupAcrossPathsUsesLedger(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -662,7 +662,7 @@ func TestRestorePatchesPreservesExternalMod(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -693,7 +693,7 @@ func TestRestorePatchesPreservesExternalMod(t *testing.T) {
 	if err := os.WriteFile(filelistPath, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	res, err := svc.RestoreFilelistInserts("part1")
 	if err != nil {
@@ -740,7 +740,7 @@ func TestRestorePatchesSkipsLaterSameLineMod(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -757,7 +757,7 @@ func TestRestorePatchesSkipsLaterSameLineMod(t *testing.T) {
 		testEntry("txtres/a_us.ztr", 3, 3)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	res, err := svc.RestoreFilelistInserts("part1")
 	if err != nil {
@@ -799,7 +799,7 @@ func TestPartialRestoreRetryKeepsExternalMod(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{
@@ -831,7 +831,7 @@ func TestPartialRestoreRetryKeepsExternalMod(t *testing.T) {
 	if err := os.WriteFile(filelistPath, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	// Primeiro restore: b volta ao original; a é preservado e fica pendente.
 	if _, err := svc.RestoreFilelistInserts("part1"); err != nil {
@@ -887,7 +887,7 @@ func TestOriginalLineFromBackupPreservesPriorMod(t *testing.T) {
 		testEntry("txtres/b_us.ztr", 1, 4)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -918,7 +918,7 @@ func TestOriginalLineFromBackupPreservesPriorMod(t *testing.T) {
 	if err := os.WriteFile(filelistPath, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	if _, err := svc.RestoreFilelistInserts("part1"); err != nil {
 		t.Fatalf("RestoreFilelistInserts: %v", err)
@@ -953,7 +953,7 @@ func TestReinsertKeepsOriginalLine(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -1011,7 +1011,7 @@ func TestLoadInsertManifestMigratesJSONToGob(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, path, err := LoadInsertManifest("part1")
+	got, path, err := LoadInsertManifest(config.LoadEnv(), "part1")
 	if err != nil {
 		t.Fatalf("LoadInsertManifest: %v", err)
 	}
@@ -1048,7 +1048,7 @@ func TestCheckFilelistConflictDetectsExternalTarget(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	svc := &FilelistService{}
 	if _, err := svc.InsertBlobs("part1", []InsertItem{{
@@ -1062,9 +1062,9 @@ func TestCheckFilelistConflictDetectsExternalTarget(t *testing.T) {
 		testEntry("txtres/test_us.ztr", 8, 4)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
-	conflict := CheckFilelistConflict("part1", []string{"txtres/test_us.ztr", "outro/arquivo.bin"})
+	conflict := CheckFilelistConflict(config.LoadEnv(), "part1", []string{"txtres/test_us.ztr", "outro/arquivo.bin"})
 	if !conflict.Changed || len(conflict.Targets) != 1 || conflict.Targets[0].RelPath != "txtres/test_us.ztr" {
 		t.Fatalf("conflito = %+v, esperado só o alvo alterado", conflict)
 	}

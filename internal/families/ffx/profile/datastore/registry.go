@@ -46,24 +46,10 @@ func newGlobalDataStore() *GlobalDataStore {
 	}
 }
 
-var Instance = newGlobalDataStore()
-
-var (
-	KeyItems      components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	Commands      components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	Items         components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	ArmsTxt       components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	BattleTxt     components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	BattleEndTxt  components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	BuildTxt      components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	ConfigTxt     components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	ItemCommands  components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	MenuTxt       components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	MMainTxt      components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	NameTxt       components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	PlayerRoomTxt components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-	SaveTxt       components.IList[IGlobalLocalizedTextObject] = components.NewEmptyList[IGlobalLocalizedTextObject]()
-)
+// StoreFor devolve o datastore ligado ao Env (criado uma vez por contexto).
+func StoreFor(env *common.Env) *GlobalDataStore {
+	return common.StoreFor(env, "ffx.datastore", newGlobalDataStore)
+}
 
 // normalizeGameVersion normaliza a versão para o bucket da ÁRVORE do jogo:
 // eternalcalm divide a árvore (charset, macros, events, objects) com o ffx,
@@ -360,72 +346,16 @@ func (ds *GlobalDataStore) ClearAllObjects() {
 	return ds.lists[name]
 } */
 
-// ============= FUNÇÕES GLOBAIS PARA BACKWARD COMPATIBILITY =============
-
-/* func GetKeyItem(idx int) IGlobalLocalizedTextObject {
-	return Instance.GetKeyItem(idx)
-} */
-
-/* func GetKeyItems() components.IList[IGlobalLocalizedTextObject] {
-	return Instance.KeyItems
-} */
-
-/* func SetKeyItem(idx int, item IGlobalLocalizedTextObject) {
-	Instance.SetKeyItem(idx, item)
-} */
-
-func GetMacro(gameVersion common.GameVersion, idx int) (IGlobalLocalizedMacroStringObject, bool) {
-	return Instance.GetMacro(gameVersion, idx)
-}
-
-func GetMacros(gameVersion common.GameVersion) MacroObjects {
-	Instance.mu.RLock()
-	defer Instance.mu.RUnlock()
-
-	return Instance.macrosFor(gameVersion)
-}
-
-func SetMacro(gameVersion common.GameVersion, idx int, macro IGlobalLocalizedMacroStringObject) {
-	Instance.SetMacro(gameVersion, idx, macro)
-}
-
-func TryAddMacro(gameVersion common.GameVersion, idx int, macro IGlobalLocalizedMacroStringObject) bool {
-	return Instance.TryAddMacro(gameVersion, idx, macro)
-}
-
-func HasMacros(gameVersion common.GameVersion) bool {
-	return Instance.IsEmpty(gameVersion)
-}
-
-func GetEvent(gameVersion common.GameVersion, id string) IEventObject {
-	return Instance.GetEvent(gameVersion, id)
-}
-
-func SetEvent(gameVersion common.GameVersion, id string, event IEventObject) {
-	Instance.SetEvent(gameVersion, id, event)
-}
-
-// ============= BULK OPERATIONS =============
-
-/* func SetKeyItems(items components.IList[IGlobalLocalizedTextObject]) {
-	Instance.mu.Lock()
-	defer Instance.mu.Unlock()
-
-	Instance.KeyItems.Clear()
-	Instance.KeyItems = items
-} */
-
-func SetMacros(gameVersion common.GameVersion, macros MacroObjects) {
-	Instance.mu.Lock()
-	defer Instance.mu.Unlock()
-
-	target := Instance.macrosFor(gameVersion)
+// SetMacros substitui todos os macros da versão no store.
+func (ds *GlobalDataStore) SetMacros(gameVersion common.GameVersion, macros MacroObjects) {
+	ds.mu.Lock()
+	defer ds.mu.Unlock()
+	target := ds.macrosFor(gameVersion)
 	target.Clear()
 	if macros == nil {
 		return
 	}
 	macros.ForEach(func(idx int, macro IGlobalLocalizedMacroStringObject) {
-		//for idx, macro := range macros {
 		if macro != nil {
 			target.Add(idx, macro)
 		}

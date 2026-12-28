@@ -28,27 +28,21 @@ import (
 	"ffresources/internal/families/ffx/codecs/objectsfile"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/shared/dto"
 )
 
 // seedVbfEditRoot copia os fixtures FFX para um root temporário (o mesmo
 // seed de help_kind_test.go — a árvore inteira vem junto) e limpa a sessão
 // de .vbf antes/depois de cada teste. Devolve o root temporário.
-func seedVbfEditRoot(t *testing.T) string {
+func seedVbfEditRoot(t *testing.T) (string, *common.Env) {
 	t.Helper()
-	// O store de objects resolve o game dir do config na PRIMEIRA chamada de
-	// NewInteractionService e aponta GameFilesRoot para lá. Aqueço antes de
-	// fixar o root temporário, senão o seed seria sobrescrito no meio do
-	// apply (o load de objects acontece durante o teste).
-	_ = interactions.NewInteractionService()
-	seedFFXHelpRoot(t)
+	env := seedFFXHelpRoot(t)
 	if err := ffxencoding.PrepareVersionCharsets(common.GameVersionFFX); err != nil {
 		t.Skipf("charsets: %v", err)
 	}
-	vbfSessionResetAll()
-	t.Cleanup(vbfSessionResetAll)
-	return common.GameFilesRoot
+	vbfSessionResetAll(env)
+	t.Cleanup(func() { vbfSessionResetAll(env) })
+	return env.Root(), env
 }
 
 // snapshotOutsideMods mapeia rel path → sha256 de TODOS os arquivos do root
@@ -140,10 +134,10 @@ func rowTextPorChave(t *testing.T, e dto.FileEntry, rowKey string) string {
 // TestVbfSessionHelpSalvaSomenteEmMods: painel aberto na sessão → escopo só
 // com ele → apply → mods/ com o texto novo, resto da árvore byte a byte.
 func TestVbfSessionHelpSalvaSomenteEmMods(t *testing.T) {
-	root := seedVbfEditRoot(t)
+	root, env := seedVbfEditRoot(t)
 	antes := snapshotOutsideMods(t, root)
 
-	panel := helpfile.ReadHelpPanelFrom(common.GameVersionFFX, "now_help", common.SourceData)
+	panel := helpfile.ReadHelpPanelFrom(env, common.GameVersionFFX, "now_help", common.SourceData)
 	if panel == nil {
 		t.Fatal("painel now_help não decodificou de data/")
 	}
@@ -151,11 +145,11 @@ func TestVbfSessionHelpSalvaSomenteEmMods(t *testing.T) {
 	if !ok || len(entry.Rows) == 0 {
 		t.Fatalf("DTO do painel não montou (ok=%v rows=%d)", ok, len(entry.Rows))
 	}
-	vbfSessionUpsertEstado("fake.vbf",
+	vbfSessionUpsertEstado(env, "fake.vbf",
 		vbfTarget{Kind: KindHelp, ID: "now_help", Version: common.GameVersionFFX},
 		entry, &vbfEstado{painel: panel})
 
-	scope, ok := vbfSessionHelpScope("fake.vbf")
+	scope, ok := vbfSessionHelpScope(env, "fake.vbf")
 	if !ok {
 		t.Fatal("escopo de help não montou")
 	}
@@ -173,7 +167,7 @@ func TestVbfSessionHelpSalvaSomenteEmMods(t *testing.T) {
 
 	requireNadaForaDeModsMudou(t, root, antes)
 
-	readBack := helpfile.ReadHelpPanelFrom(common.GameVersionFFX, "now_help", common.SourceMods)
+	readBack := helpfile.ReadHelpPanelFrom(env, common.GameVersionFFX, "now_help", common.SourceMods)
 	if readBack == nil {
 		t.Fatal("painel não releve de mods/")
 	}
@@ -189,7 +183,7 @@ func TestVbfSessionHelpSalvaSomenteEmMods(t *testing.T) {
 // TestVbfSessionLockitSalvaSomenteEmMods: arquivo de lockit aberto na
 // sessão → apply → lockit só em mods/, data/ intacto.
 func TestVbfSessionLockitSalvaSomenteEmMods(t *testing.T) {
-	root := seedVbfEditRoot(t)
+	root, env := seedVbfEditRoot(t)
 	antes := snapshotOutsideMods(t, root)
 
 	layouts := lockit.LayoutsForVersion(common.GameVersionFFX)
@@ -201,7 +195,7 @@ func TestVbfSessionLockitSalvaSomenteEmMods(t *testing.T) {
 		l lockit.Layout
 	)
 	for _, cand := range layouts {
-		loaded, err := lockit.LoadFrom(cand, common.SourceData)
+		loaded, err := lockit.LoadFrom(env, cand, common.SourceData)
 		if err != nil || loaded == nil {
 			continue
 		}
@@ -220,11 +214,11 @@ func TestVbfSessionLockitSalvaSomenteEmMods(t *testing.T) {
 	if !ok || len(entry.Rows) == 0 {
 		t.Fatalf("lockit %s sem rows (ok=%v rows=%d)", id, ok, len(entry.Rows))
 	}
-	vbfSessionUpsertEstado("fake.vbf",
+	vbfSessionUpsertEstado(env, "fake.vbf",
 		vbfTarget{Kind: KindLockit, ID: id, Version: common.GameVersionFFX},
 		entry, &vbfEstado{lockitFile: f})
 
-	scope, ok := vbfSessionLockitScope("fake.vbf")
+	scope, ok := vbfSessionLockitScope(env, "fake.vbf")
 	if !ok {
 		t.Fatal("escopo de lockit não montou")
 	}
@@ -238,7 +232,7 @@ func TestVbfSessionLockitSalvaSomenteEmMods(t *testing.T) {
 
 	requireNadaForaDeModsMudou(t, root, antes)
 
-	rb, err := lockit.LoadFrom(l, common.SourceMods)
+	rb, err := lockit.LoadFrom(env, l, common.SourceMods)
 	if err != nil {
 		t.Fatalf("releitura do lockit em mods/: %v", err)
 	}
@@ -255,7 +249,7 @@ func TestVbfSessionLockitSalvaSomenteEmMods(t *testing.T) {
 // apply lê mods-first e grava em mods/ (o original de data/ nunca é
 // tocado); sem estado de sessão para objects.
 func TestVbfSessionObjectsSalvaSomenteEmMods(t *testing.T) {
-	root := seedVbfEditRoot(t)
+	root, env := seedVbfEditRoot(t)
 	antes := snapshotOutsideMods(t, root)
 
 	const id = "command"
@@ -270,7 +264,7 @@ func TestVbfSessionObjectsSalvaSomenteEmMods(t *testing.T) {
 	if !ok {
 		t.Fatal("schema chunkmap não registrado")
 	}
-	c, err := loader(common.GameVersionFFX, layout.PatternPath())
+	c, err := loader(env, common.GameVersionFFX, layout.PatternPath())
 	if err != nil {
 		t.Fatalf("DTO objects: %v", err)
 	}
@@ -282,7 +276,7 @@ func TestVbfSessionObjectsSalvaSomenteEmMods(t *testing.T) {
 	const novo = "Texto de objects editado pelo .vbf"
 	payload := editPayload(id, entry, novo)
 	rowKey := dto.RowKey(payload[id].Rows[0])
-	if err := applyObjectsCollection(common.GameVersionFFX, payload); err != nil {
+	if err := applyObjectsCollection(env, common.GameVersionFFX, payload); err != nil {
 		t.Fatalf("apply objects: %v", err)
 	}
 
@@ -294,7 +288,7 @@ func TestVbfSessionObjectsSalvaSomenteEmMods(t *testing.T) {
 	if !ok {
 		t.Fatal("schema chunkmap source loader não registrado")
 	}
-	rb, err := loadFrom(common.GameVersionFFX, layout.PatternPath(), common.SourceMods)
+	rb, err := loadFrom(env, common.GameVersionFFX, layout.PatternPath(), common.SourceMods)
 	if err != nil {
 		t.Fatalf("DTO da releitura: %v", err)
 	}
@@ -307,10 +301,10 @@ func TestVbfSessionObjectsSalvaSomenteEmMods(t *testing.T) {
 // INTEIRO (o artefato é um por localização) — os chunks não abertos não
 // podem sumir no rebuild, e o que sai vai só para mods/.
 func TestVbfSessionMacroSalvaSomenteEmMods(t *testing.T) {
-	root := seedVbfEditRoot(t)
+	root, env := seedVbfEditRoot(t)
 	antes := snapshotOutsideMods(t, root)
 
-	full, err := builders.BuildMacroDTOFromSource(common.GameVersionFFX, common.SourceData, nil)
+	full, err := builders.BuildMacroDTOFromSource(env, common.GameVersionFFX, common.SourceData, nil)
 	if err != nil {
 		t.Fatalf("dicionário macro de data/: %v", err)
 	}
@@ -330,11 +324,11 @@ func TestVbfSessionMacroSalvaSomenteEmMods(t *testing.T) {
 		t.Fatal("nenhum chunk de macro tem rows")
 	}
 	entry := full[chunk]
-	vbfSessionUpsertEstado("fake.vbf",
+	vbfSessionUpsertEstado(env, "fake.vbf",
 		vbfTarget{Kind: KindMacro, ID: chunk, Version: common.GameVersionFFX},
 		entry, &vbfEstado{macro: full})
 
-	sessFull, ok := vbfSessionMacro("fake.vbf")
+	sessFull, ok := vbfSessionMacro(env, "fake.vbf")
 	if !ok {
 		t.Fatal("dicionário da sessão não montou")
 	}
@@ -345,13 +339,13 @@ func TestVbfSessionMacroSalvaSomenteEmMods(t *testing.T) {
 	const novo = "Frase de macro editada pelo .vbf"
 	payload := editPayload(chunk, entry, novo)
 	rowKey := dto.RowKey(payload[chunk].Rows[0])
-	if err := applyMacroCollection(common.GameVersionFFX, sessFull, payload, sessFull); err != nil {
+	if err := applyMacroCollection(env, common.GameVersionFFX, sessFull, payload, sessFull); err != nil {
 		t.Fatalf("apply macro: %v", err)
 	}
 
 	requireNadaForaDeModsMudou(t, root, antes)
 
-	rb, err := builders.BuildMacroDTOFromSource(common.GameVersionFFX, common.SourceMods, nil)
+	rb, err := builders.BuildMacroDTOFromSource(env, common.GameVersionFFX, common.SourceMods, nil)
 	if err != nil {
 		t.Fatalf("releitura do dicionário em mods/: %v", err)
 	}
@@ -369,7 +363,7 @@ func TestVbfSessionMacroSalvaSomenteEmMods(t *testing.T) {
 // válido — e o container (o arquivo inteiro, bytes e mtime) fica intacto.
 // Pela ponta, o guard de escrita reforça: nenhum escritor aceita alvo .vbf.
 func TestApplyVbfTextCollectionNaoTocaNoContainer(t *testing.T) {
-	root := seedVbfEditRoot(t)
+	root, env := seedVbfEditRoot(t)
 	vbfPath := filepath.Join(root, "FFX_Data.vbf")
 	if err := os.WriteFile(vbfPath, []byte("conteudo-de-container-invalido"), 0o644); err != nil {
 		t.Fatalf("criar container: %v", err)
@@ -380,7 +374,7 @@ func TestApplyVbfTextCollectionNaoTocaNoContainer(t *testing.T) {
 	}
 	antes := snapshotOutsideMods(t, root)
 
-	svc := &MetadataService{}
+	svc := NewMetadataServiceForEnv(env, nil)
 	if err := svc.ApplyVbfTextCollection(vbfPath, KindHelp, common.GameVersionFFX,
 		dto.Collection{"now_help": dto.FileEntry{}}); err == nil {
 		t.Fatal("apply contra container inválido deveria ser recusado")
@@ -396,7 +390,7 @@ func TestApplyVbfTextCollectionNaoTocaNoContainer(t *testing.T) {
 	}
 
 	// Pela ponta: nenhum escritor aceita alvo .vbf (guard central).
-	if err := common.WriteBytesToFile(vbfPath, []byte("x")); !errors.Is(err, common.ErrVbfImmutable) {
+	if err := env.WriteBytesToFile(vbfPath, []byte("x")); !errors.Is(err, common.ErrVbfImmutable) {
 		t.Fatalf("WriteBytesToFile deveria recusar .vbf, obtido: %v", err)
 	}
 }
@@ -406,12 +400,13 @@ func TestApplyVbfTextCollectionNaoTocaNoContainer(t *testing.T) {
 // store de data/ nem contra o container. Objects é exceção: chunkmap puro,
 // mods-first, sem estado de sessão.
 func TestApplyVbfCollectionInSessionSemSessaoErro(t *testing.T) {
-	vbfSessionResetAll()
-	t.Cleanup(vbfSessionResetAll)
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, true)
+	vbfSessionResetAll(env)
+	t.Cleanup(func() { vbfSessionResetAll(env) })
 	for _, kind := range []string{
 		KindEvents, KindBattleText, KindHelp, KindMacro, KindLockit,
 	} {
-		if err := applyVbfCollectionInSession("fake.vbf", kind, common.GameVersionFFX, dto.Collection{}); err == nil {
+		if err := applyVbfCollectionInSession(env, "fake.vbf", kind, common.GameVersionFFX, dto.Collection{}); err == nil {
 			t.Errorf("kind %s: esperava erro sem estado na sessão", kind)
 		}
 	}

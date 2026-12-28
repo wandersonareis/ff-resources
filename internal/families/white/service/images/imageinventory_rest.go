@@ -1,14 +1,13 @@
 package images
 
 import (
-	"path/filepath"
-	"strings"
-
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/shared/dataoverlay"
+	"path/filepath"
+	"strings"
 )
 
 func LowerRel(p string) string {
@@ -27,15 +26,15 @@ func LowerRel(p string) string {
 // houver data referente a ele" — com a sigla no ref (Variant) para a leitura
 // mods resolver o diretório certo. Arquivo fora de qualquer índice fica como
 // nó NEUTRO único (legado). A indicação humana (Inglês/Japonês) é do frontend.
-func ImageDataEntries(part string, all map[string]bool) []core.DataEntry {
-	return ImageDataEntriesWithMembership(part, all, filelist.AudioMembershipFor(part))
+func ImageDataEntries(env *common.Env, part string, all map[string]bool) []core.DataEntry {
+	return ImageDataEntriesWithMembership(env, part, all, filelist.AudioMembershipFor(env, part))
 }
 
 // ImageDataEntriesWithMembership é ImageDataEntries com o membership de áudio
 // INJETADO (rel → siglas que o indexam). A fachada usa a descoberta real
 // (filelist.AudioMembershipFor); os testes usam uma membership sintética para
 // fixar a emissão por áudio sem precisar de instalação.
-func ImageDataEntriesWithMembership(part string, all map[string]bool, membership map[string][]string) []core.DataEntry {
+func ImageDataEntriesWithMembership(env *common.Env, part string, all map[string]bool, membership map[string][]string) []core.DataEntry {
 	p := parts.Get(part)
 	hasPair := func(pair string) bool {
 		return all[LowerRel(pair)]
@@ -51,11 +50,11 @@ func ImageDataEntriesWithMembership(part string, all map[string]bool, membership
 	// modded: rel (ou o par) tem bytes em mods/ para a variante — a mesma
 	// precedência da leitura (ResolveModsRel: [variante, neutro]).
 	modded := func(rel, pair, variant string) bool {
-		if _, ok := filelist.ResolveModsRel(part, rel, variant); ok {
+		if _, ok := filelist.ResolveModsRel(env, part, rel, variant); ok {
 			return true
 		}
 		if pair != "" {
-			if _, ok := filelist.ResolveModsRel(part, pair, variant); ok {
+			if _, ok := filelist.ResolveModsRel(env, part, pair, variant); ok {
 				return true
 			}
 		}
@@ -63,8 +62,8 @@ func ImageDataEntriesWithMembership(part string, all map[string]bool, membership
 	}
 
 	out := make([]core.DataEntry, 0, 64)
-	overlay := dataoverlay.New(config.DataReadRoots(part)...)
-	sourceLang := config.DefaultLanguage()
+	overlay := dataoverlay.New(env.DataReadRoots(part)...)
+	sourceLang := env.DefaultLanguage()
 	for rel := range all {
 		rel = LowerRel(rel)
 		// O filtro de /data vale só para arquivos que DECLARAM idioma no nome.

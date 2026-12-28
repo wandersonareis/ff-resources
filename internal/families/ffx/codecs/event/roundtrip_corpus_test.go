@@ -90,21 +90,21 @@ func TestCodecRoundTripCorpusDisponivel(t *testing.T) {
 
 		// Internals como o app: charsets embutidos + macros da própria
 		// árvore (rows com {MCR} só re-codificam com a store carregada).
-		prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-		common.GameFilesRoot, common.DisableMods = binRoot, true
-		t.Cleanup(func() {
-			common.GameFilesRoot, common.DisableMods = prevRoot, prevMods
+		env := common.NewEnv(common.EnvConfig{
+			Root:     binRoot,
+			Platform: common.PlatformSteam,
+			Version:  arvore.version,
 		})
 		if err := ffxencoding.PrepareVersionCharsets(arvore.version); err != nil {
 			t.Fatalf("%s: charsets: %v", arvore.dir, err)
 		}
-		if err := reader.PrepareVersion(arvore.version); err != nil {
+		if err := reader.PrepareVersion(env, arvore.version); err != nil {
 			t.Fatalf("%s: internals (macros): %v", arvore.dir, err)
 		}
 
 		for _, arq := range arquivos {
 			t.Run(arq.label, func(t *testing.T) {
-				roundTripCorpusArquivo(t, arq)
+				roundTripCorpusArquivo(t, env, arq)
 			})
 			testados++
 		}
@@ -154,12 +154,12 @@ func coletarCorpus(t *testing.T, binRoot string, version common.GameVersion) []c
 	return out
 }
 
-func roundTripCorpusArquivo(t *testing.T, arq corpusArquivo) {
+func roundTripCorpusArquivo(t *testing.T, env *common.Env, arq corpusArquivo) {
 	raw, err := os.ReadFile(arq.path)
 	if err != nil {
 		t.Fatalf("ler: %v", err)
 	}
-	rows, err := event.FromFieldStringData(raw, arq.charset, arq.version)
+	rows, err := event.FromFieldStringData(env, raw, arq.charset, arq.version)
 	if err != nil {
 		t.Skipf("fora do codec events: %v", err)
 	}
@@ -208,11 +208,11 @@ func roundTripCorpusArquivo(t *testing.T, arq corpusArquivo) {
 	for _, f := range rows {
 		locals = append(locals, event.NewLocalizedFieldStringObjectWithContent(arq.loc, f))
 	}
-	enc, err := event.EncodeLocalizedStrings(locals, arq.loc, arq.version)
+	enc, err := event.EncodeLocalizedStrings(env, locals, arq.loc, arq.version)
 	if err != nil {
 		t.Fatalf("encode: %v", err)
 	}
-	rows2, err := event.FromFieldStringData(enc, arq.charset, arq.version)
+	rows2, err := event.FromFieldStringData(env, enc, arq.charset, arq.version)
 	if err != nil {
 		t.Fatalf("releitura do regravado: %v", err)
 	}
@@ -235,7 +235,7 @@ func roundTripCorpusArquivo(t *testing.T, arq corpusArquivo) {
 	for _, f := range rows2 {
 		locals2 = append(locals2, event.NewLocalizedFieldStringObjectWithContent(arq.loc, f))
 	}
-	enc2, err := event.EncodeLocalizedStrings(locals2, arq.loc, arq.version)
+	enc2, err := event.EncodeLocalizedStrings(env, locals2, arq.loc, arq.version)
 	if err != nil {
 		t.Fatalf("re-encode: %v", err)
 	}

@@ -48,6 +48,8 @@ var (
 
 var details = map[string]bool{"luca0100": true, "nagi0000": true, "credits": true}
 
+var currentEnv *common.Env
+
 // data[platform][id][lang] = textos (nil = arquivo do idioma ausente)
 var data = map[string]map[string]map[string][]string{}
 
@@ -72,12 +74,9 @@ func setup(root string, p common.Platform, isNSW bool) {
 		return
 	}
 	root = common.EffectiveRoot(root, p)
-	common.SetGameFilesRoot(root)
-	common.SetCurrentPlatform(p)
-	common.SetCurrentGameVersion(version)
-	common.SetModsRoot(os.TempDir())
-	common.SetModsEnabled(false)
-	common.ReopenPsarcForRoot(root, version)
+	currentEnv = common.NewEnv(common.EnvConfig{
+		Root: root, Platform: p, Version: version, ModsEnabled: false, ModsRoot: os.TempDir(),
+	}).ReopenPSARC()
 }
 
 func closeNSW() {
@@ -112,12 +111,12 @@ func discoverIDs() []string {
 				addFromPath(e.Path)
 			}
 		}
-	} else if set := common.ActivePsarc(); set != nil {
+	} else if set := currentEnv.ActivePsarc(); set != nil {
 		for _, name := range set.FilesUnder(usEventsDir()) {
 			addFromPath(name)
 		}
 	} else {
-		root := filepath.Join(common.GameFilesRoot, filepath.FromSlash(usEventsDir()))
+		root := filepath.Join(currentEnv.Root(), filepath.FromSlash(usEventsDir()))
 		entries, err := os.ReadDir(root)
 		if err != nil {
 			panic(err)
@@ -168,12 +167,12 @@ func readLang(id, lang string) []string {
 		if raw == nil {
 			return nil
 		}
-		fields, err = event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(lang), version)
+		fields, err = event.FromFieldStringData(currentEnv, raw, ffxencoding.GetCharsetForLanguage(lang), version)
 		if err != nil {
 			return nil
 		}
 	} else {
-		fields = event.ReadStringFileFrom(full, lang, version, common.SourceData)
+		fields = event.ReadStringFileFrom(currentEnv, full, lang, version, common.SourceData)
 	}
 	if fields == nil {
 		return nil
@@ -370,7 +369,7 @@ func main() {
 			for _, name := range helpfile.HelpEntryNames() {
 				parts := []string{}
 				for _, lang := range langs {
-					f, err := helpfile.ReadHelpFileFrom(version, lang, name, common.SourceData)
+					f, err := helpfile.ReadHelpFileFrom(currentEnv, version, lang, name, common.SourceData)
 					if err == nil && f != nil {
 						parts = append(parts, fmt.Sprintf("%s=%d", lang, len(f.Segments)))
 					}
@@ -385,7 +384,7 @@ func main() {
 				if per[id] == nil {
 					continue
 				}
-				strs, lerr := event.ReadLocalizedEventStringsFrom(id, version, common.SourceData)
+				strs, lerr := event.ReadLocalizedEventStringsFrom(currentEnv, id, version, common.SourceData)
 				if lerr != nil {
 					fmt.Printf(" LOADER %s erro: %v\n", id, lerr)
 					continue
@@ -397,7 +396,9 @@ func main() {
 			closeNSW()
 		}
 	}
-	common.ClosePsarcArchive()
+	if currentEnv != nil {
+		currentEnv.Close()
+	}
 
 	// comparações cruzadas de plataformas
 	names := presentPlat

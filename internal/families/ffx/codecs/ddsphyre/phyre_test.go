@@ -188,8 +188,13 @@ func TestDDSToPNG(t *testing.T) {
 }
 
 func TestScanFindsTextures(t *testing.T) {
+	root := fixtures.Root()
+	if root == "" {
+		t.Skip("fixtures do FFX indisponíveis")
+	}
 	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
-		ids, _, fallback, err := Scan(version)
+		env := ddsTestEnvFor(root, version, true)
+		ids, _, fallback, err := Scan(env, version)
 		if err != nil {
 			t.Fatalf("Scan(%s): %v", version, err)
 		}
@@ -204,21 +209,28 @@ func TestScanFindsTextures(t *testing.T) {
 			if !strings.HasPrefix(id, "gamedata/ps3data/") {
 				t.Fatalf("id fora do esperado: %s", id)
 			}
-			if _, err := os.Stat(RelPath(version, id)); err != nil && !fallback {
-				t.Errorf("RelPath não existe: %s", RelPath(version, id))
+			if _, err := os.Stat(filepath.Join(root, RelPath(version, id))); err != nil && !fallback {
+				t.Errorf("RelPath não existe: %s", filepath.Join(root, RelPath(version, id)))
 			}
 		}
 	}
 }
 
 func TestResolveOrders(t *testing.T) {
-	ids, _, _, err := Scan(common.GameVersionFFX)
+	root := fixtures.Root()
+	if root == "" {
+		t.Skip("fixtures do FFX indisponíveis")
+	}
+	cfg := ddsTestEnvFor(root, common.GameVersionFFX, true).Config()
+	cfg.ModsRoot = t.TempDir()
+	env := common.NewEnv(cfg)
+	ids, _, _, err := Scan(env, common.GameVersionFFX)
 	if err != nil || len(ids) == 0 {
 		t.Skipf("sem texturas para o teste (%v)", err)
 	}
 	id := ids[0]
 
-	r, err := Resolve(common.GameVersionFFX, id)
+	r, err := Resolve(env, common.GameVersionFFX, id)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -236,13 +248,11 @@ func TestResolveOrders(t *testing.T) {
 // withTempTree aponta GameFilesRoot para um diretório temporário com o
 // sample copiado em ffx_data/gamedata/ps3data/teste.dds.phyre e devolve o
 // id da textura. O root original é restaurado no fim do teste.
-func withTempTree(t *testing.T) (root, id string, raw []byte) {
+func withTempTree(t *testing.T) (env *common.Env, root, id string, raw []byte) {
 	t.Helper()
 	_, sample := samplePhyre(t)
 	root = tempdir.TempDir(t)
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() { common.GameFilesRoot = prev })
+	env = ddsTestEnv(root, true)
 
 	id = "gamedata/ps3data/teste"
 	dest := filepath.Join(root, "ffx_data", filepath.FromSlash(id)+Suffix)
@@ -252,14 +262,14 @@ func withTempTree(t *testing.T) (root, id string, raw []byte) {
 	if err := os.WriteFile(dest, sample, 0o644); err != nil {
 		t.Fatalf("copiando sample: %v", err)
 	}
-	return root, id, sample
+	return env, root, id, sample
 }
 
 func TestExtractResolveImportFlow(t *testing.T) {
-	root, id, raw := withTempTree(t)
+	env, root, id, raw := withTempTree(t)
 
 	// 1. nada extraído → fonte phyre (decode em memória, sem gravar).
-	r, err := Resolve(common.GameVersionFFX, id)
+	r, err := Resolve(env, common.GameVersionFFX, id)
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
@@ -268,7 +278,7 @@ func TestExtractResolveImportFlow(t *testing.T) {
 	}
 
 	// 2. extrair grava .dds e .png em mods/images.
-	paths, err := Extract(common.GameVersionFFX, id)
+	paths, err := Extract(env, common.GameVersionFFX, id)
 	if err != nil {
 		t.Fatalf("Extract: %v", err)
 	}
@@ -285,7 +295,7 @@ func TestExtractResolveImportFlow(t *testing.T) {
 	}
 
 	// 3. com artefatos em disco a prioridade vira .dds.
-	r, err = Resolve(common.GameVersionFFX, id)
+	r, err = Resolve(env, common.GameVersionFFX, id)
 	if err != nil {
 		t.Fatalf("Resolve após extract: %v", err)
 	}
@@ -298,10 +308,10 @@ func TestExtractResolveImportFlow(t *testing.T) {
 	// ter outro alinhamento/ordenamento) — o que importa é a equivalência
 	// semântica: mesmos metadados e mesmo payload de textura.
 	// E o reimport grava apenas em mods/.
-	if err := Import(common.GameVersionFFX, id, paths[0]); err != nil {
+	if err := Import(env, common.GameVersionFFX, id, paths[0]); err != nil {
 		t.Fatalf("Import: %v", err)
 	}
-	modsRel := filepath.Join(common.ModsDirFor(), RelPath(common.GameVersionFFX, id))
+	modsRel := filepath.Join(env.ModsDirFor(), RelPath(common.GameVersionFFX, id))
 	packed, err := os.ReadFile(modsRel)
 	if err != nil {
 		t.Fatalf("lendo mods: %v", err)
@@ -335,9 +345,9 @@ func TestExtractResolveImportFlow(t *testing.T) {
 }
 
 func TestSaveDDSAndPNG(t *testing.T) {
-	_, id, _ := withTempTree(t)
+	env, _, id, _ := withTempTree(t)
 	dest := filepath.Join(tempdir.TempDir(t), "saida.dds")
-	if err := Save(common.GameVersionFFX, id, "dds", dest); err != nil {
+	if err := Save(env, common.GameVersionFFX, id, "dds", dest); err != nil {
 		t.Fatalf("Save dds: %v", err)
 	}
 	b, err := os.ReadFile(dest)
@@ -347,7 +357,7 @@ func TestSaveDDSAndPNG(t *testing.T) {
 	if _, err := parseDDSHeader(b); err != nil {
 		t.Errorf("dds salvo inválido: %v", err)
 	}
-	if err := Save(common.GameVersionFFX, id, "gif", dest); err == nil {
+	if err := Save(env, common.GameVersionFFX, id, "gif", dest); err == nil {
 		t.Error("formato inválido deveria dar erro")
 	}
 }

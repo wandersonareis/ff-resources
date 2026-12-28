@@ -3,9 +3,9 @@ package macrodic
 import (
 	"bytes"
 	"encoding/binary"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/components"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	"fmt"
 	"path/filepath"
@@ -35,6 +35,7 @@ const MacroDictionaryPatternPath = "menu/macrodic.dcp"
 // necessário para PublishStrings no datastore; ExportToJson, ImportFromJson e
 // SaveToBinary operam em arquivos, como no ObjectBinaryFile.
 type MacroDictionaryBinaryFile struct {
+	Env          *common.Env
 	Bytes        []byte
 	ChunkOffsets []uint32
 	Localization string
@@ -44,8 +45,9 @@ type MacroDictionaryBinaryFile struct {
 
 // NewMacroDictionaryBinaryFile creates an empty file handle for the given
 // localization; call LoadFromBinary to populate it from disk.
-func NewMacroDictionaryBinaryFile(localization string, version common.GameVersion) *MacroDictionaryBinaryFile {
+func NewMacroDictionaryBinaryFile(env *common.Env, localization string, version common.GameVersion) *MacroDictionaryBinaryFile {
 	return &MacroDictionaryBinaryFile{
+		Env:          env,
 		Localization: localization,
 		Version:      version,
 		patternPath:  MacroDictionaryPatternPath,
@@ -54,12 +56,13 @@ func NewMacroDictionaryBinaryFile(localization string, version common.GameVersio
 
 // NewMacroDictionaryBinaryFileFromBytes creates a container from raw bytes,
 // parsing the chunk offset table via mapBytes.
-func NewMacroDictionaryBinaryFileFromBytes(data []byte, localization string, version common.GameVersion) (*MacroDictionaryBinaryFile, error) {
+func NewMacroDictionaryBinaryFileFromBytes(env *common.Env, data []byte, localization string, version common.GameVersion) (*MacroDictionaryBinaryFile, error) {
 	if len(data) < macroDictionaryHeaderLength {
 		return nil, fmt.Errorf("insufficient data to create MacroDictionaryBinaryFile: have %d bytes, need at least %d", len(data), macroDictionaryHeaderLength)
 	}
 
 	c := &MacroDictionaryBinaryFile{
+		Env:          env,
 		Bytes:        data,
 		Localization: localization,
 		Version:      version,
@@ -75,7 +78,7 @@ func NewMacroDictionaryBinaryFileFromBytes(data []byte, localization string, ver
 // chunk offset table, loading everything PublishStrings needs.
 func (c *MacroDictionaryBinaryFile) LoadFromBinary() error {
 	path := filepath.Join(common.GetLocalizationRootForVersion(c.Version, c.Localization), c.patternPath)
-	accessor, err := common.NewFileAccessor(path)
+	accessor, err := c.Env.NewFileAccessor(path)
 	if err != nil {
 		return err
 	}
@@ -86,7 +89,7 @@ func (c *MacroDictionaryBinaryFile) LoadFromBinary() error {
 	if len(data) == 0 {
 		return fmt.Errorf("missing macro dictionary file: %s", path)
 	}
-	parsed, err := NewMacroDictionaryBinaryFileFromBytes(data, c.Localization, c.Version)
+	parsed, err := NewMacroDictionaryBinaryFileFromBytes(c.Env, data, c.Localization, c.Version)
 	if err != nil {
 		return err
 	}
@@ -179,7 +182,7 @@ func (c *MacroDictionaryBinaryFile) Files() ([]*MacroDictionaryTextFile, error) 
 		if !ok {
 			continue
 		}
-		f, err := NewMacroDictionaryTextFile(c.Bytes[bounds.from:bounds.to], charset, c.Version)
+		f, err := NewMacroDictionaryTextFile(c.Env, c.Bytes[bounds.from:bounds.to], charset, c.Version)
 		if err != nil {
 			return nil, fmt.Errorf("mapping chunk %d: %w", i, err)
 		}
@@ -206,7 +209,7 @@ func (c *MacroDictionaryBinaryFile) FileAt(chunkIndex int) (*MacroDictionaryText
 	if !ok {
 		return nil, fmt.Errorf("chunk offset out of range: %d", c.ChunkOffsets[chunkIndex])
 	}
-	f, err := NewMacroDictionaryTextFile(c.Bytes[bounds.from:bounds.to], charset, c.Version)
+	f, err := NewMacroDictionaryTextFile(c.Env, c.Bytes[bounds.from:bounds.to], charset, c.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -270,18 +273,19 @@ func (c *MacroDictionaryBinaryFile) GetObjects() components.IList[datastore.IGlo
 // datastore.GetMacro(gameVersion, chunk*0x100 + index).
 func (c *MacroDictionaryBinaryFile) PublishStrings() error {
 	gameVersion := c.Version
+	store := datastore.StoreFor(c.Env)
 	macros := c.GetMapObjects()
 	var firstErr error
 	macros.ForEach(func(key int, macroO datastore.IGlobalLocalizedMacroStringObject) {
 		if macroO == nil {
 			return
 		}
-		if datastore.TryAddMacro(gameVersion, key, macroO) {
+		if store.TryAddMacro(gameVersion, key, macroO) {
 			return
 		}
-		existing, ok := datastore.GetMacro(gameVersion, key)
+		existing, ok := store.GetMacro(gameVersion, key)
 		if !ok || existing == nil {
-			datastore.SetMacro(gameVersion, key, macroO)
+			store.SetMacro(gameVersion, key, macroO)
 			return
 		}
 		content, ok := macroO.GetLocalizedContent(c.Localization)
@@ -301,7 +305,7 @@ func (c *MacroDictionaryBinaryFile) PublishStrings() error {
 // to filePath, defaulting to this localization game file.
 func (c *MacroDictionaryBinaryFile) SaveToBinary(filePath string) error {
 	if filePath == "" {
-		filePath = common.MacroBinaryPath(c.Version, c.Localization)
+		filePath = c.Env.MacroBinaryPath(c.Version, c.Localization)
 	}
 	files, err := c.Files()
 	if err != nil {
@@ -321,7 +325,7 @@ func (c *MacroDictionaryBinaryFile) SaveToBinary(filePath string) error {
 	if err != nil {
 		return err
 	}
-	if err := common.WriteBytesToFile(filePath, raw); err != nil {
+	if err := c.Env.WriteBytesToFile(filePath, raw); err != nil {
 		return fmt.Errorf("failed to write macro dictionary binary %s: %w", filePath, err)
 	}
 	c.Bytes = raw

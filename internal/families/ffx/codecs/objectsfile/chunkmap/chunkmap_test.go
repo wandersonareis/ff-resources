@@ -171,7 +171,7 @@ func checkSchema[T any](t *testing.T, patternPath string, version common.GameVer
 			t.Fatalf("chunk %d: Encode nao reproduz os bytes originais", i)
 		}
 
-		obj, err := chunkmap.NewMappedTextObject[T](raw, strtab, h.IndividualLength, lang, version, patternPath)
+		obj, err := chunkmap.NewMappedTextObject[T](chunkmapTestEnv(version), raw, strtab, h.IndividualLength, lang, version, patternPath)
 		if err != nil {
 			t.Fatalf("chunk %d: NewMappedTextObject: %v", i, err)
 		}
@@ -194,7 +194,7 @@ func checkSchema[T any](t *testing.T, patternPath string, version common.GameVer
 	}
 
 	// (5) ciclo de vida do arquivo inteiro.
-	file, err := chunkmap.LoadFileFromBytes[T](version, patternPath, data)
+	file, err := chunkmap.LoadFileFromBytes[T](chunkmapTestEnv(version), version, patternPath, data)
 	if err != nil {
 		t.Fatalf("LoadFileFromBytes: %v", err)
 	}
@@ -334,7 +334,7 @@ func TestFFXWeaponNameSchema(t *testing.T) {
 // última arma do Tidus, 0x4042 o primeiro escudo, 0x4062 a última do Rikku).
 func TestFFXWeaponNameModelOwners(t *testing.T) {
 	relPath, data := readBinary(t, common.GameVersionFFX, ffxKernelPath+"w_name.bin")
-	file, err := chunkmap.LoadFileFromBytes[ffx.WeaponName](common.GameVersionFFX, ffxKernelPath+"w_name.bin", data)
+	file, err := chunkmap.LoadFileFromBytes[ffx.WeaponName](chunkmapTestEnv(common.GameVersionFFX), common.GameVersionFFX, ffxKernelPath+"w_name.bin", data)
 	if err != nil {
 		t.Fatalf("LoadFileFromBytes: %v", err)
 	}

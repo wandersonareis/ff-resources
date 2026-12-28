@@ -15,25 +15,20 @@ package text
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/families/white/textsearch"
+	"ffresources/internal/shared/dto"
+	logging "ffresources/internal/shared/logging"
 	"path"
 	"sort"
 	"strings"
 	"sync"
-
-	"ffresources/internal/families/white/profile/config"
-	"ffresources/internal/families/white/profile/parts"
-	"ffresources/internal/families/white/textsearch"
-	"ffresources/internal/shared/dto"
-	logging "ffresources/internal/shared/logging"
 )
 
 // TextSearchMinQueryRunes é o mínimo para consultar o índice de conteúdo.
 const TextSearchMinQueryRunes = 2
-
-// MaxSearchFiles limita quantos ARQUIVOS entram no payload (rows ilimitadas).
-var MaxSearchFiles = 100
 
 type searchRow struct {
 	index    int
@@ -69,55 +64,58 @@ type searchSlot struct {
 	invErr  error
 }
 
-var searchCache = struct {
-	sync.Mutex
+type searchState struct {
+	mu     sync.Mutex
 	byPart map[string]*searchSlot
-}{byPart: map[string]*searchSlot{}}
-
-func searchCacheKey(part string) string {
-	dataRoot, _ := config.DataRoot("data")
-	modsRoot, _ := config.DataRoot("mods")
-	return part + "|" + config.GameRoot(part) + "|" + dataRoot + "|" + config.CommonPartRoot(part) + "|" + modsRoot
 }
 
-func searchSlotFor(part string) *searchSlot {
-	key := searchCacheKey(part)
-	searchCache.Lock()
-	defer searchCache.Unlock()
-	slot := searchCache.byPart[key]
+func searchStateFor(env *common.Env) *searchState {
+	return common.StoreFor(env, "white.text.search", func() *searchState {
+		return &searchState{byPart: map[string]*searchSlot{}}
+	})
+}
+
+func searchCacheKey(env *common.Env, part string) string {
+	dataRoot, _ := env.DataRoot("data")
+	modsRoot, _ := env.DataRoot("mods")
+	return part + "|" + env.GameRoot(part) + "|" + dataRoot + "|" + env.CommonPartRoot(part) + "|" + modsRoot
+}
+
+func searchSlotFor(env *common.Env, part string) *searchSlot {
+	st := searchStateFor(env)
+	key := searchCacheKey(env, part)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	slot := st.byPart[key]
 	if slot == nil {
 		slot = &searchSlot{}
-		searchCache.byPart[key] = slot
+		st.byPart[key] = slot
 	}
 	return slot
 }
 
-// InvalidateTextSearch descarta o índice da part (chamado em toda escrita).
-func InvalidateTextSearch(part string) {
-	part = config.NormalizePart(part)
-	prefix := part + "|"
-	searchCache.Lock()
-	for key := range searchCache.byPart {
-		if strings.HasPrefix(key, prefix) {
-			delete(searchCache.byPart, key)
-		}
+// InvalidateTextSearch descarta o índice da part no contexto (escrita).
+func InvalidateTextSearch(env *common.Env, part string) {
+	if env != nil {
+		env.ResetStores()
 	}
-	searchCache.Unlock()
 }
 
 func (s *TextService) textSearchSlot(part string) (*searchSlot, error) {
-	slot := searchSlotFor(part)
+	env := s.env()
+	slot := searchSlotFor(env, part)
 	slot.once.Do(func() {
-		slot.files, slot.err = buildSearchContent(part)
-		slot.entries, slot.invErr = buildFilelistInventory(part)
+		slot.files, slot.err = buildSearchContent(env, part)
+		slot.entries, slot.invErr = buildFilelistInventory(env, part)
 	})
 	if slot.err != nil {
-		key := searchCacheKey(part)
-		searchCache.Lock()
-		if searchCache.byPart[key] == slot {
-			delete(searchCache.byPart, key)
+		st := searchStateFor(env)
+		key := searchCacheKey(env, part)
+		st.mu.Lock()
+		if st.byPart[key] == slot {
+			delete(st.byPart, key)
 		}
-		searchCache.Unlock()
+		st.mu.Unlock()
 		return nil, slot.err
 	}
 	return slot, nil
@@ -125,7 +123,7 @@ func (s *TextService) textSearchSlot(part string) (*searchSlot, error) {
 
 // WarmTextSearch pré-constrói o índice em background (mount da aba).
 func (s *TextService) WarmTextSearch(part string) {
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	go func() {
 		_, _ = s.textSearchSlot(part)
 	}()
@@ -133,7 +131,7 @@ func (s *TextService) WarmTextSearch(part string) {
 
 // SearchTextEntries busca conteúdo + nome/caminho do filelist.
 func (s *TextService) SearchTextEntries(part, query string) (response common.TextSearchResponse, retErr error) {
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("text.search", core.TextOperationFields(part, "text", "search", "query", nil))
 	defer func() { op.Finish(retErr, core.CountsFromTextSearch(response)) }()
 	query = strings.TrimSpace(query)
@@ -171,7 +169,7 @@ func (s *TextService) SearchTextEntries(part, query string) (response common.Tex
 			if !match.Data && !match.Mods {
 				continue
 			}
-			if len(out.Results) < MaxSearchFiles {
+			if len(out.Results) < s.maxSearchFilesOrDefault() {
 				orig := row.dataOrig
 				if match.Mods {
 					orig = row.modsOrig
@@ -190,7 +188,7 @@ func (s *TextService) SearchTextEntries(part, query string) (response common.Tex
 		if result.Leaf != "" {
 			covered[result.Leaf] = true
 		}
-		if len(out.Results) >= MaxSearchFiles {
+		if len(out.Results) >= s.maxSearchFilesOrDefault() {
 			out.Truncated = true
 			continue
 		}
@@ -214,7 +212,7 @@ func (s *TextService) SearchTextEntries(part, query string) (response common.Tex
 		}
 		out.TotalFiles++
 		covered[entry.Leaf] = true
-		if len(out.Results) >= MaxSearchFiles {
+		if len(out.Results) >= s.maxSearchFilesOrDefault() {
 			out.Truncated = true
 			continue
 		}
@@ -228,20 +226,20 @@ func (s *TextService) SearchTextEntries(part, query string) (response common.Tex
 }
 
 // buildSearchContent indexa as unidades de texto do filelist/data + mods.
-func buildSearchContent(part string) ([]searchFile, error) {
+func buildSearchContent(env *common.Env, part string) ([]searchFile, error) {
 	p := parts.Get(part)
-	source := config.DefaultLanguage()
+	source := env.DefaultLanguage()
 	ids := map[string]bool{}
-	for id, langs := range filelist.PartSources(p).Units {
+	for id, langs := range filelist.PartSources(env, p).Units {
 		if _, ok := langs[source]; ok {
 			ids[id] = true
 		}
 	}
-	roots := config.DataReadRoots(part)
+	roots := env.DataReadRoots(part)
 	if len(roots) == 0 {
 		return nil, nil
 	}
-	if summaries, serr := ScanTextUnitsRoots(roots, p); serr == nil {
+	if summaries, serr := ScanTextUnitsRoots(env, roots, p); serr == nil {
 		for _, summary := range summaries {
 			for _, lang := range summary.Langs {
 				if strings.EqualFold(lang, source) {
@@ -260,11 +258,11 @@ func buildSearchContent(part string) ([]searchFile, error) {
 	out := make([]searchFile, len(ordered))
 	core.RunFileWorkers(len(ordered), func(i int) {
 		id := ordered[i]
-		unit, uerr := resolveTextUnitSource(part, id, dto.ValidationSourceFilelist)
+		unit, uerr := resolveTextUnitSource(env, part, id, dto.ValidationSourceFilelist)
 		if uerr != nil {
 			return
 		}
-		content, cerr := loadTextContent(part, unit, true)
+		content, cerr := loadTextContent(env, part, unit, true)
 		if cerr != nil {
 			return
 		}
@@ -300,9 +298,9 @@ func buildSearchContent(part string) ([]searchFile, error) {
 }
 
 // buildFilelistInventory percorre todos os índices e monta os caminhos.
-func buildFilelistInventory(part string) ([]filelistEntry, error) {
+func buildFilelistInventory(env *common.Env, part string) ([]filelistEntry, error) {
 	p := parts.Get(part)
-	disc := filelist.DiscoverPart(p)
+	disc := filelist.DiscoverPart(env, p)
 	roots := filelist.PruneKeyOnlyRoots(disc)
 	seen := map[string]bool{}
 	out := make([]filelistEntry, 0)
@@ -358,7 +356,7 @@ func buildFilelistInventory(part string) ([]filelistEntry, error) {
 			walkTree("zone:"+zone, "filelist:zone:"+zone+"|", zone, false, tree)
 			continue
 		}
-		idx, err := filelist.EmbeddedRoot(p, root.Path)
+		idx, err := filelist.EmbeddedRoot(env, p, root.Path)
 		if err != nil || idx == nil || idx.Coll == nil {
 			continue
 		}

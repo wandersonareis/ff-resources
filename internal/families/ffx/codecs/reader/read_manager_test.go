@@ -6,8 +6,6 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	testcommon "ffresources/testdata/ffx"
-	"os"
-	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -21,9 +19,8 @@ func TestReadManager(t *testing.T) {
 
 var _ = Describe("ReadManager", Ordered, func() {
 	var (
-		rootDir               string
-		originalResourcesRoot string
-		tempDir               string
+		rootDir string
+		env     *common.Env
 	)
 
 	BeforeAll(func() {
@@ -32,30 +29,25 @@ var _ = Describe("ReadManager", Ordered, func() {
 	})
 
 	BeforeEach(func() {
-		// Save original ResourcesRoot
-		originalResourcesRoot = common.ResourcesRoot
-
 		rootDir = testcommon.TreeFor("FFX")
 		Expect(rootDir).NotTo(BeEmpty(), "árvore de fixtures do FFX deveria existir")
 	})
 
 	AfterEach(func() {
-		// Restore original ResourcesRoot
-		common.ResourcesRoot = originalResourcesRoot
-
-		// Clear any global state that might have been set
 		ffxencoding.ClearAllCharMaps()
-		datastore.Instance.ClearAllMacros()
 	})
 	Context("when testing FFX (ffx)", func() {
 		BeforeEach(func() {
-			common.SetCurrentGameVersion(common.GameVersionFFX)
-			common.SetGameFilesRoot(rootDir)
+			env = common.NewEnv(common.EnvConfig{
+				Root:     rootDir,
+				Platform: common.PlatformSteam,
+				Version:  common.GameVersionFFX,
+			})
 		})
 
 		Context("when all required files exist", func() {
 			It("should initialize all character maps for available charsets", func() {
-				Expect(reader.InitializeInternals(common.GameVersionFFX)).To(Succeed())
+				Expect(reader.InitializeInternals(env, common.GameVersionFFX)).To(Succeed())
 
 				// Verify that character maps were created for each charset
 				for _, charset := range common.Charsets {
@@ -70,37 +62,37 @@ var _ = Describe("ReadManager", Ordered, func() {
 			})
 
 			It("should prepare string macros for all localizations", func() {
-				Expect(reader.InitializeInternals(common.GameVersionFFX)).To(Succeed())
+				Expect(reader.InitializeInternals(env, common.GameVersionFFX)).To(Succeed())
 
 				// Verify that macros were published into the datastore
-				// Since we can't access specific macros by localization directly,
-				// we'll check that the datastore macros were populated
-				Expect(datastore.GetMacros(common.GameVersionFFX).Count()).To(BeNumerically(">", 0), "Datastore macros should be populated")
+				Expect(datastore.StoreFor(env).GetMacros(common.GameVersionFFX).Count()).To(BeNumerically(">", 0), "Datastore macros should be populated")
 			})
 			It("should handle Korean and Chinese localizations without output", func() {
 				// This test verifies that kr and ch localizations are processed
 				// but with printOutput set to false
-				Expect(reader.InitializeInternals(common.GameVersionFFX)).To(Succeed())
+				Expect(reader.InitializeInternals(env, common.GameVersionFFX)).To(Succeed())
 
 				// We can't directly test the printOutput behavior in unit tests,
 				// but we can verify the function completes without error
-				Expect(datastore.GetMacros(common.GameVersionFFX)).ToNot(BeNil())
+				Expect(datastore.StoreFor(env).GetMacros(common.GameVersionFFX)).ToNot(BeNil())
 			})
 		})
 	})
 
 	Context("when testing FFX-2 (ffx2)", func() {
 		BeforeEach(func() {
-			common.SetCurrentGameVersion(common.GameVersionFFX2)
-			common.SetGameFilesRoot(testcommon.TreeFor("FFX-2"))
+			env = common.NewEnv(common.EnvConfig{
+				Root:     testcommon.TreeFor("FFX-2"),
+				Platform: common.PlatformSteam,
+				Version:  common.GameVersionFFX2,
+			})
 		})
 
 		Context("when all required files exist", func() {
 			It("should initialize all character maps for available charsets", func() {
-				// PrepareVersion recebe a versão explícita: a versão global
-				// (config do app via interactions) não controla os buckets
-				// de charset, e o config do ambiente de teste é sempre FFX.
-				Expect(reader.PrepareVersion(common.GameVersionFFX2)).To(Succeed())
+				// PrepareVersion recebe a versão explícita: o Env carrega a
+				// versão do teste sem depender de config global.
+				Expect(reader.PrepareVersion(env, common.GameVersionFFX2)).To(Succeed())
 
 				// Verify that character maps were created for each charset
 				for _, charset := range common.Charsets {
@@ -115,55 +107,47 @@ var _ = Describe("ReadManager", Ordered, func() {
 			})
 
 			It("should prepare string macros for all localizations", func() {
-				Expect(reader.PrepareVersion(common.GameVersionFFX2)).To(Succeed())
+				Expect(reader.PrepareVersion(env, common.GameVersionFFX2)).To(Succeed())
 
-				// Verify that macros were published into the datastore
-				// Since we can't access specific macros by localization directly,
-				// we'll check that the datastore macros were populated
-				Expect(datastore.GetMacros(common.GameVersionFFX2).Count()).To(BeNumerically(">", 0), "Datastore macros should be populated")
+				Expect(datastore.StoreFor(env).GetMacros(common.GameVersionFFX2).Count()).To(BeNumerically(">", 0), "Datastore macros should be populated")
 			})
 			It("should handle Korean and Chinese localizations without output", func() {
-				// This test verifies that kr and ch localizations are processed
-				// but with printOutput set to false
-				Expect(reader.PrepareVersion(common.GameVersionFFX2)).To(Succeed())
+				Expect(reader.PrepareVersion(env, common.GameVersionFFX2)).To(Succeed())
 
-				// We can't directly test the printOutput behavior in unit tests,
-				// but we can verify the function completes without error
-				Expect(datastore.GetMacros(common.GameVersionFFX2)).ToNot(BeNil())
+				Expect(datastore.StoreFor(env).GetMacros(common.GameVersionFFX2)).ToNot(BeNil())
 			})
 		})
 	})
 
 	Context("when game files are missing", func() {
 		BeforeEach(func() {
-			common.SetGameFilesRoot("missing_resources")
-		})
-		AfterEach(func() {
-			common.SetGameFilesRoot(originalResourcesRoot)
+			env = common.NewEnv(common.EnvConfig{
+				Root:     "missing_resources",
+				Platform: common.PlatformSteam,
+				Version:  common.GameVersionFFX,
+			})
 		})
 
 		It("inicializa sem erro: charsets são embutidos e macros ausentes são toleradas", func() {
-			// Os charsets vivem em core/encoding/charset_tables.go — não há
+			// Os charsets vivem em core/encoding/charset_tables.go - não há
 			// mais I/O de tabela, então nada falha por recurso ausente aqui.
 			// Macros ausentes são ignoradas silenciosamente (PrepareStringMacros).
-			Expect(reader.InitializeInternals(common.GameVersionFFX)).To(Succeed())
+			Expect(reader.InitializeInternals(env, common.GameVersionFFX)).To(Succeed())
 		})
 	})
 
 	Context("when macro dictionary files are missing", func() {
 		BeforeEach(func() {
-			// Remove macro dictionary files
-			for loc := range common.SupportedLanguages {
-				locDir := filepath.Join(tempDir, "new_"+loc+"pc")
-				os.RemoveAll(locDir)
-			}
+			env = common.NewEnv(common.EnvConfig{
+				Root:     rootDir + "/missing_macros",
+				Platform: common.PlatformSteam,
+				Version:  common.GameVersionFFX,
+			})
 		})
 
 		It("should handle missing macro dictionary files gracefully", func() {
-			// This depends on how PrepareStringMacros handles errors
-			// You might want to adjust this based on actual error handling
 			Expect(func() {
-				reader.InitializeInternals(common.GameVersionFFX)
+				_ = reader.InitializeInternals(env, common.GameVersionFFX)
 			}).ToNot(Panic())
 		})
 	})

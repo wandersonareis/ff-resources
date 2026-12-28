@@ -4,20 +4,25 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/interactions"
 )
 
 // A fachada é o ÚNICO ponto do navegador que decide o formato: o caller usa
 // Capabilities e as operações, sem `if platform`.
 func TestGameContentCapabilitiesFollowPlatform(t *testing.T) {
-	previous := common.CurrentPlatform()
-	t.Cleanup(func() { common.SetCurrentPlatform(previous) })
+	cfg := interactions.NewAppConfig()
+	interactions.NewInteractionServiceWithConfig(cfg)
+	t.Cleanup(func() {
+		cfg.SetPlatform(common.PlatformSteam)
+		interactions.NewInteractionService().Close()
+	})
 
 	svc := &GameContentService{
 		vbf:   &vbfSource{},
 		psarc: &psarcSource{},
 	}
 
-	common.SetCurrentPlatform(common.PlatformSteam)
+	cfg.SetPlatform(common.PlatformSteam)
 	steam := svc.Capabilities()
 	if steam.Format != "vbf" {
 		t.Fatalf("Steam: format = %q, quer vbf", steam.Format)
@@ -26,7 +31,7 @@ func TestGameContentCapabilitiesFollowPlatform(t *testing.T) {
 		t.Fatalf("Steam: capabilities inesperadas: %+v", steam)
 	}
 
-	common.SetCurrentPlatform(common.PlatformPS3)
+	cfg.SetPlatform(common.PlatformPS3)
 	ps3 := svc.Capabilities()
 	if ps3.Format != "psarc" {
 		t.Fatalf("PS3: format = %q, quer psarc", ps3.Format)

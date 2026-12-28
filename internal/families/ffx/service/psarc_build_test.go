@@ -13,37 +13,23 @@ import (
 	"ffresources/internal/families/ffx/profile/common"
 )
 
-// withEmptyInstall isola o estado global (raiz do jogo, plataforma, mods e
-// overlay) num diretório vazio e restaura tudo no fim.
-func withEmptyInstall(t *testing.T, platform common.Platform) string {
+// withEmptyInstall cria um Env com raiz, mods e overlay vazios.
+func withEmptyInstall(t *testing.T, platform common.Platform) (*common.Env, string) {
 	t.Helper()
-	prevRoot := common.GameFilesRoot
-	prevMods := common.ModsRoot()
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	prevDisable := common.DisableMods
-	t.Cleanup(func() {
-		common.ClosePsarcArchive()
-		common.SetGameFilesRoot(prevRoot)
-		common.SetModsRoot(prevMods)
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-		common.SetModsEnabled(!prevDisable)
-	})
-
 	root := t.TempDir()
-	common.ClosePsarcArchive()
-	common.SetCurrentPlatform(platform)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
-	common.SetGameFilesRoot(root)
-	common.SetModsRoot(filepath.Join(t.TempDir(), "mods"))
-	common.SetModsEnabled(false)
-	return root
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    platform,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: false,
+		ModsRoot:    filepath.Join(t.TempDir(), "mods"),
+	})
+	return env, root
 }
 
 func TestPreviewPsarcBuildWithoutOverlay(t *testing.T) {
-	withEmptyInstall(t, common.PlatformPS4)
-	svc := NewMetadataService(nil)
+	env, _ := withEmptyInstall(t, common.PlatformPS4)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	preview, err := svc.PreviewPsarcBuild(common.GameVersionFFX)
 	if err != nil {
@@ -61,8 +47,8 @@ func TestPreviewPsarcBuildWithoutOverlay(t *testing.T) {
 }
 
 func TestBuildPsarcWithoutOverlayFails(t *testing.T) {
-	withEmptyInstall(t, common.PlatformPS3)
-	svc := NewMetadataService(nil)
+	env, _ := withEmptyInstall(t, common.PlatformPS3)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	if _, err := svc.BuildPsarc(common.GameVersionFFX, "", false, false); err == nil {
 		t.Fatal("BuildPsarc sem overlay deveria falhar")
@@ -70,8 +56,8 @@ func TestBuildPsarcWithoutOverlayFails(t *testing.T) {
 }
 
 func TestPsarcBuildIgnoredFilesWithoutOverlayFails(t *testing.T) {
-	withEmptyInstall(t, common.PlatformPS3)
-	svc := NewMetadataService(nil)
+	env, _ := withEmptyInstall(t, common.PlatformPS3)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	if _, err := svc.PsarcBuildIgnoredFiles(); err == nil {
 		t.Fatal("PsarcBuildIgnoredFiles sem overlay deveria falhar")
@@ -81,8 +67,8 @@ func TestPsarcBuildIgnoredFilesWithoutOverlayFails(t *testing.T) {
 // TestBuildPsarcRejectsSteam confirma que o repack não existe fora dos
 // consoles (o Steam usa .vbf, a árvore em disco é a fonte da verdade).
 func TestBuildPsarcRejectsSteam(t *testing.T) {
-	withEmptyInstall(t, common.PlatformSteam)
-	if PsarcBuildAvailable() {
+	env, _ := withEmptyInstall(t, common.PlatformSteam)
+	if PsarcBuildAvailable(env) {
 		t.Fatal("repack disponível na plataforma Steam")
 	}
 }
@@ -135,8 +121,8 @@ func TestModsContentPath(t *testing.T) {
 // TestPsarcBuildFilesSkipsArtifacts confirma que só a árvore do jogo entra no
 // repack: exports/, translated/ e images/ são artefatos do app.
 func TestPsarcBuildFilesSkipsArtifacts(t *testing.T) {
-	withEmptyInstall(t, common.PlatformPS3)
-	dir := common.ModsDirFor()
+	env, _ := withEmptyInstall(t, common.PlatformPS3)
+	dir := env.ModsDirFor()
 	if dir == "" {
 		t.Fatal("ModsDirFor vazio")
 	}
@@ -154,7 +140,7 @@ func TestPsarcBuildFilesSkipsArtifacts(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	files, err := psarcBuildFiles()
+	files, err := psarcBuildFiles(env)
 	if err != nil {
 		t.Fatalf("psarcBuildFiles: %v", err)
 	}

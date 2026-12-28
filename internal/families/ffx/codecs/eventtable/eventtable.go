@@ -137,17 +137,17 @@ func RelPathLoc(version common.GameVersion, loc, kind, id string) (string, bool)
 // IDs descobre os ids disponíveis da família na árvore original (data/).
 // Cloud/tutorial têm lista estática; battletext varre battle/btl/<dir>/<dir>.bin
 // na localização padrão da versão (existe em FFX e FFX-2).
-func IDs(kind string, version common.GameVersion) []string {
+func IDs(env *common.Env, kind string, version common.GameVersion) []string {
 	if ids, ok := fixedIDs[kind]; ok {
 		return append([]string(nil), ids...)
 	}
 	if kind != KindBattleText {
 		return nil
 	}
-	scanDir := filepath.Join(common.GameFilesRoot,
+	scanDir := filepath.Join(env.Root(),
 		common.GetLocalizationRootForVersion(version, common.DefaultLocalization),
 		"battle", "btl")
-	entries, err := common.ReadDirMerged(scanDir)
+	entries, err := env.ReadDirMerged(scanDir)
 	if err != nil {
 		return nil
 	}
@@ -157,7 +157,7 @@ func IDs(kind string, version common.GameVersion) []string {
 			continue
 		}
 		bin := filepath.Join(scanDir, e.Name(), e.Name()+".bin")
-		if _, err := common.StatMerged(bin); err == nil {
+		if _, err := env.StatMerged(bin); err == nil {
 			if common.IsSkippedFilePath(filepath.ToSlash(filepath.Join("battle", "btl", e.Name(), e.Name()+".bin")), version) {
 				continue
 			}
@@ -184,6 +184,7 @@ type BinSpec struct {
 // File é um artefato carregado: as strings por posição, com conteúdo por
 // localização (como os eventos).
 type File struct {
+	Env     *common.Env
 	Kind    string
 	ID      string
 	Version common.GameVersion
@@ -193,16 +194,16 @@ type File struct {
 
 // Load lê todos os idiomas disponíveis do artefato (resolução mods-first)
 // e devolve o File lógico. Não registra no store.
-func Load(kind string, version common.GameVersion, id string) (*File, error) {
+func Load(env *common.Env, kind string, version common.GameVersion, id string) (*File, error) {
 	rel, ok := RelPath(kind, id)
 	if !ok {
 		return nil, fmt.Errorf("%s: id desconhecido %q", kind, id)
 	}
 	if common.IsSkippedFilePath(rel, version) {
 		// Silencioso: a lista estática evita decode sem log/erro.
-		return &File{Kind: kind, ID: id, Version: version, Strings: nil, Bins: []BinSpec{{Name: id, Rel: rel}}}, nil
+		return &File{Env: env, Kind: kind, ID: id, Version: version, Strings: nil, Bins: []BinSpec{{Name: id, Rel: rel}}}, nil
 	}
-	strings_ := event.ReadLocalizedStringFilesFrom(rel, version, common.SourcePreferred)
+	strings_ := event.ReadLocalizedStringFilesFrom(env, rel, version, common.SourcePreferred)
 	if len(strings_) == 0 {
 		return nil, fmt.Errorf("%s: %s sem localizações", kind, rel)
 	}
@@ -213,12 +214,12 @@ func Load(kind string, version common.GameVersion, id string) (*File, error) {
 			{Name: "tutorial.msb", Rel: "battle/btl/tuto0000/tutorial.msb", Start: 0, Len: len(strings_)},
 		}
 	}
-	return &File{Kind: kind, ID: id, Version: version, Strings: strings_, Bins: bins}, nil
+	return &File{Env: env, Kind: kind, ID: id, Version: version, Strings: strings_, Bins: bins}, nil
 }
 
 // ReadLocalizedStringsFrom lê as strings direto da árvore indicada, sem
 // tocar no store (é o caminho do ORIGINAL / .vbf).
-func ReadLocalizedStringsFrom(kind string, id string, version common.GameVersion, src common.FileSource, langs ...string) ([]*event.LocalizedFieldStringObject, error) {
+func ReadLocalizedStringsFrom(env *common.Env, kind string, id string, version common.GameVersion, src common.FileSource, langs ...string) ([]*event.LocalizedFieldStringObject, error) {
 	rel, ok := RelPath(kind, id)
 	if !ok {
 		return nil, fmt.Errorf("%s: id desconhecido %q", kind, id)
@@ -227,7 +228,7 @@ func ReadLocalizedStringsFrom(kind string, id string, version common.GameVersion
 		// Silencioso: a lista estática evita decode sem log/erro.
 		return nil, nil
 	}
-	strings_ := event.ReadLocalizedStringFilesFrom(rel, version, src, langs...)
+	strings_ := event.ReadLocalizedStringFilesFrom(env, rel, version, src, langs...)
 	if len(strings_) == 0 {
 		return nil, fmt.Errorf("%s: %s sem conteúdo para %s", kind, id, src)
 	}
@@ -257,13 +258,13 @@ func (f *File) Save() error {
 		}
 		localeRel := filepath.ToSlash(filepath.Join(
 			common.GetLocalizationRootForVersion(f.Version, common.DefaultLocalization), bin.Rel))
-		target, ok := common.ModsPathForSource(localeRel)
+		target, ok := f.Env.ModsPathForSource(localeRel)
 		if !ok {
 			common.LogWarning("%s %s: binário %s/%s ausente na fonte da plataforma; nada gravado",
 				f.Kind, f.ID, common.DefaultLocalization, bin.Name)
 			continue
 		}
-		buf, err := event.EncodeLocalizedStrings(f.Strings[bin.Start:bin.Start+bin.Len], common.DefaultLocalization, f.Version)
+		buf, err := event.EncodeLocalizedStrings(f.Env, f.Strings[bin.Start:bin.Start+bin.Len], common.DefaultLocalization, f.Version)
 		if err != nil {
 			return fmt.Errorf("%s: codificar %s/%s/%s: %w", f.Kind, f.ID, bin.Name, common.DefaultLocalization, err)
 		}
@@ -271,7 +272,7 @@ func (f *File) Save() error {
 		if err := common.EnsurePathExists(filepath.Dir(target)); err != nil {
 			return fmt.Errorf("%s: %w", f.Kind, err)
 		}
-		if err := common.WriteBytesToFile(target, buf); err != nil {
+		if err := f.Env.WriteBytesToFile(target, buf); err != nil {
 			return fmt.Errorf("%s: gravar %s: %w", f.Kind, target, err)
 		}
 	}
@@ -284,7 +285,7 @@ func (f *File) Save() error {
 // funde os idiomas pelo máximo, então cópia antiga mais longa ressuscita as
 // órfãs deletadas. Só trunca: nunca cria binário novo nem estica idioma mais
 // curto; salvamentos comuns não reescrevem os demais idiomas.
-func AlignModsLocalizations(kind string, version common.GameVersion, id string, kept []*event.LocalizedFieldStringObject) error {
+func AlignModsLocalizations(env *common.Env, kind string, version common.GameVersion, id string, kept []*event.LocalizedFieldStringObject) error {
 	if len(kept) == 0 {
 		return nil
 	}
@@ -294,7 +295,7 @@ func AlignModsLocalizations(kind string, version common.GameVersion, id string, 
 		}
 		for _, rel := range RelPaths(kind, id) {
 			localeRel := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(version, loc), rel))
-			target, ok := common.ModsPathForSource(localeRel)
+			target, ok := env.ModsPathForSource(localeRel)
 			if !ok {
 				continue
 			}
@@ -303,18 +304,18 @@ func AlignModsLocalizations(kind string, version common.GameVersion, id string, 
 			if err != nil {
 				continue // sem cópia em mods/ deste idioma/bin: nada a alinhar
 			}
-			fields, err := event.FromFieldStringData(raw, ffxencoding.GetCharsetForLanguage(loc), version)
+			fields, err := event.FromFieldStringData(env, raw, ffxencoding.GetCharsetForLanguage(loc), version)
 			if err != nil {
 				return fmt.Errorf("alinhar %s/%s/%s em mods: decodificar: %w", kind, loc, id, err)
 			}
 			if len(fields) <= len(kept) {
 				continue
 			}
-			buf, err := event.EncodeLocalizedStrings(kept, loc, version)
+			buf, err := event.EncodeLocalizedStrings(env, kept, loc, version)
 			if err != nil {
 				return fmt.Errorf("alinhar %s/%s/%s em mods: codificar: %w", kind, loc, id, err)
 			}
-			if err := common.WriteBytesToFile(target, buf); err != nil {
+			if err := env.WriteBytesToFile(target, buf); err != nil {
 				return fmt.Errorf("alinhar %s/%s/%s em mods: gravar: %w", kind, loc, id, err)
 			}
 			common.LogVerbose("[eventtable] %s/%s (%s): cópia em mods truncada de %d para %d rows (deleção estrutural)", kind, id, loc, len(fields), len(kept))
@@ -323,25 +324,30 @@ func AlignModsLocalizations(kind string, version common.GameVersion, id string, 
 	return nil
 }
 
-// ---- store -------------------------------------------------------------------
+// ---- store por Env -----------------------------------------------------------
 
-var (
-	storeMu sync.Mutex
-	store   = map[string]*File{} // key: kind/version/id
-	stamps  = map[string]map[string]common.FileStamp{}
-)
+type storeState struct {
+	mu     sync.Mutex
+	files  map[string]*File
+	stamps map[string]map[string]common.FileStamp
+}
+
+func storeFor(env *common.Env) *storeState {
+	return common.StoreFor(env, "ffx.eventtable.store", func() *storeState {
+		return &storeState{files: map[string]*File{}, stamps: map[string]map[string]common.FileStamp{}}
+	})
+}
 
 func keyOf(kind string, version common.GameVersion, id string) string {
 	return kind + "/" + common.VersionPathName(version) + "/" + id
 }
 
-// stampFor carimba o binário de cada idioma na árvore preferida (mods-first).
-func stampFor(kind string, version common.GameVersion, id string) map[string]common.FileStamp {
+func stampFor(env *common.Env, kind string, version common.GameVersion, id string) map[string]common.FileStamp {
 	out := make(map[string]common.FileStamp, len(common.SupportedLanguageCodes()))
 	for _, loc := range common.SupportedLanguageCodes() {
 		for _, rel := range RelPaths(kind, id) {
 			full := filepath.ToSlash(filepath.Join(common.GetLocalizationRootForVersion(version, loc), rel))
-			if stamp, ok := common.StampFile(filepath.FromSlash(full)); ok {
+			if stamp, ok := env.StampFile(filepath.FromSlash(full)); ok {
 				out[loc] = stamp
 				break
 			}
@@ -362,51 +368,49 @@ func stampsEqual(a, b map[string]common.FileStamp) bool {
 	return true
 }
 
-// LoadFromStore carrega (ou reutiliza) o artefato com vigia de carimbo:
-// binário modificado no disco (tradução copiada para mods/) recarrega na
-// próxima leitura. É o caminho de GetCollection — igual ao lockit.
-func LoadFromStore(kind string, version common.GameVersion, id string) (*File, error) {
+func LoadFromStore(env *common.Env, kind string, version common.GameVersion, id string) (*File, error) {
 	k := keyOf(kind, version, id)
-	stamp := stampFor(kind, version, id)
-	storeMu.Lock()
-	f := store[k]
-	stored := stamps[k]
-	storeMu.Unlock()
+	stamp := stampFor(env, kind, version, id)
+	st := storeFor(env)
+	st.mu.Lock()
+	f := st.files[k]
+	stored := st.stamps[k]
+	st.mu.Unlock()
 	if f != nil && (stored == nil || stampsEqual(stored, stamp)) {
 		return f, nil
 	}
 	if f != nil {
-		common.LogVerbose("[eventtable] %s/%s: binário mudou no disco — recarregando", kind, id)
+		common.LogVerbose("[eventtable] %s/%s: binário mudou no disco - recarregando", kind, id)
 	}
-	loaded, err := Load(kind, version, id)
+	loaded, err := Load(env, kind, version, id)
 	if err != nil {
 		return nil, err
 	}
-	storeMu.Lock()
-	store[k] = loaded
-	stamps[k] = stamp
-	storeMu.Unlock()
+	st.mu.Lock()
+	st.files[k] = loaded
+	st.stamps[k] = stamp
+	st.mu.Unlock()
 	return loaded, nil
 }
 
-// Get devolve o File sem carregar (nil quando ausente).
-func Get(kind string, version common.GameVersion, id string) *File {
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	return store[keyOf(kind, version, id)]
+func Get(env *common.Env, kind string, version common.GameVersion, id string) *File {
+	st := storeFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.files[keyOf(kind, version, id)]
 }
 
-// ClearStore esvazia a store (higiene ao trocar GameFilesLocation/testes).
-func ClearStore() {
-	storeMu.Lock()
-	defer storeMu.Unlock()
-	store = map[string]*File{}
-	stamps = map[string]map[string]common.FileStamp{}
+func ClearStore(env *common.Env) {
+	st := storeFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.files = map[string]*File{}
+	st.stamps = map[string]map[string]common.FileStamp{}
 }
 
 // List devolve os ids descobertos da família (ordenados).
-func List(kind string, version common.GameVersion) []string {
-	ids := IDs(kind, version)
+func List(env *common.Env, kind string, version common.GameVersion) []string {
+	ids := IDs(env, kind, version)
 	sort.Strings(ids)
 	return ids
 }

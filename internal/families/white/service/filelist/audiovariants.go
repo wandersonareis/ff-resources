@@ -3,18 +3,16 @@ package filelist
 import (
 	"slices"
 	"strings"
-	"sync"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 )
 
 // ÁUDIO REAL DA PART POR PLATAFORMA: as siglas dos filelists de áudio (u/c no
 // part1/2, a/v no part3) derivadas da DESCOBERTA dos índices, não só da
-// convenção hardcoded (parts.Siglas()). Versões regionais de console podem ter
+// convenção hardcoded (parts.Siglas(env.Platform())). Versões regionais de console podem ter
 // um áudio só (EUA: u/a, sem c/v) ou siglas extras (e/j) — a descoberta reflete
 // o que a instalação realmente tem. Sem instalação (testes/CI) cai na convenção.
 //
@@ -22,51 +20,41 @@ import (
 // raiz gera chave nova (rebuild); inserts/saves/populate chamam
 // invalidateAudioCaches (junto de InvalidateFilelistCaches/InvalidateImageFileIndex).
 
-var (
-	audioVariantsMu    sync.Mutex
-	audioVariantsCache = map[string][]string{}
-
-	audioMembershipMu    sync.Mutex
-	audioMembershipCache = map[string]map[string][]string{}
-)
-
 // invalidateAudioCaches limpa os caches de variantes/membership de áudio.
-func invalidateAudioCaches() {
-	audioVariantsMu.Lock()
-	audioVariantsCache = map[string][]string{}
-	audioVariantsMu.Unlock()
-	audioMembershipMu.Lock()
-	audioMembershipCache = map[string]map[string][]string{}
-	audioMembershipMu.Unlock()
+func invalidateAudioCaches(env *common.Env) {
+	if env != nil {
+		env.ResetStores()
+	}
 }
 
 // audioCacheKey identifica a descoberta de uma part: part|plataforma|gameRoot.
-func audioCacheKey(p parts.Part) string {
-	return p.ID() + "|" + common.CurrentPlatform().String() + "|" + config.GameRoot(p.ID())
+func audioCacheKey(env *common.Env, p parts.Part) string {
+	return p.ID() + "|" + env.Platform().String() + "|" + env.GameRoot(p.ID())
 }
 
 // AudioVariants devolve as siglas de áudio REAIS da part na plataforma ativa,
-// em ordem canônica (parts.Siglas() primeiro) e depois as extras descobertas
-// (e/j…). Sem instalação devolve parts.Siglas(). É a lista que o fan-out de
+// em ordem canônica (parts.Siglas(env.Platform()) primeiro) e depois as extras descobertas
+// (e/j…). Sem instalação devolve parts.Siglas(env.Platform()). É a lista que o fan-out de
 // leitura de uma ref NEUTRA consulta (mods/<part>_<sigla>), e a base do
 // membership por áudio.
-func AudioVariants(part string) []string {
-	p := parts.Get(config.NormalizePart(part))
-	key := audioCacheKey(p)
-	audioVariantsMu.Lock()
-	if v, ok := audioVariantsCache[key]; ok {
-		audioVariantsMu.Unlock()
+func AudioVariants(env *common.Env, part string) []string {
+	p := parts.Get(common.NormalizePartID(part))
+	st := stateFor(env)
+	key := audioCacheKey(env, p)
+	st.audioVariantsMu.Lock()
+	if v, ok := st.audioVariantsCache[key]; ok {
+		st.audioVariantsMu.Unlock()
 		return v
 	}
-	audioVariantsMu.Unlock()
+	st.audioVariantsMu.Unlock()
 
-	v := audioVariantsFromDiscovery(p)
+	v := audioVariantsFromDiscovery(env, p)
 	if len(v) == 0 {
-		v = append([]string{}, p.Siglas()...)
+		v = append([]string{}, p.Siglas(env.Platform())...)
 	}
-	audioVariantsMu.Lock()
-	audioVariantsCache[key] = v
-	audioVariantsMu.Unlock()
+	st.audioVariantsMu.Lock()
+	st.audioVariantsCache[key] = v
+	st.audioVariantsMu.Unlock()
 	return v
 }
 
@@ -74,8 +62,8 @@ func AudioVariants(part string) []string {
 // real de cada índice de áudio). Ordem: canônica primeiro (estável), extras
 // depois (ordem da descoberta). nil quando a descoberta não traz variante
 // (sem instalação) — quem chama decide o fallback.
-func audioVariantsFromDiscovery(p parts.Part) []string {
-	disc := DiscoverPartForPlatform(p, common.CurrentPlatform())
+func audioVariantsFromDiscovery(env *common.Env, p parts.Part) []string {
+	disc := DiscoverPartForPlatform(env, p, env.Platform())
 	seen := map[string]bool{}
 	for _, r := range disc.Roots {
 		if v := strings.ToLower(strings.TrimSpace(r.Variant)); v != "" {
@@ -86,7 +74,7 @@ func audioVariantsFromDiscovery(p parts.Part) []string {
 		return nil
 	}
 	out := make([]string, 0, len(seen))
-	for _, s := range p.Siglas() {
+	for _, s := range p.Siglas(env.Platform()) {
 		if seen[s] {
 			out = append(out, s)
 		}
@@ -108,29 +96,30 @@ func audioVariantsFromDiscovery(p parts.Part) []string {
 // É o que permite à árvore /data emitir um nó POR ÁUDIO de arquivo ("cada um
 // apenas se houver data referente a ele"): a membership é a verdade de qual
 // áudio indexa qual arquivo.
-func AudioMembershipFor(part string) map[string][]string {
-	p := parts.Get(config.NormalizePart(part))
-	key := audioCacheKey(p)
-	audioMembershipMu.Lock()
-	if m, ok := audioMembershipCache[key]; ok {
-		audioMembershipMu.Unlock()
+func AudioMembershipFor(env *common.Env, part string) map[string][]string {
+	p := parts.Get(common.NormalizePartID(part))
+	st := stateFor(env)
+	key := audioCacheKey(env, p)
+	st.audioMembershipMu.Lock()
+	if m, ok := st.audioMembershipCache[key]; ok {
+		st.audioMembershipMu.Unlock()
 		return m
 	}
-	audioMembershipMu.Unlock()
+	st.audioMembershipMu.Unlock()
 
-	m := buildAudioMembership(p)
-	audioMembershipMu.Lock()
-	audioMembershipCache[key] = m
-	audioMembershipMu.Unlock()
+	m := buildAudioMembership(env, p)
+	st.audioMembershipMu.Lock()
+	st.audioMembershipCache[key] = m
+	st.audioMembershipMu.Unlock()
 	return m
 }
 
-func buildAudioMembership(p parts.Part) map[string][]string {
+func buildAudioMembership(env *common.Env, p parts.Part) map[string][]string {
 	out := map[string][]string{}
-	disc := DiscoverPartForPlatform(p, common.CurrentPlatform())
-	variants := audioVariantsFromDiscovery(p)
+	disc := DiscoverPartForPlatform(env, p, env.Platform())
+	variants := audioVariantsFromDiscovery(env, p)
 	if len(variants) == 0 {
-		variants = p.Siglas()
+		variants = p.Siglas(env.Platform())
 	}
 	for _, idx := range disc.Indexes {
 		if idx == nil || idx.Coll == nil {
@@ -138,7 +127,7 @@ func buildAudioMembership(p parts.Part) map[string][]string {
 		}
 		zone := core.ZoneOfIndex(idx)
 		// Variante da RAIZ do índice (a cadeia inteira herda o áudio do pai).
-		variant := core.IndexVariant(p, idx)
+		variant := core.IndexVariant(env, p, idx)
 		targets := []string{variant}
 		if variant == "" {
 			// Índice unificado: serve os dois áudios.

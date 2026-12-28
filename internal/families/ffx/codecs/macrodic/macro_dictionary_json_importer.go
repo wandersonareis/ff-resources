@@ -3,9 +3,9 @@ package macrodic
 import (
 	"sort"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	"ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"fmt"
 )
 
@@ -39,7 +39,7 @@ type MacroDictionaryJsonImport struct {
 // the per-language charset; a missing/empty SimplifiedName entry falls back to
 // the Name bytes, so both point to the same text in the rebuilt binary. Entries
 // are placed by index (gaps stay nil and rebuild as zero entries).
-func ImportFromJson(data *MacroDictionaryJsonImport, version common.GameVersion) (map[string]*MacroDictionaryBinaryFile, error) {
+func ImportFromJson(env *common.Env, data *MacroDictionaryJsonImport, version common.GameVersion) (map[string]*MacroDictionaryBinaryFile, error) {
 	if data == nil {
 		return nil, fmt.Errorf("nil import data")
 	}
@@ -66,7 +66,7 @@ func ImportFromJson(data *MacroDictionaryJsonImport, version common.GameVersion)
 		files := make([]*MacroDictionaryTextFile, MacroDictionaryChunkCount)
 		charset := ffxencoding.GetCharsetForLanguage(loc)
 		for i := range files {
-			files[i] = &MacroDictionaryTextFile{Charset: charset, Version: version, Index: i}
+			files[i] = &MacroDictionaryTextFile{Env: env, Charset: charset, Version: version, Index: i}
 		}
 		filesByLoc[loc] = files
 	}
@@ -112,7 +112,7 @@ func ImportFromJson(data *MacroDictionaryJsonImport, version common.GameVersion)
 		if err != nil {
 			return nil, fmt.Errorf("failed to rebuild macro dictionary for localization %s: %w", loc, err)
 		}
-		c, err := NewMacroDictionaryBinaryFileFromBytes(raw, loc, version)
+		c, err := NewMacroDictionaryBinaryFileFromBytes(env, raw, loc, version)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse rebuilt macro dictionary for localization %s: %w", loc, err)
 		}

@@ -3,9 +3,9 @@ package converter
 import (
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/components"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 )
 
@@ -20,6 +20,7 @@ import (
 var (
 	decodeTestCharset = "us"
 	decodeTestVersion = common.GameVersionFFX
+	decodeTestEnv     = common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX})
 )
 
 // seedDecodeMaps publica um charset sintético e restaura o anterior no fim.
@@ -60,18 +61,15 @@ func seedDecodeMaps(t *testing.T) {
 func clearMacrosAndKeyItems(t *testing.T) {
 	t.Helper()
 
+	ds := datastore.StoreFor(decodeTestEnv)
 	snapshot := components.NewEmptyMap[int, datastore.IGlobalLocalizedMacroStringObject]()
-	datastore.GetMacros(decodeTestVersion).ForEach(func(idx int, macro datastore.IGlobalLocalizedMacroStringObject) {
+	ds.GetMacros(decodeTestVersion).ForEach(func(idx int, macro datastore.IGlobalLocalizedMacroStringObject) {
 		snapshot.Add(idx, macro)
 	})
-	datastore.Instance.ClearMacros(decodeTestVersion)
-
-	prevKeyItems := datastore.KeyItems
-	datastore.KeyItems = components.NewEmptyList[datastore.IGlobalLocalizedTextObject]()
+	ds.ClearMacros(decodeTestVersion)
 
 	t.Cleanup(func() {
-		datastore.SetMacros(decodeTestVersion, snapshot)
-		datastore.KeyItems = prevKeyItems
+		ds.SetMacros(decodeTestVersion, snapshot)
 	})
 }
 
@@ -95,7 +93,7 @@ func TestGetStringAtLookupOffsetBinaryBounds(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := getStringAtLookupOffsetBinary(table, tc.offset, decodeTestCharset, decodeTestVersion); got != tc.want {
+			if got := getStringAtLookupOffsetBinary(decodeTestEnv, table, tc.offset, decodeTestCharset, decodeTestVersion); got != tc.want {
 				t.Fatalf("offset %d: got %q, want %q", tc.offset, got, tc.want)
 			}
 		})
@@ -204,7 +202,7 @@ func TestGetStringAtLookupOffsetBinaryCharacterization(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := getStringAtLookupOffsetBinary(tc.in, 0, decodeTestCharset, decodeTestVersion); got != tc.want {
+			if got := getStringAtLookupOffsetBinary(decodeTestEnv, tc.in, 0, decodeTestCharset, decodeTestVersion); got != tc.want {
 				t.Fatalf("bytes % X: got %q, want %q", tc.in, got, tc.want)
 			}
 		})
@@ -218,12 +216,12 @@ func TestGetStringAtLookupOffsetBinaryLinebreakModes(t *testing.T) {
 	t.Cleanup(func() { WriteLinebreaksAsCommands = prev })
 
 	WriteLinebreaksAsCommands = true
-	if got := getStringAtLookupOffsetBinary([]byte{0x03}, 0, decodeTestCharset, decodeTestVersion); got != "{TEXT_NEWLINE}" {
+	if got := getStringAtLookupOffsetBinary(decodeTestEnv, []byte{0x03}, 0, decodeTestCharset, decodeTestVersion); got != "{TEXT_NEWLINE}" {
 		t.Fatalf("modo comando: got %q, want %q", got, "{TEXT_NEWLINE}")
 	}
 
 	WriteLinebreaksAsCommands = false
-	if got := getStringAtLookupOffsetBinary([]byte{0x03}, 0, decodeTestCharset, decodeTestVersion); got != "\n" {
+	if got := getStringAtLookupOffsetBinary(decodeTestEnv, []byte{0x03}, 0, decodeTestCharset, decodeTestVersion); got != "\n" {
 		t.Fatalf("modo newline: got %q, want %q", got, "\n")
 	}
 }
@@ -254,9 +252,9 @@ func TestGetStringAtLookupOffsetBinaryMacroContent(t *testing.T) {
 	clearMacrosAndKeyItems(t)
 
 	// s06:l40 → índice 6*0x100 + 0x40 = 0x640.
-	datastore.SetMacro(decodeTestVersion, 0x640, stubMacro{text: "PROBE"})
+	datastore.StoreFor(decodeTestEnv).SetMacro(decodeTestVersion, 0x640, stubMacro{text: "PROBE"})
 
-	got := getStringAtLookupOffsetBinary([]byte{0x19, 0x70}, 0, decodeTestCharset, decodeTestVersion)
+	got := getStringAtLookupOffsetBinary(decodeTestEnv, []byte{0x19, 0x70}, 0, decodeTestCharset, decodeTestVersion)
 	if want := `{MCR:s06:l40:"PROBE"}`; got != want {
 		t.Fatalf("MCR com conteúdo: got %q, want %q", got, want)
 	}

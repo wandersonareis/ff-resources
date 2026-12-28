@@ -23,10 +23,10 @@ import (
 
 // platformSegment é o segmento de plataforma ativo já normalizado pela
 // convenção compartilhada (o FFX usa steam/ps3/ps4/nsw; nada a mapear).
-func platformSegment() string {
-	seg, err := formatters.PlatformSegment(common.CurrentPlatform().String())
+func platformSegment(env *common.Env) string {
+	seg, err := formatters.PlatformSegment(env.Platform().String())
 	if err != nil {
-		return common.CurrentPlatform().String()
+		return env.Platform().String()
 	}
 	return seg
 }
@@ -37,14 +37,14 @@ func versionQualifier(version common.GameVersion) string {
 
 // artifactSpec monta a spec canônica FFX: base física, escopo e versão do
 // jogo como qualificador; a plataforma entra por último (no núcleo).
-func artifactSpec(prefix, base string, ids []string, langSuffix string, version common.GameVersion) formatters.ArtifactNameSpec {
+func artifactSpec(env *common.Env, prefix, base string, ids []string, langSuffix string, version common.GameVersion) formatters.ArtifactNameSpec {
 	return formatters.ArtifactNameSpec{
 		Prefix:     prefix,
 		Base:       base,
 		IDs:        ids,
 		LangSuffix: langSuffix,
 		Qualifiers: []string{versionQualifier(version)},
-		Platform:   platformSegment(),
+		Platform:   platformSegment(env),
 	}
 }
 
@@ -52,19 +52,19 @@ func artifactSpec(prefix, base string, ids []string, langSuffix string, version 
 // (base física + escopo + versão) e resolve o caminho canônico novo. É o
 // ponto único que service/export_paths.go usa para os artefatos por escopo
 // (bulk de tabelas, subconjuntos) sem reconstruir nome na mão.
-func CanonicalExportPath(subdir, prefix, base string, ids []string, version common.GameVersion) (string, error) {
-	return canonicalPath(subdir, prefix, base, ids, version)
+func CanonicalExportPath(env *common.Env, subdir, prefix, base string, ids []string, version common.GameVersion) (string, error) {
+	return canonicalPath(env, subdir, prefix, base, ids, version)
 }
 
 // canonicalPath resolve (e cria) o caminho do artefato no layout novo:
 // <exports>/<subdir>/<nome canônico>. subdir vazio = direto em exports/.
-func canonicalPath(subdir, prefix, base string, ids []string, version common.GameVersion) (string, error) {
+func canonicalPath(env *common.Env, subdir, prefix, base string, ids []string, version common.GameVersion) (string, error) {
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
 	}
-	path, err := formatters.ResolveExportPath(common.ModsExportsDir(), subdir,
-		artifactSpec(prefix, base, ids, langSuffix, version))
+	path, err := formatters.ResolveExportPath(env.ModsExportsDir(), subdir,
+		artifactSpec(env, prefix, base, ids, langSuffix, version))
 	if err != nil {
 		return "", err
 	}
@@ -92,8 +92,8 @@ func legacyFileName(prefix, base string, ids []string, langSuffix string, versio
 // readCandidate devolve o primeiro caminho existente da cadeia de leitura
 // (canônico novo primeiro) ou o canônico quando nenhum existe — o chamador
 // decide o erro a partir dele.
-func readCandidate(subdir, prefix, base string, ids []string, version common.GameVersion) (string, error) {
-	canonical, err := canonicalPath(subdir, prefix, base, ids, version)
+func readCandidate(env *common.Env, subdir, prefix, base string, ids []string, version common.GameVersion) (string, error) {
+	canonical, err := canonicalPath(env, subdir, prefix, base, ids, version)
 	if err != nil {
 		return "", err
 	}
@@ -104,8 +104,8 @@ func readCandidate(subdir, prefix, base string, ids []string, version common.Gam
 	if err != nil {
 		return "", err
 	}
-	root := common.ModsExportsDir()
-	legacyDir := filepath.Join(root, platformSegment())
+	root := env.ModsExportsDir()
+	legacyDir := filepath.Join(root, platformSegment(env))
 	if subdir != "" {
 		legacyDir = filepath.Join(legacyDir, subdir)
 	}

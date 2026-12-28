@@ -9,15 +9,18 @@ import (
 	"sync"
 )
 
-// InteractionService é o ponto de acesso único às localizações do jogo
-// (gamefiles, translated) e ao config persistido. O singleton é criado sob
-// demanda e protegido por mu para acesso concorrente seguro (goroutines
-// de preload, workers de import).
+// InteractionService é o ponto de acesso do app às localizações configuradas
+// e à sessão ativa. O Env devolvido é um snapshot imutável: rotinas em voo
+// (preload, export multi) continuam com o delas enquanto a config muda.
 type InteractionService struct {
 	mu                sync.RWMutex
 	ffxAppConfig      IAppConfig
 	GameLocation      IGameLocation
 	TranslateLocation ITranslateLocation
+
+	env     *common.Env
+	envRev  uint64
+	retired []*common.Env
 }
 
 var (
@@ -40,8 +43,7 @@ func resolveTranslatePath(config IAppConfig, modsRoot string) string {
 }
 
 // resolveExportsPath resolve a raiz dos artefatos de exportação
-// (config ExportsLocation). O caminho é GLOBAL e único — a plataforma vai
-// no nome do arquivo, não numa subpasta.
+// (config ExportsLocation).
 func resolveExportsPath(config IAppConfig, modsRoot string) string {
 	if config != nil {
 		if path := config.GetLocation("ExportsLocation"); path != "" {
@@ -63,19 +65,13 @@ func defaultAppConfig() *AppConfig {
 	}
 }
 
-// applyConfig injeta o config no singleton, resolve as localizações e
-// sincroniza os globals (GameFilesRoot, ModsRoot, CurrentGameVersion,
-// CurrentPlatform). Usado pelo construtor normal e pelo construtor com
-// config customizado (testes/scripts).
-func (s *InteractionService) applyConfig(config IAppConfig) {
-	platform := config.GetPlatform()
-	// A raiz de dados é POR PLATAFORMA e não tem fallback:
-	//   - Steam lê sempre <exec>/data/steam (o .vbf/install fica no
-	//     GameExeLocation); o <exec>/data antigo nunca é usado;
-	//   - PS3/PS4 leem a chave da plataforma (dump/workspace apontado); vazio
-	//     significa "não configurado", não herda o Steam.
+// resolveConfiguredGameDir aplica a resolução da raiz de dados por
+// plataforma: Steam lê sempre <exec>/data/steam; PS3/PS4 usam o caminho da
+// plataforma (dump/workspace apontado, vazio = não configurado); NSW usa o
+// workspace local data/nsw.
+func resolveConfiguredGameDir(config IAppConfig) (platform common.Platform, configured, gameDir string) {
+	platform = config.GetPlatform()
 	steamDir := dataPlatformDir(common.GetExecDir(), common.PlatformSteam)
-	var configured string
 	if platform == common.PlatformSteam {
 		configured = steamDir
 	} else {
@@ -90,38 +86,51 @@ func (s *InteractionService) applyConfig(config IAppConfig) {
 			configured = defaultLocations()[common.PlatformLocationKey(platform)]
 		}
 	}
-	// PS3: normaliza para a raiz de dados (USRDIR) quando o usuário apontou
-	// o disc root (PS3_GAME/USRDIR). A árvore solta e o .psarc vivem lá.
-	gameDir := common.EffectiveRoot(configured, platform)
+	gameDir = common.EffectiveRoot(configured, platform)
+	return platform, configured, gameDir
+}
+
+// NewEnvForConfig materializa o Env (snapshot imutável) de um config.
+func NewEnvForConfig(config IAppConfig) *common.Env {
+	if config == nil {
+		return nil
+	}
+	platform, _, gameDir := resolveConfiguredGameDir(config)
+	modsRoot := resolveModsPath(config)
+	platformLocs := map[string]string{}
+	for _, p := range common.ConfigurablePlatforms() {
+		platformLocs[p.String()] = config.GetPlatformLocation(p)
+	}
+	cfg := common.EnvConfig{
+		Root:              gameDir,
+		Platform:          platform,
+		Version:           config.GetGameVersion(),
+		ModsEnabled:       config.GetEnableMods(),
+		ModsRoot:          modsRoot,
+		ExportsRoot:       resolveExportsPath(config, modsRoot),
+		TranslatedRoot:    resolveTranslatePath(config, modsRoot),
+		GameExeLocation:   config.GetGameExeLocation(),
+		NSWTitleSegment:   common.ResolveNSWTitleSegment(config.GetGameExeLocation()),
+		PlatformLocations: platformLocs,
+	}
+	return common.NewEnv(cfg).ReopenPSARC()
+}
+
+// applyConfig injeta o config no serviço e reconstrói a sessão. Não toca em
+// nenhum estado global de common.
+func (s *InteractionService) applyConfig(config IAppConfig) {
+	platform, configured, gameDir := resolveConfiguredGameDir(config)
 
 	s.mu.Lock()
 	s.ffxAppConfig = config
 	s.GameLocation = newGameLocation(gameDir, config)
-	s.mu.Unlock()
-
-	common.SetCurrentGameVersion(config.GetGameVersion())
-	common.SetCurrentPlatform(platform)
-	// O prefixo "<TITLE_ID>/romfs" do overlay do NSW sai da origem
-	// configurada (a pasta do dump); sem ela vale o fallback constante.
-	common.SetNSWTitleSegmentFromPath(config.GetGameExeLocation())
-	if gameDir != "" {
-		common.SetGameFilesRoot(gameDir)
-		common.ReopenPsarcForRoot(gameDir, config.GetGameVersion())
-	} else {
-		if platform != common.PlatformSteam {
-			common.GameFilesRoot = ""
-		}
-		common.ClosePsarcArchive()
-	}
-	// ModsRoot: config explícito ou <gamefiles>/mods. A troca de plataforma
-	// NÃO muda a raiz (a tradução deixa de vazar entre plataformas) — muda o
-	// subtree lido/escrito por ModsDirFor.
 	modsRoot := resolveModsPath(config)
-	common.SetModsRoot(modsRoot)
-	common.SetModsExportsRoot(resolveExportsPath(config, modsRoot))
-	translateDir := resolveTranslatePath(config, modsRoot)
-	s.mu.Lock()
-	s.TranslateLocation = newTranslateLocation(translateDir, config)
+	s.TranslateLocation = newTranslateLocation(resolveTranslatePath(config, modsRoot), config)
+	if s.env != nil {
+		s.retired = append(s.retired, s.env)
+	}
+	s.env = nil
+	s.envRev = 0
 	s.mu.Unlock()
 
 	loggingService.Info(
@@ -155,18 +164,98 @@ func NewInteractionService() *InteractionService {
 }
 
 // NewInteractionServiceWithConfig re-injeta um config customizado no
-// singleton. Existe para testes e scripts CLI que precisam apontar para
-// diretórios de teste em vez dos arquivos reais do jogo.
+// singleton (testes e scripts CLI).
 func NewInteractionServiceWithConfig(config *AppConfig) *InteractionService {
 	s := NewInteractionService()
 	s.applyConfig(config)
 	return s
 }
 
-// FFXAppConfig devolve o config atual (leitura pontual; valores são
-// repassados aos chamadores, sem acoplamento ao estado interno).
+// FFXAppConfig devolve o config atual.
 func (i *InteractionService) FFXAppConfig() IAppConfig {
 	i.mu.RLock()
 	defer i.mu.RUnlock()
 	return i.ffxAppConfig
+}
+
+type revisionedConfig interface {
+	Revision() uint64
+}
+
+func configRevision(config IAppConfig) (uint64, bool) {
+	if r, ok := config.(revisionedConfig); ok {
+		return r.Revision(), true
+	}
+	return 0, false
+}
+
+// Env devolve o snapshot ativo da sessão, reconstruindo-o quando a config
+// mudou. O Env devolvido pertence ao chamador durante a operação; trocar a
+// config não o invalida.
+func (i *InteractionService) Env() *common.Env {
+	i.mu.RLock()
+	cfg := i.ffxAppConfig
+	env := i.env
+	rev := i.envRev
+	i.mu.RUnlock()
+	if cfg == nil {
+		return nil
+	}
+	curRev, hasRev := configRevision(cfg)
+	if env != nil && hasRev && rev == curRev {
+		return env
+	}
+	newEnv := NewEnvForConfig(cfg)
+	i.mu.Lock()
+	if i.ffxAppConfig == cfg {
+		if i.env != nil && i.env != newEnv {
+			i.retired = append(i.retired, i.env)
+		}
+		i.env = newEnv
+		if hasRev {
+			i.envRev = curRev
+		}
+	}
+	i.mu.Unlock()
+	return newEnv
+}
+
+// RefreshEnv força a reconstrução do snapshot ativo (reabre o PSARC da
+// raiz/versão atuais). Usado pelo reload da árvore de conteúdo.
+func (i *InteractionService) RefreshEnv() *common.Env {
+	i.mu.RLock()
+	cfg := i.ffxAppConfig
+	i.mu.RUnlock()
+	if cfg == nil {
+		return nil
+	}
+	newEnv := NewEnvForConfig(cfg)
+	i.mu.Lock()
+	if i.ffxAppConfig == cfg {
+		if i.env != nil && i.env != newEnv {
+			i.retired = append(i.retired, i.env)
+		}
+		i.env = newEnv
+		if rev, ok := configRevision(cfg); ok {
+			i.envRev = rev
+		}
+	}
+	i.mu.Unlock()
+	return newEnv
+}
+
+// Close fecha os PSARC dos Envs da sessão (shutdown do app).
+func (i *InteractionService) Close() {
+	i.mu.Lock()
+	envs := append([]*common.Env{}, i.retired...)
+	i.retired = nil
+	if i.env != nil {
+		envs = append(envs, i.env)
+		i.env = nil
+		i.envRev = 0
+	}
+	i.mu.Unlock()
+	for _, env := range envs {
+		env.Close()
+	}
 }

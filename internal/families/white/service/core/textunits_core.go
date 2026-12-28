@@ -5,7 +5,7 @@ import (
 	"ffresources/internal/families/white"
 	"ffresources/internal/families/white/codecs/whitebin"
 	"ffresources/internal/families/white/codecs/wpd"
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"fmt"
 	"io"
@@ -173,8 +173,8 @@ func DetectContainer(path, rel string) (string, bool) {
 // BuildUnit monta a unidade a partir dos arquivos coletados no diretorio,
 // usando o idioma fonte configurado como primario. Sem arquivo do source nao
 // ha primario: a unidade nao e editavel (e nao entra na arvore).
-func BuildUnit(dir, base string, files map[string]UnitFile, typ, kind string) *TextUnit {
-	return BuildUnitSource(dir, base, files, typ, kind, config.DefaultLanguage())
+func BuildUnit(env *common.Env, dir, base string, files map[string]UnitFile, typ, kind string) *TextUnit {
+	return BuildUnitSource(dir, base, files, typ, kind, env.DefaultLanguage())
 }
 
 // BuildUnitSource e o BuildUnit com o idioma fonte explicito. O filelist usa
@@ -255,8 +255,8 @@ func UnitScope(id string) (dir, base string, err error) {
 
 // BuildResolvedUnit monta a unidade a partir dos arquivos coletados e
 // valida o primario (sem "_us" a unidade não é editável).
-func BuildResolvedUnit(id, dir, base string, files map[string]UnitFile, p parts.Part) (*TextUnit, error) {
-	return BuildResolvedUnitSource(id, dir, base, files, p, config.DefaultLanguage())
+func BuildResolvedUnit(env *common.Env, id, dir, base string, files map[string]UnitFile, p parts.Part) (*TextUnit, error) {
+	return BuildResolvedUnitSource(id, dir, base, files, p, env.DefaultLanguage())
 }
 
 // BuildResolvedUnitSource é BuildResolvedUnit com o idioma fonte explícito

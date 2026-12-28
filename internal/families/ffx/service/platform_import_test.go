@@ -49,16 +49,17 @@ func platformRow(version common.GameVersion, metadataKey string, index int, name
 // plataforma ativa pedida e devolve o serviço e a Metadata.Key canônica.
 func seedPlatformImport(t *testing.T, active common.Platform, version common.GameVersion, id string, pristine []string) (*MetadataService, string) {
 	t.Helper()
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	prev := common.CurrentPlatform()
-	common.SetCurrentPlatform(active)
-	t.Cleanup(func() { common.SetCurrentPlatform(prev) })
+	env := seedEventsTempRoot(t)
+	cfg := env.Config()
+	cfg.Platform = active
+	cfg.Version = version
+	env = common.NewEnv(cfg)
+	clearEventsForTest(t, env)
 
-	seedEventsSynthetic(version, id, pristine)
-	writeEventBinary(t, version, false, id, pristine)
+	seedEventsSynthetic(env, version, id, pristine)
+	writeEventBinary(t, env, version, false, id, pristine)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	raw, err := svc.GetCollection(KindEvents, version, []string{id}, nil)
 	if err != nil {
 		t.Fatalf("collection: %v", err)
@@ -74,7 +75,7 @@ func seedPlatformImport(t *testing.T, active common.Platform, version common.Gam
 // ser qualquer coisa: o import não confia nela).
 func writePlatformArtifact(t *testing.T, version common.GameVersion, c dto.Collection, metaPlatform string) string {
 	t.Helper()
-	opts := common.TextArtifactOptions(version, nil)
+	opts := testTextArtifactOptions(version)
 	if metaPlatform != "" {
 		opts.Platform = metaPlatform
 	}
@@ -115,7 +116,8 @@ func TestImportPlatformMixedVersionsErrors(t *testing.T) {
 		},
 	}
 	path := writePlatformArtifact(t, common.GameVersionFFX2, c, "")
-	if _, err := NewMetadataService(nil).PreviewImport(path, common.GameVersionFFX2); err == nil ||
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
+	if _, err := NewMetadataServiceForEnv(env, nil).PreviewImport(path, common.GameVersionFFX2); err == nil ||
 		!strings.Contains(err.Error(), "escopos incompatíveis") {
 		t.Fatalf("mistura ffx/ffx2 deveria falhar com escopos incompatíveis, veio %v", err)
 	}
@@ -160,11 +162,12 @@ func TestImportPlatformOnlyActiveApplies(t *testing.T) {
 		t.Fatalf("x360 só no metadata não pode aparecer na cobertura: %+v", summary.Platforms)
 	}
 
-	common.DisableMods = false
+	env := envWithMods(t, svc.env(), true)
+	svc = NewMetadataServiceForEnv(env, nil)
 	if _, err := svc.ImportFile(path, common.GameVersionFFX2); err != nil {
 		t.Fatalf("import: %v", err)
 	}
-	strs, err := event.ReadLocalizedEventStringsFrom(id, common.GameVersionFFX2, common.SourceMods)
+	strs, err := event.ReadLocalizedEventStringsFrom(env, id, common.GameVersionFFX2, common.SourceMods)
 	if err != nil {
 		t.Fatalf("reler mods/: %v", err)
 	}
@@ -181,9 +184,9 @@ func TestImportPlatformActiveWithoutRowsErrors(t *testing.T) {
 	svc, metaKey := seedPlatformImport(t, common.PlatformPS3, common.GameVersionFFX2, id,
 		[]string{"Alpha line"})
 
-	prev := importActivePlatform
-	importActivePlatform = func() string { return "x360" }
-	t.Cleanup(func() { importActivePlatform = prev })
+	cfg := svc.env().Config()
+	cfg.Platform = common.PlatformNSW
+	svcNSW := NewMetadataServiceForEnv(common.NewEnv(cfg), nil)
 
 	c := dto.Collection{id: dto.FileEntry{
 		Metadata: dto.Metadata{Key: metaKey, ID: id},
@@ -194,7 +197,7 @@ func TestImportPlatformActiveWithoutRowsErrors(t *testing.T) {
 	}}
 	path := writePlatformArtifact(t, common.GameVersionFFX2, c, "")
 
-	summary, err := svc.PreviewImport(path, common.GameVersionFFX2)
+	summary, err := svcNSW.PreviewImport(path, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
@@ -202,7 +205,7 @@ func TestImportPlatformActiveWithoutRowsErrors(t *testing.T) {
 		t.Fatalf("erros=%v, queria 1 (nenhuma linha x360)", summary.Errors)
 	}
 	msg := summary.Errors[0]
-	if !strings.Contains(msg, "x360") || !strings.Contains(msg, "steam") || !strings.Contains(msg, "ps3") {
+	if !strings.Contains(msg, "nsw") || !strings.Contains(msg, "steam") || !strings.Contains(msg, "ps3") {
 		t.Fatalf("erro %q deveria listar a ativa e as plataformas presentes", msg)
 	}
 	if summary.ChangedTexts != 0 {

@@ -1,9 +1,5 @@
 package services
 
-import (
-	"sync"
-)
-
 // StatusBarService emite avisos do backend para a barra de status do
 // frontend (evento do wails "StatusWarning"). Fonte principal: erros de
 // desalinhamento entre original e tradução — hoje só console + arquivo de
@@ -50,25 +46,4 @@ func (s *StatusBarService) PushWarning(w StatusBarWarning) {
 		return
 	}
 	EmitEvent("StatusWarning", w)
-}
-
-// statusbarBridge é a ponte instalada pela camada do app no startup.
-// Avisos publicados sem ponte (testes) são no-op.
-var (
-	statusbarMu       sync.RWMutex
-	statusbarInstance IStatusBarService
-)
-
-// SetStatusBarService instala a ponte (chamado uma vez no startup).
-func SetStatusBarService(s IStatusBarService) {
-	statusbarMu.Lock()
-	statusbarInstance = s
-	statusbarMu.Unlock()
-}
-
-// statusBarService devolve a ponte (nil quando não instalada).
-func statusBarService() IStatusBarService {
-	statusbarMu.RLock()
-	defer statusbarMu.RUnlock()
-	return statusbarInstance
 }

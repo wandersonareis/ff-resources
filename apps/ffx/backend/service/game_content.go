@@ -89,7 +89,8 @@ type GameContentService struct {
 // active devolve a implementação da plataforma ativa. Este é o ÚNICO ponto do
 // navegador que consulta a plataforma. Steam e NSW são .vbf; PS3/PS4, PSARC.
 func (s *GameContentService) active() containerSource {
-	if common.CurrentPlatform() == common.PlatformSteam || common.CurrentPlatform() == common.PlatformNSW {
+	platform := sessionEnv().Platform()
+	if platform == common.PlatformSteam || platform == common.PlatformNSW {
 		return s.vbf
 	}
 	return s.psarc
@@ -102,7 +103,7 @@ func (s *GameContentService) Capabilities() ContentCapabilities {
 	}
 	// O dado é da árvore local, não do container: preenchido aqui, uma vez,
 	// para os dois sources responderem a mesma coisa.
-	caps.HasLocalData = common.HasLocalData()
+	caps.HasLocalData = sessionEnv().HasLocalData()
 	return caps
 }
 

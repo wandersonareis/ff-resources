@@ -5,7 +5,7 @@ import (
 
 	imgbcore "ffresources/internal/families/white/codecs/imgb/core"
 	"ffresources/internal/families/white/imagery"
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 )
 
 // TranslatedImagesSubdir é a pasta, dentro de mods/, das imagens traduzidas.
@@ -13,9 +13,9 @@ const TranslatedImagesSubdir = "translated/images"
 
 // TranslatedImagesRoot devolve a raiz de imagens traduzidas da part:
 // <mods>/translated/images/<part> (raiz NEUTRA: somente leitura de legado).
-func TranslatedImagesRoot(part string) string {
-	part = config.NormalizePart(part)
-	base := TranslatedImagesBaseRoot()
+func TranslatedImagesRoot(env *common.Env, part string) string {
+	part = common.NormalizePartID(part)
+	base := TranslatedImagesBaseRoot(env)
 	if base == "" {
 		return ""
 	}
@@ -24,8 +24,8 @@ func TranslatedImagesRoot(part string) string {
 
 // TranslatedImagesBaseRoot devolve <mods>/translated/images, o pai das raízes
 // por variante de áudio (<part>_<sigla>).
-func TranslatedImagesBaseRoot() string {
-	mods, err := config.DataRoot("mods")
+func TranslatedImagesBaseRoot(env *common.Env) string {
+	mods, err := env.DataRoot("mods")
 	if err != nil {
 		return ""
 	}

@@ -20,6 +20,7 @@ import (
 
 	"ffresources/internal/families/ffx/appcore"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/platform/appupdater"
 	"ffresources/internal/platform/appwindows"
 	"ffresources/internal/platform/nativedialog"
@@ -27,6 +28,10 @@ import (
 	"ffresources/internal/shared/logging"
 	"ffresources/internal/shared/opresult"
 )
+
+func currentEnv() *common.Env {
+	return interactions.NewInteractionService().Env()
+}
 
 // ctxOp é o contexto das operações de menu (sem cancelamento externo hoje;
 // o appcore respeita o ctx para um CLI futuro poder abortar).
@@ -125,12 +130,12 @@ func (c *Controller) onExportText(kind string, format appcore.ArtifactFormat) {
 // para o resto da sessão.
 func (c *Controller) exportWithMacrodicRetry(req appcore.ExportRequest) (appcore.ExportResult, error) {
 	req.MacrodicPath = c.macrodicPath
-	res, err := appcore.ExportText(ctxOp(), req)
+	res, err := appcore.ExportText(ctxOp(), currentEnv(), req)
 	if errors.Is(err, appcore.ErrMacrodicUnavailable) {
 		if path := c.askMacrodic(); path != "" {
 			c.macrodicPath = path
 			req.MacrodicPath = path
-			return appcore.ExportText(ctxOp(), req)
+			return appcore.ExportText(ctxOp(), currentEnv(), req)
 		}
 	}
 	return res, err
@@ -139,12 +144,12 @@ func (c *Controller) exportWithMacrodicRetry(req appcore.ExportRequest) (appcore
 // importWithMacrodicRetry é o mesmo gancho do import.
 func (c *Controller) importWithMacrodicRetry(req appcore.ImportRequest) (appcore.ImportResult, error) {
 	req.MacrodicPath = c.macrodicPath
-	res, err := appcore.ImportText(ctxOp(), req)
+	res, err := appcore.ImportText(ctxOp(), currentEnv(), req)
 	if errors.Is(err, appcore.ErrMacrodicUnavailable) {
 		if path := c.askMacrodic(); path != "" {
 			c.macrodicPath = path
 			req.MacrodicPath = path
-			return appcore.ImportText(ctxOp(), req)
+			return appcore.ImportText(ctxOp(), currentEnv(), req)
 		}
 	}
 	return res, err
@@ -283,13 +288,14 @@ func (c *Controller) onDupe() {
 // artifactOp coreografia comum do dedupe/dupe: escolhe artefato, confere
 // app/versão (guarda + escolha de versão), confere o destino prefixado
 // (pergunta a certeza quando existe) e roda a operação.
-func (c *Controller) artifactOp(op, what string, run func(context.Context, appcore.ArtifactRequest) (appcore.FileOutcome, error)) {
+func (c *Controller) artifactOp(op, what string, run func(context.Context, *common.Env, appcore.ArtifactRequest) (appcore.FileOutcome, error)) {
 	path, ok := c.pickOpenSingle(op+" — selecione o artefato", artifactFilters(appcore.FormatJSON, true))
 	if !ok {
 		return
 	}
 
-	probe := appcore.ProbeArtifact(path)
+	env := currentEnv()
+	probe := appcore.ProbeArtifact(env, path)
 	if probe.Mismatch {
 		c.warn(op+" — arquivo incompatível", probe.Reason)
 		return
@@ -313,7 +319,7 @@ func (c *Controller) artifactOp(op, what string, run func(context.Context, appco
 		}
 	}
 
-	outcome, err := run(ctxOp(), appcore.ArtifactRequest{Path: path, WriteVersion: writeVersion})
+	outcome, err := run(ctxOp(), env, appcore.ArtifactRequest{Path: path, WriteVersion: writeVersion})
 	if err != nil {
 		c.failure(op, err)
 		return

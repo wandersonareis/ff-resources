@@ -102,9 +102,9 @@ func writeSynthPsarc(t *testing.T, path string, files []synthPsarcFile) {
 	}
 }
 
-func writeMod(t *testing.T, rel string, data []byte) string {
+func writeMod(t *testing.T, env *common.Env, rel string, data []byte) string {
 	t.Helper()
-	p := filepath.Join(common.ModsDirFor(), filepath.FromSlash(rel))
+	p := filepath.Join(env.ModsDirFor(), filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -115,8 +115,7 @@ func writeMod(t *testing.T, rel string, data []byte) string {
 }
 
 func TestPsarcBuildCopiesLooseAndCleanupRemovesUnused(t *testing.T) {
-	gameRoot := withEmptyInstall(t, common.PlatformPS3)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	env, gameRoot := withEmptyInstall(t, common.PlatformPS3)
 
 	// Fonte solta do PS3 (LocKit) — aparência real da árvore do jogo.
 	looseRel := "FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN"
@@ -137,17 +136,17 @@ func TestPsarcBuildCopiesLooseAndCleanupRemovesUnused(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenSet: %v", err)
 	}
-	common.SetPsarcSet(set)
-	t.Cleanup(common.ClosePsarcArchive)
+	env = env.WithPSARC(set)
+	t.Cleanup(env.Close)
 
 	// Overlay: substituição real, cópia idêntica, fantasma e solto traduzido.
-	writeMod(t, "ffx_ps2/ffx/master/new_uspc/cloudsave/cloud.bin", []byte("cloud-TR"))
-	writeMod(t, "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp", []byte("macro-src"))
-	writeMod(t, "ffx_ps2/ffx/master/new_chpc/cloudsave/cloud.bin", []byte("ghost"))
+	writeMod(t, env, "ffx_ps2/ffx/master/new_uspc/cloudsave/cloud.bin", []byte("cloud-TR"))
+	writeMod(t, env, "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp", []byte("macro-src"))
+	writeMod(t, env, "ffx_ps2/ffx/master/new_chpc/cloudsave/cloud.bin", []byte("ghost"))
 	// Caixa divergente da fonte de propósito: a limpeza normaliza.
-	writeMod(t, "ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin", []byte("loose-TR"))
+	writeMod(t, env, "ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin", []byte("loose-TR"))
 
-	preview, err := NewMetadataService(nil).PreviewPsarcBuild(common.GameVersionFFX)
+	preview, err := NewMetadataServiceForEnv(env, nil).PreviewPsarcBuild(common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("Preview: %v", err)
 	}
@@ -156,7 +155,7 @@ func TestPsarcBuildCopiesLooseAndCleanupRemovesUnused(t *testing.T) {
 	}
 
 	outDir := filepath.Join(t.TempDir(), "repack")
-	res, err := NewMetadataService(nil).BuildPsarcWithOptions(common.GameVersionFFX, outDir, common.PsarcBuildOptions{Verify: true})
+	res, err := NewMetadataServiceForEnv(env, nil).BuildPsarcWithOptions(common.GameVersionFFX, outDir, common.PsarcBuildOptions{Verify: true})
 	if err != nil {
 		t.Fatalf("Build: %v", err)
 	}
@@ -173,7 +172,7 @@ func TestPsarcBuildCopiesLooseAndCleanupRemovesUnused(t *testing.T) {
 	}
 
 	// Limpeza: remove a cópia idêntica e o fantasma; mantém tradução e solto.
-	cleanPreview, err := NewMetadataService(nil).PreviewPsarcBuildCleanup()
+	cleanPreview, err := NewMetadataServiceForEnv(env, nil).PreviewPsarcBuildCleanup()
 	if err != nil {
 		t.Fatalf("CleanupPreview: %v", err)
 	}
@@ -181,23 +180,23 @@ func TestPsarcBuildCopiesLooseAndCleanupRemovesUnused(t *testing.T) {
 		t.Fatalf("cleanup preview redundant=%d phantom=%d normalized=%d",
 			cleanPreview.Redundant, cleanPreview.Phantom, cleanPreview.Normalized)
 	}
-	cleanRes, err := NewMetadataService(nil).CleanPsarcBuildFiles(false)
+	cleanRes, err := NewMetadataServiceForEnv(env, nil).CleanPsarcBuildFiles(false)
 	if err != nil {
 		t.Fatalf("Clean: %v", err)
 	}
 	if cleanRes.Removed != 2 || cleanRes.RemovedRedundant != 1 || cleanRes.RemovedPhantom != 1 || cleanRes.Normalized != 1 {
 		t.Fatalf("clean result = %+v", cleanRes)
 	}
-	if _, err := os.Stat(filepath.Join(common.ModsDirFor(), "ffx_ps2/ffx/master/new_uspc/cloudsave/cloud.bin")); err != nil {
+	if _, err := os.Stat(filepath.Join(env.ModsDirFor(), "ffx_ps2/ffx/master/new_uspc/cloudsave/cloud.bin")); err != nil {
 		t.Fatalf("tradução real foi removida: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(common.ModsDirFor(), "FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN")); err != nil {
+	if _, err := os.Stat(filepath.Join(env.ModsDirFor(), "FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN")); err != nil {
 		t.Fatalf("solto traduzido foi removido: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(common.ModsDirFor(), "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(env.ModsDirFor(), "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")); !os.IsNotExist(err) {
 		t.Fatalf("redundante deveria ter saído: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(common.ModsDirFor(), "ffx_ps2/ffx/master/new_chpc/cloudsave/cloud.bin")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(env.ModsDirFor(), "ffx_ps2/ffx/master/new_chpc/cloudsave/cloud.bin")); !os.IsNotExist(err) {
 		t.Fatalf("fantasma deveria ter saído: %v", err)
 	}
 }
@@ -205,8 +204,7 @@ func TestPsarcBuildCopiesLooseAndCleanupRemovesUnused(t *testing.T) {
 // TestPsarcBuildRebuildOverwritesLoose: o 2º repack no MESMO outDir precisa
 // sobrescrever o solto já existente (no Windows, Rename não sobrescreve).
 func TestPsarcBuildRebuildOverwritesLoose(t *testing.T) {
-	gameRoot := withEmptyInstall(t, common.PlatformPS3)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	env, gameRoot := withEmptyInstall(t, common.PlatformPS3)
 
 	looseRel := "FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN"
 	loosePath := filepath.Join(gameRoot, filepath.FromSlash(looseRel))
@@ -224,12 +222,12 @@ func TestPsarcBuildRebuildOverwritesLoose(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenSet: %v", err)
 	}
-	common.SetPsarcSet(set)
-	t.Cleanup(common.ClosePsarcArchive)
+	env = env.WithPSARC(set)
+	t.Cleanup(env.Close)
 
-	writeMod(t, "ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin", []byte("loose-TR"))
+	writeMod(t, env, "ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin", []byte("loose-TR"))
 	outDir := filepath.Join(t.TempDir(), "repack")
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	for i := 1; i <= 2; i++ {
 		if _, err := svc.BuildPsarcWithOptions(common.GameVersionFFX, outDir, common.PsarcBuildOptions{Verify: true}); err != nil {
 			t.Fatalf("build %d: %v", i, err)
@@ -244,8 +242,7 @@ func TestPsarcBuildRebuildOverwritesLoose(t *testing.T) {
 // TestCleanPsarcBuildFilesNonUS: binário de texto de OUTRA localização (jp) só
 // é removido com a opção explícita (opt-in).
 func TestCleanPsarcBuildFilesNonUS(t *testing.T) {
-	withEmptyInstall(t, common.PlatformPS3)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	env, _ := withEmptyInstall(t, common.PlatformPS3)
 
 	archivePath := filepath.Join(t.TempDir(), "FFX_Data.psarc")
 	writeSynthPsarc(t, archivePath, []synthPsarcFile{
@@ -256,14 +253,14 @@ func TestCleanPsarcBuildFilesNonUS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("OpenSet: %v", err)
 	}
-	common.SetPsarcSet(set)
-	t.Cleanup(common.ClosePsarcArchive)
+	env = env.WithPSARC(set)
+	t.Cleanup(env.Close)
 
 	// non-us existe no archive e difere da fonte (recodificado) → categoria NonUS.
 	jpRel := "ffx_ps2/ffx/master/new_jppc/cloudsave/cloud.bin"
-	writeMod(t, jpRel, []byte("jp-TR"))
+	writeMod(t, env, jpRel, []byte("jp-TR"))
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	preview, err := svc.PreviewPsarcBuildCleanup()
 	if err != nil {
 		t.Fatalf("CleanupPreview: %v", err)
@@ -281,7 +278,7 @@ func TestCleanPsarcBuildFilesNonUS(t *testing.T) {
 	if res.RemovedNonUS != 0 {
 		t.Fatalf("Clean(false) removeu non-us: %+v", res)
 	}
-	if _, err := os.Stat(filepath.Join(common.ModsDirFor(), filepath.FromSlash(jpRel))); err != nil {
+	if _, err := os.Stat(filepath.Join(env.ModsDirFor(), filepath.FromSlash(jpRel))); err != nil {
 		t.Fatalf("non-us não deveria sair sem a opção: %v", err)
 	}
 
@@ -293,7 +290,7 @@ func TestCleanPsarcBuildFilesNonUS(t *testing.T) {
 	if res.RemovedNonUS != 1 {
 		t.Fatalf("Clean(true) removed_non_us = %d, esperado 1 (%+v)", res.RemovedNonUS, res)
 	}
-	if _, err := os.Stat(filepath.Join(common.ModsDirFor(), filepath.FromSlash(jpRel))); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(env.ModsDirFor(), filepath.FromSlash(jpRel))); !os.IsNotExist(err) {
 		t.Fatalf("non-us deveria ter saído com a opção: %v", err)
 	}
 }

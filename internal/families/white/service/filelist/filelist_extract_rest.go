@@ -1,13 +1,13 @@
 package filelist
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"ffresources/internal/families/white/codecs/whitebin"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
@@ -56,9 +56,9 @@ func ExtractIndexEntriesToData(dataDir, zone string, idx *core.FilelistIndex, se
 // prefere a visão de baseline (backup pristine para caminho limpo; estado
 // atual para caminho externo) e só cai no índice vivo quando o caminho não
 // está na visão. Assim data/ não recebe a tradução já inserida.
-func extractIndexEntriesToDataBaseline(part, dataDir, zone string, idx *core.FilelistIndex, selected []IndexEntry, force bool) core.FilelistExtractResult {
+func extractIndexEntriesToDataBaseline(env *common.Env, part, dataDir, zone string, idx *core.FilelistIndex, selected []IndexEntry, force bool) core.FilelistExtractResult {
 	result := core.FilelistExtractResult{Zone: zone, Requested: len(selected)}
-	man, _, _ := LoadInsertManifest(part)
+	man, _, _ := LoadInsertManifest(env, part)
 	for _, e := range selected {
 		dataPath := core.FilelistDataPath(zone, e.Path)
 		dst := filepath.Join(dataDir, filepath.FromSlash(dataPath))
@@ -69,7 +69,7 @@ func extractIndexEntriesToDataBaseline(part, dataDir, zone string, idx *core.Fil
 				continue
 			}
 		}
-		raw, xerr := ReadBaselineFilelistBytes(part, dataPath)
+		raw, xerr := ReadBaselineFilelistBytes(env, part, dataPath)
 		if xerr == nil && man != nil {
 			result.Pristine = true
 		}
@@ -103,11 +103,12 @@ func extractIndexEntriesToDataBaseline(part, dataDir, zone string, idx *core.Fil
 // arquivos REAIS (descomprimindo o zlib do white bin) em data/partN, no
 // caminho interno. Existente = pulado, salvo force.
 func (FilelistService) ExtractFilelistEntries(part, root string, paths []string, force bool) (res dto.BatchResult, retErr error) {
-	part = config.NormalizePart(part)
+	env := FilelistService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("filelist.extract", core.TextOperationFields(part, "filelist", "binary", "entries", nil))
 	defer func() { op.Finish(retErr, core.CountsFromBatchResult(res)) }()
 	p := parts.Get(part)
-	idx, zone, err := ResolveFilelistIndex(p, root)
+	idx, zone, err := ResolveFilelistIndex(env, p, root)
 	if err != nil {
 		return dto.BatchResult{Done: []string{}, Failed: []string{}}, err
 	}
@@ -115,11 +116,11 @@ func (FilelistService) ExtractFilelistEntries(part, root string, paths []string,
 	if len(selected) == 0 {
 		return dto.BatchResult{Done: []string{}, Failed: []string{}}, nil
 	}
-	dataDir, err := config.PartRoot("data", part)
+	dataDir, err := env.PartRoot("data", part)
 	if err != nil {
 		return dto.BatchResult{Done: []string{}, Failed: []string{}}, err
 	}
-	extracted := extractIndexEntriesToDataBaseline(part, dataDir, zone, idx, selected, force)
+	extracted := extractIndexEntriesToDataBaseline(env, part, dataDir, zone, idx, selected, force)
 	res = dto.BatchResult{
 		Done:     extracted.Done,
 		Failed:   extracted.Errors,
@@ -137,9 +138,9 @@ func (FilelistService) ExtractFilelistEntries(part, root string, paths []string,
 }
 
 // ResolveFilelistIndex resolve a raiz do filelist para o índice e a zona.
-func ResolveFilelistIndex(p parts.Part, root string) (*core.FilelistIndex, string, error) {
+func ResolveFilelistIndex(env *common.Env, p parts.Part, root string) (*core.FilelistIndex, string, error) {
 	if zone, ok := ZoneRootOf(root); ok {
-		for _, idx := range DiscoverPart(p).Indexes {
+		for _, idx := range DiscoverPart(env, p).Indexes {
 			if IsZoneIndexOf(idx, zone) {
 				return idx, zone, nil
 			}
@@ -147,7 +148,7 @@ func ResolveFilelistIndex(p parts.Part, root string) (*core.FilelistIndex, strin
 		return nil, "", fmt.Errorf("filelist: índice da zona %s não encontrado", zone)
 	}
 
-	idx, err := EmbeddedRoot(p, root)
+	idx, err := EmbeddedRoot(env, p, root)
 	if err != nil {
 		return nil, "", err
 	}

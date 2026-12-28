@@ -2,6 +2,7 @@ package images
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"os"
@@ -24,7 +25,7 @@ func TestYkdScreenRealTitle0(t *testing.T) {
 	t.Setenv("FF_RESOURCES_DATA", root)
 	t.Setenv("FF_RESOURCES_MODS", servicetest.TempDir(t))
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
-	InvalidateYkdCaches("part1")
+	InvalidateYkdCaches(config.LoadEnv(), "part1")
 
 	ref := core.EncodeImageRef(core.ImageRef{
 		Source:   "data",
@@ -83,7 +84,7 @@ func TestYkdScreenRealTitle0(t *testing.T) {
 	if got := updated.Blocks[textIndex].Text.Width; got != patch.Width {
 		t.Fatalf("largura não atualizada: got=%d want=%d", got, patch.Width)
 	}
-	modsRoot, err := core.PartRootVariantPath("mods", "part1", "u")
+	modsRoot, err := core.PartRootVariantPath(config.LoadEnv(), "mods", "part1", "u")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ func TestYkdResourceSourceRealTitle0(t *testing.T) {
 	t.Setenv("FF_RESOURCES_DATA", root)
 	t.Setenv("FF_RESOURCES_MODS", servicetest.TempDir(t))
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
-	InvalidateYkdCaches("part1")
+	InvalidateYkdCaches(config.LoadEnv(), "part1")
 
 	ref := core.EncodeImageRef(core.ImageRef{
 		Source:   "data",
@@ -166,7 +167,7 @@ func TestYkdResourceSourceRealTitle0(t *testing.T) {
 	if found == nil || found.SourceWidth != patch.SourceWidth {
 		t.Fatalf("retângulo não atualizado: got=%+v want width=%d", found, patch.SourceWidth)
 	}
-	modsRoot, err := core.PartRootVariantPath("mods", "part1", "u")
+	modsRoot, err := core.PartRootVariantPath(config.LoadEnv(), "mods", "part1", "u")
 	if err != nil {
 		t.Fatal(err)
 	}

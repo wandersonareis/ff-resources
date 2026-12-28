@@ -1,9 +1,9 @@
 package event_test
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -46,7 +46,7 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 
 	Describe("NewLocalizedFieldStringObjectWithContent", func() {
 		It("should create object with initial content", func() {
-			fieldString := event.NewFieldString(charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			newObj := event.NewLocalizedFieldStringObjectWithContent("us", fieldString)
 
 			Expect(newObj).ToNot(BeNil())
@@ -57,7 +57,7 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 	Describe("SetLocalizedContent", func() {
 		Context("when setting new content", func() {
 			It("should store the content for the localization", func() {
-				fieldString := event.NewFieldString(charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
+				fieldString := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
 				obj.SetLocalizedContent("us", fieldString)
 
 				Expect(obj.GetLocalizedContent("us")).To(Equal(fieldString))
@@ -65,11 +65,11 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 
 			It("should overwrite existing non-empty content", func() {
 				// Set initial content
-				fieldString1 := event.NewFieldString(charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
+				fieldString1 := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
 				obj.SetLocalizedContent("us", fieldString1)
 
 				// Set new content
-				fieldString2 := event.NewFieldString(charset, 0x0011, 0x00, 0x00, 0x0011, 0x00, 0x00, testBytes, common.GameVersionFFX)
+				fieldString2 := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0011, 0x00, 0x00, 0x0011, 0x00, 0x00, testBytes, common.GameVersionFFX)
 				obj.SetLocalizedContent("us", fieldString2)
 
 				Expect(obj.GetLocalizedContent("us")).To(Equal(fieldString2))
@@ -77,7 +77,7 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 
 			It("should not overwrite existing content with empty content", func() {
 				// Set initial content
-				fieldString1 := event.NewFieldString(charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
+				fieldString1 := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
 				obj.SetLocalizedContent("us", fieldString1)
 
 				// Try to set empty content (offset pointing to null)
@@ -97,7 +97,7 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 
 	Describe("ReadAndSetLocalizedContent", func() {
 		It("should read and set content from byte data", func() {
-			obj.ReadAndSetLocalizedContent("us", testBytes, 0x0008, 0x00, 0x00, 0x000C, 0x00, 0x00, common.GameVersionFFX)
+			obj.ReadAndSetLocalizedContent(eventTestEnv(common.GameVersionFFX), "us", testBytes, 0x0008, 0x00, 0x00, 0x000C, 0x00, 0x00, common.GameVersionFFX)
 
 			content := obj.GetLocalizedContent("us")
 			str := content.GetRegularString()
@@ -108,14 +108,14 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 		})
 
 		It("should handle nil bytes gracefully", func() {
-			obj.ReadAndSetLocalizedContent("us", nil, 0x0010, 0x00, 0x00, 0x0014, 0x00, 0x00, common.GameVersionFFX)
+			obj.ReadAndSetLocalizedContent(eventTestEnv(common.GameVersionFFX), "us", nil, 0x0010, 0x00, 0x00, 0x0014, 0x00, 0x00, common.GameVersionFFX)
 			Expect(obj.GetLocalizedContent("us")).To(BeNil())
 		})
 	})
 
 	Describe("GetLocalizedContent", func() {
 		It("should return content for existing localization", func() {
-			fieldString := event.NewFieldString(charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			obj.SetLocalizedContent("us", fieldString)
 
 			result := obj.GetLocalizedContent("us")
@@ -130,7 +130,7 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 
 	Describe("GetLocalizedString", func() {
 		It("should return string for existing localization", func() {
-			fieldString := event.NewFieldString(charset, 0x0008, 0x00, 0x00, 0x0008, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0008, 0x00, 0x00, 0x0008, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			obj.SetLocalizedContent("us", fieldString)
 
 			result := obj.GetLocalizedString("us")
@@ -145,7 +145,7 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 
 	Describe("GetDefaultContent", func() {
 		It("should return US content as default", func() {
-			fieldString := event.NewFieldString(charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			obj.SetLocalizedContent("us", fieldString)
 
 			result := obj.GetDefaultContent()
@@ -161,8 +161,8 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 	Describe("CopyInto", func() {
 		It("should copy all content into another object", func() {
 			// Setup source object
-			fieldString1 := event.NewFieldString(charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
-			fieldString2 := event.NewFieldString(charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString1 := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0010, 0x00, 0x00, 0x0010, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString2 := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0014, 0x00, 0x00, 0x0014, 0x00, 0x00, testBytes, common.GameVersionFFX)
 
 			obj.SetLocalizedContent("us", fieldString1)
 			obj.SetLocalizedContent("jp", fieldString2)
@@ -182,8 +182,8 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 	Describe("WriteAllContent", func() {
 		It("should format all content with localization names", func() {
 			// Setup content for multiple localizations
-			fieldString1 := event.NewFieldString(charset, 0x0008, 0x00, 0x00, 0x0008, 0x00, 0x00, testBytes, common.GameVersionFFX)
-			fieldString2 := event.NewFieldString(charset, 0x000C, 0x00, 0x00, 0x000C, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString1 := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0008, 0x00, 0x00, 0x0008, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString2 := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x000C, 0x00, 0x00, 0x000C, 0x00, 0x00, testBytes, common.GameVersionFFX)
 
 			obj.SetLocalizedContent("us", fieldString1)
 			obj.SetLocalizedContent("jp", fieldString2)
@@ -205,7 +205,7 @@ var _ = Describe("LocalizedFieldStringObject", func() {
 
 	Describe("String", func() {
 		It("should return string representation of default content", func() {
-			fieldString := event.NewFieldString(charset, 0x0008, 0x00, 0x00, 0x0008, 0x00, 0x00, testBytes, common.GameVersionFFX)
+			fieldString := event.NewFieldString(eventTestEnv(common.GameVersionFFX), charset, 0x0008, 0x00, 0x00, 0x0008, 0x00, 0x00, testBytes, common.GameVersionFFX)
 			obj.SetLocalizedContent("us", fieldString)
 
 			result := obj.String()

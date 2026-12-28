@@ -14,14 +14,14 @@ import (
 // mostra por binário.
 func TestRecordWritesCapturaDestino(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRoot(t, root)
+	env := withGameFilesRoot(t, root)
 
-	target := filepath.Join(ModsDirFor(), "ffx_ps2", "ffx2", "master",
+	target := filepath.Join(env.ModsDirFor(), "ffx_ps2", "ffx2", "master",
 		"new_uspc", "event", "obj_ps3", "ev", "ev001", "ev001.bin")
 	payload := []byte("binario de teste")
 
-	records := RecordWrites(func() {
-		if err := WriteBytesToFile(target, payload); err != nil {
+	records := env.RecordWrites(func() {
+		if err := env.WriteBytesToFile(target, payload); err != nil {
 			t.Fatalf("gravação em mods/ deveria funcionar: %v", err)
 		}
 	})
@@ -49,11 +49,11 @@ func TestRecordWritesCapturaDestino(t *testing.T) {
 // do log precisa do destino.
 func TestRecordWritesRegistraAlvoBloqueado(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRoot(t, root)
+	env := withGameFilesRoot(t, root)
 
 	data := filepath.Join(root, "ffx_data", "gamedata", "ps3data", "ev001.bin")
-	records := RecordWrites(func() {
-		if err := WriteBytesToFile(data, []byte("x")); err == nil {
+	records := env.RecordWrites(func() {
+		if err := env.WriteBytesToFile(data, []byte("x")); err == nil {
 			t.Fatal("gravação em data/ deveria ser recusada")
 		}
 	})
@@ -77,13 +77,13 @@ func TestRecordWritesRegistraAlvoBloqueado(t *testing.T) {
 // (o gravador é opt-in e não muda a escrita).
 func TestRecordWritesVazioSemGravador(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRoot(t, root)
+	env := withGameFilesRoot(t, root)
 
-	target := filepath.Join(ModsDirFor(), "qualquer.bin")
-	if err := WriteBytesToFile(target, []byte("y")); err != nil {
+	target := filepath.Join(env.ModsDirFor(), "qualquer.bin")
+	if err := env.WriteBytesToFile(target, []byte("y")); err != nil {
 		t.Fatalf("gravação sem gravador deveria funcionar: %v", err)
 	}
-	if got := RecordWrites(func() {}); len(got) != 0 {
+	if got := env.RecordWrites(func() {}); len(got) != 0 {
 		t.Fatalf("gravador vazio deveria devolver 0 registros, veio %d", len(got))
 	}
 }
@@ -93,16 +93,16 @@ func TestRecordWritesVazioSemGravador(t *testing.T) {
 // o interno narrou).
 func TestRecordWritesAninhado(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRoot(t, root)
+	env := withGameFilesRoot(t, root)
 
-	inner := filepath.Join(ModsDirFor(), "inner.bin")
-	outer := filepath.Join(ModsDirFor(), "outer.bin")
+	inner := filepath.Join(env.ModsDirFor(), "inner.bin")
+	outer := filepath.Join(env.ModsDirFor(), "outer.bin")
 
 	var innerRecords []WriteRecord
-	outerRecords := RecordWrites(func() {
-		_ = WriteBytesToFile(outer, []byte("o"))
-		innerRecords = RecordWrites(func() {
-			_ = WriteBytesToFile(inner, []byte("i"))
+	outerRecords := env.RecordWrites(func() {
+		_ = env.WriteBytesToFile(outer, []byte("o"))
+		innerRecords = env.RecordWrites(func() {
+			_ = env.WriteBytesToFile(inner, []byte("i"))
 		})
 	})
 
@@ -118,14 +118,14 @@ func TestRecordWritesAninhado(t *testing.T) {
 // deixar o gravador ocupado (deveria travar os imports seguintes).
 func TestRecordWritesDevolveAposPanico(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRoot(t, root)
+	env := withGameFilesRoot(t, root)
 
 	func() {
 		defer func() { _ = recover() }()
-		RecordWrites(func() { panic("falha no meio do apply") })
+		env.RecordWrites(func() { panic("falha no meio do apply") })
 	}()
 
-	records := RecordWrites(func() {})
+	records := env.RecordWrites(func() {})
 	if len(records) != 0 {
 		t.Fatalf("gravador deveria estar livre, veio %+v", records)
 	}
@@ -135,40 +135,40 @@ func TestRecordWritesDevolveAposPanico(t *testing.T) {
 // é o que permite UMA linha por binário em vez de uma por idioma.
 func TestModsRelative(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRoot(t, root)
+	env := withGameFilesRoot(t, root)
 
-	us := filepath.Join(ModsDirFor(),
+	us := filepath.Join(env.ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX2, "us")),
 		filepath.FromSlash("event/obj_ps3/ev/ev001/ev001.bin"))
-	loc, pattern := ModsRelative(GameVersionFFX2, us)
+	loc, pattern := env.ModsRelative(GameVersionFFX2, us)
 	if loc != "us" || pattern != "event/obj_ps3/ev/ev001/ev001.bin" {
 		t.Fatalf("us: loc=%q pattern=%q", loc, pattern)
 	}
 
-	jp := filepath.Join(ModsDirFor(),
+	jp := filepath.Join(env.ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX2, "jp")),
 		filepath.FromSlash("event/obj_ps3/ev/ev001/ev001.bin"))
-	loc, pattern = ModsRelative(GameVersionFFX2, jp)
+	loc, pattern = env.ModsRelative(GameVersionFFX2, jp)
 	if loc != "jp" || pattern != "event/obj_ps3/ev/ev001/ev001.bin" {
 		t.Fatalf("jp: loc=%q pattern=%q", loc, pattern)
 	}
 
 	// Raiz do jogo-pai não casa com a versão pedida (lastmiss usa ffx2): o
 	// caminho volta inteiro, sem agrupar.
-	ffx := filepath.Join(ModsDirFor(),
+	ffx := filepath.Join(env.ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX, "us")),
 		"scene1000.bin")
-	loc, pattern = ModsRelative(GameVersionLastMiss, ffx)
+	loc, pattern = env.ModsRelative(GameVersionLastMiss, ffx)
 	if loc != "" || pattern != ffx {
 		t.Fatalf("fora da versão: loc=%q pattern=%q, queria o caminho inteiro", loc, pattern)
 	}
 
 	// Prefixo que não é componente inteiro (new_uspcX) não pode casa: o
 	// destino voltaria agrupado debaixo do binário errado.
-	quaseRoot := filepath.Join(ModsDirFor(),
+	quaseRoot := filepath.Join(env.ModsDirFor(),
 		filepath.FromSlash(GetLocalizationRootForVersion(GameVersionFFX2, "us"))+"X",
 		filepath.FromSlash("event/obj_ps3/ev/ev001/ev001.bin"))
-	loc, pattern = ModsRelative(GameVersionFFX2, quaseRoot)
+	loc, pattern = env.ModsRelative(GameVersionFFX2, quaseRoot)
 	if loc != "" || pattern != quaseRoot {
 		t.Fatalf("prefixo parcial não pode casa: loc=%q pattern=%q", loc, pattern)
 	}
@@ -179,11 +179,11 @@ func TestModsRelative(t *testing.T) {
 // é observada.
 func TestWriteRecordIntegracaoComApply(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRoot(t, root)
+	env := withGameFilesRoot(t, root)
 
 	target := filepath.Join(root, "avulso", "command.bin")
-	records := RecordWrites(func() {
-		if err := WriteBytesToFileAnywhere(target, []byte("abc")); err != nil {
+	records := env.RecordWrites(func() {
+		if err := env.WriteBytesToFileAnywhere(target, []byte("abc")); err != nil {
 			t.Fatalf("gravação avulsa: %v", err)
 		}
 	})

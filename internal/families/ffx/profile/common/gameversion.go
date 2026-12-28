@@ -86,17 +86,3 @@ func CharsetVersion(gv GameVersion) GameVersion {
 		panic(fmt.Sprintf("unknown game version for charset lookup: %q", gv.String()))
 	}
 }
-
-// currentGameVersion é a versão ativa do processo.
-// Inicializada com FFX; SetCurrentGameVersion assume GameVersion válido.
-var currentGameVersion = GameVersionFFX
-
-// CurrentGameVersion retorna a versão ativa (sempre válida).
-func CurrentGameVersion() GameVersion {
-	return currentGameVersion
-}
-
-// SetCurrentGameVersion define a versão ativa. Assume GameVersion válida.
-func SetCurrentGameVersion(g GameVersion) {
-	currentGameVersion = g
-}

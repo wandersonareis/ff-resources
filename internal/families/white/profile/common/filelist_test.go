@@ -174,7 +174,7 @@ func TestDataDirName(t *testing.T) {
 			t.Errorf("DataDirName(%q) = %q, quer %q", part, got, want)
 		}
 	}
-	if got := common.AppDataDir("part2"); got != "data/steam/part2" {
+	if got := common.AppDataDir(common.PlatformWin32, "part2"); got != "data/steam/part2" {
 		t.Errorf("AppDataDir(part2) = %q, quer data/part2", got)
 	}
 }

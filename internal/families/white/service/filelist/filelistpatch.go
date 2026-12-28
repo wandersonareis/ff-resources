@@ -1,6 +1,7 @@
 package filelist
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -18,11 +19,11 @@ type originalIndex struct {
 	byPath map[string]*core.FilelistIndex
 }
 
-func buildOriginalIndex(part string, p parts.Part, man *insertManifest) *originalIndex {
+func buildOriginalIndex(env *common.Env, part string, p parts.Part, man *insertManifest) *originalIndex {
 	if man == nil || len(man.Filelists) == 0 {
 		return nil
 	}
-	disc := DiscoverPartWith(p, newBackupFilelistLoader(part, man))
+	disc := DiscoverPartWith(env, p, newBackupFilelistLoader(part, man))
 	byPath := make(map[string]*core.FilelistIndex, len(disc.Indexes))
 	for _, idx := range disc.Indexes {
 		byPath[indexKey(idx)] = idx

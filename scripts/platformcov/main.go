@@ -53,6 +53,7 @@ var (
 	outDir  string
 	lang    string
 	macrod  string
+	env     *common.Env
 )
 
 var langs = []string{"uspc", "depc", "frpc", "itpc", "sppc", "jppc", "chpc", "krpc"}
@@ -78,7 +79,7 @@ func main() {
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
 		fatalf("%v\n", err)
 	}
-	common.SetGameFilesRoot(pcRoot)
+	env = common.NewEnv(common.EnvConfig{Root: pcRoot, Platform: common.PlatformSteam, Version: common.GameVersionFFX, ModsEnabled: true})
 
 	md := newMarkdown()
 	md.h1("Cobertura PC (Steam) x PS3")
@@ -608,7 +609,7 @@ func textsRows(path string) []dto.TextRow {
 		return nil
 	}
 	defer os.RemoveAll(dir)
-	exp, err := appcore.ExportText(context.Background(), appcore.ExportRequest{
+	exp, err := appcore.ExportText(context.Background(), env, appcore.ExportRequest{
 		Inputs: []string{path}, Kind: d.Kind, Format: appcore.FormatJSON,
 		Version: appcore.AutoVersion, OutDir: dir,
 		Collision: appcore.CollisionOverwrite, MacrodicPath: macrod,

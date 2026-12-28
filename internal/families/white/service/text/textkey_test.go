@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
@@ -18,7 +19,7 @@ import (
 // locale trocado).
 func TestFF13RowKeyFields(t *testing.T) {
 	setupTextImportRoot(t)
-	opts := TextArtifactOptions()
+	opts := TextArtifactOptions(config.LoadEnv())
 	if opts.RowKey == nil {
 		t.Fatal("TextArtifactOptions sem o hook RowKey do FF13")
 	}
@@ -103,14 +104,14 @@ func TestTextImportV4ReconcilesByGTK1Raw(t *testing.T) {
 			servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 				testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 
-			opts := TextArtifactOptions()
+			opts := TextArtifactOptions(config.LoadEnv())
 			key, err := opts.RowKey(
 				dto.FileEntry{Metadata: dto.Metadata{Key: "part1/" + unitID, ID: unitID}},
 				dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}, "us")
 			if err != nil {
 				t.Fatalf("RowKey: %v", err)
 			}
-			artifact := filepath.Join(TranslatedTextRoot("part1"), "resident."+format)
+			artifact := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident."+format)
 			f, ok := formatters.Get(format)
 			if !ok {
 				t.Fatalf("formatter %s não registrado", format)
@@ -152,7 +153,7 @@ func TestApplyTextCollectionV4UsesGTK1Raw(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 
-	opts := TextArtifactOptions()
+	opts := TextArtifactOptions(config.LoadEnv())
 	key, err := opts.RowKey(
 		dto.FileEntry{Metadata: dto.Metadata{Key: "part1_u/" + unitID, ID: unitID}},
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"}, "us")

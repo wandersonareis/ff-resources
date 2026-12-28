@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // TestParseCommandRawByteTokens cobre os tokens de bytes crus emitidos pelo
@@ -46,7 +46,7 @@ func TestUnknownOpsRoundTrip(t *testing.T) {
 		{0x28, 0x32, 0x3B, 0x00}, // op + texto + fim
 	}
 	for _, in := range inputs {
-		text := getStringAtLookupOffsetBinary(in, 0, decodeTestCharset, decodeTestVersion)
+		text := getStringAtLookupOffsetBinary(decodeTestEnv, in, 0, decodeTestCharset, decodeTestVersion)
 		got, err := StringToBytes(text, decodeTestCharset, decodeTestVersion)
 		if err != nil {
 			t.Fatalf("StringToBytes(%q): %v", text, err)
@@ -99,7 +99,7 @@ func TestDecodeOpRealBinaryBytes(t *testing.T) {
 		t.Fatalf("PrepareCharset(jp): %v", err)
 	}
 	raw := []byte{0x13, 0x34, 0x03, 0x2D, 0x9E, 0x2A, 0x30, 0x3B, 0x00}
-	got := getStringAtLookupOffsetBinary(raw, 0, "jp", common.GameVersionFFX)
+	got := getStringAtLookupOffsetBinary(decodeTestEnv, raw, 0, "jp", common.GameVersionFFX)
 	if !strings.Contains(got, "{UNKOP:2A:30}") {
 		t.Fatalf("0x2A 0x30 deve virar token de op, got %q", got)
 	}

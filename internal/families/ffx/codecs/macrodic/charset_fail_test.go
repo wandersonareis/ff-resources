@@ -4,9 +4,9 @@ import (
 	"errors"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/macrodic"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // snapshotCharMaps guarda os mapas atuais para restaurar após o teste
@@ -51,7 +51,7 @@ func TestImportFromJsonAbortsWithoutCharsetMaps(t *testing.T) {
 			}},
 		},
 	}
-	if _, err := macrodic.ImportFromJson(data, common.GameVersionFFX); !errors.Is(err, ffxencoding.ErrVersionNotFound) {
+	if _, err := macrodic.ImportFromJson(macroTestEnv(common.GameVersionFFX), data, common.GameVersionFFX); !errors.Is(err, ffxencoding.ErrVersionNotFound) {
 		t.Fatalf("missing maps must abort with ErrVersionNotFound: %v", err)
 	}
 }

@@ -167,14 +167,14 @@ func collectFF13Source(t *testing.T, cfg runConfig, part string, platform common
 	start := time.Now()
 	p := parts.Get(part)
 	st := sourceReport{Game: "FF13", Unit: part, Platform: platform.String(), Label: ff13Label(platform)}
+	env := config.LoadEnvForPlatformPart(platform.String(), part)
 	root := ""
 	if part == "part3" && platform == common.PlatformX360 {
 		root = strings.TrimSpace(cfg.part3X360)
 	}
 	if root == "" {
-		root = config.GameRootFor(part, platform.String())
+		root = env.GameRootFor(part, platform.String())
 	}
-	common.SetCurrentPlatform(platform)
 	st.Root = root
 	if strings.TrimSpace(root) == "" {
 		st.Note = "raiz ausente no config/dump"
@@ -194,7 +194,7 @@ func collectFF13Source(t *testing.T, cfg runConfig, part string, platform common
 	discoveries := make([]discInfo, 0, len(discs))
 	variantSeen := map[string]bool{}
 	for _, discRoot := range discs {
-		d := filelist.DiscoverPartAt(p, discRoot)
+		d := filelist.DiscoverPartAt(env, p, discRoot)
 		discoveries = append(discoveries, discInfo{root: discRoot, d: d})
 		for _, r := range d.Roots {
 			if v := strings.ToLower(strings.TrimSpace(r.Variant)); v != "" {
@@ -203,7 +203,7 @@ func collectFF13Source(t *testing.T, cfg runConfig, part string, platform common
 		}
 	}
 	var variants []string
-	for _, s := range p.Siglas() {
+	for _, s := range p.Siglas(platform) {
 		if variantSeen[s] {
 			variants = append(variants, s)
 		}
@@ -224,7 +224,7 @@ func collectFF13Source(t *testing.T, cfg runConfig, part string, platform common
 	sort.Strings(extra)
 	variants = append(variants, extra...)
 	if len(variants) == 0 {
-		variants = append([]string{}, p.Siglas()...)
+		variants = append([]string{}, p.Siglas(platform)...)
 	}
 	st.Variants = variants
 
@@ -263,7 +263,7 @@ func collectFF13Source(t *testing.T, cfg runConfig, part string, platform common
 				continue
 			}
 			zone := core.ZoneOfIndex(idx)
-			indexVariant := core.IndexVariant(p, idx)
+			indexVariant := core.IndexVariant(env, p, idx)
 			targets := []string{indexVariant}
 			if indexVariant == "" {
 				targets = variants

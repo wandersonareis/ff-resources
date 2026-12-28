@@ -1,7 +1,7 @@
 package core
 
 import (
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"path/filepath"
 	"strings"
@@ -9,16 +9,16 @@ import (
 
 // SourceVariantForPath infere a fonte pelo diretório pai. Nunca usa o sufixo
 // do nome do arquivo (que é idioma do texto, não áudio).
-func SourceVariantForPath(part, path string) string {
-	part = config.NormalizePart(part)
+func SourceVariantForPath(env *common.Env, part, path string) string {
+	part = common.NormalizePartID(part)
 	p := parts.Get(part)
-	variants := append([]string{SourceNeutral}, p.Siglas()...)
+	variants := append([]string{SourceNeutral}, p.Siglas(env.Platform())...)
 	for _, variant := range variants {
-		root := TranslatedTextRootVariant(part, variant)
+		root := TranslatedTextRootVariant(env, part, variant)
 		if root != "" && IsUnderRoot(root, path) {
 			return variant
 		}
-		modsRoot, err := PartRootVariantPath("mods", part, variant)
+		modsRoot, err := PartRootVariantPath(env, "mods", part, variant)
 		if err == nil && IsUnderRoot(modsRoot, path) {
 			return variant
 		}

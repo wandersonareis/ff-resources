@@ -3,6 +3,7 @@ package text
 import (
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -46,7 +47,7 @@ func testFilelistData(t *testing.T, entries ...fl.Entry) []byte {
 
 func writeTextArtifact(t *testing.T, path string, c dto.Collection) {
 	t.Helper()
-	writeTextArtifactWithOptions(t, path, c, TextArtifactOptions())
+	writeTextArtifactWithOptions(t, path, c, TextArtifactOptions(config.LoadEnv()))
 }
 
 func writeTextArtifactWithOptions(t *testing.T, path string, c dto.Collection, opts formatters.Options) {
@@ -100,7 +101,7 @@ func TestTextImportModsPartial(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
 
-	artifact := filepath.Join(TranslatedTextRoot("part1"), "resident.json")
+	artifact := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident.json")
 	writeTextArtifact(t, artifact, textUnitCollection(
 		unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
@@ -220,9 +221,9 @@ func TestTextImportInsertOnlyValidatedSource(t *testing.T) {
 	// errado (o esperado é o texto do filelist).
 	servicetest.WriteFile(t, filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Data1", "Data2"}))
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
-	artifact := filepath.Join(core.TranslatedTextRootVariant("part1", "u"), "resident.json")
+	artifact := filepath.Join(core.TranslatedTextRootVariant(config.LoadEnv(), "part1", "u"), "resident.json")
 	writeTextArtifact(t, artifact, textUnitCollection(
 		unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "File1", Target: "Novo1"},
@@ -291,13 +292,13 @@ func TestTextImportSourceAwareFilelist(t *testing.T) {
 	}
 	servicetest.WriteFile(t, filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Data"}))
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
-	unit, err := filelist.ResolveFilelistTextUnit("part1", filelistPath, unitID+"_us.ztr", unitID)
+	unit, err := filelist.ResolveFilelistTextUnit(config.LoadEnv(), "part1", filelistPath, unitID+"_us.ztr", unitID)
 	if err != nil {
 		t.Fatalf("filelist.ResolveFilelistTextUnit: %v", err)
 	}
-	content, err := ReadUnitPrimaryContent("part1", unit)
+	content, err := ReadUnitPrimaryContent(config.LoadEnv(), "part1", unit)
 	if err != nil {
 		t.Fatalf("ReadUnitPrimaryContent: %v", err)
 	}
@@ -326,7 +327,7 @@ func TestTextImportLegacyArtifactUsesHistoricalPair(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, _, info, err := parseTextArtifact(path)
+	_, _, info, err := parseTextArtifact(config.LoadEnv(), path)
 	if err != nil {
 		t.Fatalf("parseTextArtifact: %v", err)
 	}
@@ -336,7 +337,7 @@ func TestTextImportLegacyArtifactUsesHistoricalPair(t *testing.T) {
 	if info.FormatVersion != 1 {
 		t.Fatalf("format_version=%d, queria 1 (v1 sem declaração)", info.FormatVersion)
 	}
-	if !textArtifactMatchesConfig(info) {
+	if !textArtifactMatchesConfig(config.LoadEnv(), info) {
 		t.Fatalf("par legacy não deveria ser filtrado: %+v", info)
 	}
 }
@@ -347,15 +348,15 @@ func TestTextImportFiltersOtherLanguagePair(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), textUnitCollection(
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident.json"), textUnitCollection(
 		unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
 	))
-	spOpts := TextArtifactOptions()
+	spOpts := TextArtifactOptions(config.LoadEnv())
 	spOpts.TargetLang = "sp"
 	spOpts.TargetLanguageName = "sp"
 	writeTextArtifactWithOptions(
-		t, filepath.Join(TranslatedTextRoot("part1"), "resident_sp.json"), textUnitCollection(
+		t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident_sp.json"), textUnitCollection(
 			unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"},
 		), spOpts,
@@ -380,8 +381,8 @@ func TestTextImportConflictNewestFileWins(t *testing.T) {
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
 	base := time.Now().Add(-time.Hour)
-	oldPath := filepath.Join(TranslatedTextRoot("part1"), "z_old.json")
-	newPath := filepath.Join(TranslatedTextRoot("part1"), "a_new.json")
+	oldPath := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "z_old.json")
+	newPath := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "a_new.json")
 	writeTextArtifact(t, oldPath, textUnitCollection(
 		unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Old"},
@@ -425,7 +426,7 @@ func TestTextImportSingleFileWarnsOnOtherLanguagePair(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
-	spOpts := TextArtifactOptions()
+	spOpts := TextArtifactOptions(config.LoadEnv())
 	spOpts.TargetLang = "sp"
 	spOpts.TargetLanguageName = "sp"
 	artifact := filepath.Join(root, "sp.json")

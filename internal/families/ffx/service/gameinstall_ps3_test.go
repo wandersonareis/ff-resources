@@ -10,15 +10,7 @@ import (
 )
 
 func TestValidateGameInstallPS3Disc(t *testing.T) {
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	t.Cleanup(func() {
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-	})
-	common.SetCurrentPlatform(common.PlatformPS3)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
-
+	env := newSvcTestEnv("", common.PlatformPS3, common.GameVersionFFX, false)
 	root := t.TempDir()
 	usrdir := filepath.Join(root, "PS3_GAME", "USRDIR")
 	if err := os.MkdirAll(usrdir, 0o755); err != nil {
@@ -28,7 +20,7 @@ func TestValidateGameInstallPS3Disc(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res := ValidateGameInstallAt(usrdir)
+	res := ValidateGameInstallAt(env, usrdir)
 	if res.Platform != "ps3" {
 		t.Fatalf("platform = %q (esperado ps3)", res.Platform)
 	}
@@ -41,15 +33,7 @@ func TestValidateGameInstallPS3Disc(t *testing.T) {
 }
 
 func TestValidateGameInstallPS3ExtractedTree(t *testing.T) {
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	t.Cleanup(func() {
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-	})
-	common.SetCurrentPlatform(common.PlatformPS3)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
-
+	env := newSvcTestEnv("", common.PlatformPS3, common.GameVersionFFX, false)
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "ffx_ps2", "ffx", "master", "new_uspc"), 0o755); err != nil {
 		t.Fatal(err)
@@ -58,7 +42,7 @@ func TestValidateGameInstallPS3ExtractedTree(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	res := ValidateGameInstallAt(root)
+	res := ValidateGameInstallAt(env, root)
 	if res.Platform != "ps3" || !res.OK {
 		t.Fatalf("árvore extraída do PS3 recusada: platform=%q ok=%v errs=%v", res.Platform, res.OK, res.Errors)
 	}
@@ -76,14 +60,8 @@ func TestValidateGameInstallPS3ExtractedTree(t *testing.T) {
 // Só o container da versão ATIVA é necessário: o da outra versão não pode
 // entrar na lista (nem faltar derruba a validação).
 func TestValidateGameInstallPS3ValidatesOnlyActiveVersion(t *testing.T) {
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	t.Cleanup(func() {
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-	})
-	common.SetCurrentPlatform(common.PlatformPS3)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	envFFX := newSvcTestEnv("", common.PlatformPS3, common.GameVersionFFX, false)
+	envFFX2 := newSvcTestEnv("", common.PlatformPS3, common.GameVersionFFX2, false)
 
 	root := t.TempDir()
 	for _, name := range []string{"FFX_Data.psarc", "FFX-2_Data.psarc"} {
@@ -92,7 +70,7 @@ func TestValidateGameInstallPS3ValidatesOnlyActiveVersion(t *testing.T) {
 		}
 	}
 
-	res := ValidateGameInstallAt(root)
+	res := ValidateGameInstallAt(envFFX, root)
 	if !res.OK || len(res.Containers) != 1 {
 		t.Fatalf("validação FFX: %+v", res)
 	}
@@ -101,8 +79,7 @@ func TestValidateGameInstallPS3ValidatesOnlyActiveVersion(t *testing.T) {
 	}
 
 	// Versão ativa FFX-2: só o FFX-2_Data.psarc é necessário.
-	common.SetCurrentGameVersion(common.GameVersionFFX2)
-	res = ValidateGameInstallAt(root)
+	res = ValidateGameInstallAt(envFFX2, root)
 	if !res.OK || len(res.Containers) != 1 || res.Containers[0].Name != "FFX-2_Data.psarc" {
 		t.Fatalf("validação FFX-2: %+v", res)
 	}
@@ -112,7 +89,7 @@ func TestValidateGameInstallPS3ValidatesOnlyActiveVersion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root2, "FFX_Data.psarc"), []byte("psarc"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	res = ValidateGameInstallAt(root2)
+	res = ValidateGameInstallAt(envFFX2, root2)
 	if res.OK {
 		t.Fatalf("pasta sem o container da versão ativa aceita: %+v", res)
 	}

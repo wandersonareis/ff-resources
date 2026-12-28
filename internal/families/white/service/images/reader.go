@@ -12,7 +12,6 @@ import (
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/imagery"
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
@@ -21,7 +20,8 @@ import (
 
 // GetImageEntry devolve a prévia PNG + metadados da imagem/ref.
 func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return dto.ImageEntry{}, err
@@ -30,7 +30,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 
 	// Arquivo direto .dds/.png.
 	if r.Entry == "" && !core.IsContainerExt(r.Path) {
-		f, ferr := filelist.ResolveImageFile(part, r)
+		f, ferr := filelist.ResolveImageFile(env, part, r)
 		if ferr != nil {
 			return dto.ImageEntry{}, ferr
 		}
@@ -56,7 +56,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				Height:    info.Height,
 				PNGData:   core.ImageDataURL("image/png", png),
 				Flipped:   false,
-				Modded:    imageFileInMods(part, f.Rel, r.Variant),
+				Modded:    imageFileInMods(env, part, f.Rel, r.Variant),
 				Writable:  writable,
 			}, nil
 		}
@@ -77,7 +77,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				Height:    info.Height,
 				PNGData:   core.ImageDataURL("image/png", png),
 				Flipped:   false,
-				Modded:    imageFileInMods(part, f.Rel, r.Variant),
+				Modded:    imageFileInMods(env, part, f.Rel, r.Variant),
 				Writable:  writable,
 			}, nil
 		case ".png":
@@ -94,14 +94,14 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 				Height:    uint32(cfg.Height),
 				PNGData:   core.ImageDataURL("image/png", raw),
 				Flipped:   false,
-				Modded:    imageFileInMods(part, f.Rel, r.Variant),
+				Modded:    imageFileInMods(env, part, f.Rel, r.Variant),
 				Writable:  writable,
 			}, nil
 		}
 		return dto.ImageEntry{}, fmt.Errorf("imagem: extensão não suportada (%s)", ext)
 	}
 
-	dds, info, derr := DecodeImageDDS(part, r, false)
+	dds, info, derr := DecodeImageDDS(env, part, r, false)
 	if derr != nil {
 		return dto.ImageEntry{}, derr
 	}
@@ -120,7 +120,7 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 		MaxMipmapLevel: info.MipmapCount,
 		PNGData:        core.ImageDataURL("image/png", png),
 		Flipped:        false,
-		Modded:         imageRecordInMods(part, r),
+		Modded:         imageRecordInMods(env, part, r),
 		Duplicates:     nil,
 		Writable:       writable,
 	}, nil
@@ -128,15 +128,16 @@ func (ImageService) GetImageEntry(part, ref string) (dto.ImageEntry, error) {
 
 // ImageExists responde se a ref ainda resolve.
 func (ImageService) ImageExists(part, ref string) (bool, error) {
+	env := ImageService{}.env()
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return false, nil
 	}
 	if r.Entry == "" && !core.IsContainerExt(r.Path) {
-		f, ferr := filelist.ResolveImageFile(config.NormalizePart(part), r)
+		f, ferr := filelist.ResolveImageFile(env, common.NormalizePartID(part), r)
 		return ferr == nil && f.Exists(), nil
 	}
-	if _, _, err := ImageSection(config.NormalizePart(part), r); err != nil {
+	if _, _, err := ImageSection(env, common.NormalizePartID(part), r); err != nil {
 		return false, nil
 	}
 	return true, nil
@@ -144,11 +145,12 @@ func (ImageService) ImageExists(part, ref string) (bool, error) {
 
 // ImageDiagnostics devolve formato/dimensões sem decodificar a imagem.
 func (ImageService) ImageDiagnostics(part, ref string) (imgbcore.ImageInfo, error) {
+	env := ImageService{}.env()
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return imgbcore.ImageInfo{}, err
 	}
-	return Diagnostics(config.NormalizePart(part), r)
+	return Diagnostics(env, common.NormalizePartID(part), r)
 }
 
 // ImageExportPath devolve o caminho padrão de exportação em
@@ -157,26 +159,27 @@ func (ImageService) ImageDiagnostics(part, ref string) (imgbcore.ImageInfo, erro
 // e o layout antigo com o nome original para arquivos diretos. O rel é
 // preservado sem marca de plataforma — o DDS é portátil entre plataformas.
 func (ImageService) ImageExportPath(part, ref, format string) (string, error) {
+	env := ImageService{}.env()
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return "", err
 	}
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	format = strings.ToLower(strings.TrimSpace(format))
 	if format != "dds" && format != "png" {
 		return "", fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
 	}
-	root, err := config.ExportsRoot()
+	root, err := env.ExportsRoot()
 	if err != nil {
 		return "", err
 	}
-	rel, err := imageExportRelative(part, r)
+	rel, err := imageExportRelative(env, part, r)
 	if err != nil {
 		return "", err
 	}
-	variant := core.ImageVariantOfRef(part, r)
+	variant := core.ImageVariantOfRef(env, part, r)
 	if variant != "" {
-		return filepath.Join(root, "images", part+parts.Get(part).VariantSuffix(variant), rel+"."+format), nil
+		return filepath.Join(root, "images", part+parts.Get(part).VariantSuffix(variant, env.Platform()), rel+"."+format), nil
 	}
 	// Sem variante (imagem legada): a base, nunca a pasta neutra <part>.
 	return filepath.Join(root, "images", rel+"."+format), nil
@@ -184,7 +187,8 @@ func (ImageService) ImageExportPath(part, ref, format string) (string, error) {
 
 // DeletePlanFor monta a lista de arquivos que o delete apagaria.
 func (ImageService) ImageDeletePlans(part string, refs []string) ([]common.ImageDeletePlan, error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	plans := make([]common.ImageDeletePlan, 0, len(refs))
 	for _, ref := range refs {
 		r, err := core.DecodeImageRef(ref)
@@ -199,7 +203,7 @@ func (ImageService) ImageDeletePlans(part string, refs []string) ([]common.Image
 		if r.Entry == "" && !core.IsContainerExt(r.Path) {
 			tableRel = r.Path
 		} else {
-			table, terr := filelist.ResolveImageFile(part, r)
+			table, terr := filelist.ResolveImageFile(env, part, r)
 			if terr != nil {
 				return nil, terr
 			}
@@ -226,7 +230,7 @@ func (ImageService) ImageDeletePlans(part string, refs []string) ([]common.Image
 			if rel == "" {
 				return
 			}
-			if dataRoot := config.PlatformPartRoot(config.Platform().String(), "data", part); dataRoot != "" {
+			if dataRoot := env.PlatformPartRoot(env.Platform().String(), "data", part); dataRoot != "" {
 				disk := filepath.Join(dataRoot, filepath.FromSlash(rel))
 				if st, serr := os.Stat(disk); serr == nil && !st.IsDir() {
 					plan.Files = append(plan.Files, common.ImageDeleteFile{
@@ -238,8 +242,8 @@ func (ImageService) ImageDeletePlans(part string, refs []string) ([]common.Image
 				}
 			}
 			// mods/: cada variante + o neutro legado, SEM criar nenhuma delas.
-			for _, v := range append(append([]string{}, parts.Get(part).Siglas()...), core.SourceNeutral) {
-				root, rerr := core.PartRootVariantPath("mods", part, v)
+			for _, v := range append(append([]string{}, parts.Get(part).Siglas(env.Platform())...), core.SourceNeutral) {
+				root, rerr := core.PartRootVariantPath(env, "mods", part, v)
 				if rerr != nil {
 					continue
 				}
@@ -267,6 +271,7 @@ func (ImageService) ImageDeletePlans(part string, refs []string) ([]common.Image
 // ListImageContainer lista os filhos de uma tabela WPD/TRB. Imagens ganham
 // ImageRef; os demais registros viram arquivos comuns.
 func (ImageService) ListImageContainer(part, ref string) ([]common.ImageNode, error) {
+	env := ImageService{}.env()
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return nil, err
@@ -274,7 +279,7 @@ func (ImageService) ListImageContainer(part, ref string) ([]common.ImageNode, er
 	if r.Entry != "" {
 		return nil, fmt.Errorf("imagem: nó não é um container")
 	}
-	f, err := filelist.ResolveImageFile(config.NormalizePart(part), r)
+	f, err := filelist.ResolveImageFile(env, common.NormalizePartID(part), r)
 	if err != nil {
 		return nil, err
 	}
@@ -317,12 +322,13 @@ func (s *ImageService) PreviewImportImages(part string) (dto.ImageImportPreview,
 // PreviewImportImagesVariant varre a raiz de imagens de UMA variante de áudio
 // ("" = neutro). O lote por variante usa esta entrada.
 func (s *ImageService) PreviewImportImagesVariant(part, variant string) (dto.ImageImportPreview, error) {
-	part = config.NormalizePart(part)
-	v, verr := core.NormalizeImageVariant(part, variant)
+	env := s.env()
+	part = common.NormalizePartID(part)
+	v, verr := core.NormalizeImageVariant(env, part, variant)
 	if verr != nil {
 		return dto.ImageImportPreview{}, verr
 	}
-	root := core.TranslatedImagesRootVariant(part, v)
+	root := core.TranslatedImagesRootVariant(env, part, v)
 	preview := dto.ImageImportPreview{
 		Root:    root,
 		Variant: v,
@@ -335,7 +341,7 @@ func (s *ImageService) PreviewImportImagesVariant(part, variant string) (dto.Ima
 	}
 	preview.Max = len(files)
 	for _, rel := range files {
-		entry := buildImportPreviewEntry(part, root, rel, v)
+		entry := buildImportPreviewEntry(env, part, root, rel, v)
 		if entry.Conflict != nil && entry.Conflict.Changed {
 			if preview.Conflict == nil {
 				preview.Conflict = &dto.FilelistConflict{}
@@ -384,6 +390,7 @@ func (s *ImageService) PreviewImportImageFile(part, ref, path string, opts dto.I
 // erro nomeando o caminho esperado. O view da imagem continua usando
 // PreviewImportImageFile.
 func (s *ImageService) PreviewImportImageNodeBinary(part, ref, path string, opts dto.ImageImportOptions) (dto.ImageImportFileSummary, error) {
+	env := s.env()
 	opts = normalizeImageImportOptions(opts)
 	refDecoded, err := core.DecodeImageRef(ref)
 	if err != nil {
@@ -407,15 +414,15 @@ func (s *ImageService) PreviewImportImageNodeBinary(part, ref, path string, opts
 
 	// O par completo no disco (mesmo nome, extensão trocada) e as entradas
 	// alvo pelo nome do par na pasta do nó.
-	tablePath, payloadPath, tableRel, payloadRel, perr := importPairForNode(part, refDecoded, path)
+	tablePath, payloadPath, tableRel, payloadRel, perr := importPairForNode(env, part, refDecoded, path)
 	if perr != nil {
 		return fail(perr.Error())
 	}
 	if refDecoded.Source == "filelist" && strings.TrimSpace(refDecoded.Root) != "" {
-		if !filelistIndexHasRel(part, refDecoded, tableRel) {
+		if !filelistIndexHasRel(env, part, refDecoded, tableRel) {
 			return fail(fmt.Sprintf("%s: entrada do par não existe no filelist desta pasta (o nome do arquivo apontado define o alvo)", tableRel))
 		}
-		if !filelistIndexHasRel(part, refDecoded, payloadRel) {
+		if !filelistIndexHasRel(env, part, refDecoded, payloadRel) {
 			return fail(fmt.Sprintf("%s: entrada do payload não existe no filelist desta pasta (o nome do arquivo apontado define o alvo)", payloadRel))
 		}
 	}
@@ -435,7 +442,7 @@ func (s *ImageService) PreviewImportImageNodeBinary(part, ref, path string, opts
 	targetRef.Payload = payloadRel
 	targetRef.Entry = ""
 	targetRef.Disk = ""
-	tableFile, terr := filelist.ResolveImageFile(part, targetRef)
+	tableFile, terr := filelist.ResolveImageFile(env, part, targetRef)
 	if terr != nil {
 		return fail(fmt.Sprintf("%s: %v", tableRel, terr))
 	}
@@ -455,7 +462,7 @@ func (s *ImageService) PreviewImportImageNodeBinary(part, ref, path string, opts
 	// 2) tamanho do payload .imgb contra o do alvo (fallback: a tabela de
 	// mips do container).
 	var targetPayload []byte
-	if pf, pferr := filelist.ResolveImagePayload(part, targetRef, tableRel); pferr == nil {
+	if pf, pferr := filelist.ResolveImagePayload(env, part, targetRef, tableRel); pferr == nil {
 		targetPayload, _ = pf.Read()
 	}
 	preport, pverr := core.ValidateImagePayload(part, tableRel, targetRaw, targetPayload, payloadCandidate)

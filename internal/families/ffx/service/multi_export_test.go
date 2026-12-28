@@ -14,7 +14,6 @@ import (
 
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
 	loggingService "ffresources/internal/shared/logging"
@@ -22,8 +21,9 @@ import (
 	"ffresources/testdata/ffx/tempdir"
 )
 
-// setupMultiExport aponta exports/ e as árvores das plataformas para temp.
-func setupMultiExport(t *testing.T) string {
+// setupMultiExport monta um Env com exports/ e as árvores das plataformas
+// apontando para um diretório temporário.
+func setupMultiExport(t *testing.T) (*common.Env, string) {
 	t.Helper()
 	tmp := tempdir.TempDir(t)
 	for _, name := range []string{"exports", "tree_steam", "tree_ps3"} {
@@ -31,29 +31,31 @@ func setupMultiExport(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	cfg := interactions.NewAppConfig()
-	cfg.SetGameVersion(common.GameVersionFFX)
-	cfg.SetLocation("ModsLocation", filepath.Join(tmp, "mods"))
-	cfg.SetLocation("ExportsLocation", filepath.Join(tmp, "exports"))
-	interactions.NewInteractionServiceWithConfig(cfg)
-	// Depois da injeção: o applyConfig da plataforma ativa (Steam) regrava a
-	// localização dela com o default <exec>/data/steam.
-	cfg.SetPlatformLocation(common.PlatformSteam, filepath.Join(tmp, "tree_steam"))
-	cfg.SetPlatformLocation(common.PlatformPS3, filepath.Join(tmp, "tree_ps3"))
-	return tmp
+	env := common.NewEnv(common.EnvConfig{
+		Root:        filepath.Join(tmp, "tree_steam"),
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+		ModsRoot:    filepath.Join(tmp, "mods"),
+		ExportsRoot: filepath.Join(tmp, "exports"),
+		PlatformLocations: map[string]string{
+			common.PlatformSteam.String(): filepath.Join(tmp, "tree_steam"),
+			common.PlatformPS3.String():   filepath.Join(tmp, "tree_ps3"),
+		},
+	})
+	return env, tmp
 }
 
 // writeTreeEvent grava um binário de evento na árvore de UMA plataforma.
 func writeTreeEvent(t *testing.T, root string, platform common.Platform, version common.GameVersion, id string, texts []string) {
 	t.Helper()
-	prevRoot, prevPlatform := common.GameFilesRoot, common.CurrentPlatform()
-	common.SetGameFilesRoot(root)
-	common.SetCurrentPlatform(platform)
-	defer func() {
-		common.SetGameFilesRoot(prevRoot)
-		common.SetCurrentPlatform(prevPlatform)
-	}()
-	writeEventBinary(t, version, false, id, texts)
+	localEnv := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    platform,
+		Version:     version,
+		ModsEnabled: true,
+	})
+	writeEventBinary(t, localEnv, version, false, id, texts)
 }
 
 // readMultiArtifact relê um artefato v4 do export multi.
@@ -112,7 +114,7 @@ func artifactPlatforms(t *testing.T, path string) map[string]int {
 // multi usa para desativar chips: árvore extraída (ffx_ps2/), container/dump
 // apontado (PSARC/partes) e pasta vazia/inexistente/sem configuração.
 func TestMultiExportPlatformAvailability(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	// Steam: árvore extraída local (marcador ffx_ps2).
 	if err := os.MkdirAll(filepath.Join(tmp, "tree_steam", "ffx_ps2"), 0o755); err != nil {
 		t.Fatal(err)
@@ -129,10 +131,14 @@ func TestMultiExportPlatformAvailability(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(ps4Dir, "FFX_Data_P1.psarc"), []byte("parte"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	cfg.SetPlatformLocation(common.PlatformPS4, ps4Dir)
+	cfg := env.Config()
+	if cfg.PlatformLocations == nil {
+		cfg.PlatformLocations = map[string]string{}
+	}
+	cfg.PlatformLocations[common.PlatformPS4.String()] = ps4Dir
+	env = common.NewEnv(cfg)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	got := svc.MultiExportPlatformAvailability()
 	if len(got) != 4 {
 		t.Fatalf("status = %+v, quer as 4 plataformas configuráveis", got)
@@ -161,9 +167,11 @@ func TestMultiExportPlatformAvailability(t *testing.T) {
 	if err := os.MkdirAll(emptyDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cfg.SetPlatformLocation(common.PlatformSteam, emptyDir)
-	cfg.SetPlatformLocation(common.PlatformPS3, filepath.Join(tmp, "nao-existe"))
-	cfg.SetPlatformLocation(common.PlatformPS4, emptyDir)
+	cfg2 := env.Config()
+	cfg2.PlatformLocations[common.PlatformSteam.String()] = emptyDir
+	cfg2.PlatformLocations[common.PlatformPS3.String()] = filepath.Join(tmp, "nao-existe")
+	cfg2.PlatformLocations[common.PlatformPS4.String()] = emptyDir
+	svc = NewMetadataServiceForEnv(common.NewEnv(cfg2), nil)
 	got = svc.MultiExportPlatformAvailability()
 	for _, st := range got {
 		if st.Available || st.Reason == "" {
@@ -183,11 +191,11 @@ func TestMultiExportPlatformAvailability(t *testing.T) {
 // plataforma real; metadata.platform é multi; nome do app com versão +
 // plataformas selecionadas (sem "multi").
 func TestExportMultiPlatformsMergedReal(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello", "World"})
 	writeTreeEvent(t, filepath.Join(tmp, "tree_ps3"), common.PlatformPS3, common.GameVersionFFX, "azit0000", []string{"Hello", "World", "Só PS3"})
 
-	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
+	res, err := NewMetadataServiceForEnv(env, nil).ExportMultiText(MultiExportRequest{
 		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps3"},
 	})
 	if err != nil {
@@ -221,11 +229,11 @@ func TestExportMultiPlatformsMergedReal(t *testing.T) {
 // Order/arquivo diferente com o mesmo texto: NÃO vira common; conta
 // ContentOnly (conteúdo compartilhado, identidade diferente).
 func TestExportMultiContentOnly(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "zaa001", []string{"Hello"})
 	writeTreeEvent(t, filepath.Join(tmp, "tree_ps3"), common.PlatformPS3, common.GameVersionFFX, "zbb001", []string{"Hello"})
 
-	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
+	res, err := NewMetadataServiceForEnv(env, nil).ExportMultiText(MultiExportRequest{
 		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps3"},
 	})
 	if err != nil {
@@ -248,11 +256,11 @@ func TestExportMultiContentOnly(t *testing.T) {
 
 // Hash divergente na mesma identidade: divergência, linhas separadas.
 func TestExportMultiDivergence(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello"})
 	writeTreeEvent(t, filepath.Join(tmp, "tree_ps3"), common.PlatformPS3, common.GameVersionFFX, "azit0000", []string{"Ola"})
 
-	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
+	res, err := NewMetadataServiceForEnv(env, nil).ExportMultiText(MultiExportRequest{
 		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps3"},
 	})
 	if err != nil {
@@ -269,10 +277,10 @@ func TestExportMultiDivergence(t *testing.T) {
 
 // Plataforma sem árvore: pulo reportado, sem erro fatal quando outra existe.
 func TestExportMultiMissingScope(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello"})
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	res, err := svc.ExportMultiText(MultiExportRequest{
 		Versions: []string{"ffx"}, Platforms: []string{"steam", "ps4"},
 	})
@@ -303,12 +311,12 @@ func TestExportMultiMissingScope(t *testing.T) {
 // Dedupe de conteúdo controlável: marcado (default) colapsa o texto repetido
 // em "$hash" no .strings; desmarcado (DisableDedupe) grava os dois literais.
 func TestExportMultiContentDedupeToggle(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	const phrase = "A long repeated sentence for dedup testing"
 	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX,
 		"azit0000", []string{phrase, phrase})
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	run := func(disable bool) string {
 		t.Helper()
 		res, err := svc.ExportMultiText(MultiExportRequest{
@@ -344,7 +352,7 @@ func TestExportMultiContentDedupeToggle(t *testing.T) {
 // conteúdo (versão/plataforma distintas na chave gtk1) e no nome (versões e
 // plataformas selecionadas, sem o token "multi").
 func TestExportMultiAllVersionsPlatforms(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
 		for _, platform := range []common.Platform{common.PlatformSteam, common.PlatformPS3} {
 			root := filepath.Join(tmp, "tree_"+platform.String())
@@ -352,7 +360,7 @@ func TestExportMultiAllVersionsPlatforms(t *testing.T) {
 		}
 	}
 
-	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
+	res, err := NewMetadataServiceForEnv(env, nil).ExportMultiText(MultiExportRequest{
 		Versions:  []string{"ffx", "ffx2"},
 		Platforms: []string{"steam", "ps3"},
 	})
@@ -400,30 +408,24 @@ func TestExportMultiAllVersionsPlatforms(t *testing.T) {
 // discoverMultiEventIDs descobre os ids só com ReadDir, sem carregar o store
 // global de events (o export multi lê cada event direto da fonte).
 func TestDiscoverMultiEventIDsWithoutStoreLoad(t *testing.T) {
-	tmp := setupMultiExport(t)
+	_, tmp := setupMultiExport(t)
 	root := filepath.Join(tmp, "tree_steam")
 	writeTreeEvent(t, root, common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello"})
 
-	prevRoot, prevPlatform, prevVersion := common.GameFilesRoot, common.CurrentPlatform(), common.CurrentGameVersion()
-	common.SetGameFilesRoot(root)
-	common.SetCurrentPlatform(common.PlatformSteam)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
-	InvalidateViewCaches()
-	t.Cleanup(func() {
-		common.SetGameFilesRoot(prevRoot)
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-		InvalidateViewCaches()
+	scanEnv := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
 	})
-
-	ids, err := discoverMultiEventIDs(common.GameVersionFFX)
+	ids, err := discoverMultiEventIDs(scanEnv, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("discoverMultiEventIDs: %v", err)
 	}
 	if len(ids) != 1 || ids[0] != "azit0000" {
 		t.Fatalf("ids = %v, quer [azit0000]", ids)
 	}
-	if got := event.GetAllEventIDs(common.GameVersionFFX); len(got) != 0 {
+	if got := event.GetAllEventIDs(scanEnv, common.GameVersionFFX); len(got) != 0 {
 		t.Fatalf("descoberta não pode carregar o store global: %v", got)
 	}
 }
@@ -432,9 +434,6 @@ func TestDiscoverMultiEventIDsWithoutStoreLoad(t *testing.T) {
 // identidade). O dedupe precisa separar as entries por chunk e preservar a
 // Metadata canônica (Key sem o sufixo e ID = chunk_NN), sem divergência.
 func TestDedupeMergedCollectionPreservesMacroChunkMetadata(t *testing.T) {
-	prevPlatform := common.CurrentPlatform()
-	t.Cleanup(func() { common.SetCurrentPlatform(prevPlatform) })
-
 	platforms := []common.Platform{common.PlatformSteam, common.PlatformPS3}
 	metaByPath := map[string]dto.Metadata{}
 	merged := dto.Collection{}
@@ -442,7 +441,7 @@ func TestDedupeMergedCollectionPreservesMacroChunkMetadata(t *testing.T) {
 		meta := dto.Metadata{Key: "ffx/menu/macrodic.dcp", ID: dto.MacroChunkID(chunk)}
 		metaByPath[common.TextRowKeyPath(meta)] = meta
 		for _, platform := range platforms {
-			common.SetCurrentPlatform(platform)
+			rowEnv := newSvcTestEnv("", platform, common.GameVersionFFX, true)
 			row := dto.TextRow{
 				Index:  0,
 				Name:   "name",
@@ -450,7 +449,7 @@ func TestDedupeMergedCollectionPreservesMacroChunkMetadata(t *testing.T) {
 				Target: "Mesmo",
 				Text:   map[string]string{"us": "Same", "br": "Mesmo"},
 			}
-			key, err := common.TextRowKeyOf(common.GameVersionFFX, dto.FileEntry{Metadata: meta}, row, common.DefaultLocalization)
+			key, err := rowEnv.TextRowKeyOf(common.GameVersionFFX, dto.FileEntry{Metadata: meta}, row, common.DefaultLocalization)
 			if err != nil {
 				t.Fatalf("chunk_%02d/%s: TextRowKeyOf: %v", chunk, platform, err)
 			}
@@ -491,13 +490,13 @@ func TestDedupeMergedCollectionPreservesMacroChunkMetadata(t *testing.T) {
 // O export multi grava o log da ação em um .log próprio (separado do log do
 // app): modo normal só com o resumo; VERBOSE_MODE=1 com os detalhes completos.
 func TestExportMultiWritesActionLogFile(t *testing.T) {
-	tmp := setupMultiExport(t)
+	env, tmp := setupMultiExport(t)
 	writeTreeEvent(t, filepath.Join(tmp, "tree_steam"), common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello"})
 	logDir := tempdir.TempDir(t)
 	loggingService.ResetForTest(logDir)
 	t.Cleanup(func() { loggingService.ResetForTest(tempdir.TempDir(t)) })
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	export := func() {
 		t.Helper()
 		if _, err := svc.ExportMultiText(MultiExportRequest{Versions: []string{"ffx"}, Platforms: []string{"steam"}}); err != nil {

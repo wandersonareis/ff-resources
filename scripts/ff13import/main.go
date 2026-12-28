@@ -149,14 +149,12 @@ func main() {
 	}
 	// Sem -data/-mods explícitos, o destino sai de -root + plataforma — o mesmo
 	// layout que o app l (data/<plataforma>/partN, mods/<plataforma>/partN).
-	sub := platformDataSubdir(common.ParsePlatform(*platform))
+	plat := common.ParsePlatform(*platform)
+	sub := platformDataSubdir(plat)
 	explicit := *dataDir != "" && *modsDir != ""
 	var derived [][2]string
 	if !explicit {
-		// A plataforma precisa estar setada antes de resolver os discos: o
-		// marcador de instalação depende dela (filelistu.win32/.ps3/.x360).
-		common.SetCurrentPlatform(common.ParsePlatform(*platform))
-		discos := config.ResolveDiscos(parts.NormalizedPart(*part), *gameRoot)
+		discos := config.ResolveDiscosFor(parts.NormalizedPart(*part), *gameRoot, plat)
 		if len(discos) == 0 {
 			discos = []string{*gameRoot}
 		}
@@ -189,7 +187,7 @@ func main() {
 
 	// Um disco por vez: cada um tem o seu destino, e o que veio de qual disco
 	// fica separado (data/<plataforma>/discoN/partN).
-	discos := config.ResolveDiscos(parts.NormalizedPart(*part), *gameRoot)
+	discos := config.ResolveDiscosFor(parts.NormalizedPart(*part), *gameRoot, plat)
 	if len(discos) == 0 {
 		discos = []string{*gameRoot}
 	}
@@ -215,7 +213,7 @@ func main() {
 
 func run(part, platform, gameRoot, dataDir, modsDir, translation, sevenZip string, force bool) error {
 	p := parts.Get(part)
-	common.SetCurrentPlatform(common.ParsePlatform(platform))
+	plat := common.ParsePlatform(platform)
 	gameData := p.DataDir(gameRoot)
 	if _, err := os.Stat(gameData); err != nil {
 		return fmt.Errorf("pasta de dados do jogo: %w", err)
@@ -247,7 +245,7 @@ func run(part, platform, gameRoot, dataDir, modsDir, translation, sevenZip strin
 
 	// 4) Tradução: resolve a árvore e importa o conteúdo para mods/.
 	m := manifest{
-		Part: part, Platform: common.CurrentPlatform().String(), Translation: translation,
+		Part: part, Platform: plat.String(), Translation: translation,
 		GameRoot: gameRoot, DataDir: dataDir, ModsDir: modsDir, DataFiles: dataFiles,
 	}
 	srcRoot := translation

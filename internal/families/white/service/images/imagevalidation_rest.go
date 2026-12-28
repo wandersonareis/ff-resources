@@ -8,7 +8,6 @@ import (
 
 	"ffresources/internal/families/white/imagery"
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/shared/dto"
@@ -18,7 +17,7 @@ import (
 // translated / edits) against the destination baseline. The legacy
 // ValidateImages keeps the ref-only behavior used by the image view.
 func (s *ImageService) ValidateImagesWithSource(part, source string, items []dto.ImageValidateItem) ([]dto.ImageValidation, error) {
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	src, ok := core.NormalizeValidationSource(source)
 	if !ok {
 		return nil, fmt.Errorf("fonte de validação inválida: %s", source)
@@ -35,6 +34,7 @@ func (s *ImageService) ValidateImagesWithSource(part, source string, items []dto
 
 // validateImagesPath valida DDS por caminho contra a fonte escolhida.
 func (s *ImageService) validateImagesPath(part, source string, items []dto.ImageValidateItem) []dto.ImageValidation {
+	env := s.env()
 	out := make([]dto.ImageValidation, len(items))
 	for i := range out {
 		out[i] = newImageValidation(source, items[i].Path)
@@ -60,7 +60,7 @@ func (s *ImageService) validateImagesPath(part, source string, items []dto.Image
 				"arquivo solto: o .dds precisa estar na pasta do container (o export deixa esse rastro)")
 			continue
 		}
-		variant, _ := core.NormalizeImageVariant(part, item.Variant)
+		variant, _ := core.NormalizeImageVariant(env, part, item.Variant)
 		base := filepath.Base(rel)
 		record := strings.TrimSuffix(base, filepath.Ext(base))
 		out[i].Container = normalizeTranslatedRel(dir)
@@ -85,17 +85,17 @@ func (s *ImageService) validateImagesPath(part, source string, items []dto.Image
 		switch source {
 		case dto.ValidationSourceData:
 			effective = dto.ValidationSourceData
-			raw, err = core.ReadDataOnlyFile(part, dir)
+			raw, err = core.ReadDataOnlyFile(env, part, dir)
 		case core.ValidationSourceInsertOnly:
-			effective, raw, err = filelist.ResolveBaseline(part, dir, core.BaselineInsertOnly, variant)
+			effective, raw, err = filelist.ResolveBaseline(env, part, dir, core.BaselineInsertOnly, variant)
 		default:
-			effective, raw, err = filelist.ResolveBaseline(part, dir, core.BaselineCompress, variant)
+			effective, raw, err = filelist.ResolveBaseline(env, part, dir, core.BaselineCompress, variant)
 		}
 		if err != nil {
 			for _, i := range g.indexes {
 				out[i].Source = effective
 				if effective == dto.ValidationSourceData && source != core.ValidationSourceInsertOnly {
-					out[i].Warnings = append(out[i].Warnings, containerMissingMessage(dir, part))
+					out[i].Warnings = append(out[i].Warnings, containerMissingMessage(env, dir, part))
 					continue
 				}
 				out[i].Errors = append(out[i].Errors, err.Error())
@@ -147,11 +147,11 @@ func (s *ImageService) validateImagesPath(part, source string, items []dto.Image
 			v.Found = true
 			v.Container = dir
 			v.Payload = found.Pair
-			if c := filelist.CheckFilelistConflictVariant(part, []string{dir, found.Pair}, variant); c.Changed {
+			if c := filelist.CheckFilelistConflictVariant(env, part, []string{dir, found.Pair}, variant); c.Changed {
 				v.Conflict = &c
 			}
 			dds, rerr := os.ReadFile(filepath.Join(
-				core.ImageItemRoot(part, items[i]), filepath.FromSlash(v.Path)))
+				core.ImageItemRoot(env, part, items[i]), filepath.FromSlash(v.Path)))
 			if rerr != nil {
 				v.Errors = append(v.Errors, rerr.Error())
 				continue
@@ -164,7 +164,7 @@ func (s *ImageService) validateImagesPath(part, source string, items []dto.Image
 
 // ValidateImages valida UM OU VÁRIOS arquivos de imagem.
 func (s *ImageService) ValidateImages(part, source string, items []dto.ImageValidateItem) ([]dto.ImageValidation, error) {
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	src, ok := core.NormalizeValidationSource(source)
 	if !ok {
 		return nil, fmt.Errorf("fonte de validação inválida: %s", source)
@@ -196,6 +196,7 @@ func newImageValidation(source, path string) dto.ImageValidation {
 
 // validateImagesRef valida contra a imagem ABERTA (ref) — import pelo nó.
 func (s *ImageService) validateImagesRef(part string, items []dto.ImageValidateItem) []dto.ImageValidation {
+	env := s.env()
 	out := make([]dto.ImageValidation, len(items))
 	for i := range out {
 		out[i] = newImageValidation(dto.ValidationSourceFilelist, items[i].Path)
@@ -213,7 +214,7 @@ func (s *ImageService) validateImagesRef(part string, items []dto.ImageValidateI
 			v.Errors = append(v.Errors, err.Error())
 			return
 		}
-		target, err := imageImportTargetFromRef(part, ref)
+		target, err := imageImportTargetFromRef(env, part, ref)
 		if err != nil {
 			v.Errors = append(v.Errors, err.Error())
 			return
@@ -233,6 +234,7 @@ func (s *ImageService) validateImagesRef(part string, items []dto.ImageValidateI
 
 // validateImagesData valida o lote traduzido contra data/partN.
 func (s *ImageService) validateImagesData(part string, items []dto.ImageValidateItem) []dto.ImageValidation {
+	env := s.env()
 	out := make([]dto.ImageValidation, len(items))
 	for i := range out {
 		out[i] = newImageValidation(dto.ValidationSourceData, items[i].Path)
@@ -273,9 +275,9 @@ func (s *ImageService) validateImagesData(part string, items []dto.ImageValidate
 	core.RunFileWorkers(len(order), func(gi int) {
 		dir := order[gi]
 		g := groups[dir]
-		raw, err := core.ReadDataOnlyFile(part, dir)
+		raw, err := core.ReadDataOnlyFile(env, part, dir)
 		if err != nil {
-			msg := containerMissingMessage(dir, part)
+			msg := containerMissingMessage(env, dir, part)
 			for _, i := range g.indexes {
 				out[i].Warnings = append(out[i].Warnings, msg)
 			}
@@ -325,7 +327,7 @@ func (s *ImageService) validateImagesData(part string, items []dto.ImageValidate
 			v.Container = dir
 			v.Payload = found.Pair
 			dds, err := os.ReadFile(filepath.Join(
-				core.ImageItemRoot(part, items[i]), filepath.FromSlash(v.Path)))
+				core.ImageItemRoot(env, part, items[i]), filepath.FromSlash(v.Path)))
 			if err != nil {
 				v.Errors = append(v.Errors, err.Error())
 				continue
@@ -371,10 +373,10 @@ func fillImageValidation(v *dto.ImageValidation, target *imageImportTarget, dds 
 	}
 }
 
-func containerMissingMessage(container, part string) string {
+func containerMissingMessage(env *common.Env, container, part string) string {
 	return fmt.Sprintf(
 		"%s: container não encontrado em %s — extraia pelo menu de contexto do filelist e importe de novo",
-		container, common.AppDataDir(part))
+		container, common.AppDataDir(env.Platform(), part))
 }
 
 func imageMissingMessage(name, container string) string {

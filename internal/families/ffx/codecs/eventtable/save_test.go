@@ -14,35 +14,37 @@ import (
 // Cloud: Save sempre regrava bin+bin — mesmo quando só um foi editado. A
 // store lê os dois juntos (id 'cloud' único), edita e salva os dois.
 func TestCloudSaveWritesBothBins(t *testing.T) {
-	dataRoot := ""
-	for _, candidate := range fixtures.AppDataDirs() {
-		if _, err := os.Stat(candidate); err == nil {
-			dataRoot = candidate
-			break
-		}
-	}
-	if dataRoot == "" {
+	dataPath := fixtures.Root()
+	if dataPath == "" {
 		t.Skip("dados extraídos do FFX indisponíveis (build/bin/data)")
 	}
-	prev := common.GameFilesRoot
-	dataPath := dataRoot
-	common.GameFilesRoot = dataPath
-	defer func() { common.GameFilesRoot = prev }()
+	dataEnv := common.NewEnv(common.EnvConfig{
+		Root:        dataPath,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: true,
+	})
 
-	f, err := eventtable.Load(eventtable.KindCloud, common.GameVersionFFX2, "cloud")
+	f, err := eventtable.Load(dataEnv, eventtable.KindCloud, common.GameVersionFFX2, "cloud")
 	if err != nil {
 		t.Skip("cloud fixture ausente:", err)
 	}
 	if len(f.Bins) != 1 {
 		t.Fatalf("cloud deve carregar 1 bin, tem %d", len(f.Bins))
 	}
-	fv, err := eventtable.Load(eventtable.KindCloud, common.GameVersionFFX2, "cloudv")
+	fv, err := eventtable.Load(dataEnv, eventtable.KindCloud, common.GameVersionFFX2, "cloudv")
 	if err != nil {
 		t.Skip("cloudv fixture ausente:", err)
 	}
 
 	tmp := tempdir.TempDir(t)
-	common.GameFilesRoot = tmp
+	tmpEnv := common.NewEnv(common.EnvConfig{
+		Root:        tmp,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: true,
+	})
+	f.Env, fv.Env = tmpEnv, tmpEnv
 	// A fonte pristine precisa existir: o Save só grava o binário que o jogo
 	// carrega (mesmo caminho/caixa da plataforma).
 	for _, bin := range append(append([]eventtable.BinSpec{}, f.Bins...), fv.Bins...) {
@@ -61,7 +63,7 @@ func TestCloudSaveWritesBothBins(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"cloud.bin", "cloudv.bin"} {
-		p := filepath.Join(common.ModsDirFor(), "ffx_ps2", "ffx2", "master", "new_uspc", "cloudsave", name)
+		p := filepath.Join(tmpEnv.ModsDirFor(), "ffx_ps2", "ffx2", "master", "new_uspc", "cloudsave", name)
 		fi, err := os.Stat(p)
 		if err != nil || fi.Size() < 64 {
 			t.Errorf("binário ausente ou vazio: %s (%v)", p, err)

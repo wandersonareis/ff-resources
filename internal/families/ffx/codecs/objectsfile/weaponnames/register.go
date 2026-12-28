@@ -5,12 +5,12 @@ import (
 
 	"sync"
 
-	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/objectsfile"
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/objectsfile/schema/ffx"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/shared/dto"
 )
 
 // registerOnce garante que Register é idempotente.
@@ -34,14 +34,14 @@ func Register() {
 
 // load monta a coleção de exibição (mods-first): carrega o binário padrão e
 // mescla os demais idiomas, validando os model_ids contra a tabela estática.
-func load(version common.GameVersion, _ string) (dto.Collection, error) {
+func load(env *common.Env, version common.GameVersion, _ string) (dto.Collection, error) {
 	if version != common.GameVersionFFX {
 		return nil, fmt.Errorf("w_name: versao %s nao suportada (FFX only)", version)
 	}
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("w_name: charsets: %w", err)
 	}
-	main, err := chunkmap.LoadFileFromSource[ffx.WeaponName](version, Pattern, common.SourcePreferred)
+	main, err := chunkmap.LoadFileFromSource[ffx.WeaponName](env, version, Pattern, common.SourcePreferred)
 	if err != nil {
 		return nil, err
 	}
@@ -50,7 +50,7 @@ func load(version common.GameVersion, _ string) (dto.Collection, error) {
 		if lang == common.DefaultLocalization {
 			continue
 		}
-		langFile, lerr := chunkmap.LoadFileFromBytesForLanguage[ffx.WeaponName](version, Pattern, lang, nil)
+		langFile, lerr := chunkmap.LoadFileFromBytesForLanguage[ffx.WeaponName](env, version, Pattern, lang, nil)
 		if lerr != nil {
 			continue
 		}
@@ -66,14 +66,14 @@ func load(version common.GameVersion, _ string) (dto.Collection, error) {
 // loadFrom monta a coleção a partir da FONTE indicada (SourceData para o
 // original de data/, SourceVbf/SourceVbfPreferred para o container). Só o
 // idioma padrão entra na leitura de "original".
-func loadFrom(version common.GameVersion, _ string, src common.FileSource) (dto.Collection, error) {
+func loadFrom(env *common.Env, version common.GameVersion, _ string, src common.FileSource) (dto.Collection, error) {
 	if version != common.GameVersionFFX {
 		return nil, fmt.Errorf("w_name: versao %s nao suportada (FFX only)", version)
 	}
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("w_name: charsets: %w", err)
 	}
-	main, err := chunkmap.LoadFileFromSource[ffx.WeaponName](version, Pattern, src)
+	main, err := chunkmap.LoadFileFromSource[ffx.WeaponName](env, version, Pattern, src)
 	if err != nil {
 		return nil, err
 	}
@@ -85,14 +85,14 @@ func loadFrom(version common.GameVersion, _ string, src common.FileSource) (dto.
 }
 
 // apply aplica as rows no binário (mods-first) e grava em mods/.
-func apply(version common.GameVersion, entry dto.FileEntry) error {
+func apply(env *common.Env, version common.GameVersion, entry dto.FileEntry) error {
 	if version != common.GameVersionFFX {
 		return fmt.Errorf("w_name: versao %s nao suportada (FFX only)", version)
 	}
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return fmt.Errorf("w_name: charsets: %w", err)
 	}
-	file, err := chunkmap.LoadFile[ffx.WeaponName](version, Pattern)
+	file, err := chunkmap.LoadFile[ffx.WeaponName](env, version, Pattern)
 	if err != nil {
 		return err
 	}
@@ -108,14 +108,14 @@ func apply(version common.GameVersion, entry dto.FileEntry) error {
 // entende, por isso o MESMO Apply do fluxo real é injetado: a medição
 // reflete exatamente o que seria gravado (inclusive a replicação do
 // Standard na leitura Simplified ausente).
-func measure(version common.GameVersion, _ string, rows []dto.TextRow) (int, error) {
+func measure(env *common.Env, version common.GameVersion, _ string, rows []dto.TextRow) (int, error) {
 	if version != common.GameVersionFFX {
 		return 0, fmt.Errorf("w_name: versao %s nao suportada (FFX only)", version)
 	}
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return 0, fmt.Errorf("w_name: charsets: %w", err)
 	}
-	file, err := chunkmap.LoadFile[ffx.WeaponName](version, Pattern)
+	file, err := chunkmap.LoadFile[ffx.WeaponName](env, version, Pattern)
 	if err != nil {
 		return 0, err
 	}

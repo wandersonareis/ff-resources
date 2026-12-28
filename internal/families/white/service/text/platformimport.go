@@ -19,7 +19,6 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/textkey"
@@ -31,8 +30,8 @@ const PlatformCommon = "common"
 
 // ActiveImportPlatform devolve a plataforma ativa na IDENTIDADE do artefato
 // ("steam"/"ps3"/"x360"): o Steam é "steam" mesmo com win32 no filesystem.
-func ActiveImportPlatform() string {
-	return common.ArtifactPlatform(config.Platform())
+func ActiveImportPlatform(env *common.Env) string {
+	return common.ArtifactPlatform(env.Platform())
 }
 
 // normalizeArtifactPlatform unifica o vocabulário de plataforma do gtk1:
@@ -72,6 +71,7 @@ func newPlatformCoverage(active string) *platformCoverage {
 
 // coverageFor devolve (criando) a cobertura do artefato no acumulador.
 func (a *textImportAccumulator) coverageFor(file string) *platformCoverage {
+	env := a.env
 	if a.platformRows == nil {
 		a.platformRows = map[string]*platformCoverage{}
 	}
@@ -79,7 +79,7 @@ func (a *textImportAccumulator) coverageFor(file string) *platformCoverage {
 	if cov == nil {
 		active := a.platform
 		if active == "" {
-			active = ActiveImportPlatform()
+			active = ActiveImportPlatform(env)
 		}
 		cov = newPlatformCoverage(active)
 		a.platformRows[file] = cov

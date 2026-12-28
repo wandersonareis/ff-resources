@@ -17,21 +17,18 @@ import (
 // o loader coleta os pulados em Skipped e uma carga feliz deixa a lista
 // VAZIA — quem reporta é o chamador (ensureEventsLoaded).
 func TestLoadFromBinarySilentProgress(t *testing.T) {
-	root := tempdir.TempDir(t)
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, common.GameVersionFFX2, false)
 
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase do zev001"})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
-	seedEventsData(t, common.GameVersionFFX2, "zev001") // export → mods + copy → data
-	seedEventsData(t, common.GameVersionFFX2, "zev002")
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase do zev001"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001") // export → mods + copy → data
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002")
 
-	b := event.NewEventsBinaryFile(common.GameVersionFFX2)
+	b := event.NewEventsBinaryFile(env, common.GameVersionFFX2)
 	if err := b.LoadFromBinary(); err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -44,19 +41,16 @@ func TestLoadFromBinarySilentProgress(t *testing.T) {
 // Evento com binário corrompido é pulado com Skipped (o services reporta
 // cada um: toast com cap + arquivo de diagnóstico) e o restante carrega.
 func TestLoadFromBinarySkipsBrokenEvent(t *testing.T) {
-	root := tempdir.TempDir(t)
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, common.GameVersionFFX2, false)
 
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase do zev001"})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
-	seedEventsData(t, common.GameVersionFFX2, "zev001")
-	seedEventsData(t, common.GameVersionFFX2, "zev002")
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase do zev001"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001")
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002")
 
 	// zev002: TODOS os binários de leitura (data/ por localização) viram
 	// DIRETÓRIOS → a leitura falha em todos, o evento sai vazio e é PULADO
@@ -64,7 +58,7 @@ func TestLoadFromBinarySkipsBrokenEvent(t *testing.T) {
 	for loc := range common.SupportedLanguages {
 		lroot := common.GetLocalizationRootForVersion(common.GameVersionFFX2, loc)
 		rel, _ := event.EventRelPath("zev002")
-		broken := filepath.Join(common.GameFilesRoot, lroot, rel)
+		broken := filepath.Join(env.Root(), lroot, rel)
 		if err := os.Remove(broken); err != nil {
 			t.Fatalf("remover binário %s: %v", broken, err)
 		}
@@ -73,11 +67,7 @@ func TestLoadFromBinarySkipsBrokenEvent(t *testing.T) {
 		}
 	}
 
-	prevMods := common.DisableMods
-	common.DisableMods = true
-	t.Cleanup(func() { common.DisableMods = prevMods })
-
-	b := event.NewEventsBinaryFile(common.GameVersionFFX2)
+	b := event.NewEventsBinaryFile(env, common.GameVersionFFX2)
 	if err := b.LoadFromBinary(); err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -94,7 +84,7 @@ func TestLoadFromBinarySkipsBrokenEvent(t *testing.T) {
 	t.Cleanup(func() { loggingService.ResetForTest(tempdir.TempDir(t)) })
 
 	fake := &fakeNotifier{}
-	s := NewMetadataService(fake)
+	s := NewMetadataServiceForEnv(env, fake)
 	s.reportEventSkips(b.Skipped)
 	if len(fake.warns) != 1 || !strings.Contains(fake.warns[0], "zev002") {
 		t.Fatalf("skip deveria virar toast de aviso, veio %v", fake.warns)
@@ -115,7 +105,8 @@ func TestLoadFromBinarySkipsBrokenEvent(t *testing.T) {
 // Sem emitter, o MetadataService segue operando sem progresso: os batches
 // são nil e todos os métodos no-op — nada derruba por falta de ponte.
 func TestMetadataServiceWithoutProgress(t *testing.T) {
-	s := NewMetadataService(nil)
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
+	s := NewMetadataServiceForEnv(env, nil)
 	batch, step := s.progressStep("Teste", 3)
 	if batch != nil || step != nil {
 		t.Fatalf("sem emitter deveria devolver (nil, nil)")
@@ -136,21 +127,17 @@ func TestMetadataServiceWithoutProgress(t *testing.T) {
 
 // PreloadVersions é idempotente e aborta quando a árvore muda no meio.
 func TestPreloadVersionsIdempotentAndInvalidated(t *testing.T) {
-
-	// Ambiente sem gamefiles válidos: a pré-carga falha por versão — mas o
-	// Set marca/consome igualmente (idempotência é sobre a fila, não sobre o
-	// sucesso).
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
 	version := common.GameVersionFFX2
-	if !markPreloaded(version) {
+	if !markPreloaded(env, version) {
 		t.Fatal("primeira marca deveria ser nova")
 	}
-	if markPreloaded(version) {
+	if markPreloaded(env, version) {
 		t.Fatal("segunda marca deveria ser ignorada")
 	}
 
-	treeGeneration.Add(1)
-	InvalidateViewCaches() // geração nova zera o Set de pré-carga
-	if !markPreloaded(version) {
+	InvalidateViewCaches(env) // geração nova zera o Set de pré-carga
+	if !markPreloaded(env, version) {
 		t.Fatal("invalidação deveria liberar a versão de novo")
 	}
 }

@@ -42,7 +42,6 @@ import (
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
 	"ffresources/internal/families/white/insertledger"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/shared/dto"
 	logging "ffresources/internal/shared/logging"
@@ -200,18 +199,18 @@ func normalizeInsertRel(rel string) string {
 
 // findInsertTargetsForVariant filtra pelo filelist de áudio. variant vazio
 // mantém o comportamento antigo (todos os índices) para chamadas legadas.
-func findInsertTargetsForVariant(p parts.Part, rel, variant string) []insertTargetRef {
+func findInsertTargetsForVariant(env *common.Env, p parts.Part, rel, variant string) []insertTargetRef {
 	norm := normalizeInsertRel(rel)
 	if norm == "" {
 		return nil
 	}
-	disc := DiscoverPart(p)
+	disc := DiscoverPart(env, p)
 	out := make([]insertTargetRef, 0, 2)
 	for _, idx := range disc.Indexes {
 		if idx == nil || idx.Coll == nil || idx.Container == "" {
 			continue
 		}
-		if variant != "" && !strings.EqualFold(core.IndexVariant(p, idx), variant) {
+		if variant != "" && !strings.EqualFold(core.IndexVariant(env, p, idx), variant) {
 			continue
 		}
 		// Índice embutido sem a cadeia do pai não tem como ser gravado.
@@ -260,7 +259,8 @@ func lockPartWrite(part string) func() {
 // Um item que não existe em nenhum índice volta com Inserted=false e Reason
 // (o chamador decide se é aviso ou erro). Erro de I/O aborta o lote.
 func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolution ...string) ([]InsertOutcome, error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	out := make([]InsertOutcome, len(items))
 	for i := range out {
 		out[i].RelPath = items[i].RelPath
@@ -289,14 +289,14 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 	}
 	var conflict dto.FilelistConflict
 	for v, rels := range byVariant {
-		c := CheckFilelistConflictVariant(part, rels, v)
+		c := CheckFilelistConflictVariant(env, part, rels, v)
 		if c.Changed {
 			MergeFilelistConflict(&conflict, c)
 		}
 	}
 	if conflict.Changed {
 		if res == dto.FilelistConflictRebase {
-			if err := rebaseBaselineTargets(part, conflict.Targets); err != nil {
+			if err := rebaseBaselineTargets(env, part, conflict.Targets); err != nil {
 				return out, err
 			}
 		} else {
@@ -318,17 +318,17 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 	}()
 
 	p := parts.Get(part)
-	if config.GameRoot(p.ID()) == "" {
+	if env.GameRoot(p.ID()) == "" {
 		return out, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
 	}
-	man, _, err := LoadInsertManifest(part)
+	man, _, err := LoadInsertManifest(env, part)
 	if err != nil {
 		return out, err
 	}
 	if man == nil {
 		man = emptyInsertManifest()
 	}
-	origIndex := buildOriginalIndex(part, p, man)
+	origIndex := buildOriginalIndex(env, part, p, man)
 
 	type work struct {
 		item int
@@ -345,7 +345,7 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 			continue
 		}
 		variant := strings.ToLower(strings.TrimSpace(it.Variant))
-		targets := findInsertTargetsForVariant(p, it.RelPath, variant)
+		targets := findInsertTargetsForVariant(env, p, it.RelPath, variant)
 		if len(targets) == 0 {
 			if variant == "" {
 				out[i].Reason = "não indexado em nenhum filelist"
@@ -384,7 +384,7 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 		for i, ref := range refs {
 			oldInfos[i] = idx.Coll.Chunks[ref.Chunk].Entries[ref.Entry].FileInfo
 		}
-		binRel, rerr := relTo(config.GameRoot(part), idx.Container)
+		binRel, rerr := relTo(env.GameRoot(part), idx.Container)
 		if rerr != nil {
 			return out, fmt.Errorf("bin de %s: %w", it.RelPath, rerr)
 		}
@@ -460,7 +460,7 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 		out[w.item].Binaries = appendUnique(out[w.item].Binaries, idx.Container)
 		touched[idx] = true
 
-		filelistRel, rerr := relTo(config.GameRoot(part), diskIndexPath(idx))
+		filelistRel, rerr := relTo(env.GameRoot(part), diskIndexPath(idx))
 		if rerr != nil {
 			return out, fmt.Errorf("filelist de %s: %w", it.RelPath, rerr)
 		}
@@ -578,7 +578,7 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 	}
 
 	// 3.5) diário do que VAI ser gravado, para reconciliar um crash.
-	if err := writePendingManifest(part, plan); err != nil {
+	if err := writePendingManifest(env, part, plan); err != nil {
 		return out, err
 	}
 
@@ -615,7 +615,7 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 			rollbackBins(plan.snapshots, committed)
 			return out, fmt.Errorf("lendo filelist %s: %w", filepath.Base(path), err)
 		}
-		backup, err := ensureFilelistBackup(part, path, orig)
+		backup, err := ensureFilelistBackup(env, part, path, orig)
 		if err != nil {
 			restoreWritten(writtenFiles)
 			rollbackBins(plan.snapshots, committed)
@@ -635,10 +635,10 @@ func (s *FilelistService) InsertBlobs(part string, items []InsertItem, resolutio
 
 	// 6) journal de rollback. Falha aqui não desfaz a inserção (os dados já
 	// estão no lugar); só registra que o "reverter" não terá a trilha.
-	recordInsertManifest(part, plan, out, writtenFiles)
+	recordInsertManifest(env, part, plan, out, writtenFiles)
 
 	committedOK = true
-	InvalidateAfterFilelistWrite(part)
+	InvalidateAfterFilelistWrite(env, part)
 	return out, nil
 }
 
@@ -682,14 +682,15 @@ func filelistsCompatible(man *insertManifest) bool {
 // usado quando o filelist tem mods externos: o backup inteiro não pode ser
 // restaurado sem apagar essas alterações.
 func (s *FilelistService) restorePatches(part string, man *insertManifest, ledgerPath string) (common.FilelistRestoreResult, error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	res := common.FilelistRestoreResult{Warnings: []string{}}
 	p := parts.Get(part)
-	gameRoot := config.GameRoot(part)
+	gameRoot := env.GameRoot(part)
 	if gameRoot == "" {
 		return res, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
 	}
-	disc := DiscoverPart(p)
+	disc := DiscoverPart(env, p)
 	touched := map[*core.FilelistIndex]bool{}
 	var applied []insertledger.PatchRecord
 	var remaining []insertledger.PatchRecord
@@ -810,11 +811,11 @@ func (s *FilelistService) restorePatches(part string, man *insertManifest, ledge
 		_ = os.Remove(ledgerPath)
 	} else if len(applied) > 0 {
 		man.UpdatedAt = time.Now().UTC()
-		_ = saveInsertManifest(part, man)
+		_ = saveInsertManifest(env, part, man)
 	}
 
 	res.Applied = res.Filelists
-	InvalidateAfterFilelistWrite(part)
+	InvalidateAfterFilelistWrite(env, part)
 	return res, nil
 }
 
@@ -827,13 +828,14 @@ func (s *FilelistService) restorePatches(part string, man *insertManifest, ledge
 // backup, aplica por cima e mantém o backup" — sem precisar adivinhar se o
 // estado atual é original.
 func (s *FilelistService) restoreFilelistInserts(part string, keepBackup bool) (common.FilelistRestoreResult, error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	res := common.FilelistRestoreResult{Warnings: []string{}}
 
 	unlock := lockPartWrite(part)
 	defer unlock()
 
-	man, path, err := LoadInsertManifest(part)
+	man, path, err := LoadInsertManifest(env, part)
 	if err != nil {
 		return res, err
 	}
@@ -948,7 +950,7 @@ func (s *FilelistService) restoreFilelistInserts(part string, keepBackup bool) (
 	}
 	res.Applied = res.Filelists + res.Bins
 
-	InvalidateAfterFilelistWrite(part)
+	InvalidateAfterFilelistWrite(env, part)
 	return res, nil
 }
 
@@ -1021,15 +1023,15 @@ func writeFileAtomic(path string, data []byte) error {
 // filelistBackupPathFor calcula o caminho do .bak sem criar diretórios (usado
 // também na leitura/reconciliação). A variante do filelist manda; o neutro
 // entra só como LEITURA do backup legado quando ele existe.
-func filelistBackupPathFor(part, path string) (string, error) {
+func filelistBackupPathFor(env *common.Env, part, path string) (string, error) {
 	sum := sha1.Sum([]byte(strings.ToLower(filepath.Clean(path))))
 	name := hex.EncodeToString(sum[:6]) + "-" + filepath.Base(path) + ".bak"
-	variant := parts.Get(part).SiglaOf(filepath.Base(path))
-	neutral := filepath.Join(config.PlatformPartRoot(config.Platform().String(), "mods", part), insertBackupDirName, name)
+	variant := parts.Get(part).SiglaOf(filepath.Base(path), env.Platform())
+	neutral := filepath.Join(env.PlatformPartRoot(env.Platform().String(), "mods", part), insertBackupDirName, name)
 	if variant == "" {
 		return neutral, nil
 	}
-	root, err := core.PartRootVariantPath("mods", part, variant)
+	root, err := core.PartRootVariantPath(env, "mods", part, variant)
 	if err != nil {
 		return "", err
 	}
@@ -1046,12 +1048,12 @@ func filelistBackupPathFor(part, path string) (string, error) {
 // filelistBackupPath devolve o caminho do .bak de um filelist de disco,
 // criando a pasta de backup NA VARIANTE quando necessário. Sem variante não
 // cria nada (o neutro é somente leitura de legado).
-func filelistBackupPath(part, path string) (string, error) {
-	variant := parts.Get(part).SiglaOf(filepath.Base(path))
+func filelistBackupPath(env *common.Env, part, path string) (string, error) {
+	variant := parts.Get(part).SiglaOf(filepath.Base(path), env.Platform())
 	if variant == "" {
 		return "", core.ErrNeutralReadOnly
 	}
-	root, err := core.PartRootVariant("mods", part, variant)
+	root, err := core.PartRootVariant(env, "mods", part, variant)
 	if err != nil {
 		return "", err
 	}
@@ -1067,8 +1069,8 @@ func filelistBackupPath(part, path string) (string, error) {
 // ensureFilelistBackup cria (uma vez) o backup do filelist antes de
 // sobrescrevê-lo; se o backup já existe, devolve o caminho sem tocar nele
 // (o primeiro backup é o pristine, o que interessa para o reverter).
-func ensureFilelistBackup(part, path string, orig []byte) (string, error) {
-	backup, err := filelistBackupPath(part, path)
+func ensureFilelistBackup(env *common.Env, part, path string, orig []byte) (string, error) {
+	backup, err := filelistBackupPath(env, part, path)
 	if err != nil {
 		return "", err
 	}
@@ -1083,8 +1085,8 @@ func ensureFilelistBackup(part, path string, orig []byte) (string, error) {
 
 // storeFilelistBackup grava/reescreve o backup com o conteúdo dado. É o usado
 // quando o app ADOTA o estado atual como nova base (sem backup ou rebase).
-func storeFilelistBackup(part, path string, data []byte) (string, error) {
-	backup, err := filelistBackupPath(part, path)
+func storeFilelistBackup(env *common.Env, part, path string, data []byte) (string, error) {
+	backup, err := filelistBackupPath(env, part, path)
 	if err != nil {
 		return "", err
 	}
@@ -1097,16 +1099,16 @@ func storeFilelistBackup(part, path string, data []byte) (string, error) {
 // saveInsertManifest grava o ledger gob na raiz DA VARIANTE dona do manifesto.
 // O neutro é somente leitura de legado: se o manifesto não pertence a nenhum
 // áudio, nada é gravado (não cria estado neutro).
-func saveInsertManifest(part string, man *insertManifest) error {
-	variant := manifestOwnerVariant(part, man)
+func saveInsertManifest(env *common.Env, part string, man *insertManifest) error {
+	variant := manifestOwnerVariant(env, part, man)
 	if variant == "" {
 		return nil
 	}
-	path, err := insertLedgerPath(part, variant)
+	path, err := insertLedgerPath(env, part, variant)
 	if err != nil {
 		return err
 	}
-	led, err := ledgerFromManifest(part, man)
+	led, err := ledgerFromManifest(env, part, man)
 	if err != nil {
 		return err
 	}
@@ -1119,7 +1121,7 @@ func saveInsertManifest(part string, man *insertManifest) error {
 // manifestOwnerVariant devolve a sigla do primeiro caminho do manifesto (em
 // ordem determinística). O manifesto é ÚNICO por part: ele mora na raiz da
 // variante que governa, e o Load varre todas as variantes.
-func manifestOwnerVariant(part string, man *insertManifest) string {
+func manifestOwnerVariant(env *common.Env, part string, man *insertManifest) string {
 	if man == nil {
 		return ""
 	}
@@ -1156,7 +1158,7 @@ func manifestOwnerVariant(part string, man *insertManifest) string {
 	}
 	sort.Strings(paths)
 	for _, path := range paths {
-		if v := p.SiglaOf(filepath.Base(path)); v != "" {
+		if v := p.SiglaOf(filepath.Base(path), env.Platform()); v != "" {
 			return v
 		}
 	}
@@ -1188,35 +1190,10 @@ func fileModUnix(path string) int64 {
 //
 // É exportado também para o apoio de testes, que monta instalações sintéticas
 // e precisa começar de um cache limpo.
-func InvalidateAfterFilelistWrite(part string) {
-	filelistMu.Lock()
-	filelistCache = map[string]*fl.Collection{}
-	filelistMu.Unlock()
-
-	embeddedMu.Lock()
-	embeddedCache = map[string]*fl.Collection{}
-	embeddedMu.Unlock()
-
-	binsMu.Lock()
-	for k := range binsCache {
-		if strings.HasPrefix(k, part+"|") {
-			delete(binsCache, k)
-		}
+func InvalidateAfterFilelistWrite(env *common.Env, part string) {
+	if env != nil {
+		env.ResetStores()
 	}
-	binsMu.Unlock()
-
-	sourcesMu.Lock()
-	for k := range sourcesCache {
-		if strings.HasPrefix(k, part+"|") {
-			delete(sourcesCache, k)
-		}
-	}
-	sourcesMu.Unlock()
-
-	InvalidateImageContainerIndex(part)
-	InvalidateImageFileIndex(part)
-	invalidateBaselineCache(part)
-	core.InvalidateCollection(part)
 }
 
 // ---- manifesto de rollback ----
@@ -1269,16 +1246,16 @@ type insertRecord struct {
 	At         string `json:"at"`
 }
 
-func insertManifestPath(part, variant string) (string, error) {
-	root, err := core.PartRootVariantPath("mods", part, variant)
+func insertManifestPath(env *common.Env, part, variant string) (string, error) {
+	root, err := core.PartRootVariantPath(env, "mods", part, variant)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(root, insertManifestName), nil
 }
 
-func insertLedgerPath(part, variant string) (string, error) {
-	root, err := core.PartRootVariantPath("mods", part, variant)
+func insertLedgerPath(env *common.Env, part, variant string) (string, error) {
+	root, err := core.PartRootVariantPath(env, "mods", part, variant)
 	if err != nil {
 		return "", err
 	}
@@ -1319,12 +1296,12 @@ func mergeInsertManifests(dst, src *insertManifest) *insertManifest {
 // LoadInsertManifest lê o manifesto das VARIANTES (o estado novo) e, se não
 // houver nenhum, do neutro como LEGADO de leitura. O retorno é a visão única
 // mesclada + o caminho do primeiro ledger encontrado.
-func LoadInsertManifest(part string) (*insertManifest, string, error) {
-	part = config.NormalizePart(part)
+func LoadInsertManifest(env *common.Env, part string) (*insertManifest, string, error) {
+	part = common.NormalizePartID(part)
 	var man *insertManifest
 	foundPath := ""
-	for _, variant := range parts.Get(part).Siglas() {
-		ledgerPath, err := insertLedgerPath(part, variant)
+	for _, variant := range parts.Get(part).Siglas(env.Platform()) {
+		ledgerPath, err := insertLedgerPath(env, part, variant)
 		if err != nil {
 			return nil, "", err
 		}
@@ -1335,11 +1312,11 @@ func LoadInsertManifest(part string) (*insertManifest, string, error) {
 		if lerr != nil {
 			return nil, ledgerPath, lerr
 		}
-		one, merr := manifestFromLedger(part, led)
+		one, merr := manifestFromLedger(env, part, led)
 		if merr != nil {
 			return nil, ledgerPath, merr
 		}
-		reconcilePendingManifest(part, one)
+		reconcilePendingManifest(env, part, one)
 		man = mergeInsertManifests(man, one)
 		if foundPath == "" {
 			foundPath = ledgerPath
@@ -1350,16 +1327,16 @@ func LoadInsertManifest(part string) (*insertManifest, string, error) {
 	}
 
 	// Legado: ledger neutro.
-	ledgerPath, err := insertLedgerPath(part, core.SourceNeutral)
+	ledgerPath, err := insertLedgerPath(env, part, core.SourceNeutral)
 	if err != nil {
 		return nil, "", err
 	}
 	if led, lerr := insertledger.Load(ledgerPath); lerr == nil {
-		man, merr := manifestFromLedger(part, led)
+		man, merr := manifestFromLedger(env, part, led)
 		if merr != nil {
 			return nil, ledgerPath, merr
 		}
-		reconcilePendingManifest(part, man)
+		reconcilePendingManifest(env, part, man)
 		return man, ledgerPath, nil
 	} else if !errors.Is(lerr, insertledger.ErrNotFound) {
 		return nil, ledgerPath, lerr
@@ -1367,7 +1344,7 @@ func LoadInsertManifest(part string) (*insertManifest, string, error) {
 
 	// Migração somente-leitura do JSON v2 antigo (neutro). O formato canônico
 	// passa a ser o gob na variante; o JSON é renomeado para .bak no fim.
-	jsonPath, err := insertManifestPath(part, core.SourceNeutral)
+	jsonPath, err := insertManifestPath(env, part, core.SourceNeutral)
 	if err != nil {
 		return nil, "", err
 	}
@@ -1409,13 +1386,13 @@ func LoadInsertManifest(part string) (*insertManifest, string, error) {
 	if migrated.UpdatedAt.IsZero() {
 		migrated.UpdatedAt = migrated.CreatedAt
 	}
-	reconcilePendingManifest(part, &migrated)
-	if err := saveInsertManifest(part, &migrated); err != nil {
+	reconcilePendingManifest(env, part, &migrated)
+	if err := saveInsertManifest(env, part, &migrated); err != nil {
 		return nil, jsonPath, fmt.Errorf("migrando manifesto para gob: %w", err)
 	}
 	_ = os.Rename(jsonPath, jsonPath+".bak")
-	if owner := manifestOwnerVariant(part, &migrated); owner != "" {
-		if ownerPath, perr := insertLedgerPath(part, owner); perr == nil {
+	if owner := manifestOwnerVariant(env, part, &migrated); owner != "" {
+		if ownerPath, perr := insertLedgerPath(env, part, owner); perr == nil {
 			ledgerPath = ownerPath
 		}
 	}
@@ -1425,7 +1402,7 @@ func LoadInsertManifest(part string) (*insertManifest, string, error) {
 // reconcilePendingManifest resolve um insert interrompido: se os arquivos já
 // estão no estado "next", finaliza; senão descarta o diário e mantém o estado
 // antigo (o próximo insert trata o mesmo caminho como alteração de bin).
-func reconcilePendingManifest(part string, man *insertManifest) {
+func reconcilePendingManifest(env *common.Env, part string, man *insertManifest) {
 	if man == nil || man.Pending == nil {
 		return
 	}
@@ -1442,7 +1419,7 @@ func reconcilePendingManifest(part string, man *insertManifest) {
 			st := man.State[p]
 			st.LastWrittenSHA1 = want
 			if st.BackupSHA1 == "" {
-				if backup, berr := filelistBackupPathFor(part, p); berr == nil {
+				if backup, berr := filelistBackupPathFor(env, part, p); berr == nil {
 					if raw, rerr := os.ReadFile(backup); rerr == nil {
 						st.BackupSHA1 = sha1Hex(raw)
 						if _, exists := man.Filelists[p]; !exists {
@@ -1484,8 +1461,8 @@ func emptyInsertManifest() *insertManifest {
 	}
 }
 
-func writePendingManifest(part string, plan *insertPlan) error {
-	man, _, err := LoadInsertManifest(part)
+func writePendingManifest(env *common.Env, part string, plan *insertPlan) error {
+	man, _, err := LoadInsertManifest(env, part)
 	if err != nil {
 		return err
 	}
@@ -1505,14 +1482,14 @@ func writePendingManifest(part string, plan *insertPlan) error {
 	for bin := range plan.snapshots {
 		man.Pending.Bins[bin] = plan.lens[bin]
 	}
-	return saveInsertManifest(part, man)
+	return saveInsertManifest(env, part, man)
 }
 
 // recordInsertManifest grava/atualiza o journal. O snapshot dos bins e o
 // backup dos filelists são mantidos da PRIMEIRA inserção: "reverter" volta ao
 // estado pristine, não ao estado da última importação.
-func recordInsertManifest(part string, plan *insertPlan, out []InsertOutcome, files []writtenFilelist) {
-	man, _, err := LoadInsertManifest(part)
+func recordInsertManifest(env *common.Env, part string, plan *insertPlan, out []InsertOutcome, files []writtenFilelist) {
+	man, _, err := LoadInsertManifest(env, part)
 	if err != nil {
 		logging.Error("filelist: manifesto de inserções: %v", err)
 		return
@@ -1570,7 +1547,7 @@ func recordInsertManifest(part string, plan *insertPlan, out []InsertOutcome, fi
 	for _, p := range plan.patches {
 		upsertPatch(man, p)
 	}
-	if err := saveInsertManifest(part, man); err != nil {
+	if err := saveInsertManifest(env, part, man); err != nil {
 		logging.Error("filelist: gravando manifesto: %v", err)
 	}
 }

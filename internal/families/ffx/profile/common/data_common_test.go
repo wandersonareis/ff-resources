@@ -18,7 +18,7 @@ func writeCommonTestFile(t *testing.T, path, body string) {
 }
 
 // setupCommonLayers isola GameFilesRoot (raiz da plataforma) e data/common.
-func setupCommonLayers(t *testing.T) (platformRoot, commonRoot string) {
+func setupCommonLayers(t *testing.T) (platformRoot, commonRoot string, env *Env) {
 	t.Helper()
 	base := t.TempDir()
 	platformRoot = filepath.Join(base, "data", "steam")
@@ -26,29 +26,22 @@ func setupCommonLayers(t *testing.T) (platformRoot, commonRoot string) {
 	if err := os.MkdirAll(platformRoot, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	oldRoot := GameFilesRoot
-	oldDisable := DisableMods
-	oldOverride := dataCommonDirOverride
-	GameFilesRoot = platformRoot
-	DisableMods = true
-	dataCommonDirOverride = commonRoot
-	t.Cleanup(func() {
-		GameFilesRoot = oldRoot
-		DisableMods = oldDisable
-		dataCommonDirOverride = oldOverride
+	env = NewEnv(EnvConfig{
+		Root: platformRoot, Platform: PlatformSteam, Version: GameVersionFFX,
+		ModsEnabled: false, DataCommonDir: commonRoot,
 	})
-	return platformRoot, commonRoot
+	return platformRoot, commonRoot, env
 }
 
 func TestFileAccessorPlatformThenCommon(t *testing.T) {
-	platformRoot, commonRoot := setupCommonLayers(t)
+	platformRoot, commonRoot, env := setupCommonLayers(t)
 	writeCommonTestFile(t, filepath.Join(platformRoot, "ffx_ps2", "ffx", "both.bin"), "PLATFORM")
 	writeCommonTestFile(t, filepath.Join(commonRoot, "ffx_ps2", "ffx", "both.bin"), "COMMON")
 	writeCommonTestFile(t, filepath.Join(commonRoot, "ffx_ps2", "ffx", "only-common.bin"), "COMMON-ONLY")
 
 	// Plataforma vence common em SourceData e SourcePreferred.
 	for _, src := range []FileSource{SourceData, SourcePreferred} {
-		acc, err := NewFileAccessorFrom("ffx_ps2/ffx/both.bin", src)
+		acc, err := env.NewFileAccessorFrom("ffx_ps2/ffx/both.bin", src)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -63,7 +56,7 @@ func TestFileAccessorPlatformThenCommon(t *testing.T) {
 			t.Fatalf("%s: leu %q, %v", src, data, err)
 		}
 
-		acc, err = NewFileAccessorFrom("ffx_ps2/ffx/only-common.bin", src)
+		acc, err = env.NewFileAccessorFrom("ffx_ps2/ffx/only-common.bin", src)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -77,7 +70,7 @@ func TestFileAccessorPlatformThenCommon(t *testing.T) {
 	}
 
 	// SourceMods não enxerga common.
-	acc, err := NewFileAccessorFrom("ffx_ps2/ffx/only-common.bin", SourceMods)
+	acc, err := env.NewFileAccessorFrom("ffx_ps2/ffx/only-common.bin", SourceMods)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +79,7 @@ func TestFileAccessorPlatformThenCommon(t *testing.T) {
 	}
 
 	// Caminho com caixa canônica diferente resolve no common (CI).
-	acc, err = NewFileAccessorFrom("ffx_ps2/FFX/ONLY-COMMON.BIN", SourceData)
+	acc, err = env.NewFileAccessorFrom("ffx_ps2/FFX/ONLY-COMMON.BIN", SourceData)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,10 +89,10 @@ func TestFileAccessorPlatformThenCommon(t *testing.T) {
 }
 
 func TestFileAccessorWithoutCommonKeepsCurrentBehavior(t *testing.T) {
-	platformRoot, commonRoot := setupCommonLayers(t)
+	platformRoot, commonRoot, env := setupCommonLayers(t)
 	_ = commonRoot
 	writeCommonTestFile(t, filepath.Join(platformRoot, "ffx_ps2", "ffx", "a.bin"), "A")
-	acc, err := NewFileAccessorFrom("ffx_ps2/ffx/missing.bin", SourceData)
+	acc, err := env.NewFileAccessorFrom("ffx_ps2/ffx/missing.bin", SourceData)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +102,7 @@ func TestFileAccessorWithoutCommonKeepsCurrentBehavior(t *testing.T) {
 }
 
 func TestMergedListingPlatformThenCommon(t *testing.T) {
-	platformRoot, commonRoot := setupCommonLayers(t)
+	platformRoot, commonRoot, env := setupCommonLayers(t)
 	writeCommonTestFile(t, filepath.Join(platformRoot, "ffx_ps2", "ffx", "both.bin"), "P")
 	writeCommonTestFile(t, filepath.Join(platformRoot, "ffx_ps2", "ffx", "sub", "p.bin"), "P")
 	writeCommonTestFile(t, filepath.Join(commonRoot, "ffx_ps2", "ffx", "both.bin"), "C")
@@ -117,7 +110,7 @@ func TestMergedListingPlatformThenCommon(t *testing.T) {
 	writeCommonTestFile(t, filepath.Join(commonRoot, "ffx_ps2", "ffx", "sub", "c.bin"), "C")
 
 	dir := filepath.Join(platformRoot, "ffx_ps2", "ffx")
-	entries, err := ReadDirMerged(dir)
+	entries, err := env.ReadDirMerged(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,15 +125,15 @@ func TestMergedListingPlatformThenCommon(t *testing.T) {
 		t.Fatalf("ReadDirMerged = %v, queria [both.bin only.bin]", names)
 	}
 
-	if _, err := StatMerged(filepath.Join(dir, "only.bin")); err != nil {
+	if _, err := env.StatMerged(filepath.Join(dir, "only.bin")); err != nil {
 		t.Fatalf("StatMerged(common-only): %v", err)
 	}
-	if _, err := StatMerged(filepath.Join(dir, "SUB", "c.bin")); err != nil {
+	if _, err := env.StatMerged(filepath.Join(dir, "SUB", "c.bin")); err != nil {
 		t.Fatalf("StatMerged(common CI): %v", err)
 	}
 
 	var got []string
-	WalkFilesMerged(filepath.Join(platformRoot, "ffx_ps2"), func(rel string, _ int64) {
+	env.WalkFilesMerged(filepath.Join(platformRoot, "ffx_ps2"), func(rel string, _ int64) {
 		got = append(got, filepath.ToSlash(rel))
 	})
 	sort.Strings(got)
@@ -156,16 +149,16 @@ func TestMergedListingPlatformThenCommon(t *testing.T) {
 }
 
 func TestResolveSourceLocationAndHasLocalDataSeeCommon(t *testing.T) {
-	platformRoot, commonRoot := setupCommonLayers(t)
+	platformRoot, commonRoot, env := setupCommonLayers(t)
 	_ = platformRoot
 	path := filepath.Join(commonRoot, "ffx_ps2", "ffx", "only.bin")
 	writeCommonTestFile(t, path, "C")
 
-	loc := ResolveSourceLocation("ffx_ps2/ffx/only.bin")
+	loc := env.ResolveSourceLocation("ffx_ps2/ffx/only.bin")
 	if !loc.Exists || filepath.Clean(loc.Path) != filepath.Clean(path) {
 		t.Fatalf("ResolveSourceLocation = %+v, queria o arquivo do common", loc)
 	}
-	if !HasLocalData() {
+	if !env.HasLocalData() {
 		t.Fatal("HasLocalData devia ver arquivo em data/common")
 	}
 
@@ -173,7 +166,7 @@ func TestResolveSourceLocationAndHasLocalDataSeeCommon(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(commonRoot, "ffx_ps2")); err != nil {
 		t.Fatal(err)
 	}
-	if HasLocalData() {
+	if env.HasLocalData() {
 		t.Fatal("HasLocalData sem arquivos não podia ser true")
 	}
 }

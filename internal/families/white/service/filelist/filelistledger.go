@@ -1,13 +1,13 @@
 package filelist
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"ffresources/internal/families/white/insertledger"
-	"ffresources/internal/families/white/profile/config"
 )
 
 const (
@@ -17,18 +17,18 @@ const (
 
 // ledgerFromManifest converte o estado em memória (caminhos absolutos) para o
 // ledger portátil (caminhos relativos ao game/mods root).
-func ledgerFromManifest(part string, man *insertManifest) (*insertledger.Ledger, error) {
+func ledgerFromManifest(env *common.Env, part string, man *insertManifest) (*insertledger.Ledger, error) {
 	if man == nil {
 		return nil, fmt.Errorf("manifesto vazio")
 	}
-	gameRoot := config.GameRoot(part)
+	gameRoot := env.GameRoot(part)
 	if gameRoot == "" {
 		return nil, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
 	}
 	// Base NEUTRA só para converter caminhos do ledger: não cria diretório.
 	// O backup mora em <part>_<sigla>/, irmão de <part>, então a conversão é
 	// feita a partir do pai (o diretório de mods da plataforma).
-	neutralRoot := config.PlatformPartRoot(config.Platform().String(), "mods", part)
+	neutralRoot := env.PlatformPartRoot(env.Platform().String(), "mods", part)
 	if neutralRoot == "" {
 		return nil, fmt.Errorf("filelist: raiz de mods indisponível para %s", part)
 	}
@@ -38,7 +38,7 @@ func ledgerFromManifest(part string, man *insertManifest) (*insertledger.Ledger,
 		SchemaVersion: insertledger.SchemaVersion,
 		Product:       "ff13",
 		PackageID:     man.PackageID,
-		Part:          config.NormalizePart(part),
+		Part:          common.NormalizePartID(part),
 		Status:        man.Status,
 		CreatedAt:     man.CreatedAt,
 		UpdatedAt:     man.UpdatedAt,
@@ -121,18 +121,18 @@ func ledgerFromManifest(part string, man *insertManifest) (*insertledger.Ledger,
 
 // manifestFromLedger reconstrói o estado de trabalho do serviço a partir do
 // ledger portátil.
-func manifestFromLedger(part string, led *insertledger.Ledger) (*insertManifest, error) {
+func manifestFromLedger(env *common.Env, part string, led *insertledger.Ledger) (*insertManifest, error) {
 	if led == nil {
 		return nil, fmt.Errorf("ledger vazio")
 	}
-	gameRoot := config.GameRoot(part)
+	gameRoot := env.GameRoot(part)
 	if gameRoot == "" {
 		return nil, fmt.Errorf("filelist: instalação do jogo não configurada para %s", part)
 	}
 	// Base NEUTRA só para converter caminhos do ledger: não cria diretório.
 	// O backup mora em <part>_<sigla>/, irmão de <part>, então a conversão é
 	// feita a partir do pai (o diretório de mods da plataforma).
-	neutralRoot := config.PlatformPartRoot(config.Platform().String(), "mods", part)
+	neutralRoot := env.PlatformPartRoot(env.Platform().String(), "mods", part)
 	if neutralRoot == "" {
 		return nil, fmt.Errorf("filelist: raiz de mods indisponível para %s", part)
 	}

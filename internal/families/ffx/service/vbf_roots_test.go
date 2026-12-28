@@ -17,7 +17,6 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 )
 
 // writeFakeVBFs cria os .vbf informados em dir (conteúdo irrelevante aqui).
@@ -33,26 +32,19 @@ func writeFakeVBFs(t *testing.T, dir string, names ...string) {
 	}
 }
 
-// withNswDump aponta o config para um dump do Switch e devolve o restore.
-// A plataforma é trocada NO CONFIG (não só na global): é o campo platform
-// dele que decide como o caminho do "executável" é validado — no NSW ele
-// guarda a pasta romfs.
-func withNswDump(t *testing.T, romfs string) {
+// withNswDump cria um Env apontando para um dump do Switch.
+func withNswDump(t *testing.T, romfs string) *common.Env {
 	t.Helper()
-	prevRoot := common.GameFilesRoot
-	prevPlatform := common.CurrentPlatform()
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	prevCfgPlatform := cfg.GetPlatform()
-	prevExe := cfg.GetGameExeLocation()
-	t.Cleanup(func() {
-		common.SetCurrentPlatform(prevPlatform)
-		common.GameFilesRoot = prevRoot
-		cfg.SetPlatform(prevCfgPlatform)
-		cfg.SetGameExeLocation(prevExe)
-		CloseVbfArchives()
+	env := common.NewEnv(common.EnvConfig{
+		Root:            t.TempDir(),
+		Platform:        common.PlatformNSW,
+		Version:         common.GameVersionFFX,
+		ModsEnabled:     true,
+		GameExeLocation: romfs,
+		NSWTitleSegment: common.ResolveNSWTitleSegment(romfs),
 	})
-	cfg.SetPlatform(common.PlatformNSW) // já sincroniza a plataforma global
-	cfg.SetGameExeLocation(romfs)
+	t.Cleanup(env.Close)
+	return env
 }
 
 // O dump do Switch tem quatro .vbf: os dois de conteúdo e mais dois
@@ -61,9 +53,9 @@ func TestDiscoverVbfRoots_ListaTodosOsVbfDoDump(t *testing.T) {
 	romfs := t.TempDir()
 	writeFakeVBFs(t, filepath.Join(romfs, "data"),
 		"metamenu.vbf", "Common_Data.vbf", "FFX_Data.vbf", "FFX2_Data.vbf")
-	withNswDump(t, romfs)
+	env := withNswDump(t, romfs)
 
-	roots := discoverVbfRoots()
+	roots := discoverVbfRoots(env)
 	if len(roots) != 4 {
 		t.Fatalf("raízes = %d (%+v), esperava os 4 .vbf do dump", len(roots), roots)
 	}
@@ -90,20 +82,15 @@ func TestDiscoverVbfRoots_ListaTodosOsVbfDoSteam(t *testing.T) {
 	writeFakeVBFs(t, filepath.Join(root, "data"),
 		"metamenu.vbf", "FFX_Data.vbf", "FFX2_Data.vbf")
 
-	prevRoot := common.GameFilesRoot
-	prevPlatform := common.CurrentPlatform()
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	prevExe := cfg.GetGameExeLocation()
-	t.Cleanup(func() {
-		common.SetCurrentPlatform(prevPlatform)
-		common.GameFilesRoot = prevRoot
-		cfg.SetGameExeLocation(prevExe)
-		CloseVbfArchives()
+	env := common.NewEnv(common.EnvConfig{
+		Root:            root,
+		Platform:        common.PlatformSteam,
+		Version:         common.GameVersionFFX,
+		ModsEnabled:     true,
+		GameExeLocation: filepath.Join(root, "FFX.exe"),
 	})
-	common.SetCurrentPlatform(common.PlatformSteam)
-	cfg.SetGameExeLocation(filepath.Join(root, "FFX.exe"))
-
-	roots := discoverVbfRoots()
+	t.Cleanup(env.Close)
+	roots := discoverVbfRoots(env)
 	if len(roots) != 3 {
 		t.Fatalf("raízes = %d (%+v), esperava os 3 .vbf da pasta do jogo", len(roots), roots)
 	}
@@ -115,9 +102,9 @@ func TestDiscoverVbfRoots_PastaDoTituloDesceNoRomfs(t *testing.T) {
 	title := t.TempDir()
 	writeFakeVBFs(t, filepath.Join(title, "romfs", "data"),
 		"metamenu.vbf", "Common_Data.vbf", "FFX_Data.vbf", "FFX2_Data.vbf")
-	withNswDump(t, title)
+	env := withNswDump(t, title)
 
-	roots := discoverVbfRoots()
+	roots := discoverVbfRoots(env)
 	if len(roots) != 4 {
 		t.Fatalf("raízes = %d (%+v), esperava os 4 .vbf de romfs/data", len(roots), roots)
 	}
@@ -154,9 +141,9 @@ func TestListVbfRootsRealNswDump(t *testing.T) {
 	if base == "" {
 		t.Skip("dump NSW ausente (FFX_NSW_ROMFS)")
 	}
-	withNswDump(t, base)
+	env := withNswDump(t, base)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	roots, err := svc.ListVbfRoots()
 	if err != nil {
 		t.Fatalf("ListVbfRoots: %v", err)
@@ -266,14 +253,14 @@ func TestVbfRealCommonDataTextAndImage(t *testing.T) {
 	if base == "" {
 		t.Skip("dump NSW ausente (FFX_NSW_ROMFS)")
 	}
-	withNswDump(t, base)
+	env := withNswDump(t, base)
 
 	vbfPath := filepath.Join(base, "data", "Common_Data.vbf")
-	a, err := vbfArchiveFor(vbfPath)
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		t.Fatalf("abrindo Common_Data.vbf: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	var textPath, imagePath string
 	for _, p := range a.Paths() {
@@ -329,14 +316,14 @@ func TestVbfRealMetamenuImage(t *testing.T) {
 	if base == "" {
 		t.Skip("dump NSW ausente (FFX_NSW_ROMFS)")
 	}
-	withNswDump(t, base)
+	env := withNswDump(t, base)
 
 	vbfPath := filepath.Join(base, "data", "metamenu.vbf")
-	a, err := vbfArchiveFor(vbfPath)
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		t.Fatalf("abrindo metamenu.vbf: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	imagePath := ""
 	for _, p := range a.Paths() {
@@ -380,10 +367,10 @@ func TestDiscoverVbfRoots_VersaoDerivadaDoNome(t *testing.T) {
 	romfs := t.TempDir()
 	writeFakeVBFs(t, filepath.Join(romfs, "data"),
 		"metamenu.vbf", "Common_Data.vbf", "FFX_Data.vbf", "FFX2_Data.vbf")
-	withNswDump(t, romfs)
+	env := withNswDump(t, romfs)
 
 	got := map[string]string{}
-	for _, r := range discoverVbfRoots() {
+	for _, r := range discoverVbfRoots(env) {
 		got[r.Name] = r.Version
 	}
 	for name, want := range map[string]string{

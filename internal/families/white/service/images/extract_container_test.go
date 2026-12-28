@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 )
@@ -70,7 +71,7 @@ func TestExtractImageSelectionExpandsContainer(t *testing.T) {
 			if err != nil {
 				t.Fatalf("DecodeImageRef(folha): %v", err)
 			}
-			rel, err := imageExportRelative(tc.part, r)
+			rel, err := imageExportRelative(config.LoadEnv(), tc.part, r)
 			if err != nil {
 				t.Fatalf("imageExportRelative: %v", err)
 			}

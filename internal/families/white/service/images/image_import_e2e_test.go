@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/shared/dto"
@@ -79,7 +80,7 @@ func TestImageImportTranslationEndToEnd(t *testing.T) {
 	// produzir um payload diferente do pristine.
 	dds[200] ^= 0xFF
 
-	translated := filepath.Join(core.TranslatedImagesRootVariant(part, "u"), filepath.FromSlash(containerRel), recordName+".dds")
+	translated := filepath.Join(core.TranslatedImagesRootVariant(config.LoadEnv(), part, "u"), filepath.FromSlash(containerRel), recordName+".dds")
 	if err := os.MkdirAll(filepath.Dir(translated), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +326,7 @@ func TestPreviewImportImagesErrors(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mods := servicetest.TempDir(t)
 			t.Setenv("FF_RESOURCES_MODS", mods)
-			root := core.TranslatedImagesRoot(part)
+			root := core.TranslatedImagesRoot(config.LoadEnv(), part)
 			target := filepath.Join(root, filepath.FromSlash(tc.rel))
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				t.Fatal(err)

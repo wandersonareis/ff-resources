@@ -20,12 +20,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/codecs/eventtable"
+	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // tabelaSinteticaTuto monta uma tabela mínima do codec events com as
@@ -65,7 +65,8 @@ func tabelaSinteticaTuto(t *testing.T) []byte {
 
 func stringsDaTabela(t *testing.T, raw []byte) []string {
 	t.Helper()
-	rows, err := event.FromFieldStringData(raw, "us", common.GameVersionFFX2)
+	env := common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX2})
+	rows, err := event.FromFieldStringData(env, raw, "us", common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -94,11 +95,14 @@ func TestTuto0000SalvaOsDoisGemeos(t *testing.T) {
 		}
 	}
 
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot, common.DisableMods = tmp, false
-	t.Cleanup(func() { common.GameFilesRoot, common.DisableMods = prevRoot, prevMods })
+	env := common.NewEnv(common.EnvConfig{
+		Root:        tmp,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: true,
+	})
 
-	f, err := eventtable.Load(eventtable.KindTutorial, common.GameVersionFFX2, "tuto0000")
+	f, err := eventtable.Load(env, eventtable.KindTutorial, common.GameVersionFFX2, "tuto0000")
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -110,7 +114,7 @@ func TestTuto0000SalvaOsDoisGemeos(t *testing.T) {
 		t.Fatalf("save: %v", err)
 	}
 
-	modsDir := filepath.Join(common.ModsDirFor(), usRel, "battle", "btl", "tuto0000")
+	modsDir := filepath.Join(env.ModsDirFor(), usRel, "battle", "btl", "tuto0000")
 	bin1, err1 := os.ReadFile(filepath.Join(modsDir, "tuto0000.bin"))
 	bin2, err2 := os.ReadFile(filepath.Join(modsDir, "tutorial.msb"))
 	if err1 != nil || err2 != nil {

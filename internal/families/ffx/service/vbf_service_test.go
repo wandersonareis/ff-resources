@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/testdata/ffx/tempdir"
 )
 
@@ -24,24 +23,16 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 		t.Skipf("container do jogo ausente: %s", vbfFile)
 	}
 
-	// O acesso ao config é um singleton que também reassigna GameFilesRoot
-	// na primeira chamada: guarda e devolve tudo no fim.
-	prevRoot := common.GameFilesRoot
-	prevPlatform := common.CurrentPlatform()
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	prevExe := cfg.GetGameExeLocation()
-	common.GameFilesRoot = prevRoot
-	t.Cleanup(func() {
-		cfg.SetGameExeLocation(prevExe)
-		common.SetCurrentPlatform(prevPlatform)
-		common.GameFilesRoot = prevRoot
-		CloseVbfArchives()
+	env := common.NewEnv(common.EnvConfig{
+		Root:            tempdir.TempDir(t),
+		Platform:        common.PlatformSteam,
+		Version:         common.GameVersionFFX,
+		ModsEnabled:     true,
+		GameExeLocation: filepath.Join(realGameDir, "FFX.exe"),
 	})
-	// A descoberta dos .vbf depende da plataforma ativa (NSW varre o romfs).
-	common.SetCurrentPlatform(common.PlatformSteam)
-	cfg.SetGameExeLocation(filepath.Join(realGameDir, "FFX.exe"))
+	t.Cleanup(env.Close)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	roots, err := svc.ListVbfRoots()
 	if err != nil {
@@ -161,7 +152,7 @@ func TestVbfNavegador_ContraOsContainersReais(t *testing.T) {
 // conteúdo decodifica — não só que o índice lista.
 func assertVbfTextAndImage(t *testing.T, svc *MetadataService, vbfPath string, version common.GameVersion) {
 	t.Helper()
-	a, err := vbfArchiveFor(vbfPath)
+	a, err := vbfArchiveFor(svc.env(), vbfPath)
 	if err != nil {
 		t.Fatalf("abrir %s: %v", filepath.Base(vbfPath), err)
 	}
@@ -209,28 +200,16 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 		t.Skipf("container do jogo ausente: %s", vbfFile)
 	}
 
-	prevRoot := common.GameFilesRoot
-	prevPlatform := common.CurrentPlatform()
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	prevExe := cfg.GetGameExeLocation()
-	common.GameFilesRoot = prevRoot
-	vbfSyncMu.Lock()
-	prevSeen := vbfSyncSeen
-	vbfSyncSeen = map[string]string{}
-	vbfSyncMu.Unlock()
-	t.Cleanup(func() {
-		cfg.SetGameExeLocation(prevExe)
-		common.SetCurrentPlatform(prevPlatform)
-		common.GameFilesRoot = prevRoot
-		vbfSyncMu.Lock()
-		vbfSyncSeen = prevSeen
-		vbfSyncMu.Unlock()
-		CloseVbfArchives()
+	env := common.NewEnv(common.EnvConfig{
+		Root:            tempdir.TempDir(t),
+		Platform:        common.PlatformSteam,
+		Version:         common.GameVersionFFX,
+		ModsEnabled:     true,
+		GameExeLocation: filepath.Join(realGameDir, "FFX.exe"),
 	})
-	common.SetCurrentPlatform(common.PlatformSteam)
-	cfg.SetGameExeLocation(filepath.Join(realGameDir, "FFX.exe"))
+	t.Cleanup(env.Close)
 
-	roots, err := (&MetadataService{}).ListVbfRoots()
+	roots, err := NewMetadataServiceForEnv(env, nil).ListVbfRoots()
 	if err != nil {
 		t.Fatalf("ListVbfRoots: %v", err)
 	}
@@ -243,7 +222,7 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	if ffx.Path == "" {
 		t.Fatal("FFX_Data.vbf não apareceu")
 	}
-	a, err := vbfArchiveFor(ffx.Path)
+	a, err := vbfArchiveFor(env, ffx.Path)
 	if err != nil {
 		t.Fatalf("abrir container: %v", err)
 	}
@@ -260,17 +239,15 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 		t.Fatal("nenhum .bin no container")
 	}
 
-	root := tempdir.TempDir(t)
-	common.GameFilesRoot = root
-	writeTreeFile(t, filepath.Join(common.ModsDirFor(), filepath.FromSlash(real)), []byte("ok"))
-	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "nao_existe_no_container.bin"), []byte("orfao"))
-	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "exports", "qualquer.json"), []byte("{}"))
-	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "translated", "qualquer.bin"), []byte("x"))
+	writeTreeFile(t, filepath.Join(env.ModsDirFor(), filepath.FromSlash(real)), []byte("ok"))
+	writeTreeFile(t, filepath.Join(env.ModsDirFor(), "nao_existe_no_container.bin"), []byte("orfao"))
+	writeTreeFile(t, filepath.Join(env.ModsDirFor(), "exports", "qualquer.json"), []byte("{}"))
+	writeTreeFile(t, filepath.Join(env.ModsDirFor(), "translated", "qualquer.bin"), []byte("x"))
 
 	fake := &fakeNotifier{}
-	svc := NewMetadataService(fake)
+	svc := NewMetadataServiceForEnv(env, fake)
 
-	svc.checkVbfSync(roots)
+	svc.checkVbfSync(env, roots)
 	if len(fake.warns) != 1 {
 		t.Fatalf("alertas = %d, esperava 1: %v", len(fake.warns), fake.warns)
 	}
@@ -286,26 +263,26 @@ func TestCheckVbfSync_AvisaUmaVezPorEstado(t *testing.T) {
 	}
 
 	// Mesmo estado, nova listagem: não repete o toast.
-	svc.checkVbfSync(roots)
+	svc.checkVbfSync(env, roots)
 	if len(fake.warns) != 1 {
 		t.Fatalf("toast repetido: %v", fake.warns)
 	}
 
 	// Estado novo (outro órfão) → novo alerta.
-	writeTreeFile(t, filepath.Join(common.ModsDirFor(), "outro_orfao.bin"), []byte("orfao2"))
-	svc.checkVbfSync(roots)
+	writeTreeFile(t, filepath.Join(env.ModsDirFor(), "outro_orfao.bin"), []byte("orfao2"))
+	svc.checkVbfSync(env, roots)
 	if len(fake.warns) != 2 {
 		t.Fatalf("alerta de estado novo ausente: %v", fake.warns)
 	}
 
 	// Estado limpo → só o diagnóstico, sem alerta.
-	if err := os.RemoveAll(filepath.Join(common.ModsDirFor(), "nao_existe_no_container.bin")); err != nil {
+	if err := os.RemoveAll(filepath.Join(env.ModsDirFor(), "nao_existe_no_container.bin")); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Join(common.ModsDirFor(), "outro_orfao.bin")); err != nil {
+	if err := os.RemoveAll(filepath.Join(env.ModsDirFor(), "outro_orfao.bin")); err != nil {
 		t.Fatal(err)
 	}
-	svc.checkVbfSync(roots)
+	svc.checkVbfSync(env, roots)
 	if len(fake.warns) != 2 {
 		t.Fatalf("alerta indevido com mods/ em dia: %v", fake.warns)
 	}
@@ -343,22 +320,16 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 		t.Skipf("container do jogo ausente: %s", vbfFile)
 	}
 
-	prevRoot := common.GameFilesRoot
-	prevPlatform := common.CurrentPlatform()
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	prevExe := cfg.GetGameExeLocation()
-	common.GameFilesRoot = prevRoot
-	t.Cleanup(func() {
-		cfg.SetGameExeLocation(prevExe)
-		common.SetCurrentPlatform(prevPlatform)
-		common.GameFilesRoot = prevRoot
-		CloseVbfArchives()
+	env := common.NewEnv(common.EnvConfig{
+		Root:            tempdir.TempDir(t),
+		Platform:        common.PlatformSteam,
+		Version:         common.GameVersionFFX,
+		ModsEnabled:     true,
+		GameExeLocation: filepath.Join(realGameDir, "FFX.exe"),
 	})
-	// A descoberta dos .vbf depende da plataforma ativa (NSW varre o romfs).
-	common.SetCurrentPlatform(common.PlatformSteam)
-	cfg.SetGameExeLocation(filepath.Join(realGameDir, "FFX.exe"))
+	t.Cleanup(env.Close)
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	roots, err := svc.ListVbfRoots()
 	if err != nil {
 		t.Fatalf("ListVbfRoots: %v", err)
@@ -409,7 +380,7 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 	// O app lê o container, não o escreve: a comparação acima é de leitura.
 
 	// ---- IMAGEM: a primeira .dds.phyre que o app sabe servir ----
-	a, err := vbfArchiveFor(ffx.Path)
+	a, err := vbfArchiveFor(env, ffx.Path)
 	if err != nil {
 		t.Fatalf("abrir container: %v", err)
 	}
@@ -447,7 +418,7 @@ func TestVbfEntradas_ContraOsContainersReais(t *testing.T) {
 	}
 
 	// ---- FFX2_Data.vbf: o mesmo par texto + textura na outra árvore ----
-	a2, err := vbfArchiveFor(ffx2.Path)
+	a2, err := vbfArchiveFor(env, ffx2.Path)
 	if err != nil {
 		t.Fatalf("abrir FFX2_Data.vbf: %v", err)
 	}

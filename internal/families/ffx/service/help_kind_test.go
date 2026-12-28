@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"ffresources/internal/families/ffx/codecs/helpfile"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/hash"
@@ -73,7 +72,7 @@ func TestDetectImportKindHelpVersionGuard(t *testing.T) {
 // help/macro/lockit/events/battletext) só leem a árvore do FFX v1: copiam-se
 // ffx_ps2/ffx + ffx_data (lockit). ffx_ps2/ffx2 e ffx-2_data (conteúdo FFX-2,
 // a maior parte dos arquivos/bytes) ficam de fora — nenhum teste FFX v1 lê.
-func seedFFXHelpRoot(t *testing.T) {
+func seedFFXHelpRoot(t *testing.T) *common.Env {
 	t.Helper()
 	fixtureRoot := fixtures.RequireTree(t, "FFX")
 
@@ -90,13 +89,11 @@ func seedFFXHelpRoot(t *testing.T) {
 			t.Fatalf("copiando %s: %v", sub, err)
 		}
 	}
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = tempRoot
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
-		helpfile.ClearHelp(common.GameVersionFFX)
+	return common.NewEnv(common.EnvConfig{
+		Root:        tempRoot,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: false,
 	})
 }
 
@@ -109,8 +106,8 @@ func helpRowIsRef(r dto.TextRow) bool {
 // GetEntry de help entrega o DTO DEDUPLICADO (refs p/ ocultar na tabela);
 // GetCollection continua RAW (export/preview/validação de import).
 func TestGetEntryHelpDedupsDTO(t *testing.T) {
-	seedFFXHelpRoot(t)
-	svc := NewMetadataService(nil)
+	env := seedFFXHelpRoot(t)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	raw, err := svc.GetCollection(KindHelp, common.GameVersionFFX, []string{"now_help_page"}, nil)
 	if err != nil {

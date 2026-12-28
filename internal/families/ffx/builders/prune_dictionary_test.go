@@ -66,7 +66,7 @@ func runPruneSimplifiedCase(t *testing.T, full dto.Collection, fromFixture bool)
 	}
 
 	// Rebuild e releitura: nenhum ponteiro simplified pode continuar distinto.
-	back, err := builders.RebuildMacroContainers(common.GameVersionFFX2, pruned)
+	back, err := builders.RebuildMacroContainers(testEnv(common.GameVersionFFX2), common.GameVersionFFX2, pruned)
 	if err != nil {
 		t.Fatalf("rebuild: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestPruneDicionarioEliminaSimplifiedFantasmaSintetico(t *testing.T) {
 	if err != nil {
 		t.Fatalf("montar contêiner sintético: %v", err)
 	}
-	container, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(raw, "us", common.GameVersionFFX2)
+	container, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(testEnv(common.GameVersionFFX2), raw, "us", common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("parse do contêiner sintético: %v", err)
 	}
@@ -147,7 +147,7 @@ func TestPruneDicionarioEliminaSimplifiedFantasma(t *testing.T) {
 	if err := ffxencoding.PrepareVersionCharsets(common.GameVersionFFX2); err != nil {
 		t.Fatalf("preparar charsets: %v", err)
 	}
-	base, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(raw, "us", common.GameVersionFFX2)
+	base, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(testEnv(common.GameVersionFFX2), raw, "us", common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("parse do fixture: %v", err)
 	}

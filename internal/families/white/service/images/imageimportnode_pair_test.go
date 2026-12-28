@@ -71,7 +71,7 @@ func pairSectionVar(t *testing.T) []byte {
 // erro nomeando o caminho; payload de tamanho errado é recusado.
 func TestPreviewImportImageNodeBinaryPair(t *testing.T) {
 	setupInsertEnv(t)
-	dataDir, err := config.PartRoot("data", "part1")
+	dataDir, err := config.LoadEnv().PartRoot("data", "part1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestPreviewImportImageNodeBinaryPair(t *testing.T) {
 // o erro diz que o container alvo não tem registros de imagem com GTEX.
 func TestPreviewImportImageNodeBinaryTargetStub(t *testing.T) {
 	setupInsertEnv(t)
-	dataDir, err := config.PartRoot("data", "part1")
+	dataDir, err := config.LoadEnv().PartRoot("data", "part1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -289,7 +289,7 @@ func TestImportImageNodeBinaryPairWritesAndDedups(t *testing.T) {
 		testEntry("gui/pair.win32.imgb", 1, uint32(len(targetPayload)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	ref := core.EncodeImageRef(core.ImageRef{
 		Source:   "filelist",
@@ -338,7 +338,7 @@ func TestImportImageNodeBinaryPairWritesAndDedups(t *testing.T) {
 	}
 
 	// O filelist agora aponta para os bytes novos (os dois).
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 	for _, item := range []struct {
 		rel  string
 		want []byte
@@ -346,7 +346,7 @@ func TestImportImageNodeBinaryPairWritesAndDedups(t *testing.T) {
 		{"gui/pair.win32.xgr", candTable},
 		{"gui/pair.win32.imgb", candPayload},
 	} {
-		f, rerr := filelist.ResolveImageFile("part1", core.ImageRef{
+		f, rerr := filelist.ResolveImageFile(config.LoadEnv(), "part1", core.ImageRef{
 			Source: "filelist", Root: filelistPath, Path: item.rel, Platform: "win32",
 		})
 		if rerr != nil {
@@ -407,7 +407,7 @@ func TestImportImageNodeBinaryTargetsByNameOnStubNode(t *testing.T) {
 		testEntry("gui/resident/title0.win32.imgb", 2, uint32(len(targetPayload)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	nodeRef := core.EncodeImageRef(core.ImageRef{
 		Source:   "filelist",
@@ -444,9 +444,9 @@ func TestImportImageNodeBinaryTargetsByNameOnStubNode(t *testing.T) {
 	}
 
 	// As entradas homônimas do par receberam os bytes; o placeholder não.
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 	readEntry := func(rel string) []byte {
-		f, rerr := filelist.ResolveImageFile("part1", core.ImageRef{
+		f, rerr := filelist.ResolveImageFile(config.LoadEnv(), "part1", core.ImageRef{
 			Source: "filelist", Root: filelistPath, Path: rel, Platform: "win32",
 		})
 		if rerr != nil {
@@ -497,7 +497,7 @@ func TestPreviewImportImageNodeBinaryRejectsMissingIndexEntries(t *testing.T) {
 		testEntry("gui/resident/title0.win32.xgr", 0, uint32(len(targetTable)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	filelist.InvalidateAfterFilelistWrite("part1")
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 
 	nodeRef := core.EncodeImageRef(core.ImageRef{
 		Source:   "filelist",

@@ -67,34 +67,34 @@ func TestFileLayout_FilePath(t *testing.T) {
 
 func TestFileLayoutKey(t *testing.T) {
 	tests := []struct {
-		name           string
-		version        common.GameVersion
-		patternPath    string
-		expected       string
+		name        string
+		version     common.GameVersion
+		patternPath string
+		expected    string
 	}{
 		{
-			name:           "no prefix adds prefix",
-			version:        common.GameVersionFFX,
-			patternPath:    "battle/kernel/command.bin",
-			expected:       "ffx/battle/kernel/command.bin",
+			name:        "no prefix adds prefix",
+			version:     common.GameVersionFFX,
+			patternPath: "battle/kernel/command.bin",
+			expected:    "ffx/battle/kernel/command.bin",
 		},
 		{
-			name:           "already has prefix keeps it",
-			version:        common.GameVersionFFX,
-			patternPath:    "ffx/battle/kernel/command.bin",
-			expected:       "ffx/battle/kernel/command.bin",
+			name:        "already has prefix keeps it",
+			version:     common.GameVersionFFX,
+			patternPath: "ffx/battle/kernel/command.bin",
+			expected:    "ffx/battle/kernel/command.bin",
 		},
 		{
-			name:           "FFX-2 version",
-			version:        common.GameVersionFFX2,
-			patternPath:    "battle/kernel/item.bin",
-			expected:       "ffx2/battle/kernel/item.bin",
+			name:        "FFX-2 version",
+			version:     common.GameVersionFFX2,
+			patternPath: "battle/kernel/item.bin",
+			expected:    "ffx2/battle/kernel/item.bin",
 		},
 		{
-			name:           "LastMission version",
-			version:        common.GameVersionLastMiss,
-			patternPath:    "lastmiss/kernel/lm_command.bin",
-			expected:       "lastmiss/kernel/lm_command.bin",
+			name:        "LastMission version",
+			version:     common.GameVersionLastMiss,
+			patternPath: "lastmiss/kernel/lm_command.bin",
+			expected:    "lastmiss/kernel/lm_command.bin",
 		},
 	}
 
@@ -117,9 +117,9 @@ func TestFileLayoutFor(t *testing.T) {
 		exists   bool
 	}{
 		{
-			name:     "existing FFX layout",
-			version:  common.GameVersionFFX,
-			path:     "battle/kernel/command.bin",
+			name:    "existing FFX layout",
+			version: common.GameVersionFFX,
+			path:    "battle/kernel/command.bin",
 			expected: FileLayout{
 				Version:    common.GameVersionFFX,
 				DirPattern: "battle/kernel",
@@ -128,9 +128,9 @@ func TestFileLayoutFor(t *testing.T) {
 			exists: true,
 		},
 		{
-			name:     "existing FFX layout with prefix",
-			version:  common.GameVersionFFX,
-			path:     "ffx/battle/kernel/command.bin",
+			name:    "existing FFX layout with prefix",
+			version: common.GameVersionFFX,
+			path:    "ffx/battle/kernel/command.bin",
 			expected: FileLayout{
 				Version:    common.GameVersionFFX,
 				DirPattern: "battle/kernel",
@@ -139,9 +139,9 @@ func TestFileLayoutFor(t *testing.T) {
 			exists: true,
 		},
 		{
-			name:     "existing FFX-2 layout",
-			version:  common.GameVersionFFX2,
-			path:     "battle/kernel/item.bin",
+			name:    "existing FFX-2 layout",
+			version: common.GameVersionFFX2,
+			path:    "battle/kernel/item.bin",
 			expected: FileLayout{
 				Version:    common.GameVersionFFX2,
 				DirPattern: "battle/kernel",
@@ -150,9 +150,9 @@ func TestFileLayoutFor(t *testing.T) {
 			exists: true,
 		},
 		{
-			name:     "existing LastMission layout",
-			version:  common.GameVersionLastMiss,
-			path:     "lastmiss/kernel/lm_command.bin",
+			name:    "existing LastMission layout",
+			version: common.GameVersionLastMiss,
+			path:    "lastmiss/kernel/lm_command.bin",
 			expected: FileLayout{
 				Version:    common.GameVersionLastMiss,
 				DirPattern: "lastmiss/kernel",
@@ -161,7 +161,7 @@ func TestFileLayoutFor(t *testing.T) {
 			exists: true,
 		},
 		{
-			name:   "non-existent layout",
+			name:    "non-existent layout",
 			version: common.GameVersionFFX,
 			path:    "battle/kernel/nonexistent.bin",
 			exists:  false,

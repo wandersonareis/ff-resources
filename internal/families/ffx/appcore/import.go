@@ -22,10 +22,10 @@ import (
 
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/shared/dto"
-	"ffresources/internal/shared/artifact"
-	"ffresources/internal/shared/logging"
 	"ffresources/internal/families/ffx/service"
+	"ffresources/internal/shared/artifact"
+	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/logging"
 )
 
 // ImportRequest é o pedido de import de texto.
@@ -57,7 +57,7 @@ type ImportRequest struct {
 // ImportText aplica o artefato em cada binário casado. A versão vem da
 // metadata.key do artefato (decisão registrada no plano: sem perguntar —
 // o backend reprova key inexistente/mista/incompatível).
-func ImportText(ctx context.Context, req ImportRequest) (ImportResult, error) {
+func ImportText(ctx context.Context, env *common.Env, req ImportRequest) (ImportResult, error) {
 	if strings.TrimSpace(req.Text) == "" {
 		return ImportResult{}, fmt.Errorf("nenhum arquivo de texto selecionado")
 	}
@@ -66,14 +66,14 @@ func ImportText(ctx context.Context, req ImportRequest) (ImportResult, error) {
 	if err != nil {
 		return ImportResult{}, err
 	}
-	return importCollection(ctx, req, art)
+	return importCollection(ctx, env, req, art)
 }
 
 // importCollection aplica uma Collection já parseada nos binários do pedido.
 // É o caminho ÚNICO de import por arquivo: ImportText (JSON/CSV/XLSX/PO) lê o
 // artefato e chama aqui. O DTO do artefato traz o texto alvo em Target — os
 // appliers avulsos consomem Text[us], daí a projeção ApplyTargetAsText.
-func importCollection(ctx context.Context, req ImportRequest, art dto.Collection) (ImportResult, error) {
+func importCollection(ctx context.Context, env *common.Env, req ImportRequest, art dto.Collection) (ImportResult, error) {
 	if len(req.Binaries) == 0 {
 		return ImportResult{}, fmt.Errorf("nenhum binário selecionado")
 	}
@@ -85,7 +85,7 @@ func importCollection(ctx context.Context, req ImportRequest, art dto.Collection
 		return ImportResult{}, err
 	}
 
-	if _, err := prepareTextRuntime(version, kind, req.MacrodicPath); err != nil {
+	if _, err := prepareTextRuntime(env, version, kind, req.MacrodicPath); err != nil {
 		return ImportResult{}, err
 	}
 
@@ -96,13 +96,13 @@ func importCollection(ctx context.Context, req ImportRequest, art dto.Collection
 			return result, ctx.Err()
 		default:
 		}
-		result.Outcomes = append(result.Outcomes, importOne(req, art, kind, version, binary))
+		result.Outcomes = append(result.Outcomes, importOne(env, req, art, kind, version, binary))
 	}
 	return result, nil
 }
 
 // importOne processa UM binário do lote.
-func importOne(req ImportRequest, art dto.Collection, kind string, version common.GameVersion, binary string) FileOutcome {
+func importOne(env *common.Env, req ImportRequest, art dto.Collection, kind string, version common.GameVersion, binary string) FileOutcome {
 	outcome := FileOutcome{Input: binary, Kind: kind, Version: version.String(), Status: StatusFailed}
 
 	d, err := DetectFile(binary)
@@ -145,13 +145,13 @@ func importOne(req ImportRequest, art dto.Collection, kind string, version commo
 	// Artefato v3 já traz a chave (Key) e tenta esse caminho por padrão;
 	// artefato v2 só quando pedido. Sem casamento, segue o posicional.
 	if req.MatchBySourceHash || hasArtifactKeys(art) {
-		if target, derr := decodeAvulso(d, version, binary, data, lang); derr == nil {
+		if target, derr := decodeAvulso(env, d, version, binary, data, lang); derr == nil {
 			if rec, n := reconcileBySource(target, matched); n > 0 {
 				matched = rec
 			}
 		}
 	}
-	rebuilt, err := applyAvulso(d, version, binary, data, lang, matched)
+	rebuilt, err := applyAvulso(env, d, version, binary, data, lang, matched)
 	if err != nil {
 		outcome.Status = StatusMismatch
 		outcome.Reason = err.Error()
@@ -162,7 +162,7 @@ func importOne(req ImportRequest, art dto.Collection, kind string, version commo
 	// no nível mais forte que existe): decodifica a SAÍDA e confere o
 	// texto do idioma do arquivo — cada row reconstruída precisa ser o
 	// texto ORIGINAL (não tocado) ou um dos textos APLICADOS do artefato.
-	if err := verifyRebuilt(d, version, binary, rebuilt, data, matched, lang); err != nil {
+	if err := verifyRebuilt(env, d, version, binary, rebuilt, data, matched, lang); err != nil {
 		outcome.Reason = fmt.Sprintf("reconstrução inválida: %v", err)
 		return outcome
 	}
@@ -322,12 +322,12 @@ func matchEntries(kind string, art dto.Collection, binary string) (dto.Collectio
 // tocado) ou um dos textos aplicados do artefato. Capacidade estourada,
 // offsets quebrados ou codificação errada aparecem como texto fora das
 // duas casas — é a validação mais forte de reconstrução que existe.
-func verifyRebuilt(d Detection, version common.GameVersion, path string, rebuilt, original []byte, matched dto.Collection, lang string) error {
-	decoded, err := decodeAvulso(d, version, path, rebuilt, lang)
+func verifyRebuilt(env *common.Env, d Detection, version common.GameVersion, path string, rebuilt, original []byte, matched dto.Collection, lang string) error {
+	decoded, err := decodeAvulso(env, d, version, path, rebuilt, lang)
 	if err != nil {
 		return fmt.Errorf("saída não decodifica: %w", err)
 	}
-	base, err := decodeAvulso(d, version, path, original, lang)
+	base, err := decodeAvulso(env, d, version, path, original, lang)
 	if err != nil {
 		return fmt.Errorf("original não decodifica: %w", err)
 	}

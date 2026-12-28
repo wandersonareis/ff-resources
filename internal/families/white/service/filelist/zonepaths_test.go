@@ -1,6 +1,7 @@
 package filelist
 
 import (
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func TestZoneIndexPaths(t *testing.T) {
 		if !strings.HasSuffix(name, ".bin") {
 			continue
 		}
-		coll, err := LoadFilelist(filepath.Join(zoneDir, name), "part1")
+		coll, err := LoadFilelist(config.LoadEnv(), filepath.Join(zoneDir, name), "part1")
 		if err != nil {
 			t.Logf("%s: erro %v", name, err)
 			continue

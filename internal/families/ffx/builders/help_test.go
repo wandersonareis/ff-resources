@@ -24,21 +24,19 @@ import (
 // e2e edita e regrava os binários sem tocar nos fixtures. Só o que os testes
 // de help leem — copiar a árvore inteira (dezenas de milhares de arquivos)
 // tornava a suíte lenta sem ganho.
-func seedTempHelpRoot(t *testing.T) string {
+func seedTempHelpRoot(t *testing.T) (string, *common.Env) {
 	t.Helper()
 	fixtureRoot := fixtures.RequireTree(t, "FFX")
 
 	tempRoot := tempdir.TempDir(t)
 	copyHelpTrees(t, fixtureRoot, tempRoot)
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = tempRoot
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
-		helpfile.ClearHelp(common.GameVersionFFX)
+	env := common.NewEnv(common.EnvConfig{
+		Root:        tempRoot,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: false,
 	})
-	return tempRoot
+	return tempRoot, env
 }
 
 // copyHelpTrees copia ffx_ps2/ffx/master/new_<loc>pc/help de cada localização
@@ -64,15 +62,14 @@ func helpFilePathIn(root, dir, name string) string {
 // modsHelpPathIn é o destino de gravação (árvore mods/ da plataforma ativa,
 // padrão dos formatos). O root do parâmetro é o GameFilesRoot do teste.
 func modsHelpPathIn(root, dir, name string) string {
-	return filepath.Join(root, "mods", common.CurrentPlatform().String(),
+	return filepath.Join(root, "mods", "steam",
 		"ffx_ps2", "ffx", "master", "new_uspc", "help", dir, name+".sps2")
 }
 
 func TestBuildHelpDTOKeysAndRows(t *testing.T) {
-	root := seedTempHelpRoot(t)
-	_ = root
+	_, env := seedTempHelpRoot(t)
 
-	c, err := builders.BuildHelpDTO(common.GameVersionFFX, nil, nil)
+	c, err := builders.BuildHelpDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -117,9 +114,9 @@ func TestBuildHelpDTOKeysAndRows(t *testing.T) {
 // e a alteração PROPAGA para os painéis que compartilham o mesmo texto
 // (anti-desalinhamento), sem tocar nos demais.
 func TestApplyHelpDTORewritesBinary(t *testing.T) {
-	root := seedTempHelpRoot(t)
+	root, env := seedTempHelpRoot(t)
 
-	c, err := builders.BuildHelpDTO(common.GameVersionFFX, nil, nil)
+	c, err := builders.BuildHelpDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -164,7 +161,7 @@ func TestApplyHelpDTORewritesBinary(t *testing.T) {
 	}
 	entry.Rows = rows
 
-	if err := builders.ApplyHelpDTO(common.GameVersionFFX, dto.Collection{"now_help": entry}, []string{"now_help"}); err != nil {
+	if err := builders.ApplyHelpDTO(env, common.GameVersionFFX, dto.Collection{"now_help": entry}, []string{"now_help"}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 
@@ -191,7 +188,7 @@ func TestApplyHelpDTORewritesBinary(t *testing.T) {
 	}
 
 	// Re-read confirma o novo texto e o encadeamento de ponteiros.
-	f, err := helpfile.ReadHelpBinary(after, "now_help", common.DefaultLocalization, common.GameVersionFFX)
+	f, err := helpfile.ReadHelpBinary(env, after, "now_help", common.DefaultLocalization, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("re-read: %v", err)
 	}
@@ -212,7 +209,7 @@ func TestApplyHelpDTORewritesBinary(t *testing.T) {
 		if err != nil {
 			t.Fatalf("painel %s deveria ter sido gravado pela propagação: %v", name, err)
 		}
-		hf, err := helpfile.ReadHelpBinary(data, name, common.DefaultLocalization, common.GameVersionFFX)
+		hf, err := helpfile.ReadHelpBinary(env, data, name, common.DefaultLocalization, common.GameVersionFFX)
 		if err != nil {
 			t.Fatalf("re-read %s: %v", name, err)
 		}
@@ -244,14 +241,14 @@ func TestApplyHelpDTORewritesBinary(t *testing.T) {
 // Round-trip pelo artefato: export JSON+strings em mods/exports → read → apply
 // sem mudanças → nenhum binário é gravado em mods/ (original preservado).
 func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
-	root := seedTempHelpRoot(t)
+	root, env := seedTempHelpRoot(t)
 
-	c, err := builders.BuildHelpDTO(common.GameVersionFFX, nil, nil)
+	c, err := builders.BuildHelpDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
 
-	jp, err := ffxpaths.HelpJSONPath(common.GameVersionFFX, "")
+	jp, err := ffxpaths.HelpJSONPath(env, common.GameVersionFFX, "")
 	if err != nil {
 		t.Fatalf("json path: %v", err)
 	}
@@ -271,7 +268,7 @@ func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 		t.Fatalf("write strings: %v", err)
 	}
 	// Artefato ÚNICO por versão: 1 JSON + 1 .strings com os 6 painéis.
-	exportsDir := common.ModsExportsDir()
+	exportsDir := env.ModsExportsDir()
 	for _, p := range []string{jp, sp} {
 		if filepath.Dir(p) != exportsDir {
 			t.Fatalf("artefato fora de mods/exports: %s", p)
@@ -298,7 +295,7 @@ func TestHelpArtifactRoundTripUnchanged(t *testing.T) {
 	if len(read) != len(helpfile.HelpEntries) {
 		t.Fatalf("entradas no artefato único: %d want %d", len(read), len(helpfile.HelpEntries))
 	}
-	if err := builders.ApplyHelpDTO(common.GameVersionFFX, read, read.SortedKeys()); err != nil {
+	if err := builders.ApplyHelpDTO(env, common.GameVersionFFX, read, read.SortedKeys()); err != nil {
 		t.Fatalf("apply sem mudanças: %v", err)
 	}
 
@@ -333,9 +330,9 @@ func helpIsRef(r dto.TextRow) bool {
 // Dedup do DTO entregue ao frontend: defs literais, refs "$hash" só em 'us',
 // hash/idiomas/rows intocados e a entrada original não mutada.
 func TestDedupHelpDTORefsAndDefs(t *testing.T) {
-	seedTempHelpRoot(t)
+	_, env := seedTempHelpRoot(t)
 
-	full, err := builders.BuildHelpDTO(common.GameVersionFFX, nil, nil)
+	full, err := builders.BuildHelpDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -411,9 +408,9 @@ func TestDedupHelpDTORefsAndDefs(t *testing.T) {
 // alcança todas as cópias em todos os painéis — que são gravadas em mods/ —
 // enquanto painéis sem ocorrência e re-aplicações não gravam nada.
 func TestHelpDedupApplyPropagatesToAllCopies(t *testing.T) {
-	root := seedTempHelpRoot(t)
+	root, env := seedTempHelpRoot(t)
 
-	full, err := builders.BuildHelpDTO(common.GameVersionFFX, nil, nil)
+	full, err := builders.BuildHelpDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -474,7 +471,7 @@ func TestHelpDedupApplyPropagatesToAllCopies(t *testing.T) {
 
 	// Sem edição: um lote contendo só a ref (def fora do lote) é identidade —
 	// nada é gravado.
-	if err := builders.ApplyHelpDTO(common.GameVersionFFX,
+	if err := builders.ApplyHelpDTO(env, common.GameVersionFFX,
 		dto.Collection{refEntry: dedup[refEntry]}, []string{refEntry}); err != nil {
 		t.Fatalf("apply identidade: %v", err)
 	}
@@ -500,7 +497,7 @@ func TestHelpDedupApplyPropagatesToAllCopies(t *testing.T) {
 	}
 	edited.Rows = rows
 
-	if err := builders.ApplyHelpDTO(common.GameVersionFFX,
+	if err := builders.ApplyHelpDTO(env, common.GameVersionFFX,
 		dto.Collection{defEntry: edited}, []string{defEntry}); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
@@ -511,7 +508,7 @@ func TestHelpDedupApplyPropagatesToAllCopies(t *testing.T) {
 		if err != nil {
 			t.Fatalf("painel %s não gravado em mods: %v", name, err)
 		}
-		hf, err := helpfile.ReadHelpBinary(data, name, common.DefaultLocalization, common.GameVersionFFX)
+		hf, err := helpfile.ReadHelpBinary(env, data, name, common.DefaultLocalization, common.GameVersionFFX)
 		if err != nil {
 			t.Fatalf("re-read %s: %v", name, err)
 		}
@@ -540,7 +537,7 @@ func TestHelpDedupApplyPropagatesToAllCopies(t *testing.T) {
 		}
 		snapshot[name] = data
 	}
-	if err := builders.ApplyHelpDTO(common.GameVersionFFX,
+	if err := builders.ApplyHelpDTO(env, common.GameVersionFFX,
 		dto.Collection{defEntry: edited}, []string{defEntry}); err != nil {
 		t.Fatalf("re-apply: %v", err)
 	}
@@ -560,9 +557,9 @@ func TestHelpDedupApplyPropagatesToAllCopies(t *testing.T) {
 // da outra entrada (texto de antes, não editada) NÃO reverte a alteração —
 // e a edição própria daquela entrada aplica normal.
 func TestHelpDedupMultiEntryBatchKeepsEdit(t *testing.T) {
-	root := seedTempHelpRoot(t)
+	root, env := seedTempHelpRoot(t)
 
-	full, err := builders.BuildHelpDTO(common.GameVersionFFX, nil, nil)
+	full, err := builders.BuildHelpDTO(env, common.GameVersionFFX, nil, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}
@@ -662,7 +659,7 @@ search:
 	re.Rows = refRows
 	batch[refEntry] = re
 
-	if err := builders.ApplyHelpDTO(common.GameVersionFFX, batch, batch.SortedKeys()); err != nil {
+	if err := builders.ApplyHelpDTO(env, common.GameVersionFFX, batch, batch.SortedKeys()); err != nil {
 		t.Fatalf("apply: %v", err)
 	}
 
@@ -672,7 +669,7 @@ search:
 		if err != nil {
 			t.Fatalf("painel %s não gravado: %v", o.entry, err)
 		}
-		hf, err := helpfile.ReadHelpBinary(data, o.entry, common.DefaultLocalization, common.GameVersionFFX)
+		hf, err := helpfile.ReadHelpBinary(env, data, o.entry, common.DefaultLocalization, common.GameVersionFFX)
 		if err != nil {
 			t.Fatalf("re-read %s: %v", o.entry, err)
 		}
@@ -686,7 +683,7 @@ search:
 	if err != nil {
 		t.Fatalf("read %s: %v", refEntry, err)
 	}
-	hf, err := helpfile.ReadHelpBinary(data, refEntry, common.DefaultLocalization, common.GameVersionFFX)
+	hf, err := helpfile.ReadHelpBinary(env, data, refEntry, common.DefaultLocalization, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("re-read %s: %v", refEntry, err)
 	}

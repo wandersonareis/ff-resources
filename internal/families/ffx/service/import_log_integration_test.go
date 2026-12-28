@@ -19,17 +19,17 @@ import (
 
 // importArtifactGravaBinarioFixture: store sintética de events + raiz
 // temporária, devolvendo o serviço e o caminho do artefato editado.
-func importArtifactGravaBinarioFixture(t *testing.T) (*MetadataService, string) {
+func importArtifactGravaBinarioFixture(t *testing.T) (*MetadataService, *common.Env, string) {
 	t.Helper()
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
-	ensureEventSource(t, common.GameVersionFFX2, "zev001")
+	ensureEventSource(t, env, common.GameVersionFFX2, "zev001")
 
-	raw, err := NewMetadataService(nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
+	raw, err := NewMetadataServiceForEnv(env, nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
 	if err != nil {
 		t.Fatalf("collection: %v", err)
 	}
@@ -41,7 +41,7 @@ func importArtifactGravaBinarioFixture(t *testing.T) (*MetadataService, string) 
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write artifact: %v", err)
 	}
-	return NewMetadataService(nil), impPath
+	return NewMetadataServiceForEnv(env, nil), env, impPath
 }
 
 // TestImportFileLogPorBinario: o ImportFile deixa no histórico do log uma
@@ -50,7 +50,7 @@ func TestImportFileLogPorBinario(t *testing.T) {
 	uilog.Clear()
 	t.Cleanup(uilog.Clear)
 
-	svc, impPath := importArtifactGravaBinarioFixture(t)
+	svc, env, impPath := importArtifactGravaBinarioFixture(t)
 	changed, err := svc.ImportFile(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("ImportFile: %v", err)
@@ -71,7 +71,7 @@ func TestImportFileLogPorBinario(t *testing.T) {
 
 	// O binário de zev001 foi gravado nas 8 localizações: UMA linha, com o
 	// destino da localização padrão (us).
-	us := filepath.Join(common.ModsDirFor(),
+	us := filepath.Join(env.ModsDirFor(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)),
 		filepath.FromSlash("event/obj_ps3/ze/zev001/zev001.bin"))
 	var found bool
@@ -109,16 +109,16 @@ func TestImportFileLogFalhaDeGravacao(t *testing.T) {
 	uilog.Clear()
 	t.Cleanup(uilog.Clear)
 
-	svc, impPath := importArtifactGravaBinarioFixture(t)
+	svc, env, impPath := importArtifactGravaBinarioFixture(t)
 
 	// Pré-cria os destinos do binário (uma por localização) como
 	// somente-leitura: a gravação do apply falha com acesso negado e o
 	// destino continua sendo o de sempre.
-	us := filepath.Join(common.ModsDirFor(),
+	us := filepath.Join(env.ModsDirFor(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)),
 		filepath.FromSlash("event/obj_ps3/ze/zev001/zev001.bin"))
 	for _, loc := range common.SupportedLanguageCodes() {
-		dst := filepath.Join(common.ModsDirFor(),
+		dst := filepath.Join(env.ModsDirFor(),
 			filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, loc)),
 			filepath.FromSlash("event/obj_ps3/ze/zev001/zev001.bin"))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {

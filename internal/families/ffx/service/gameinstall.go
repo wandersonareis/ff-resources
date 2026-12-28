@@ -15,7 +15,6 @@ import (
 
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/platform/psarc"
 )
 
@@ -25,25 +24,18 @@ var ffxGameExeNames = []string{"FFX.exe", "FFX-2.exe"}
 // executável; PS3/PS4 não têm FFX.exe e validam a pasta de dados ativa; o
 // NSW valida a pasta romfs guardada no campo do executável (a árvore local
 // <app>/data/nsw não é o dump — é o destino da extração).
-func ValidateGameInstall() common.GameInstallValidation {
-	path := ""
-	if svc := interactions.NewInteractionService(); svc != nil {
-		if cfg := svc.FFXAppConfig(); cfg != nil {
-			if common.CurrentPlatform() == common.PlatformNSW {
-				path = cfg.GetGameExeLocation()
-			} else if common.CurrentPlatform() != common.PlatformSteam {
-				path = cfg.GetLocation("GameFilesLocation")
-			} else {
-				path = cfg.GetGameExeLocation()
-			}
-		}
+func ValidateGameInstall(env *common.Env) common.GameInstallValidation {
+	platform := env.Platform()
+	path := env.GameExeLocation()
+	if platform != common.PlatformSteam && platform != common.PlatformNSW {
+		path = env.Root()
 	}
-	return ValidateGameInstallAt(path)
+	return ValidateGameInstallAt(env, path)
 }
 
 // ValidateGameInstallAt valida um caminho explícito (executável ou pasta).
 // Nunca retorna erro de binding: problemas vão em Errors/Warnings.
-func ValidateGameInstallAt(path string) common.GameInstallValidation {
+func ValidateGameInstallAt(env *common.Env, path string) common.GameInstallValidation {
 	res := common.GameInstallValidation{
 		Exe:        strings.TrimSpace(path),
 		Containers: []common.GameInstallContainer{},
@@ -61,7 +53,7 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 	if err != nil {
 		res.OK = false
 		// Switch: o campo guarda uma PASTA (o romfs não tem executável).
-		if common.CurrentPlatform() == common.PlatformNSW {
+		if env.Platform() == common.PlatformNSW {
 			res.Errors = append(res.Errors, "a pasta romfs do dump não existe: "+res.Exe)
 		} else {
 			res.Errors = append(res.Errors, "o executável do jogo não existe: "+res.Exe)
@@ -74,33 +66,33 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		root = res.Exe
 		switch common.DetectPlatform(root) {
 		case common.PlatformPS3:
-			return validatePS3(root, res)
+			return validatePS3(env, root, res)
 		case common.PlatformPS4:
-			return validatePS4(root, res)
+			return validatePS4(env, root, res)
 		case common.PlatformNSW:
-			return validateNSW(root, res)
+			return validateNSW(env, root, res)
 		}
 		// Config explícito NSW sobre a pasta data/ do dump (sem .nrr e sem
 		// Common_Data.vbf, o marcador some).
-		if common.CurrentPlatform() == common.PlatformNSW && hasFFXVBFs(root) {
-			return validateNSW(root, res)
+		if env.Platform() == common.PlatformNSW && hasFFXVBFs(root) {
+			return validateNSW(env, root, res)
 		}
 		// Config explícito PS3/PS4 sobre uma árvore sem textura/marcador:
 		// aceita se existe ffx_ps2 (a árvore de texto).
-		if common.CurrentPlatform() == common.PlatformPS3 {
+		if env.Platform() == common.PlatformPS3 {
 			if _, ok := common.FindEntryCI(root, "ffx_ps2"); ok {
-				return validatePS3(root, res)
+				return validatePS3(env, root, res)
 			}
 		}
-		if common.CurrentPlatform() == common.PlatformPS4 {
+		if env.Platform() == common.PlatformPS4 {
 			if _, ok := common.FindEntryCI(root, "ffx_ps2"); ok {
-				return validatePS4(root, res)
+				return validatePS4(env, root, res)
 			}
 		}
 		exe, ok := findFFXGameExe(root)
 		if !ok {
 			res.OK = false
-			if common.CurrentPlatform() == common.PlatformNSW {
+			if env.Platform() == common.PlatformNSW {
 				// Switch não tem FFX.exe: o campo é a pasta romfs do dump.
 				res.Errors = append(res.Errors,
 					"não é um dump do Switch: nenhum .vbf na pasta nem em data/ "+
@@ -113,7 +105,7 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		res.Exe = exe
 	} else {
 		if strings.EqualFold(filepath.Ext(res.Exe), ".psarc") {
-			platform := common.CurrentPlatform()
+			platform := env.Platform()
 			if common.IsPS4PartName(res.Exe) {
 				platform = common.PlatformPS4
 			} else if detected := common.DetectPlatform(filepath.Dir(res.Exe)); detected == common.PlatformPS4 {
@@ -126,7 +118,7 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 		}
 		if !isFFXGameExe(filepath.Base(res.Exe)) {
 			res.OK = false
-			if common.CurrentPlatform() == common.PlatformNSW {
+			if env.Platform() == common.PlatformNSW {
 				res.Errors = append(res.Errors,
 					"no Switch o campo guarda a PASTA romfs do dump (ex.: …\\0100FE500D0CA000\\romfs), não um arquivo")
 			} else {
@@ -175,11 +167,11 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 	}
 
 	if res.OK {
-		expected := expectedFFXContainer(common.CurrentGameVersion())
+		expected := expectedFFXContainer(env.Version())
 		if expected != "" && !hasValidContainer(res.Containers, expected) {
 			res.Warnings = append(res.Warnings, fmt.Sprintf(
 				"a versão ativa (%s) espera %s, que não foi encontrado",
-				common.CurrentGameVersion().String(), expected,
+				env.Version().String(), expected,
 			))
 		}
 	}
@@ -190,7 +182,7 @@ func ValidateGameInstallAt(path string) common.GameInstallValidation {
 // os containers vivem em <romfs>/data (Common_Data.vbf, FFX_Data.vbf,
 // FFX2_Data.vbf, metamenu.vbf) e a raiz pode ser o romfs, a pasta data
 // dentro dele ou a pasta do título (0100FE500D0CA000) que contém romfs/.
-func validateNSW(root string, res common.GameInstallValidation) common.GameInstallValidation {
+func validateNSW(env *common.Env, root string, res common.GameInstallValidation) common.GameInstallValidation {
 	res.Platform = string(common.PlatformNSW)
 	res.Root = root
 
@@ -231,11 +223,11 @@ func validateNSW(root string, res common.GameInstallValidation) common.GameInsta
 	}
 
 	if res.OK {
-		expected := expectedFFXContainer(common.CurrentGameVersion())
+		expected := expectedFFXContainer(env.Version())
 		if expected != "" && !hasValidContainer(res.Containers, expected) {
 			res.Warnings = append(res.Warnings, fmt.Sprintf(
 				"a versão ativa (%s) espera %s, que não foi encontrado",
-				common.CurrentGameVersion().String(), expected,
+				env.Version().String(), expected,
 			))
 		}
 	}
@@ -367,11 +359,11 @@ func validatePS3File(path string, res common.GameInstallValidation) common.GameI
 	return res
 }
 
-func validatePS3(root string, res common.GameInstallValidation) common.GameInstallValidation {
+func validatePS3(env *common.Env, root string, res common.GameInstallValidation) common.GameInstallValidation {
 	res.Platform = "ps3"
 	res.Root = root
 
-	expected := expectedPS3Container(common.CurrentGameVersion())
+	expected := expectedPS3Container(env.Version())
 	dirs := []string{root, filepath.Join(root, common.DirData)}
 	if d, ok := common.FindEntryCI(root, "PS3_GAME"); ok {
 		dirs = append(dirs, filepath.Join(d, "USRDIR"))
@@ -416,7 +408,7 @@ func validatePS3(root string, res common.GameInstallValidation) common.GameInsta
 	res.OK = false
 	res.Errors = append(res.Errors, fmt.Sprintf(
 		"não achei %s (necessário para traduzir %s no PS3) e não há árvore ffx_ps2/FFX_Data",
-		expected, common.CurrentGameVersion().String()))
+		expected, env.Version().String()))
 	return res
 }
 
@@ -494,10 +486,10 @@ func validatePS4File(path string, res common.GameInstallValidation) common.GameI
 	return res
 }
 
-func validatePS4(root string, res common.GameInstallValidation) common.GameInstallValidation {
+func validatePS4(env *common.Env, root string, res common.GameInstallValidation) common.GameInstallValidation {
 	res.Platform = "ps4"
 	res.Root = root
-	version := common.CurrentGameVersion()
+	version := env.Version()
 
 	dirs := ps4Dirs(root)
 	seen := map[string]bool{}

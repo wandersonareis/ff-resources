@@ -114,7 +114,8 @@ func prepareFFXTree(t *testing.T, cfg runConfig, platform common.Platform, locs 
 	rep.Root = dest
 	rep.Note = "materializada de " + root
 	log.printf("FFX/%s: materializando texto de %s em %s\n", platform, root, dest)
-	ix, err := populate.BuildIndex(platform, []string{root}, loose)
+	env := common.NewEnv(common.EnvConfig{Root: root, Platform: platform})
+	ix, err := populate.BuildIndex(env, platform, []string{root}, loose)
 	if err != nil {
 		rep.Note += fmt.Sprintf(" (erro no índice: %v)", err)
 		return "", rep
@@ -400,17 +401,18 @@ func readFFXPlatform(t *testing.T, cfg runConfig, locs map[string]string, platfo
 	if err := os.MkdirAll(mods, 0o755); err != nil {
 		t.Fatalf("criando %s: %v", mods, err)
 	}
-	common.SetGameFilesRoot(root)
-	common.SetCurrentPlatform(platform)
-	common.SetModsRoot(mods)
-	common.SetModsEnabled(false)
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    platform,
+		ModsEnabled: false,
+		ModsRoot:    mods,
+	})
 
 	dict := textkey.NewDictionary()
-	svc := ffxservice.NewMetadataService(nil)
 	pathCache := map[string]string{}
 	start := time.Now()
 	for _, version := range ffxVersions {
-		common.SetCurrentGameVersion(version)
+		svc := ffxservice.NewMetadataServiceForEnv(env.WithVersion(version), nil)
 		unit := version.String()
 		for _, kind := range ffxKinds {
 			ids, lerr := svc.ListEntries(kind, version)

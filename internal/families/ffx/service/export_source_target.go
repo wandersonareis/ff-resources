@@ -30,15 +30,17 @@ import (
 // branco dos demais artefatos e o universo de events respeitando a aba da
 // versão. ids vazio = tudo do kind.
 func (s *MetadataService) ExportTextCollection(kind string, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+	env := s.env()
+	s = s.forEnv(env)
 	kind = strings.ToLower(strings.TrimSpace(kind))
 	if kind == KindEvents && len(ids) == 0 {
 		// Bulk: precisa do universo completo (a árvore carrega por página).
-		if err := s.ensureAllEventsLoaded(version); err != nil {
+		if err := s.ensureAllEventsLoaded(env, version); err != nil {
 			return nil, err
 		}
-		ids = filterEventIDsForVersion(event.GetAllEventIDs(version), version)
+		ids = filterEventIDsForVersion(event.GetAllEventIDs(env, version), version)
 	}
-	c, err := s.exportCollection(kind, version, helpExportIDs(kind, ids), r)
+	c, err := s.exportCollection(env, kind, version, helpExportIDs(kind, ids), r)
 	if err != nil {
 		return nil, err
 	}
@@ -47,24 +49,24 @@ func (s *MetadataService) ExportTextCollection(kind string, version common.GameV
 
 // exportCollection monta o DTO do export para o kind: extrai `text`/`source`
 // da origem (data/) e projeta o `target` de mods/.
-func (s *MetadataService) exportCollection(kind string, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
-	c, err := s.collectionFromSource(kind, version, ids, originalSource, r)
+func (s *MetadataService) exportCollection(env *common.Env, kind string, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+	c, err := s.collectionFromSource(env, kind, version, ids, originalSource, r)
 	if err != nil {
 		return nil, err
 	}
 	// A identidade gtk1 da row é montada na escrita (Options.RowKey do
 	// perfil, ver common.TextRowKey): o artefato v4 não carrega SourceKey.
-	return s.projectTargets(kind, version, c), nil
+	return s.projectTargets(env, kind, version, c), nil
 }
 
 // projectTargets preenche Source/Target na collection já montada a partir da
 // origem. A leitura de mods/ é opcional: ausência/erro degrada para target
 // vazio (a exportação continua, mostrando só a referência).
-func (s *MetadataService) projectTargets(kind string, version common.GameVersion, c dto.Collection) dto.Collection {
+func (s *MetadataService) projectTargets(env *common.Env, kind string, version common.GameVersion, c dto.Collection) dto.Collection {
 	if len(c) == 0 {
 		return c
 	}
-	mods, err := s.collectionFromSource(kind, version, c.SortedKeys(), common.SourceMods, nil)
+	mods, err := s.collectionFromSource(env, kind, version, c.SortedKeys(), common.SourceMods, nil)
 	if err != nil {
 		common.LogVerbose("export %s: sem target em mods/: %v", kind, err)
 		mods = dto.Collection{}
@@ -75,10 +77,10 @@ func (s *MetadataService) projectTargets(kind string, version common.GameVersion
 // collectionFromSource monta a Collection do kind lendo da FONTE indicada
 // (data/, mods/ ou .vbf), sem tocar na store. ids vazio = universo do kind
 // (mesmo contrato do GetCollection); ids dado = só os pedidos.
-func (s *MetadataService) collectionFromSource(kind string, version common.GameVersion, ids []string, src common.FileSource, r progress.Reporter, langs ...string) (dto.Collection, error) {
+func (s *MetadataService) collectionFromSource(env *common.Env, kind string, version common.GameVersion, ids []string, src common.FileSource, r progress.Reporter, langs ...string) (dto.Collection, error) {
 	r = progress.OrNop(r)
 	kind = strings.ToLower(strings.TrimSpace(kind))
-	targets, err := s.exportIDs(kind, version, ids)
+	targets, err := s.exportIDs(env, kind, version, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +89,7 @@ func (s *MetadataService) collectionFromSource(kind string, version common.GameV
 	// recorta os chunks pedidos (loadOriginalFrom por chunk releria o binário
 	// inteiro para cada um).
 	if kind == KindMacro {
-		c, err := builders.BuildMacroDTOFromSource(version, src, r, langs...)
+		c, err := builders.BuildMacroDTOFromSource(env, version, src, r, langs...)
 		if err != nil {
 			return nil, err
 		}
@@ -107,7 +109,7 @@ func (s *MetadataService) collectionFromSource(kind string, version common.GameV
 	out := make(dto.Collection, len(targets))
 	for _, id := range targets {
 		r.Step(id)
-		entry, ok, err := s.loadOriginalFrom(kind, id, version, src, langs...)
+		entry, ok, err := s.loadOriginalFrom(env, kind, id, version, src, langs...)
 		if err != nil {
 			if src != common.SourceMods {
 				common.LogVerbose("export %s: %s ausente em %s: %v", kind, id, src, err)
@@ -125,7 +127,7 @@ func (s *MetadataService) collectionFromSource(kind string, version common.GameV
 // exportIDs resolve o universo de ids do export (mesma régua do
 // GetCollection) para a fonte pedida. Para macro o dicionário é único e a
 // lista fica com o chamador.
-func (s *MetadataService) exportIDs(kind string, version common.GameVersion, ids []string) ([]string, error) {
+func (s *MetadataService) exportIDs(env *common.Env, kind string, version common.GameVersion, ids []string) ([]string, error) {
 	switch kind {
 	case KindEvents:
 		if len(ids) > 0 {
@@ -133,7 +135,7 @@ func (s *MetadataService) exportIDs(kind string, version common.GameVersion, ids
 		}
 		// Bulk sem lista: o universo do datastore já filtrado pela aba
 		// (exportKind carrega tudo antes de chamar).
-		return filterEventIDsForVersion(event.GetAllEventIDs(version), version), nil
+		return filterEventIDsForVersion(event.GetAllEventIDs(env, version), version), nil
 
 	case KindObjects:
 		layouts, err := s.resolveObjectLayouts(version, ids)
@@ -179,7 +181,7 @@ func (s *MetadataService) exportIDs(kind string, version common.GameVersion, ids
 		if !eventtableKindUsable(kind, version) {
 			return nil, nil
 		}
-		return builders.ResolveTableTargets(kind, version, ids)
+		return builders.ResolveTableTargets(env, kind, version, ids)
 	}
 	return nil, fmt.Errorf("unknown kind: %s", kind)
 }

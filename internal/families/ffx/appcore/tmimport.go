@@ -35,7 +35,7 @@ type TMImportRequest struct {
 // ImportTargetsFromTM aplica a TM em cada binário. Erros por arquivo viram
 // FileOutcome (não abortam o lote); erro de pedido só quando não há binário
 // ou a TM está vazia.
-func ImportTargetsFromTM(ctx context.Context, req TMImportRequest) (ImportResult, error) {
+func ImportTargetsFromTM(ctx context.Context, env *common.Env, req TMImportRequest) (ImportResult, error) {
 	if len(req.Binaries) == 0 {
 		return ImportResult{}, fmt.Errorf("nenhum binário selecionado")
 	}
@@ -49,7 +49,7 @@ func ImportTargetsFromTM(ctx context.Context, req TMImportRequest) (ImportResult
 			return result, ctx.Err()
 		default:
 		}
-		result.Outcomes = append(result.Outcomes, importTargetsOne(req, binary))
+		result.Outcomes = append(result.Outcomes, importTargetsOne(env, req, binary))
 	}
 	return result, nil
 }
@@ -57,7 +57,7 @@ func ImportTargetsFromTM(ctx context.Context, req TMImportRequest) (ImportResult
 // importTargetsOne aplica a TM em UM binário: decodifica o pristine do
 // alvo, troca o Text[us] das rows cujo hash tem tradução e recompila pelo
 // mesmo motor do import por artefato.
-func importTargetsOne(req TMImportRequest, binary string) FileOutcome {
+func importTargetsOne(env *common.Env, req TMImportRequest, binary string) FileOutcome {
 	outcome := FileOutcome{Input: binary, Status: StatusFailed}
 
 	d, err := DetectFile(binary)
@@ -79,7 +79,7 @@ func importTargetsOne(req TMImportRequest, binary string) FileOutcome {
 		return outcome
 	}
 	outcome.Version = version.String()
-	if _, err := prepareTextRuntime(version, d.Kind, req.MacrodicPath); err != nil {
+	if _, err := prepareTextRuntime(env, version, d.Kind, req.MacrodicPath); err != nil {
 		outcome.Reason = err.Error()
 		return outcome
 	}
@@ -90,7 +90,7 @@ func importTargetsOne(req TMImportRequest, binary string) FileOutcome {
 		return outcome
 	}
 	lang := detectFileLanguage(binary)
-	target, err := decodeAvulso(d, version, binary, data, lang)
+	target, err := decodeAvulso(env, d, version, binary, data, lang)
 	if err != nil {
 		outcome.Status = StatusMismatch
 		outcome.Reason = err.Error()
@@ -103,13 +103,13 @@ func importTargetsOne(req TMImportRequest, binary string) FileOutcome {
 		return outcome
 	}
 
-	rebuilt, err := applyAvulso(d, version, binary, data, lang, applied)
+	rebuilt, err := applyAvulso(env, d, version, binary, data, lang, applied)
 	if err != nil {
 		outcome.Status = StatusMismatch
 		outcome.Reason = err.Error()
 		return outcome
 	}
-	if err := verifyRebuilt(d, version, binary, rebuilt, data, applied, lang); err != nil {
+	if err := verifyRebuilt(env, d, version, binary, rebuilt, data, applied, lang); err != nil {
 		outcome.Reason = fmt.Sprintf("reconstrução inválida: %v", err)
 		return outcome
 	}

@@ -19,7 +19,7 @@ import (
 // singleton de interactions no caminho.
 var _ = Describe("InitializeInternals", Ordered, func() {
 	var rootDir string
-	var originalResourcesRoot string
+	var env *common.Env
 
 	BeforeAll(func() {
 		Expect(testcommon.SetBuildBinPath()).To(Succeed())
@@ -27,21 +27,21 @@ var _ = Describe("InitializeInternals", Ordered, func() {
 	})
 
 	BeforeEach(func() {
-		originalResourcesRoot = common.ResourcesRoot
-
 		rootDir = testcommon.TreeFor("FFX")
 		Expect(rootDir).NotTo(BeEmpty(), "árvore de fixtures do FFX deveria existir")
-		common.SetGameFilesRoot(rootDir)
+		env = common.NewEnv(common.EnvConfig{
+			Root:     rootDir,
+			Platform: common.PlatformSteam,
+			Version:  common.GameVersionFFX,
+		})
 	})
 
 	AfterEach(func() {
-		common.ResourcesRoot = originalResourcesRoot
 		ffxencoding.ClearAllCharMaps()
-		datastore.Instance.ClearAllMacros()
 	})
 
 	It("inicializa os charsets e publica os macros da versão indicada", func() {
-		Expect(reader.InitializeInternals(common.GameVersionFFX)).To(Succeed())
+		Expect(reader.InitializeInternals(env, common.GameVersionFFX)).To(Succeed())
 
 		for _, charset := range common.Charsets {
 			Expect(ffxencoding.GetByteToCharMap(common.GameVersionFFX, charset)).ToNot(BeEmpty(),
@@ -49,12 +49,12 @@ var _ = Describe("InitializeInternals", Ordered, func() {
 			Expect(ffxencoding.GetCharToByteMap(common.GameVersionFFX, charset)).ToNot(BeEmpty(),
 				"CharToByte map should exist for charset %s", charset)
 		}
-		Expect(datastore.GetMacros(common.GameVersionFFX).Count()).To(BeNumerically(">", 0),
+		Expect(datastore.StoreFor(env).GetMacros(common.GameVersionFFX).Count()).To(BeNumerically(">", 0),
 			"Datastore macros should be populated")
 	})
 
 	It("faz round-trip de textos com tags: string → bytes → string", func() {
-		Expect(reader.InitializeInternals(common.GameVersionFFX)).To(Succeed())
+		Expect(reader.InitializeInternals(env, common.GameVersionFFX)).To(Succeed())
 
 		texts := []string{
 			"Hello{PAUSE}World{TEXT_NEWLINE}Line2",
@@ -66,13 +66,13 @@ var _ = Describe("InitializeInternals", Ordered, func() {
 			encoded, err := converter.StringToStoredBytes(text, "us", common.GameVersionFFX)
 			Expect(err).ToNot(HaveOccurred(), "encode falhou para %q", text)
 
-			decoded := converter.BytesToString(encoded, "us", common.GameVersionFFX)
+			decoded := converter.BytesToString(env, encoded, "us", common.GameVersionFFX)
 			Expect(decoded).To(Equal(text), "round-trip falhou para %q", text)
 		}
 	})
 
 	It("codifica com os slots reais da tabela us", func() {
-		Expect(reader.InitializeInternals(common.GameVersionFFX)).To(Succeed())
+		Expect(reader.InitializeInternals(env, common.GameVersionFFX)).To(Succeed())
 
 		encoded, err := converter.StringToBytes("A{PAUSE}B", "us", common.GameVersionFFX)
 		Expect(err).ToNot(HaveOccurred())

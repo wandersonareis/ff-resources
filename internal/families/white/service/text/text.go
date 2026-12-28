@@ -1,6 +1,7 @@
 package text
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -43,12 +44,13 @@ type TextUnitSummary = white.TextUnitSummary
 // extraidos (imgb, xgr, wdb solto...) nao sao texto e ficam de fora. A pasta
 // filelist/ fica de fora: os indices copies moram no grupo "Filelist".
 func (TextService) ListTextUnits(part string) ([]white.TextUnitSummary, error) {
-	part = config.NormalizePart(part)
-	roots := config.DataReadRoots(part)
+	env := TextService{}.env()
+	part = common.NormalizePartID(part)
+	roots := env.DataReadRoots(part)
 	if len(roots) == 0 {
 		return nil, fmt.Errorf("raiz de dados vazia para %s", part)
 	}
-	return ScanTextUnitsRoots(roots, parts.Get(part))
+	return ScanTextUnitsRoots(env, roots, parts.Get(part))
 }
 
 // GetTextEntry decodifica a UNIDADE de texto (kind ztr) de data/partN.
@@ -68,7 +70,8 @@ func (TextService) ListTextUnits(part string) ([]white.TextUnitSummary, error) {
 // NÃO passa pelo cache da coleção de data/ — as fontes não se misturam. root
 // vazio mantém o caminho de /data.
 func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.FileEntry, error) {
-	part = config.NormalizePart(part)
+	env := TextService{}.env()
+	part = common.NormalizePartID(part)
 	id = config.NormalizeInternalPath(id)
 	if id == "" {
 		return dto.FileEntry{}, fmt.Errorf("id vazio")
@@ -78,24 +81,24 @@ func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.Fil
 	var content *core.UnitContent
 	if strings.TrimSpace(root) != "" {
 		var err error
-		unit, err = filelist.ResolveFilelistTextUnit(part, root, indexPath, id)
+		unit, err = filelist.ResolveFilelistTextUnit(env, part, root, indexPath, id)
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
-		content, err = core.ReadUnitContent(part, unit)
+		content, err = core.ReadUnitContent(env, part, unit)
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
 	} else {
-		coll, err := CollectionFor(part)
+		coll, err := CollectionFor(env, part)
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
-		unit, err = CollectionUnit(coll, part, id)
+		unit, err = CollectionUnit(env, coll, part, id)
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
-		content, err = unitContentOf(coll, part, unit)
+		content, err = unitContentOf(env, coll, part, unit)
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
@@ -104,17 +107,17 @@ func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.Fil
 	// A flag de mods decide o que a TABELA mostra: ligada = a traducao de
 	// mods/, desligada = o pristine. Source/Target (o par de export) nao
 	// mudam com ela.
-	FillUnitVariant(part, unit)
-	modsOn := config.EnableModsEnabled()
+	FillUnitVariant(env, part, unit)
+	modsOn := env.EnableModsEnabled()
 	primary := unit.PrimaryLang
 	if primary == "" {
-		primary = config.DefaultLanguage()
+		primary = env.DefaultLanguage()
 	}
-	sourceLang := config.DefaultLanguage()
+	sourceLang := env.DefaultLanguage()
 	// A identidade de EXIBIÇÃO é a mesma chave gtk1 da escrita v4: o hook
 	// resolve plataforma/par uma vez e o escopo da entrada é o da UNIDADE
 	// (part + variante de áudio), como no export.
-	rowKeyHook := FF13RowKeyHook()
+	rowKeyHook := FF13RowKeyHook(env)
 	keyEntry := dto.FileEntry{Metadata: dto.Metadata{
 		Key: dto.WithVariantPrefix(part+"/"+unit.ID, core.UnitVariant(unit)),
 		ID:  unit.ID,
@@ -183,13 +186,14 @@ func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.Fil
 // comprimido e com TieMinLast). Unidade com primario .bin (container WPD) e
 // reempacotada: o registro .ztr e reescrito e os demais vao byte a byte.
 func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr error) {
-	part = config.NormalizePart(part)
+	env := TextService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("text.apply", core.TextOperationFields(part, "text", "collection", "apply", nil))
 	rows := core.CountCollectionRows(c)
 	defer func() {
 		op.Finish(retErr, logging.Counts{Total: len(c), Processed: len(c), ChangedTexts: rows})
 	}()
-	roots := config.DataReadRoots(part)
+	roots := env.DataReadRoots(part)
 	if len(roots) == 0 {
 		return fmt.Errorf("raiz de dados vazia para %s", part)
 	}
@@ -198,13 +202,13 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 		if id == "" {
 			continue
 		}
-		unit, err := ResolveUnitRoots(roots, parts.Get(part), id)
+		unit, err := ResolveUnitRoots(env, roots, parts.Get(part), id)
 		if err != nil {
 			return err
 		}
 		// A unidade pode vir inteira de data/ (sem passar pelo índice) e então
 		// não carrega a sigla de áudio: completa só a METADATA das fontes.
-		FillUnitVariant(part, unit)
+		FillUnitVariant(env, part, unit)
 		// O destino é a raiz da VARIANTE de áudio da unidade (a mesma do
 		// filelist que a indexa). A chave do artefato manda; o índice completa.
 		// O neutro é somente leitura de legado.
@@ -215,7 +219,7 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 		if variant == "" {
 			variant = core.UnitVariant(unit)
 		}
-		modsDir, err := core.PartRootVariant("mods", part, variant)
+		modsDir, err := core.PartRootVariant(env, "mods", part, variant)
 		if err != nil {
 			return fmt.Errorf("%s: %w", id, err)
 		}
@@ -260,33 +264,38 @@ func (TextService) ApplyTextCollection(part string, c dto.Collection) (retErr er
 		}
 	}
 	// O mods/ mudou: a visão default cacheada (a tradução) está velha.
-	invalidateCollection(part)
+	invalidateCollection(env, part)
 	return nil
 }
 
 // ConfigSnapshot alimenta o store de config da UI. Os caminhos saem as raizes
 // data/ e mods/; a part ativa e a que a aba principal mandou (SetActivePart).
-func (TextService) ConfigSnapshot() dto.AppConfigSnapshot {
-	part := config.ActivePart()
-	data, err := config.DataRoot("data")
+func (s TextService) ConfigSnapshot() dto.AppConfigSnapshot {
+	return ConfigSnapshotForEnv(s.env())
+}
+
+// ConfigSnapshotForEnv monta o snapshot de config a partir do Env dado.
+func ConfigSnapshotForEnv(env *common.Env) dto.AppConfigSnapshot {
+	part := env.ActivePart()
+	data, err := env.DataRoot("data")
 	if err != nil {
 		return dto.AppConfigSnapshot{
-			EnableMods:      config.EnableModsEnabled(),
+			EnableMods:      env.EnableModsEnabled(),
 			GameVersion:     part,
-			Platform:        config.Platform().String(),
-			DefaultLanguage: config.DefaultLanguage(),
-			TargetLanguage:  config.TargetLanguage(),
+			Platform:        env.Platform().String(),
+			DefaultLanguage: env.DefaultLanguage(),
+			TargetLanguage:  env.TargetLanguage(),
 		}
 	}
-	mods, _ := config.DataRoot("mods")
+	mods, _ := env.DataRoot("mods")
 	return dto.AppConfigSnapshot{
 		GameFilesLocation: data,
 		TranslateLocation: mods,
-		EnableMods:        config.EnableModsEnabled(),
+		EnableMods:        env.EnableModsEnabled(),
 		GameVersion:       part,
-		Platform:          config.Platform().String(),
-		DefaultLanguage:   config.DefaultLanguage(),
-		TargetLanguage:    config.TargetLanguage(),
+		Platform:          env.Platform().String(),
+		DefaultLanguage:   env.DefaultLanguage(),
+		TargetLanguage:    env.TargetLanguage(),
 	}
 }
 

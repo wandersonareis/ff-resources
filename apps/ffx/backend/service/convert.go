@@ -17,7 +17,7 @@ func NewConvertService() *artifactconvert.Service {
 		platforms = append(platforms, p.String())
 	}
 	svc := artifactconvert.New(func() formatters.Options {
-		return common.ArtifactOptions(nil)
+		return sessionEnv().ArtifactOptions(nil)
 	}, platforms)
 	// O nome por entrada do FFX singulariza a base bulk ("events" ->
 	// "event_…"), como no export canônico; o unir faz o caminho de volta.

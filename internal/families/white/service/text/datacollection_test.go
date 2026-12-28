@@ -2,6 +2,7 @@ package text
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/shared/dto"
@@ -69,11 +70,12 @@ func TestDataCollectionCache(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
-	first, err := CollectionFor("part1")
+	env := config.LoadEnv()
+	first, err := CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("CollectionFor: %v", err)
 	}
-	second, err := CollectionFor("part1")
+	second, err := CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("CollectionFor (2a): %v", err)
 	}
@@ -84,9 +86,9 @@ func TestDataCollectionCache(t *testing.T) {
 	// Um arquivo novo só aparece depois da invalidação.
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_fr.ztr"),
 		testZtrBlob(t, ids, []string{"Bonjour"}))
-	invalidateCollection("part1")
+	invalidateCollection(env, "part1")
 
-	third, err := CollectionFor("part1")
+	third, err := CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("CollectionFor (após invalidar): %v", err)
 	}
@@ -109,8 +111,9 @@ func TestDataCollectionKeyIncludesRoots(t *testing.T) {
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 
-	key := collectionKey("part1")
-	sub := common.DataSubdir(common.CurrentPlatform())
+	env := config.LoadEnv()
+	key := collectionKey(env, "part1")
+	sub := common.DataSubdir(env.Platform())
 	if want := "part1|" + filepath.Join(root, "data", sub) + "|" +
 		filepath.Join(root, "data", "common", "part1") + "|" +
 		filepath.Join(root, "mods", sub) + "|us"; key != want {
@@ -118,9 +121,11 @@ func TestDataCollectionKeyIncludesRoots(t *testing.T) {
 	}
 }
 
-// TestInvalidateCollectionKeepsOtherParts confere que a invalidação de uma
-// part NÃO derruba a coleção das outras.
-func TestInvalidateCollectionKeepsOtherParts(t *testing.T) {
+// TestInvalidateCollectionResetsSameEnvOnly confere o contrato por Env: a
+// invalidação zera os stores do contexto (as coleções daquela sessão são
+// reconstruídas), mas NÃO afeta outro Env/sessão — cada contexto tem os seus
+// caches.
+func TestInvalidateCollectionResetsSameEnvOnly(t *testing.T) {
 	root := servicetest.TempDir(t)
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
@@ -131,28 +136,42 @@ func TestInvalidateCollectionKeepsOtherParts(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part2", "txtres", "b", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hallo"}))
 
-	first1, err := CollectionFor("part1")
+	env := config.LoadEnv()
+	otherEnv := config.LoadEnv()
+	first1, err := CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("CollectionFor(part1): %v", err)
 	}
-	first2, err := CollectionFor("part2")
+	first2, err := CollectionFor(env, "part2")
 	if err != nil {
 		t.Fatalf("CollectionFor(part2): %v", err)
 	}
-	invalidateCollection("part1")
-	second2, err := CollectionFor("part2")
+	otherFirst, err := CollectionFor(otherEnv, "part2")
 	if err != nil {
-		t.Fatalf("CollectionFor(part2) após invalidar part1: %v", err)
+		t.Fatalf("CollectionFor(outro Env, part2): %v", err)
 	}
-	if second2 != first2 {
-		t.Error("a coleção do part2 foi derrubada pela invalidação do part1")
+	invalidateCollection(env, "part1")
+	second2, err := CollectionFor(env, "part2")
+	if err != nil {
+		t.Fatalf("CollectionFor(part2) após invalidar: %v", err)
 	}
-	second1, err := CollectionFor("part1")
+	if second2 == first2 {
+		t.Error("a invalidação não descartou os stores do Env")
+	}
+	second1, err := CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("CollectionFor(part1) após invalidar: %v", err)
 	}
 	if second1 == first1 {
 		t.Error("a coleção do part1 não foi descartada")
+	}
+	// O outro Env mantém o próprio cache intacto.
+	otherSecond, err := CollectionFor(otherEnv, "part2")
+	if err != nil {
+		t.Fatalf("CollectionFor(outro Env, part2) após invalidar: %v", err)
+	}
+	if otherSecond != otherFirst {
+		t.Error("a invalidação de um Env derrubou o cache de outro Env")
 	}
 }
 
@@ -167,19 +186,20 @@ func TestCollectionContentCache(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Hello"}))
 
-	coll, err := CollectionFor("part1")
+	env := config.LoadEnv()
+	coll, err := CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("CollectionFor: %v", err)
 	}
-	unit, err := CollectionUnit(coll, "part1", "txtres/resident/book/txtres")
+	unit, err := CollectionUnit(env, coll, "part1", "txtres/resident/book/txtres")
 	if err != nil {
 		t.Fatalf("CollectionUnit: %v", err)
 	}
-	first, err := unitContentOf(coll, "part1", unit)
+	first, err := unitContentOf(env, coll, "part1", unit)
 	if err != nil {
 		t.Fatalf("unitContentOf: %v", err)
 	}
-	second, err := unitContentOf(coll, "part1", unit)
+	second, err := unitContentOf(env, coll, "part1", unit)
 	if err != nil {
 		t.Fatalf("unitContentOf (2a): %v", err)
 	}
@@ -204,7 +224,9 @@ func TestListDataEntriesAfterSave(t *testing.T) {
 	unitPath := filepath.Join(os.Getenv("FF_RESOURCES_DATA"), "steam", "part1", "txtres", "resident", "book", "txtres_us.ztr")
 	servicetest.WriteFile(t, unitPath, blob)
 
+	env := config.LoadEnv()
 	var svc TextService
+	svc.SetEnvProvider(func() *common.Env { return env })
 	entries, err := svc.ListDataEntries("part1")
 	if err != nil {
 		t.Fatalf("ListDataEntries: %v", err)
@@ -228,7 +250,7 @@ func TestListDataEntriesAfterSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	installTextUnitInTextAsset(t, gameRoot, "part1", "txtres/resident/book/txtres_us.ztr", blob)
-	invalidateCollection("part1")
+	invalidateCollection(env, "part1")
 
 	c := dto.Collection{
 		"txtres/resident/book/txtres": {
@@ -255,7 +277,7 @@ func TestListDataEntriesAfterSave(t *testing.T) {
 	// Com a árvore neutra de volta, a coleção reconstruída marca a unidade
 	// como `modded` ao ver o espelho gravado na variante.
 	servicetest.WriteFile(t, unitPath, blob)
-	invalidateCollection("part1")
+	invalidateCollection(env, "part1")
 	entries, err = svc.ListDataEntries("part1")
 	if err != nil {
 		t.Fatalf("ListDataEntries (após salvar): %v", err)

@@ -27,19 +27,19 @@ import (
 // build. O teste reproduz esse estado e exige que a carga sobre viva (e
 // que o protocolo do cache descarte a build que atravessou o clear).
 func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
-	seedEventsTempRoot(t)
-	event.ClearEvents(common.GameVersionFFX2)
-	defer event.ClearEvents(common.GameVersionFFX2)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := envWithMods(t, seedEventsTempRoot(t), true)
+	event.ClearEvents(env, common.GameVersionFFX2)
+	defer event.ClearEvents(env, common.GameVersionFFX2)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase do primeiro evento"})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase do segundo evento"})
-	ensureEventSource(t, common.GameVersionFFX2, "zev002")
-	svc := NewMetadataService(nil)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase do primeiro evento"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{"Frase do segundo evento"})
+	ensureEventSource(t, env, common.GameVersionFFX2, "zev002")
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// Aquece o view cache com o estado atual do store.
 	if _, err := svc.GetEntry(KindEvents, "zev001", common.GameVersionFFX2); err != nil {
@@ -63,7 +63,6 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 	// zev002 entra na vigia de frescura e o disco MUDA depois do carimbo.
 	// O cache do view cai (o apply já limpou; o clear aqui é o estado
 	// explícito do clique seguinte) — é exatamente o clique pós-toggle.
-	common.DisableMods = false
 	rel, err := event.EventRelPath("zev002")
 	if err != nil {
 		t.Fatalf("rel path: %v", err)
@@ -72,16 +71,16 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 		common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization),
 		rel,
 	)
-	modsBin := filepath.Join(common.ModsDirFor(), filepath.FromSlash(locRel))
+	modsBin := filepath.Join(env.ModsDirFor(), filepath.FromSlash(locRel))
 	if _, err := os.Stat(modsBin); err != nil {
 		t.Fatalf("binário do apply deveria existir em %s: %v", modsBin, err)
 	}
-	event.StampEvent(common.GameVersionFFX2, "zev002")
+	event.StampEvent(env, common.GameVersionFFX2, "zev002")
 	future := time.Now().Add(3 * time.Second)
 	if err := os.Chtimes(modsBin, future, future); err != nil {
 		t.Fatalf("chtimes: %v", err)
 	}
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 
 	// A carga que reconstrói o view com um evento vencido no meio do
 	// caminho: antes do fix, EnsureAllEventsFresh → clearDedupViewCache
@@ -107,7 +106,7 @@ func TestGetEntrySurvivesFreshReloadInsideViewBuild(t *testing.T) {
 	// o view velho é descartado e a MESMA carga repete antes de responder.
 	// Não se pode entregar a build velha e deixar a tabela correta para um
 	// segundo clique — o reload pós-save acontece uma única vez.
-	if _, cached := dedupViewCached(viewKey); !cached {
+	if _, cached := stateFor(env).dedupViewCached(viewKey); !cached {
 		t.Fatal("carga que atravessou o clear deveria repetir e popular o cache fresco")
 	}
 }

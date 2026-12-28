@@ -45,22 +45,15 @@ func repoDataRootLocal(t *testing.T) string {
 // build/bin/data para um GameFilesRoot temporário: o export lê de data/ e
 // grava o artefato em mods/exports — tudo contido no temp, sem tocar a árvore
 // real. Fixture ausente pula o teste (ambiente sem o jogo extraído).
-func tableBulkFixtures(t *testing.T, version common.GameVersion, rels []string) {
+func tableBulkFixtures(t *testing.T, version common.GameVersion, rels []string) *common.Env {
 	t.Helper()
 	dataRoot := repoDataRootLocal(t)
 	if _, err := os.Stat(dataRoot); err != nil {
 		t.Skip("build/bin/data indisponível")
 	}
 	root := tempdir.TempDir(t)
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
-		eventtable.ClearStore()
-	})
-	eventtable.ClearStore()
+	env := newSvcTestEnv(root, common.PlatformSteam, version, false)
+	eventtable.ClearStore(env)
 
 	locRoot := filepath.FromSlash(common.GetLocalizationRootForVersion(version, common.DefaultLocalization))
 	for _, rel := range rels {
@@ -76,6 +69,7 @@ func tableBulkFixtures(t *testing.T, version common.GameVersion, rels []string) 
 			t.Fatalf("copiar %s: %v", rel, err)
 		}
 	}
+	return env
 }
 
 // TestTableBulkPathScopes: o nome do artefato bulk por kind segue o padrão
@@ -83,7 +77,7 @@ func tableBulkFixtures(t *testing.T, version common.GameVersion, rels []string) 
 // artefato por-entrada (régua de export_paths.go: seleção não pode
 // sobrescrever o bulk do tradutor).
 func TestTableBulkPathScopes(t *testing.T) {
-	seedEventsTempRoot(t)
+	env := seedEventsTempRoot(t)
 
 	cases := []struct {
 		kind string
@@ -96,7 +90,7 @@ func TestTableBulkPathScopes(t *testing.T) {
 	}
 	bulks := make(map[string]bool, len(cases))
 	for _, tc := range cases {
-		p, err := tableBulkPath(tc.kind, common.GameVersionFFX, "")
+		p, err := tableBulkPath(env, tc.kind, common.GameVersionFFX, "")
 		if err != nil {
 			t.Fatalf("%s: %v", tc.kind, err)
 		}
@@ -122,7 +116,7 @@ func TestTableBulkPathScopes(t *testing.T) {
 		"menumain", "menumain_btl", // menumain
 		"tutorial", "tuto0000", // tutorial
 	} {
-		perEntry, err := ffxpaths.ObjectsJSONPath(id, common.GameVersionFFX)
+		perEntry, err := ffxpaths.ObjectsJSONPath(env, id, common.GameVersionFFX)
 		if err != nil {
 			t.Fatalf("%s: artefato por-entrada: %v", id, err)
 		}
@@ -131,7 +125,7 @@ func TestTableBulkPathScopes(t *testing.T) {
 		}
 	}
 
-	if _, err := tableBulkPath(KindEvents, common.GameVersionFFX, ""); err == nil {
+	if _, err := tableBulkPath(env, KindEvents, common.GameVersionFFX, ""); err == nil {
 		t.Fatal("kind sem nome bulk registrado deve falhar (events tem path próprio)")
 	}
 }
@@ -141,7 +135,7 @@ func TestTableBulkPathScopes(t *testing.T) {
 // e o arquivo volta a importar com o kind detectado pela metadata.key
 // (regressão da ordem de kindFromKey: menumain_btl mora em /battle/btl/).
 func TestExportTableKindsBulkSingleFile(t *testing.T) {
-	tableBulkFixtures(t, common.GameVersionFFX, []string{
+	env := tableBulkFixtures(t, common.GameVersionFFX, []string{
 		"battle/btl/bika00_10/bika00_10.bin",
 		"battle/btl/zzzz03_19/zzzz03_19.bin",
 		"battle/btl/menumain/menumain.bin",
@@ -149,10 +143,10 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 		"cloudsave/cloudv.bin",
 		"menu/menumain.bin",
 	})
-	if err := ensureVersionReady(common.GameVersionFFX); err != nil {
+	if err := ensureVersionReady(env, common.GameVersionFFX); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// battletext: bulk único com as entradas da árvore (bika00_10 e
 	// zzzz03_19; menumain/ é excluído do battletext pela régua do eventtable).
@@ -175,7 +169,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 			t.Fatalf("entrada %s ausente no bulk battletext (%v)", id, read.SortedKeys())
 		}
 	}
-	plan, err := svc.prepareImport(paths[0], common.GameVersionFFX)
+	plan, err := svc.prepareImport(env, paths[0], common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("prepare import do bulk battletext: %v", err)
 	}
@@ -226,7 +220,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 			t.Fatalf("entrada %s ausente no bulk menumain (%v)", id, mread.SortedKeys())
 		}
 	}
-	mplan, err := svc.prepareImport(mpaths[0], common.GameVersionFFX)
+	mplan, err := svc.prepareImport(env, mpaths[0], common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("prepare import do bulk menumain: %v", err)
 	}
@@ -243,7 +237,7 @@ func TestExportTableKindsBulkSingleFile(t *testing.T) {
 	if len(cpaths) != 1 || filepath.Base(cpaths[0]) != "cloudsave_all_localizations_US_BR_ffx_steam.json" {
 		t.Fatalf("bulk cloud: %v", cpaths)
 	}
-	perCloud, err := ffxpaths.ObjectsJSONPath("cloud", common.GameVersionFFX)
+	perCloud, err := ffxpaths.ObjectsJSONPath(env, "cloud", common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("artefato por-entrada de cloud: %v", err)
 	}
@@ -284,14 +278,14 @@ func TestExportBulkImportRoundtripBinary(t *testing.T) {
 // próprio (os formatos não compartilham estado de store/mods).
 func bulkImportRoundtripScenario(t *testing.T, format string) {
 	t.Helper()
-	tableBulkFixtures(t, common.GameVersionFFX, []string{
+	env := tableBulkFixtures(t, common.GameVersionFFX, []string{
 		"battle/btl/bika00_10/bika00_10.bin",
 		"battle/btl/zzzz03_19/zzzz03_19.bin",
 	})
-	if err := ensureVersionReady(common.GameVersionFFX); err != nil {
+	if err := ensureVersionReady(env, common.GameVersionFFX); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// (1) Export completo: o bulk único de battletext.
 	paths, err := svc.ExportArtifactBatch([]ExportPlanItem{{Kind: KindBattleText}}, common.GameVersionFFX, nil, format)
@@ -311,7 +305,7 @@ func bulkImportRoundtripScenario(t *testing.T, format string) {
 	if changed != 0 {
 		t.Fatalf("import sem edição: changed=%d, queria 0 (artefato idêntico à store)", changed)
 	}
-	if bins := modsBinFiles(t); len(bins) > 0 {
+	if bins := modsBinFiles(t, env); len(bins) > 0 {
 		t.Fatalf("import sem edição regravou binário(s): %v", bins)
 	}
 
@@ -327,7 +321,7 @@ func bulkImportRoundtripScenario(t *testing.T, format string) {
 		}
 	}
 	edited := filepath.Join(tempdir.TempDir(t), "edited."+format)
-	if err := os.WriteFile(edited, marshalBulkArtifact(t, format, imported), 0o644); err != nil {
+	if err := os.WriteFile(edited, marshalBulkArtifact(t, env, format, imported), 0o644); err != nil {
 		t.Fatalf("gravar artefato editado: %v", err)
 	}
 
@@ -340,7 +334,7 @@ func bulkImportRoundtripScenario(t *testing.T, format string) {
 	}
 
 	// (4) mods/: somente o binário da entrada editada (nenhum da outra).
-	for _, bin := range modsBinFiles(t) {
+	for _, bin := range modsBinFiles(t, env) {
 		if !strings.Contains(filepath.ToSlash(bin), "/battle/btl/"+editID+"/") {
 			t.Fatalf("binário inesperado em mods/ (entrada intocada?): %s", bin)
 		}
@@ -350,11 +344,11 @@ func bulkImportRoundtripScenario(t *testing.T, format string) {
 	// original de data/ — a tabela de strings inteira foi recompilada e a
 	// troca de mesmo comprimento não moveu nenhum offset.
 	locRoot := filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX, common.DefaultLocalization))
-	origData, err := os.ReadFile(filepath.Join(common.GameFilesRoot, locRoot, "battle", "btl", editID, editID+".bin"))
+	origData, err := os.ReadFile(filepath.Join(env.Root(), locRoot, "battle", "btl", editID, editID+".bin"))
 	if err != nil {
 		t.Fatalf("original de data/: %v", err)
 	}
-	modData, err := os.ReadFile(filepath.Join(common.ModsDirFor(), locRoot, "battle", "btl", editID, editID+".bin"))
+	modData, err := os.ReadFile(filepath.Join(env.ModsDirFor(), locRoot, "battle", "btl", editID, editID+".bin"))
 	if err != nil {
 		t.Fatalf("binário de mods/: %v", err)
 	}
@@ -368,7 +362,7 @@ func bulkImportRoundtripScenario(t *testing.T, format string) {
 	}
 
 	// (6) O texto novo volta na releitura DIRETA de mods/, na posição certa.
-	strs, err := eventtable.ReadLocalizedStringsFrom(KindBattleText, editID, common.GameVersionFFX, common.SourceMods)
+	strs, err := eventtable.ReadLocalizedStringsFrom(env, KindBattleText, editID, common.GameVersionFFX, common.SourceMods)
 	if err != nil {
 		t.Fatalf("releitura de mods/: %v", err)
 	}
@@ -409,9 +403,9 @@ func parseBulkArtifact(t *testing.T, format, path string) dto.Collection {
 }
 
 // marshalBulkArtifact serializa o DTO editado de volta ao formato de origem.
-func marshalBulkArtifact(t *testing.T, format string, c dto.Collection) []byte {
+func marshalBulkArtifact(t *testing.T, env *common.Env, format string, c dto.Collection) []byte {
 	t.Helper()
-	opts := common.TextArtifactOptions(common.GameVersionFFX, nil)
+	opts := env.TextArtifactOptions(common.GameVersionFFX, nil)
 	switch format {
 	case "json":
 		raw, err := jsonfmt.JSONFormatter{}.MarshalOptions(c, opts)
@@ -472,10 +466,10 @@ func pickBulkEditableRow(t *testing.T, c dto.Collection) (id string, index int, 
 }
 
 // modsBinFiles lista os .bin gravados sob mods/ da raiz de trabalho corrente.
-func modsBinFiles(t *testing.T) []string {
+func modsBinFiles(t *testing.T, env *common.Env) []string {
 	t.Helper()
 	var out []string
-	_ = filepath.WalkDir(common.ModsDirFor(),
+	_ = filepath.WalkDir(env.ModsDirFor(),
 		func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d == nil || d.IsDir() {
 				return nil

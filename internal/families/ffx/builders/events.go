@@ -32,9 +32,9 @@ func SortedLocalizationKeys() []string {
 //   - len(ids) == 0 → todos os eventos da versão, ordenados;
 //   - len(ids) > 0 → extrai somente os pedidos, loga não encontrados
 //     e retorna erro se zero for encontrado. Nunca cai para "tudo".
-func ResolveEventTargets(version common.GameVersion, ids []string) ([]string, error) {
+func ResolveEventTargets(env *common.Env, version common.GameVersion, ids []string) ([]string, error) {
 	if len(ids) == 0 {
-		all := event.GetAllEventIDs(version)
+		all := event.GetAllEventIDs(env, version)
 		if len(all) == 0 {
 			return nil, fmt.Errorf("no events loaded for version %s", version)
 		}
@@ -45,7 +45,7 @@ func ResolveEventTargets(version common.GameVersion, ids []string) ([]string, er
 	}
 	var targets []string
 	for _, id := range ids {
-		if event.GetEvent(version, id) == nil {
+		if event.GetEvent(env, version, id) == nil {
 			common.LogVerbose("event %s not found, skipping", id)
 			continue
 		}
@@ -63,9 +63,9 @@ func ResolveEventTargets(version common.GameVersion, ids []string) ([]string, er
 // ids vazio = tudo. Chave da Collection = eventID (basename sem extensão).
 // r recebe o progresso da extração: SetTotal com o lote e um Step por
 // evento visitado (nil = sem progresso).
-func BuildEventsDTO(version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+func BuildEventsDTO(env *common.Env, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
 	r = progress.OrNop(r)
-	targets, err := ResolveEventTargets(version, ids)
+	targets, err := ResolveEventTargets(env, version, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func BuildEventsDTO(version common.GameVersion, ids []string, r progress.Reporte
 	out := make(dto.Collection, len(targets))
 	for _, id := range targets {
 		r.Step(id)
-		ev := event.GetEvent(version, id)
+		ev := event.GetEvent(env, version, id)
 		if ev == nil || len(ev.Strings) == 0 {
 			common.LogVerbose("No strings found for event %s, skipping", id)
 			continue
@@ -145,36 +145,36 @@ func buildEventEntry(id string, version common.GameVersion, strings []*event.Loc
 // carregados participam da propagação (índice de texto pré-estado) e só os
 // binários tocados são recompilados. O motor é o mesmo do .vbf (sessão) —
 // ver tableapply.go.
-func ApplyEventsDTO(version common.GameVersion, c dto.Collection, ids []string) error {
-	return applyEventsDTO(version, c, ids, false)
+func ApplyEventsDTO(env *common.Env, version common.GameVersion, c dto.Collection, ids []string) error {
+	return applyEventsDTO(env, version, c, ids, false)
 }
 
 // ApplyEventsDTOForSave é o caminho do editor: além dos textos, remove as
 // rows físicas que a poda do save excluiu do payload.
-func ApplyEventsDTOForSave(version common.GameVersion, c dto.Collection, ids []string) error {
-	return applyEventsDTO(version, c, ids, true)
+func ApplyEventsDTOForSave(env *common.Env, version common.GameVersion, c dto.Collection, ids []string) error {
+	return applyEventsDTO(env, version, c, ids, true)
 }
 
-func applyEventsDTO(version common.GameVersion, c dto.Collection, ids []string, structuralDelete bool) error {
+func applyEventsDTO(env *common.Env, version common.GameVersion, c dto.Collection, ids []string, structuralDelete bool) error {
 	scope := TableApplyScope{
-		Ids: event.GetAllEventIDs(version),
+		Ids: event.GetAllEventIDs(env, version),
 		StringsFor: func(id string) []*event.LocalizedFieldStringObject {
-			ev := event.GetEvent(version, id)
+			ev := event.GetEvent(env, version, id)
 			if ev == nil {
 				return nil
 			}
 			return ev.Strings
 		},
 		SetStrings: func(id string, strings []*event.LocalizedFieldStringObject) {
-			if ev := event.GetEvent(version, id); ev != nil {
+			if ev := event.GetEvent(env, version, id); ev != nil {
 				ev.Strings = strings
 			}
 		},
 		AlignAfterDelete: func(id string, kept []*event.LocalizedFieldStringObject) error {
-			return event.AlignModsLocalizations(version, id, kept)
+			return event.AlignModsLocalizations(env, version, id, kept)
 		},
 		Save: func(id string) error {
-			return event.ExportEventStringsToLocalizations(version, id)
+			return event.ExportEventStringsToLocalizations(env, version, id)
 		},
 	}
 	if structuralDelete {

@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/appcore"
+	"ffresources/internal/families/ffx/profile/common"
 	formatters "ffresources/internal/shared/artifact"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	stringsfmt "ffresources/internal/shared/artifact/strings"
@@ -38,6 +39,13 @@ func marshalV2Literal(t *testing.T, c dto.Collection) []byte {
 		t.Fatalf("marshal v2: %v", err)
 	}
 	return raw
+}
+
+func menuTestEnv() *common.Env {
+	return common.NewEnv(common.EnvConfig{
+		Platform: common.PlatformSteam,
+		Version:  common.GameVersionFFX,
+	})
 }
 
 func TestArtifactPrefixedPath(t *testing.T) {
@@ -146,7 +154,7 @@ func TestDedupeArtifactWithJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -165,7 +173,7 @@ func TestDedupeArtifactWithJSON(t *testing.T) {
 		t.Errorf("esperava ref $hash na saída dedupe:\n%s", string(deduped))
 	}
 
-	out, err = appcore.DupeArtifact(ctx, appcore.ArtifactRequest{Path: out.Output})
+	out, err = appcore.DupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: out.Output})
 	if err != nil {
 		t.Fatalf("dupe: %v", err)
 	}
@@ -233,7 +241,7 @@ func TestDedupeArtifactWithStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -252,7 +260,7 @@ func TestDedupeArtifactWithStrings(t *testing.T) {
 		t.Errorf("esperava ref $hash na saída dedupe:\n%s", string(deduped))
 	}
 
-	out, err = appcore.DupeArtifact(ctx, appcore.ArtifactRequest{Path: out.Output})
+	out, err = appcore.DupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: out.Output})
 	if err != nil {
 		t.Fatalf("dupe: %v", err)
 	}
@@ -301,7 +309,7 @@ func TestDedupeArtifactEmptyFile(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -322,7 +330,7 @@ func TestDedupeArtifactInvalidFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -340,7 +348,7 @@ func TestDedupeArtifactNonExistentFile(t *testing.T) {
 
 	// Use a path that won't exist on any platform
 	artifact := filepath.Join(os.TempDir(), "nonexistent_"+randSeq(12)+".json")
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -382,7 +390,7 @@ func TestDedupeArtifactWithLangsFilter(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact, Langs: []string{"us"}})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact, Langs: []string{"us"}})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -431,7 +439,7 @@ func TestDupeArtifactOnAlreadyDeduped(t *testing.T) {
 		t.Logf("EXPECTED $hash ref but not found in:\n%s", string(original))
 	}
 
-	out, err := appcore.DupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dupe: %v", err)
 	}
@@ -484,7 +492,7 @@ func TestDedupeDupeIdempotent(t *testing.T) {
 
 	currentPath := artifact
 	for i := range 3 {
-		out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: currentPath})
+		out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: currentPath})
 		if err != nil {
 			t.Fatalf("iter %d dedupe: %v", i, err)
 		}
@@ -493,7 +501,7 @@ func TestDedupeDupeIdempotent(t *testing.T) {
 		}
 		currentPath = out.Output
 
-		out, err = appcore.DupeArtifact(ctx, appcore.ArtifactRequest{Path: currentPath})
+		out, err = appcore.DupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: currentPath})
 		if err != nil {
 			t.Fatalf("iter %d dupe: %v", i, err)
 		}
@@ -545,7 +553,7 @@ func TestDedupeArtifactOverwritesExisting(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe 1: %v", err)
 	}
@@ -555,7 +563,7 @@ func TestDedupeArtifactOverwritesExisting(t *testing.T) {
 	firstOutput := out.Output
 	firstContent, _ := os.ReadFile(firstOutput)
 
-	out, err = appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err = appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe 2: %v", err)
 	}
@@ -604,7 +612,7 @@ func TestDedupeArtifactPreservesOtherLanguages(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -702,7 +710,7 @@ func TestDedupeVersionPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe: %v", err)
 	}
@@ -713,7 +721,7 @@ func TestDedupeVersionPolicy(t *testing.T) {
 		t.Fatalf("saída detectada v%d, want v2 mantida", v)
 	}
 
-	out, err = appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact, WriteVersion: 3})
+	out, err = appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact, WriteVersion: 3})
 	if err != nil {
 		t.Fatalf("dedupe upgrade: %v", err)
 	}
@@ -738,7 +746,7 @@ func TestDedupeV1ForcedUpgrade(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out, err := appcore.DedupeArtifact(ctx, appcore.ArtifactRequest{Path: artifact})
+	out, err := appcore.DedupeArtifact(ctx, menuTestEnv(), appcore.ArtifactRequest{Path: artifact})
 	if err != nil {
 		t.Fatalf("dedupe v1: %v", err)
 	}
@@ -766,7 +774,7 @@ func TestProbeArtifactGuard(t *testing.T) {
 	if err := os.WriteFile(foreignPath, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	probe := appcore.ProbeArtifact(foreignPath)
+	probe := appcore.ProbeArtifact(menuTestEnv(), foreignPath)
 	if probe.Mismatch {
 		t.Fatalf("probe estrangeiro virou mismatch: %s", probe.Reason)
 	}
@@ -782,7 +790,7 @@ func TestProbeArtifactGuard(t *testing.T) {
 	if err := os.WriteFile(ownPath, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	probe = appcore.ProbeArtifact(ownPath)
+	probe = appcore.ProbeArtifact(menuTestEnv(), ownPath)
 	if probe.Mismatch || !probe.Compatible {
 		t.Fatalf("probe próprio: %+v", probe)
 	}

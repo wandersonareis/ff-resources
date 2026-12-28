@@ -7,23 +7,21 @@ import (
 	"ffresources/internal/shared/textkey"
 )
 
-// withPlatform fixa a plataforma ativa do teste e restaura ao final.
-func withPlatform(t *testing.T, p Platform) {
+// withPlatform cria um Env de teste com a plataforma dada.
+func withPlatform(t *testing.T, p Platform) *Env {
 	t.Helper()
-	prev := CurrentPlatform()
-	SetCurrentPlatform(p)
-	t.Cleanup(func() { SetCurrentPlatform(prev) })
+	return NewEnv(EnvConfig{Platform: p})
 }
 
 func TestTextRowKeyOfScope(t *testing.T) {
-	withPlatform(t, PlatformPS3)
+	env := withPlatform(t, PlatformPS3)
 	entry := dto.FileEntry{Metadata: dto.Metadata{
 		Key: "ffx/event/obj_ps3/ze/zev001/zev001.bin",
 		ID:  "zev001",
 	}}
 	row := dto.TextRow{Index: 7, Source: "Hello", Target: "Olá"}
 
-	key, err := TextRowKeyOf(GameVersionFFX, entry, row, "US")
+	key, err := env.TextRowKeyOf(GameVersionFFX, entry, row, "US")
 	if err != nil {
 		t.Fatalf("TextRowKeyOf: %v", err)
 	}
@@ -38,9 +36,9 @@ func TestTextRowKeyOfScope(t *testing.T) {
 	}
 
 	// Lado alvo: a MESMA chave com só o locale trocado (hash do source).
-	target, err := TextRowKeyOf(GameVersionFFX, entry, row, "br")
+	target, err := env.TextRowKeyOf(GameVersionFFX, entry, row, "br")
 	if err != nil {
-		t.Fatalf("TextRowKeyOf(target): %v", err)
+		t.Fatalf("env.TextRowKeyOf(target): %v", err)
 	}
 	if target.Locale != "br" || target.XXH64 != key.XXH64 {
 		t.Fatalf("target mudou o hash: source=%q target=%q", key.String(), target.String())
@@ -53,9 +51,9 @@ func TestTextRowKeyOfScope(t *testing.T) {
 
 	// Idioma de referência não carrega o par e tem hash do próprio texto.
 	row.Text = map[string]string{"jp": "こんにちは"}
-	ref, err := TextRowKeyOf(GameVersionFFX, entry, row, "jp")
+	ref, err := env.TextRowKeyOf(GameVersionFFX, entry, row, "jp")
 	if err != nil {
-		t.Fatalf("TextRowKeyOf(ref): %v", err)
+		t.Fatalf("env.TextRowKeyOf(ref): %v", err)
 	}
 	if ref.HasPair() || ref.XXH64 != textkey.ContentHash("こんにちは") {
 		t.Fatalf("referência com par ou hash errado: %q", ref.String())
@@ -63,11 +61,11 @@ func TestTextRowKeyOfScope(t *testing.T) {
 }
 
 func TestTextRowKeyOfRawAndVariant(t *testing.T) {
-	withPlatform(t, PlatformSteam)
+	env := withPlatform(t, PlatformSteam)
 	entry := dto.FileEntry{Metadata: dto.Metadata{Key: "part1_u/unit/x.bin", ID: "x"}}
 	row := dto.TextRow{Index: 0, Name: "name", Text: map[string]string{"us": "Line"}}
 
-	key, err := TextRowKeyOf(GameVersionFFX2, entry, row, "us")
+	key, err := env.TextRowKeyOf(GameVersionFFX2, entry, row, "us")
 	if err != nil {
 		t.Fatalf("TextRowKeyOf: %v", err)
 	}
@@ -95,7 +93,7 @@ func TestTextKeyTitleCoversExpansions(t *testing.T) {
 // chunk no path para rows com mesmo Index/Name de chunks distintos não
 // colidirem como divergência espúria.
 func TestTextRowKeyOfMacroDistinguishesChunks(t *testing.T) {
-	withPlatform(t, PlatformSteam)
+	env := withPlatform(t, PlatformSteam)
 	row := dto.TextRow{Index: 0, Name: "name", Text: map[string]string{"us": "Same"}}
 	chunk := func(n int) dto.FileEntry {
 		return dto.FileEntry{Metadata: dto.Metadata{
@@ -104,11 +102,11 @@ func TestTextRowKeyOfMacroDistinguishesChunks(t *testing.T) {
 		}}
 	}
 
-	a, err := TextRowKeyOf(GameVersionFFX, chunk(0), row, "us")
+	a, err := env.TextRowKeyOf(GameVersionFFX, chunk(0), row, "us")
 	if err != nil {
 		t.Fatalf("chunk_00: %v", err)
 	}
-	b, err := TextRowKeyOf(GameVersionFFX, chunk(1), row, "us")
+	b, err := env.TextRowKeyOf(GameVersionFFX, chunk(1), row, "us")
 	if err != nil {
 		t.Fatalf("chunk_01: %v", err)
 	}

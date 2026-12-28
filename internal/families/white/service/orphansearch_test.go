@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -16,14 +17,15 @@ import (
 func TestOrphanKeySearch(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc Service
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	filelists, bins := filelist.ScanPartFiles(p)
-	indexes := filelist.DiscoverFilelists(p, roots, bins)
+	filelists, bins := filelist.ScanPartFiles(env, p)
+	indexes := filelist.DiscoverFilelists(env, p, roots, bins)
 
 	covered := map[string]bool{}
 	for key := range filelists {

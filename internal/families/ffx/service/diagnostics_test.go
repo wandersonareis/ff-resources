@@ -16,17 +16,14 @@ import (
 
 // diagnosticsRoot monta gamefiles temporários com a estrutura mínima de
 // events e devolve o serviço pronto.
-func diagnosticsRoot(t *testing.T) *MetadataService {
+func diagnosticsRoot(t *testing.T) (*MetadataService, *common.Env) {
 	t.Helper()
-	seedEventsTempRoot(t)
-	event.ClearEvents(common.GameVersionFFX2)
-	t.Cleanup(func() { event.ClearEvents(common.GameVersionFFX2) })
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
+	env := seedEventsTempRoot(t)
+	event.ClearEvents(env, common.GameVersionFFX2)
 	// Log em UM arquivo por início de app (console silenciado).
 	loggingService.ResetForTest(tempdir.TempDir(t))
 	t.Cleanup(func() { loggingService.ResetForTest(tempdir.TempDir(t)) })
-	return NewMetadataService(nil)
+	return NewMetadataServiceForEnv(env, nil), env
 }
 
 // logFileContent devolve o conteúdo do arquivo único do diretório ativo —
@@ -61,36 +58,36 @@ func resetLogFresh(t *testing.T) {
 // TestTreeDiagCountsParallelDeterministic: o inventário reporta as quatro
 // situações — e o resultado não muda com o número de workers.
 func TestTreeDiagCountsParallelDeterministic(t *testing.T) {
-	svc := diagnosticsRoot(t)
+	svc, env := diagnosticsRoot(t)
 
 	// 1 arquivo completo (data + mods), 1 só em data, 1 só em mods.
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase do zev001"})
-	seedEventsData(t, common.GameVersionFFX2, "zev001") // data + mods
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase do zev001"})
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001") // data + mods
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
-	seedEventsData(t, common.GameVersionFFX2, "zev002") // data + mods
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002") // data + mods
 	// remove mods/ do zev002: arquivo em data/ sem tradução.
 	lroot := common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)
 	rel, _ := event.EventRelPath("zev002")
-	if err := os.Remove(filepath.Join(common.ModsDirFor(), lroot, rel)); err != nil {
+	if err := os.Remove(filepath.Join(env.ModsDirFor(), lroot, rel)); err != nil {
 		t.Fatalf("remover mods: %v", err)
 	}
 
 	// zev003: só em mods/ (binário escrito direto na árvore mods/).
-	seedEventsSynthetic(common.GameVersionFFX2, "zev003", []string{"Frase do zev003"})
-	ensureEventSource(t, common.GameVersionFFX2, "zev003")
-	if err := event.ExportEventStringsToLocalizations(common.GameVersionFFX2, "zev003"); err != nil {
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev003", []string{"Frase do zev003"})
+	ensureEventSource(t, env, common.GameVersionFFX2, "zev003")
+	if err := event.ExportEventStringsToLocalizations(env, common.GameVersionFFX2, "zev003"); err != nil {
 		t.Fatalf("export zev003: %v", err)
 	}
 	// Remove a marca de fonte: o cenário é "só em mods/".
 	relZev003, _ := event.EventRelPath("zev003")
-	_ = os.Remove(filepath.Join(common.GameFilesRoot,
+	_ = os.Remove(filepath.Join(env.Root(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(common.GameVersionFFX2, common.DefaultLocalization)),
 		filepath.FromSlash(relZev003)))
 
 	run := func() (info, warn string) {
 		resetLogFresh(t)
-		clearDedupViewCache()
+		clearDedupViewCache(env)
 		if _, err := svc.ListEntries(KindEvents, common.GameVersionFFX2); err != nil {
 			t.Fatalf("list: %v", err)
 		}
@@ -137,19 +134,19 @@ func TestTreeDiagCountsParallelDeterministic(t *testing.T) {
 // TestNormalizeCollectionEmitsDivergenceInOrder: o merge em paralelo coleta
 // as divergências e o aviso sai uma vez por entrada, com a key no texto.
 func TestNormalizeCollectionEmitsDivergenceInOrder(t *testing.T) {
-	svc := diagnosticsRoot(t)
+	svc, env := diagnosticsRoot(t)
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase do zev001", "Outra do zev001"})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
-	seedEventsData(t, common.GameVersionFFX2, "zev001") // data = original completo
-	seedEventsData(t, common.GameVersionFFX2, "zev002") // data = original completo
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase do zev001", "Outra do zev001"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{"Frase do zev002"})
+	seedEventsData(t, env, common.GameVersionFFX2, "zev001") // data = original completo
+	seedEventsData(t, env, common.GameVersionFFX2, "zev002") // data = original completo
 
 	// A tradução em mods tem uma row a MENOS: mods com 2 rows em zev001? —
 	// aqui simula o caso contrário: data com row extra (row 2 do original
 	// não existe no mods). Remove a segunda string do store de zev001.
-	ev := event.GetEvent(common.GameVersionFFX2, "zev001")
+	ev := event.GetEvent(env, common.GameVersionFFX2, "zev001")
 	ev.Strings = ev.Strings[:1]
-	clearDedupViewCache()
+	clearDedupViewCache(env)
 
 	if _, err := svc.ListEntries(KindEvents, common.GameVersionFFX2); err != nil {
 		t.Fatalf("list: %v", err)
@@ -218,10 +215,10 @@ func TestParallelForOrderIndependent(t *testing.T) {
 // TestTreeDiagObjectsInventoriesLayouts: entrada fantasma (sem arquivo em
 // nenhuma árvore) não gera sumário — o inventário silencia o vazio.
 func TestTreeDiagObjectsInventoriesLayouts(t *testing.T) {
-	svc := diagnosticsRoot(t)
+	svc, env := diagnosticsRoot(t)
 	resetLogFresh(t)
 	diag := newTreeDiag(KindObjects, common.GameVersionFFX2)
-	presence := svc.diagPresenceResolve(KindObjects, common.GameVersionFFX2, []string{"inexistente"})
+	presence := svc.diagPresenceResolve(env, KindObjects, common.GameVersionFFX2, []string{"inexistente"})
 	diag.add(presence[0], "inexistente", "")
 	diag.emit()
 	if c := logFileContent(t); strings.Contains(c, "inexistente") {

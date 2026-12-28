@@ -144,7 +144,7 @@ func multiParts(sel []string) []string {
 	if len(sel) > 0 {
 		out := make([]string, 0, len(sel))
 		for _, p := range sel {
-			out = append(out, config.NormalizePart(p))
+			out = append(out, common.NormalizePartID(p))
 		}
 		return uniqStrings(out)
 	}
@@ -198,7 +198,7 @@ func normalizeAudioLangs(sel []string) ([]string, error) {
 // audioSigla resolve a sigla REAL da part/plataforma para o idioma semântico:
 // part1/2 u/c; part3 Steam a/v; part3 console (PS3/x360) u/c.
 func audioSigla(part, platform, lang string) string {
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	plat := common.ArtifactPlatform(common.ParsePlatform(platform))
 	steamPart3 := part == "part3" && plat == "steam"
 	if lang == audioJapanese {
@@ -332,11 +332,11 @@ func pristineEntryRows(part string, unit *core.TextUnit, languages []string, cac
 // readPlatformCollections lê (part, plataforma) uma vez e devolve, por
 // variante de áudio e por kind, a Collection pronta (metadata.key com o
 // prefixo de escopo). step (opcional) recebe um tick por unidade lida.
-func readPlatformCollections(part, platform string, variants []string, languages []string, cache *whitebin.ReaderCache, step *progress.Step) (map[string]map[string]dto.Collection, string, error) {
+func readPlatformCollections(env *common.Env, part, platform string, variants []string, languages []string, cache *whitebin.ReaderCache, step *progress.Step) (map[string]map[string]dto.Collection, string, error) {
 	p := parts.Get(part)
 	plat := common.ParsePlatform(platform)
-	roots := config.DataReadRootsFor(plat, part) // + common opcional
-	units, _, err := text.ScanDataRoots(roots, p)
+	roots := env.DataReadRootsFor(plat, part) // + common opcional
+	units, _, err := text.ScanDataRoots(env, roots, p)
 	if err != nil {
 		return nil, "", err
 	}
@@ -346,10 +346,10 @@ func readPlatformCollections(part, platform string, variants []string, languages
 	}
 	// Filelist da plataforma completa as unidades que não estão em data/.
 	var filelistByID map[string]map[string]*core.TextUnit
-	if config.GameRootFor(part, platform) != "" {
-		d := filelist.DiscoverPartForPlatform(p, plat)
-		src := filelist.BuildSourceIndexFromIndexes(p, d.Indexes)
-		sourceLang := config.DefaultLanguage()
+	if env.GameRootFor(part, platform) != "" {
+		d := filelist.DiscoverPartForPlatform(env, p, plat)
+		src := filelist.BuildSourceIndexFromIndexes(env, p, d.Indexes)
+		sourceLang := env.DefaultLanguage()
 		filelistByID = make(map[string]map[string]*core.TextUnit, len(variants))
 		for _, variant := range variants {
 			byID := make(map[string]*core.TextUnit, len(baseByID))
@@ -436,20 +436,20 @@ func readPlatformCollections(part, platform string, variants []string, languages
 // caminho. platform é a plataforma real do escopo (ou "multi" no metadata/
 // hook); namePlatform é o token do NOME (versões/plataformas selecionadas, ex.
 // "steam-ps3") — nunca o literal "multi".
-func writeMultiArtifact(format, kind, platform, namePlatform string, qualifiers []string, coll dto.Collection, opts formatters.Options) (string, error) {
+func writeMultiArtifact(env *common.Env, format, kind, platform, namePlatform string, qualifiers []string, coll dto.Collection, opts formatters.Options) (string, error) {
 	if len(coll) == 0 {
 		return "", fmt.Errorf("coleção vazia")
 	}
-	root, err := config.ExportsRoot()
+	root, err := env.ExportsRoot()
 	if err != nil {
 		return "", err
 	}
-	langSuffix, lerr := formatters.LanguagePairSuffix(config.DefaultLanguage(), config.TargetLanguage())
+	langSuffix, lerr := formatters.LanguagePairSuffix(env.DefaultLanguage(), env.TargetLanguage())
 	if lerr != nil {
 		return "", lerr
 	}
 	opts.Platform = platform
-	opts.RowKey = text.FF13RowKeyHookFor(platform)
+	opts.RowKey = text.FF13RowKeyHookFor(env, platform)
 	return formatters.ExportText(formatters.ExportTextRequest{
 		Root: root,
 		Name: formatters.ArtifactNameSpec{
@@ -465,7 +465,7 @@ func writeMultiArtifact(format, kind, platform, namePlatform string, qualifiers 
 }
 
 func versionLabel(part string) string {
-	switch config.NormalizePart(part) {
+	switch common.NormalizePartID(part) {
 	case "part2":
 		return "FFXIII-2"
 	case "part3":
@@ -492,11 +492,12 @@ func multiPlatformLabel(platform string) string {
 // instalação configurada com discos reconhecíveis. Sem fonte, a UI desativa
 // o chip em vez de deixar escolher um escopo que seria pulado.
 func (s *ExportService) MultiExportPlatformAvailability() []MultiExportPlatformStatus {
+	env := s.env()
 	platforms := common.ConfigurablePlatforms()
 	out := make([]MultiExportPlatformStatus, 0, len(platforms))
 	for _, platform := range platforms {
 		status := MultiExportPlatformStatus{Platform: common.ArtifactPlatform(platform)}
-		if platformHasExportData(platform) {
+		if platformHasExportData(env, platform) {
 			status.Available = true
 		} else {
 			status.Reason = "sem dados do jogo nesta plataforma"
@@ -506,14 +507,14 @@ func (s *ExportService) MultiExportPlatformAvailability() []MultiExportPlatformS
 	return out
 }
 
-func platformHasExportData(platform common.Platform) bool {
+func platformHasExportData(env *common.Env, platform common.Platform) bool {
 	for _, part := range []string{"part1", "part2", "part3"} {
-		for _, root := range config.DataReadRootsFor(platform, part) {
+		for _, root := range env.DataReadRootsFor(platform, part) {
 			if dirHasAnyFile(root) {
 				return true
 			}
 		}
-		if root := config.GameRootFor(part, platform.String()); root != "" &&
+		if root := env.GameRootFor(part, platform.String()); root != "" &&
 			len(config.ResolveDiscosFor(part, root, platform)) > 0 {
 			return true
 		}
@@ -542,6 +543,7 @@ func dirHasAnyFile(dir string) bool {
 // artefato reúne todas as versões × plataformas × áudios selecionados, com
 // dedupe de plataforma e dedupe de conteúdo sempre ativos.
 func (s *ExportService) ExportMultiText(req MultiExportRequest) (res MultiExportResult, retErr error) {
+	env := s.env()
 	res = MultiExportResult{Files: []string{}, Scopes: []MultiExportScope{}, Warnings: []string{}}
 	format, err := normalizeMultiFormat(req.Format)
 	if err != nil {
@@ -621,7 +623,7 @@ func (s *ExportService) ExportMultiText(req MultiExportRequest) (res MultiExport
 	for i, rd := range reads {
 		st := steps[i]
 		st.Begin(rd.label, 0)
-		byVariant, reason, rerr := readPlatformCollections(rd.part, rd.platform, rd.variants, languages, cache, st)
+		byVariant, reason, rerr := readPlatformCollections(env, rd.part, rd.platform, rd.variants, languages, cache, st)
 		st.End()
 		for _, variant := range rd.variants {
 			out := MultiExportScope{Part: rd.part, Platform: rd.platform, Variant: variant}
@@ -696,9 +698,9 @@ func (s *ExportService) ExportMultiText(req MultiExportRequest) (res MultiExport
 			continue
 		}
 		merged := dto.Collection{}
-		nameOpts := ArtifactOptions(nil)
+		nameOpts := ArtifactOptions(env, nil)
 		for _, src := range sources {
-			hook := text.FF13RowKeyHookFor(src.platform)
+			hook := text.FF13RowKeyHookFor(env, src.platform)
 			for _, key := range src.coll.SortedKeys() {
 				entry := src.coll[key]
 				for i := range entry.Rows {
@@ -746,7 +748,7 @@ func (s *ExportService) ExportMultiText(req MultiExportRequest) (res MultiExport
 			if len(coll) == 0 {
 				continue
 			}
-			_, warnings := formatters.DedupeContentCollection(coll, config.DefaultLanguage(), config.TargetLanguage(), tickContent)
+			_, warnings := formatters.DedupeContentCollection(coll, env.DefaultLanguage(), env.TargetLanguage(), tickContent)
 			res.Warnings = append(res.Warnings, warnings...)
 		}
 	}
@@ -777,9 +779,9 @@ func (s *ExportService) ExportMultiText(req MultiExportRequest) (res MultiExport
 		for _, key := range coll.SortedKeys() {
 			wStep.Step(key)
 		}
-		opts := ArtifactOptions(languages)
+		opts := ArtifactOptions(env, languages)
 		opts.DisableDedup = req.DisableDedupe
-		file, werr := writeMultiArtifact(format, kind, metaPlatform, namePlatform, []string{qualifier}, coll, opts)
+		file, werr := writeMultiArtifact(env, format, kind, metaPlatform, namePlatform, []string{qualifier}, coll, opts)
 		if werr != nil {
 			wStep.Fail(werr.Error())
 			retErr = werr

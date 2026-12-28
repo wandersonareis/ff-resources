@@ -14,23 +14,23 @@ import (
 // XLSX/PO). O diretório inicial é o da tradução: a ÚNICA variante de áudio
 // detectada ou a raiz translated/text (que lista as variantes). A raiz neutra
 // nunca é default: é só leitura de legado. Nada é criado pelo clique.
-func (FF13Service) SelectImportFile(part string) string {
-	return dialog.PickFile("Importar textos…", translatedImportDir(part), textImportFilters()...)
+func (s *FF13Service) SelectImportFile(part string) string {
+	return dialog.PickFile("Importar textos.", translatedImportDir(s.Service, part), textImportFilters()...)
 }
 
 // SelectImportNodeFile abre o seletor do import POR NÓ: o mesmo diálogo
 // aceita os 5 formatos de texto e os binários .ztr/.bin/.wpd. A extensão
 // decide o caminho no backend.
-func (FF13Service) SelectImportNodeFile(part string) string {
-	return dialog.PickFile("Importar no filelist…", translatedImportDir(part), nodeImportFilters()...)
+func (s *FF13Service) SelectImportNodeFile(part string) string {
+	return dialog.PickFile("Importar no filelist.", translatedImportDir(s.Service, part), nodeImportFilters()...)
 }
 
 // translatedImportDir escolhe a pasta inicial do import de texto: a ÚNICA
 // variante com artefatos detectados; senão a raiz translated/text. O neutro é
 // ignorado de propósito (legado somente leitura) e nenhuma pasta é criada.
-func translatedImportDir(part string) string {
+func translatedImportDir(svc *whiteservice.Service, part string) string {
 	part = config.NormalizePart(part)
-	svc := &whiteservice.Service{}
+	env := svc.Env()
 	if sources, err := svc.ListImportSources(part, "text_image", "", false); err == nil {
 		detected := []string{}
 		for _, src := range sources {
@@ -40,15 +40,15 @@ func translatedImportDir(part string) string {
 			detected = append(detected, src.Variant)
 		}
 		if len(detected) == 1 {
-			if dir := core.TranslatedTextRootVariant(part, detected[0]); dirExists(dir) {
+			if dir := core.TranslatedTextRootVariant(env, part, detected[0]); dirExists(dir) {
 				return dir
 			}
 		}
 	}
-	if base := whiteservice.TranslatedTextBaseRoot(); dirExists(base) {
+	if base := core.TranslatedTextBaseRoot(env); dirExists(base) {
 		return base
 	}
-	root, _ := config.DataRoot("mods")
+	root, _ := env.DataRoot("mods")
 	return root
 }
 

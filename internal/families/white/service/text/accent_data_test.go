@@ -10,6 +10,7 @@ import (
 
 	"ffresources/internal/families/white/codecs/ztr"
 	ztenc "ffresources/internal/families/white/codecs/ztr/encoding"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
@@ -20,8 +21,8 @@ import (
 func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 	t.Helper()
 	gameRoot, modsRoot = servicetest.SetupInsertEnv(t)
-	filelist.InvalidateAfterFilelistWrite("part1")
-	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite("part1") })
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
+	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1") })
 	return gameRoot, modsRoot
 }
 
@@ -32,7 +33,7 @@ func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 func installTextUnitInTextAsset(t *testing.T, gameRoot, part, rel string, blob []byte) string {
 	t.Helper()
 	rel = filepath.ToSlash(rel)
-	asset := parts.TextAssetOf(part)
+	asset := parts.TextAssetFor(part, config.LoadEnv().Platform())
 	sys := filepath.Join(parts.Get(part).DataDir(gameRoot), "sys")
 	if err := os.MkdirAll(sys, 0o755); err != nil {
 		t.Fatal(err)
@@ -47,8 +48,8 @@ func installTextUnitInTextAsset(t *testing.T, gameRoot, part, rel string, blob [
 		testEntry(rel, 0, uint32(len(blob)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	filelist.InvalidateAfterFilelistWrite(part)
-	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite(part) })
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), part)
+	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), part) })
 	return binPath
 }
 

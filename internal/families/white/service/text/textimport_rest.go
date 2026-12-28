@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
@@ -24,12 +23,12 @@ import (
 
 // TranslatedTextRoot devolve a raiz de TEXTOS traduzidos da part:
 // <mods>/translated/text/<part> (o mesmo padrão de translated/images/<part>).
-func TranslatedTextRoot(part string) string {
-	base := core.TranslatedTextBaseRoot()
+func TranslatedTextRoot(env *common.Env, part string) string {
+	base := core.TranslatedTextBaseRoot(env)
 	if base == "" {
 		return ""
 	}
-	return filepath.Join(base, config.NormalizePart(part))
+	return filepath.Join(base, common.NormalizePartID(part))
 }
 
 // textEntryPart devolve a part declarada no Metadata.Key ("part1/<unidade>"
@@ -64,6 +63,7 @@ func textEntryMatchesPart(entry dto.FileEntry, part string) bool {
 // o mesmo unit ID pode aparecer em mais de um arquivo, e a unidade é gravada
 // UMA vez.
 type textImportAccumulator struct {
+	env      *common.Env
 	units    map[string]*textImportUnit
 	files    map[string]bool
 	warnings []string
@@ -125,20 +125,33 @@ type textImportPlan struct {
 	variant string
 }
 
-var variantForCache sync.Map // part|GameRoot -> sigla resolvida ("" incluso)
+type variantState struct {
+	mu sync.Mutex
+	m  map[string]string
+}
+
+func variantStateFor(env *common.Env) *variantState {
+	return common.StoreFor(env, "white.text.variant", func() *variantState {
+		return &variantState{m: map[string]string{}}
+	})
+}
 
 // VariantForPart devolve a variante de áudio alvo da part para o carimbo
 // das ferramentas avulsas e do nome de artefato exportado: a sigla do
 // índice que a descoberta prioriza entre os presentes no disco
 // configurado (u antes de c; a antes de v, a mesma precedência da visão
 // neutra). "" sem jogo configurado.
-func VariantForPart(part string) string {
-	key := part + "|" + config.GameRoot(part)
-	if v, ok := variantForCache.Load(key); ok {
-		return v.(string)
+func VariantForPart(env *common.Env, part string) string {
+	st := variantStateFor(env)
+	key := part + "|" + env.GameRoot(part)
+	st.mu.Lock()
+	if v, ok := st.m[key]; ok {
+		st.mu.Unlock()
+		return v
 	}
+	st.mu.Unlock()
 	resolved := ""
-	src := filelist.PartSources(parts.Get(part))
+	src := filelist.PartSources(env, parts.Get(part))
 	if src != nil {
 		present := map[string]bool{}
 		for _, byVariant := range src.ByVariant {
@@ -153,17 +166,19 @@ func VariantForPart(part string) string {
 			}
 		}
 	}
-	variantForCache.Store(key, resolved)
+	st.mu.Lock()
+	st.m[key] = resolved
+	st.mu.Unlock()
 	return resolved
 }
 
 // TextArtifactOptions é o MESMO perfil do export do FF13: identidade por
 // chave, par source/target da config e sem ordenação posicional.
-func TextArtifactOptions() formatters.Options {
+func TextArtifactOptions(env *common.Env) formatters.Options {
 	return formatters.Options{
-		SourceLang:         config.DefaultLanguage(),
-		TargetLang:         config.TargetLanguage(),
-		TargetLanguageName: TargetLanguageName(),
+		SourceLang:         env.DefaultLanguage(),
+		TargetLang:         env.TargetLanguage(),
+		TargetLanguageName: TargetLanguageName(env),
 		Identity:           dto.IdentityKey,
 		Ordered:            false,
 		StrictSource:       true,
@@ -172,8 +187,8 @@ func TextArtifactOptions() formatters.Options {
 		// promover uma origem legada (v1/v2/v3) para a versão atual.
 		App:      TextKeyTitle,
 		Version:  TextKeyVersion,
-		Platform: common.ArtifactPlatform(config.Platform()),
-		RowKey:   FF13RowKeyHook(),
+		Platform: common.ArtifactPlatform(env.Platform()),
+		RowKey:   FF13RowKeyHook(env),
 		// Guarda de app das ferramentas avulsas (separar/unir, dedupe):
 		// as três parts são do mesmo app — a chave é part1|2|3/...
 		// (neutra, legada) ou partN_<variante>/... . O conversor limpa
@@ -185,15 +200,15 @@ func TextArtifactOptions() formatters.Options {
 		},
 		// Variante alvo do disco configurado para o carimbo das
 		// ferramentas avulsas (neutro sai carimbado).
-		VariantFor: VariantForPart,
+		VariantFor: func(part string) string { return VariantForPart(env, part) },
 	}
 }
 
 // TargetLanguageName devolve o nome humano do idioma alvo para o header PO.
 // "br" continua saindo como "pt-BR" (compatibilidade com os artefatos
 // existentes); qualquer outro código usa o próprio código como nome.
-func TargetLanguageName() string {
-	target := config.TargetLanguage()
+func TargetLanguageName(env *common.Env) string {
+	target := env.TargetLanguage()
 	if target == "br" {
 		return "pt-BR"
 	}
@@ -202,12 +217,12 @@ func TargetLanguageName() string {
 
 // translatedTextBatchFiles devolve a raiz da part e os artefatos de texto
 // DIRETAMENTE nela. A varredura é rasa: subpastas são ignoradas.
-func translatedTextBatchFiles(part string) (root string, files []string, err error) {
-	return translatedTextBatchFilesVariant(part, core.SourceNeutral)
+func translatedTextBatchFiles(env *common.Env, part string) (root string, files []string, err error) {
+	return translatedTextBatchFilesVariant(env, part, core.SourceNeutral)
 }
 
-func translatedTextBatchFilesVariant(part, variant string) (root string, files []string, err error) {
-	root = core.TranslatedTextRootVariant(part, variant)
+func translatedTextBatchFilesVariant(env *common.Env, part, variant string) (root string, files []string, err error) {
+	root = core.TranslatedTextRootVariant(env, part, variant)
 	if root == "" {
 		return "", nil, nil
 	}
@@ -226,13 +241,13 @@ func translatedTextBatchFilesVariant(part, variant string) (root string, files [
 }
 
 // parseTextArtifact lê UM artefato pelo registry de formatters.
-func parseTextArtifact(path string) (dto.Collection, string, formatters.DocumentInfo, error) {
+func parseTextArtifact(env *common.Env, path string) (dto.Collection, string, formatters.DocumentInfo, error) {
 	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
 	f, ok := formatters.Get(ext)
 	if !ok {
 		return nil, ext, formatters.DocumentInfo{}, fmt.Errorf("formato não suportado: %s (use .json, .strings, .csv, .xlsx ou .po)", ext)
 	}
-	c, info, err := formatters.ReadInfo(f, path, TextArtifactOptions())
+	c, info, err := formatters.ReadInfo(f, path, TextArtifactOptions(env))
 	if err != nil {
 		return nil, ext, formatters.DocumentInfo{}, err
 	}
@@ -253,8 +268,8 @@ func legacyTextArtifactInfo(info formatters.DocumentInfo) formatters.DocumentInf
 // artifactFormatVersion devolve a versão do FORMATO de um artefato de texto
 // (1–4); 0/ausente na leitura = v1 legado. Erro de leitura devolve 0: o
 // chamador já reporta o erro da validação.
-func artifactFormatVersion(path string) int {
-	_, _, info, err := parseTextArtifact(path)
+func artifactFormatVersion(env *common.Env, path string) int {
+	_, _, info, err := parseTextArtifact(env, path)
 	if err != nil {
 		return 0
 	}
@@ -264,9 +279,9 @@ func artifactFormatVersion(path string) int {
 	return info.FormatVersion
 }
 
-func textArtifactMatchesConfig(info formatters.DocumentInfo) bool {
-	return formatters.AliasSource(config.DefaultLanguage(), info.SourceLang) &&
-		formatters.AliasTarget(config.TargetLanguage(), info.TargetLang)
+func textArtifactMatchesConfig(env *common.Env, info formatters.DocumentInfo) bool {
+	return formatters.AliasSource(env.DefaultLanguage(), info.SourceLang) &&
+		formatters.AliasTarget(env.TargetLanguage(), info.TargetLang)
 }
 
 func textArtifactPair(info formatters.DocumentInfo) string {
@@ -479,27 +494,27 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 	return added
 }
 
-func resolveValidatedTextUnitVariant(part, id, variant string) (*core.TextUnit, error) {
+func resolveValidatedTextUnitVariant(env *common.Env, part, id, variant string) (*core.TextUnit, error) {
 	if variant != "" {
-		if u, err := filelist.ResolveFilelistTextUnitFrom(part, id, filelist.PartSources(parts.Get(part)), variant); err == nil {
+		if u, err := filelist.ResolveFilelistTextUnitFrom(env, part, id, filelist.PartSources(env, parts.Get(part)), variant); err == nil {
 			return u, nil
 		}
-	} else if u, err := filelist.ResolveFilelistTextUnitStrict(part, id); err == nil {
+	} else if u, err := filelist.ResolveFilelistTextUnitStrict(env, part, id); err == nil {
 		return u, nil
 	}
-	roots := config.DataReadRoots(part)
+	roots := env.DataReadRoots(part)
 	if len(roots) == 0 {
 		return nil, fmt.Errorf("raiz de dados vazia para %s", part)
 	}
-	return ResolveUnitRoots(roots, parts.Get(part), id)
+	return ResolveUnitRoots(env, roots, parts.Get(part), id)
 }
 
 // ReadUnitPrimaryContent é o ReadUnitContent sem as REFERÊNCIAS: o import só
 // precisa do pristine e do texto atual do slot default. Evita decodificar
 // todos os idiomas (e não usa o cache da coleção de data/, que é de outra
 // fonte). O overlay de mods/ acompanha o editor.
-func ReadUnitPrimaryContent(part string, unit *core.TextUnit) (*core.UnitContent, error) {
-	return loadTextContent(part, unit, true)
+func ReadUnitPrimaryContent(env *common.Env, part string, unit *core.TextUnit) (*core.UnitContent, error) {
+	return loadTextContent(env, part, unit, true)
 }
 
 // buildTextImportPlan monta o plano sem aplicar. single=true é o fluxo de UM
@@ -508,16 +523,17 @@ func ReadUnitPrimaryContent(part string, unit *core.TextUnit) (*core.UnitContent
 // skip contém caminhos (relativos, minúsculos) de unidades que o bulk deixou
 // de fora pela precedência binário > texto. nil = importa todas.
 // source decide o baseline: data/partN (bulk) ou o filelist (nó do editor).
-func buildTextImportPlan(part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts common.TextImportOptions) (*textImportPlan, error) {
+func buildTextImportPlan(env *common.Env, part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts common.TextImportOptions) (*textImportPlan, error) {
 	p := parts.Get(part)
 	variant := strings.ToLower(strings.TrimSpace(opts.Variant))
 	if variant != "" && p.SiglaLanguage(variant) == "" {
 		return nil, fmt.Errorf("variante de áudio inválida para %s: %q", part, opts.Variant)
 	}
 	acc := &textImportAccumulator{
+		env:          env,
 		units:        map[string]*textImportUnit{},
 		files:        map[string]bool{},
-		platform:     ActiveImportPlatform(),
+		platform:     ActiveImportPlatform(env),
 		platformRows: map[string]*platformCoverage{},
 	}
 	batchSources := append([]string(nil), opts.Sources...)
@@ -530,16 +546,16 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		Variant:    variant,
 		Kinds:      []string{},
 		Files:      []string{},
-		SourceLang: config.DefaultLanguage(),
-		TargetLang: config.TargetLanguage(),
+		SourceLang: env.DefaultLanguage(),
+		TargetLang: env.TargetLanguage(),
 		Errors:     []string{},
 		Warnings:   []string{},
 	}
 	summary := dto.ImportSummary{
 		Path:        "",
 		Version:     part,
-		SourceLang:  config.DefaultLanguage(),
-		TargetLang:  config.TargetLanguage(),
+		SourceLang:  env.DefaultLanguage(),
+		TargetLang:  env.TargetLanguage(),
 		Languages:   []string{},
 		SavesBinary: opts.WriteMods,
 		Entries:     []dto.ImportEntryInfo{},
@@ -569,7 +585,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		if !filepath.IsAbs(file) {
 			path = filepath.Join(root, file)
 		}
-		c, ext, info, err := parseTextArtifact(path)
+		c, ext, info, err := parseTextArtifact(env, path)
 		if err != nil {
 			if single {
 				return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
@@ -584,12 +600,12 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		if info.FormatVersion > maxFormatVersion {
 			maxFormatVersion = info.FormatVersion
 		}
-		if !textArtifactMatchesConfig(info) {
+		if !textArtifactMatchesConfig(env, info) {
 			pair := textArtifactPair(info)
 			if single {
 				acc.warnings = append(acc.warnings, fmt.Sprintf(
 					"artefato declara %s, configuração %s→%s; confirme antes de aplicar",
-					pair, strings.ToUpper(config.DefaultLanguage()), strings.ToUpper(config.TargetLanguage())))
+					pair, strings.ToUpper(env.DefaultLanguage()), strings.ToUpper(env.TargetLanguage())))
 			} else {
 				ignoredPairs[pair]++
 			}
@@ -615,7 +631,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			batch.Errors = append(batch.Errors, fmt.Sprintf("%s: %v", file, serr))
 			continue
 		}
-		if !single && !textArtifactMatchesConfig(info) {
+		if !single && !textArtifactMatchesConfig(env, info) {
 			continue
 		}
 		for _, entry := range c {
@@ -692,7 +708,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 	for _, unitID := range unitIDs {
 		u := acc.units[unitID]
 		kindCounts[u.Kind]++
-		unit, err := resolveTextUnitSource(part, unitID, source, variant)
+		unit, err := resolveTextUnitSource(env, part, unitID, source, variant)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Errors = append(plan.batch.Errors, msg)
@@ -704,7 +720,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 			})
 			continue
 		}
-		if c := filelist.ConflictForUnitVariant(part, unit, variant); c.Changed {
+		if c := filelist.ConflictForUnitVariant(env, part, unit, variant); c.Changed {
 			if plan.summary.Conflict == nil {
 				plan.summary.Conflict = &dto.FilelistConflict{}
 			}
@@ -717,7 +733,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		if skip != nil && skip[bulkKey(unit.Primary)] {
 			continue
 		}
-		content, err := loadTextContentVariant(part, unit, textOverlayMods(source, unit), variant)
+		content, err := loadTextContentVariant(env, part, unit, textOverlayMods(source, unit), variant)
 		if err != nil {
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Warnings = append(plan.batch.Warnings, msg)
@@ -744,7 +760,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 		identicalCur := 0
 		identicalOrig := 0
 		skipped := make([]dto.ImportRowIssue, 0)
-		lintOpts := FF13LintOptions(part, u.Kind, unit)
+		lintOpts := FF13LintOptions(env, part, u.Kind, unit)
 		for _, name := range names {
 			row := u.Rows[name]
 			// common: a identidade (tudo menos platform) tem de existir no
@@ -817,7 +833,7 @@ func buildTextImportPlan(part, root string, files []string, wants map[string]boo
 				Target: row.target,
 			}
 			lintRow.SetArtifactLine(row.line)
-			if issues := LintTextRowFF13(part, unit, unitID, row.file, lintRow, lintOpts); len(issues) > 0 {
+			if issues := LintTextRowFF13(env, part, unit, unitID, row.file, lintRow, lintOpts); len(issues) > 0 {
 				if rowLintBlocks(issues) {
 					if row.gtk != nil {
 						acc.coverageFor(row.artifact).skipped[row.platform]++
@@ -1087,6 +1103,7 @@ func mergeImportSummary(dst *dto.ImportSummary, src dto.ImportSummary) {
 
 // applyTextImportPlan reconstrói e entrega as unidades planejadas.
 func (s *TextService) applyTextImportPlan(part string, plan *textImportPlan, opts common.TextImportOptions) error {
+	env := s.env()
 	if len(plan.units) == 0 {
 		return nil
 	}
@@ -1095,11 +1112,11 @@ func (s *TextService) applyTextImportPlan(part string, plan *textImportPlan, opt
 	// leitura de legado e nunca vira destino.
 	var modsDir string
 	if opts.WriteMods {
-		target, terr := core.RequireSourceVariant(part, opts.Variant)
+		target, terr := core.RequireSourceVariant(env, part, opts.Variant)
 		if terr != nil {
 			return terr
 		}
-		dir, derr := core.PartRootVariant("mods", part, target)
+		dir, derr := core.PartRootVariant(env, "mods", part, target)
 		if derr != nil {
 			return derr
 		}
@@ -1177,7 +1194,7 @@ func (s *TextService) applyTextImportPlan(part string, plan *textImportPlan, opt
 		}
 		wroteMods := false
 		if opts.WriteMods {
-			if werr := images.WriteModsFileVariant(part, opts.Variant, up.unit.Primary, blob); werr != nil {
+			if werr := images.WriteModsFileVariant(env, part, opts.Variant, up.unit.Primary, blob); werr != nil {
 				msg := up.unitID + ": " + werr.Error()
 				modsWriteErrors = append(modsWriteErrors, msg)
 				if opts.InsertFilelist {
@@ -1266,7 +1283,7 @@ func (s *TextService) applyTextImportPlan(part string, plan *textImportPlan, opt
 	}
 
 	if opts.WriteMods {
-		invalidateCollection(part)
+		invalidateCollection(env, part)
 	}
 	written := modsWritten
 	destination := modsDir

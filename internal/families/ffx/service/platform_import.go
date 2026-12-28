@@ -29,10 +29,9 @@ import (
 const PlatformCommon = "common"
 
 // importActivePlatform devolve a plataforma ativa do import no vocabulário do
-// gtk1. Variável para os testes simularem uma plataforma ausente do FFX
-// (ex.: x360) sem mexer no estado global do app.
-var importActivePlatform = func() string {
-	return normalizeArtifactPlatform(common.CurrentPlatform().String())
+// gtk1 (vem do contexto/snapshot da operação).
+func importActivePlatform(env *common.Env) string {
+	return normalizeArtifactPlatform(env.Platform().String())
 }
 
 // normalizeArtifactPlatform unifica o vocabulário de plataforma do gtk1:
@@ -147,10 +146,10 @@ func identityOf(key textkey.Key) gtk1Identity {
 }
 
 // pristineGTK1Index indexa o pristine ativo pela identidade gtk1 → xxh64.
-func pristineGTK1Index(orig *dto.FileEntry, version common.GameVersion) map[gtk1Identity]string {
+func pristineGTK1Index(env *common.Env, orig *dto.FileEntry, version common.GameVersion) map[gtk1Identity]string {
 	idx := make(map[gtk1Identity]string, len(orig.Rows))
 	for _, r := range orig.Rows {
-		k, err := common.TextRowKeyOf(version, *orig, r, common.DefaultLocalization)
+		k, err := env.TextRowKeyOf(version, *orig, r, common.DefaultLocalization)
 		if err != nil {
 			continue
 		}
@@ -162,7 +161,7 @@ func pristineGTK1Index(orig *dto.FileEntry, version common.GameVersion) map[gtk1
 // filterImportRowsByPlatform aplica a regra de plataforma às rows de UMA
 // entrada: devolve a entrada só com as rows da ativa e as common aplicáveis,
 // acumula a cobertura e reporta common conflitante/ausente em issues.
-func filterImportRowsByPlatform(imp dto.FileEntry, orig *dto.FileEntry, version common.GameVersion, cov *platformCoverage) (dto.FileEntry, []dto.ImportRowIssue) {
+func filterImportRowsByPlatform(env *common.Env, imp dto.FileEntry, orig *dto.FileEntry, version common.GameVersion, cov *platformCoverage) (dto.FileEntry, []dto.ImportRowIssue) {
 	rows := make([]dto.TextRow, 0, len(imp.Rows))
 	var issues []dto.ImportRowIssue
 	var pristine map[gtk1Identity]string
@@ -193,7 +192,7 @@ func filterImportRowsByPlatform(imp dto.FileEntry, orig *dto.FileEntry, version 
 			if !pristineBuilt {
 				pristine = nil
 				if orig != nil {
-					pristine = pristineGTK1Index(orig, version)
+					pristine = pristineGTK1Index(env, orig, version)
 				}
 				pristineBuilt = true
 			}

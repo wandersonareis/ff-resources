@@ -24,6 +24,7 @@ type MacroDictionaryTextSegment struct {
 // mapBytes parses it, ToBytes rebuilds it from zero. Nil segments are empty
 // placeholders that rebuild as zero entries, preserving index alignment.
 type MacroDictionaryTextFile struct {
+	Env      *common.Env
 	Bytes    []byte
 	Segments []*MacroDictionaryTextSegment
 	Charset  string
@@ -36,12 +37,13 @@ type MacroDictionaryTextFile struct {
 
 // NewMacroDictionaryTextFile creates a text file from raw file bytes, parsing the
 // segment offset table via mapBytes.
-func NewMacroDictionaryTextFile(data []byte, charset string, version common.GameVersion) (*MacroDictionaryTextFile, error) {
+func NewMacroDictionaryTextFile(env *common.Env, data []byte, charset string, version common.GameVersion) (*MacroDictionaryTextFile, error) {
 	if len(data) < 2 {
 		return nil, fmt.Errorf("insufficient data to create MacroDictionaryTextFile: have %d bytes, need at least 2", len(data))
 	}
 
 	f := &MacroDictionaryTextFile{
+		Env:     env,
 		Bytes:   data,
 		Charset: charset,
 		Version: version,
@@ -106,6 +108,7 @@ func (f *MacroDictionaryTextFile) ToMacroStrings() []*MacroString {
 			continue
 		}
 		result[i] = &MacroString{
+			env:              f.Env,
 			Charset:          f.Charset,
 			Version:          f.Version,
 			RegularOffset:    int(seg.NameOffset),

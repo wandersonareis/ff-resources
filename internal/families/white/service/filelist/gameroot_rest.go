@@ -28,14 +28,16 @@ type GameRootValidation struct {
 // ValidateGameRoot valida a instalação configurada da part. Nunca retorna
 // erro de binding: caminho ausente/inválido vira um resultado com OK=false e
 // a lista de problemas (o frontend pinta o campo de vermelho e notifica).
-func (FilelistService) ValidateGameRoot(part string) GameRootValidation {
+func (s FilelistService) ValidateGameRoot(part string) GameRootValidation {
+	env := s.env()
 	p := parts.Get(part)
-	return (FilelistService{}).ValidateGameRootAt(p.ID(), strings.TrimSpace(config.GameRoot(p.ID())))
+	return s.ValidateGameRootAt(p.ID(), strings.TrimSpace(env.GameRoot(p.ID())))
 }
 
 // ValidateGameRootAt valida uma raiz EXPLÍCITA (sem ler a config). É a régua
 // usada pelo serviço de detecção para aprovar candidatos antes de gravá-los.
-func (FilelistService) ValidateGameRootAt(part, root string) GameRootValidation {
+func (s FilelistService) ValidateGameRootAt(part, root string) GameRootValidation {
+	env := s.env()
 	p := parts.Get(part)
 	root = strings.TrimSpace(root)
 	res := GameRootValidation{
@@ -67,7 +69,7 @@ func (FilelistService) ValidateGameRootAt(part, root string) GameRootValidation 
 	// A raiz escolhida pode ser de OUTRA plataforma: os nomes dos pares de
 	// texto mudam e o resto do app continuaria lendo a plataforma ativa.
 	// Detectar aqui evita uma cascata de "arquivo não encontrado".
-	platform := config.Platform()
+	platform := env.Platform()
 	res.Platform = platform.String()
 	if detected := common.DetectPlatform(root); detected != platform {
 		fail("a pasta parece ser da plataforma %s, mas a plataforma ativa é %s; troque a plataforma em Configurações",

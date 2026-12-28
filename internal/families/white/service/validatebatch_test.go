@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/families/white/service/text"
 	"ffresources/internal/shared/dto"
@@ -35,7 +36,7 @@ func setupBulkRoot(t *testing.T) string {
 
 func writeTextArtifact(t *testing.T, path string, c dto.Collection) {
 	t.Helper()
-	writeTextArtifactWithOptions(t, path, c, text.TextArtifactOptions())
+	writeTextArtifactWithOptions(t, path, c, text.TextArtifactOptions(config.LoadEnv()))
 }
 
 func textUnitCollection(unitID, part string, rows ...dto.TextRow) dto.Collection {
@@ -54,7 +55,7 @@ func writeDataZtr(t *testing.T, root, unitID string, keys, texts []string) {
 
 func writeValidationArtifact(t *testing.T, unitID string, rows ...dto.TextRow) string {
 	t.Helper()
-	path := filepath.Join(TranslatedTextRoot("part1"), "art.json")
+	path := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "art.json")
 	writeTextArtifact(t, path, textUnitCollection(unitID, "part1", rows...))
 	return path
 }

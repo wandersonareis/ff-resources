@@ -1,7 +1,7 @@
 package filelist
 
 import (
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
@@ -12,8 +12,8 @@ import (
 // GameFolderValid is the cheap check used to decide whether the filelist is a
 // candidate source. The UI uses ValidateGameRoot/useInsertAvailability for the
 // full validation (and to disable Insert).
-func GameFolderValid(part string) bool {
-	return strings.TrimSpace(config.GameRoot(config.NormalizePart(part))) != ""
+func GameFolderValid(env *common.Env, part string) bool {
+	return strings.TrimSpace(env.GameRoot(common.NormalizePartID(part))) != ""
 }
 
 func InsertAvailable(part string) bool {
@@ -24,13 +24,13 @@ func InsertAvailable(part string) bool {
 // readFilelistBytes extracts a path from the filelist/white bin in memory.
 // ImageFileIndexFor covers every indexed entry (including .ztr/.bin text
 // containers and image payloads), so this is the single strict lookup.
-func readFilelistBytes(part, rel string) ([]byte, error) {
-	part = config.NormalizePart(part)
+func readFilelistBytes(env *common.Env, part, rel string) ([]byte, error) {
+	part = common.NormalizePartID(part)
 	key := core.NormalizeImageRel(rel)
 	if key == "" {
 		return nil, fmt.Errorf("filelist: caminho vazio")
 	}
-	f, ok := ImageFileIndexFor(parts.Get(part))[key]
+	f, ok := ImageFileIndexFor(env, parts.Get(part))[key]
 	if !ok || !f.Exists() {
 		return nil, fmt.Errorf("filelist: %s não encontrado", rel)
 	}
@@ -40,19 +40,19 @@ func readFilelistBytes(part, rel string) ([]byte, error) {
 // ResolveBaseline chooses the target bytes for a rel path. A visão de baseline
 // já decide, POR CAMINHO, entre backup pristine e filelist atual; data/ é o
 // fallback quando o caminho não está no filelist.
-func ResolveBaseline(part, rel string, _ core.BaselineMode, variant ...string) (string, []byte, error) {
-	part = config.NormalizePart(part)
+func ResolveBaseline(env *common.Env, part, rel string, _ core.BaselineMode, variant ...string) (string, []byte, error) {
+	part = common.NormalizePartID(part)
 	v := ""
 	if len(variant) > 0 {
 		v = strings.ToLower(strings.TrimSpace(variant[0]))
 	}
 	var flErr error
-	if raw, err := ReadBaselineFilelistBytesVariant(part, rel, v); err == nil {
+	if raw, err := ReadBaselineFilelistBytesVariant(env, part, rel, v); err == nil {
 		return dto.ValidationSourceFilelist, raw, nil
 	} else {
 		flErr = err
 	}
-	raw, dataErr := core.ReadDataOnlyFile(part, rel)
+	raw, dataErr := core.ReadDataOnlyFile(env, part, rel)
 	if dataErr == nil {
 		return dto.ValidationSourceData, raw, nil
 	}
@@ -62,20 +62,20 @@ func ResolveBaseline(part, rel string, _ core.BaselineMode, variant ...string) (
 
 // ResolveFilelistTextUnitStrict resolves a unit from the filelist/white bin
 // only. Unlike resolveValidatedTextUnit it never falls back to data/.
-func ResolveFilelistTextUnitStrict(part, id string) (*core.TextUnit, error) {
-	return ResolveFilelistTextUnitFrom(part, id, PartSources(parts.Get(part)))
+func ResolveFilelistTextUnitStrict(env *common.Env, part, id string) (*core.TextUnit, error) {
+	return ResolveFilelistTextUnitFrom(env, part, id, PartSources(env, parts.Get(part)))
 }
 
-func ResolveFilelistTextUnitBaselineVariant(part, id, variant string) (*core.TextUnit, error) {
-	return ResolveFilelistTextUnitFrom(part, id, BaselineSourcesVariant(part, variant), variant)
+func ResolveFilelistTextUnitBaselineVariant(env *common.Env, part, id, variant string) (*core.TextUnit, error) {
+	return ResolveFilelistTextUnitFrom(env, part, id, BaselineSourcesVariant(env, part, variant), variant)
 }
 
-func ResolveFilelistTextUnitFrom(part, id string, sources *core.SourceIndex, variant ...string) (*core.TextUnit, error) {
+func ResolveFilelistTextUnitFrom(env *common.Env, part, id string, sources *core.SourceIndex, variant ...string) (*core.TextUnit, error) {
 	v := ""
 	if len(variant) > 0 {
 		v = variant[0]
 	}
-	return ResolveFilelistTextUnitFromSource(part, id, sources, v, config.DefaultLanguage())
+	return ResolveFilelistTextUnitFromSource(part, id, sources, v, env.DefaultLanguage())
 }
 
 // ResolveFilelistTextUnitFromSource é ResolveFilelistTextUnitFrom com o

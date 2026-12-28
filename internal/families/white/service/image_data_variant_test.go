@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -19,6 +20,7 @@ func TestDataImageRefSeesModsVariant(t *testing.T) {
 	data := servicetest.PlatformDataRoot(t)
 	t.Setenv("FF_RESOURCES_MODS", mods)
 	t.Setenv("FF_RESOURCES_DATA", data)
+	env := config.LoadEnv()
 
 	const rel = "gui/resident/x.dds"
 	servicetest.WriteFile(t, filepath.Join(data, "part1", filepath.FromSlash(rel)), []byte("data"))
@@ -36,7 +38,7 @@ func TestDataImageRefSeesModsVariant(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f, err := filelist.ResolveImageFile("part1", core.ImageRef{Source: "data", Path: rel, Variant: tc.variant})
+			f, err := filelist.ResolveImageFile(env, "part1", core.ImageRef{Source: "data", Path: rel, Variant: tc.variant})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -59,11 +61,12 @@ func TestDataImageRefFallsBackToPristine(t *testing.T) {
 	data := servicetest.PlatformDataRoot(t)
 	t.Setenv("FF_RESOURCES_MODS", mods)
 	t.Setenv("FF_RESOURCES_DATA", data)
+	env := config.LoadEnv()
 
 	const rel = "gui/resident/y.dds"
 	servicetest.WriteFile(t, filepath.Join(data, "part1", filepath.FromSlash(rel)), []byte("data"))
 
-	f, err := filelist.ResolveImageFile("part1", core.ImageRef{Source: "data", Path: rel})
+	f, err := filelist.ResolveImageFile(env, "part1", core.ImageRef{Source: "data", Path: rel})
 	if err != nil {
 		t.Fatal(err)
 	}

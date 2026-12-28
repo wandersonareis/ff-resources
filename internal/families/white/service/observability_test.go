@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/families/white/service/text"
 	"ffresources/internal/shared/dto"
@@ -57,7 +58,8 @@ func TestSensitiveLintDetailsDoNotReachPersistedLog(t *testing.T) {
 	t.Cleanup(func() { logging.ResetForTest(tempdir.TempDir(t)) })
 	row := dto.TextRow{Index: 7, Key: "chave-secreta", Target: "{CLR:RED}SEGREDO"}
 	row.SetArtifactLine(42)
-	text.LintTextRowFF13("part1", nil, "unit-secret", `C:\segredo\arquivo.json`, row, text.FF13LintOptions("part1", "event", nil))
+	env := config.LoadEnv()
+	text.LintTextRowFF13(env, "part1", nil, "unit-secret", `C:\segredo\arquivo.json`, row, text.FF13LintOptions(env, "part1", "event", nil))
 	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
 	if err != nil || len(files) == 0 {
 		t.Fatalf("arquivo de log ausente: %v", err)

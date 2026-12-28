@@ -24,12 +24,12 @@ import (
 
 // psarcTreeRoot devolve a raiz sintética do PSARC ativo (PS3/PS4). ok=false
 // quando a plataforma é Steam ou não há overlay aberto.
-func psarcTreeRoot() (common.VbfRoot, bool) {
-	platform := common.CurrentPlatform()
+func psarcTreeRoot(env *common.Env) (common.VbfRoot, bool) {
+	platform := env.Platform()
 	if platform != common.PlatformPS3 && platform != common.PlatformPS4 {
 		return common.VbfRoot{}, false
 	}
-	info := common.CurrentPsarcInfo()
+	info := env.PsarcInfo()
 	if !info.Active {
 		return common.VbfRoot{}, false
 	}
@@ -57,8 +57,8 @@ func psarcJoin(dir, name string) string {
 
 // listPsarcDir devolve os filhos imediatos de um diretório do PSARC, com
 // kind/id/versão quando o app sabe servir o arquivo (mesma regra do .vbf).
-func listPsarcDir(dir string) ([]common.VbfNode, error) {
-	a := common.ActivePsarc()
+func listPsarcDir(env *common.Env, dir string) ([]common.VbfNode, error) {
+	a := env.ActivePsarc()
 	if a == nil {
 		return nil, fmt.Errorf("PSARC não está aberto")
 	}
@@ -111,7 +111,7 @@ func (s *MetadataService) listPsarcMacroChunks(vbfPath, macroPath string) ([]com
 
 // ListPsarcRoots devolve a raiz sintética do conjunto PSARC ativo (PS3/PS4).
 func (s *MetadataService) ListPsarcRoots() ([]common.VbfRoot, error) {
-	if root, ok := psarcTreeRoot(); ok {
+	if root, ok := psarcTreeRoot(s.env()); ok {
 		return []common.VbfRoot{root}, nil
 	}
 	return []common.VbfRoot{}, nil
@@ -119,7 +119,7 @@ func (s *MetadataService) ListPsarcRoots() ([]common.VbfRoot, error) {
 
 // ListPsarcDir lista os filhos imediatos de um diretório interno do PSARC.
 func (s *MetadataService) ListPsarcDir(dir string) ([]common.VbfNode, error) {
-	return listPsarcDir(dir)
+	return listPsarcDir(s.env(), dir)
 }
 
 func (s *MetadataService) ListPsarcMacroChunks(vbfPath, macroPath string) ([]common.VbfNode, error) {
@@ -189,7 +189,7 @@ func (s *MetadataService) PreviewPsarcExtraction(
 	paths []string,
 	destRoot string,
 ) (common.VbfExtractPreview, error) {
-	return previewPsarcExtraction(paths, destRoot)
+	return previewPsarcExtraction(s.env(), paths, destRoot)
 }
 
 func (s *MetadataService) ExtractPsarcSelection(paths []string, destRoot string) (dto.BatchResult, error) {

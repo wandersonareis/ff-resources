@@ -39,4 +39,3 @@ func (ef *EventFile) String() string {
 func (ef *EventFile) GetID() string {
 	return ef.ID
 }
-

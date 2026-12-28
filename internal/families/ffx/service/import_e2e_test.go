@@ -25,11 +25,11 @@ import (
 //
 // O artefato carrega o hash do texto vigente no export (o tradutor mexe só
 // no valor), então a store intacta casa tudo; editada, casa o que sobrou.
-func importE2EPrepare(t *testing.T, raw []byte, name string) dto.ImportSummary {
+func importE2EPrepare(t *testing.T, env *common.Env, raw []byte, name string) dto.ImportSummary {
 	t.Helper()
-	clearEventsForTest(t)
+	clearEventsForTest(t, env)
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 		"Terceira frase do evento",
@@ -39,7 +39,7 @@ func importE2EPrepare(t *testing.T, raw []byte, name string) dto.ImportSummary {
 	if err := os.WriteFile(impPath, raw, 0o644); err != nil {
 		t.Fatalf("write artifact: %v", err)
 	}
-	summary, err := NewMetadataService(nil).PreviewImport(impPath, common.GameVersionFFX2)
+	summary, err := NewMetadataServiceForEnv(env, nil).PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
@@ -47,22 +47,22 @@ func importE2EPrepare(t *testing.T, raw []byte, name string) dto.ImportSummary {
 }
 
 // clearEventsForTest zera o store de events da versão (com cleanup).
-func clearEventsForTest(t *testing.T) {
+func clearEventsForTest(t *testing.T, env *common.Env) {
 	t.Helper()
-	event.ClearEvents(common.GameVersionFFX2)
-	t.Cleanup(func() { event.ClearEvents(common.GameVersionFFX2) })
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	event.ClearEvents(env, common.GameVersionFFX2)
+	t.Cleanup(func() { event.ClearEvents(env, common.GameVersionFFX2) })
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
 }
 
 // collectionRaw devolve a store raw de events (mods-first) para montar o
 // artefato com hash/texto consistentes antes da edição.
-func collectionRawForTest(t *testing.T) dto.Collection {
+func collectionRawForTest(t *testing.T, env *common.Env) dto.Collection {
 	t.Helper()
-	raw, err := NewMetadataService(nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
+	raw, err := NewMetadataServiceForEnv(env, nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
 	if err != nil {
 		t.Fatalf("collection: %v", err)
 	}
@@ -72,14 +72,14 @@ func collectionRawForTest(t *testing.T) dto.Collection {
 // TestImportE2ESwappedOrder: artefato com as rows em ordem trocada importa
 // nas células certas (hash é a chave) e o resumo não tem erro nenhum.
 func TestImportE2ESwappedOrder(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 		"Terceira frase do evento",
 	})
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	art := catArtifact(raw)
 	entry := art["zev001"]
 	if len(entry.Rows) != 3 {
@@ -97,7 +97,7 @@ func TestImportE2ESwappedOrder(t *testing.T) {
 
 	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
-	summary := importE2EPrepare(t, out, "swapped.json")
+	summary := importE2EPrepare(t, env, out, "swapped.json")
 	if summary.FormatVersion != 4 {
 		t.Fatalf("format_version=%d, queria 4 (artefato v4/gtk1)", summary.FormatVersion)
 	}
@@ -115,14 +115,14 @@ func TestImportE2ESwappedOrder(t *testing.T) {
 // TestImportE2EBlocksInvalidTag garante que a row com tag inválida fica fora
 // do import (as demais entram) e o resumo carrega o motivo.
 func TestImportE2EBlocksInvalidTag(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 		"Terceira frase do evento",
 	})
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	art := catArtifact(raw)
 	entry := art["zev001"]
 	entry.Rows[0].Target = "{CLR:RED}Sem reset"
@@ -134,7 +134,7 @@ func TestImportE2EBlocksInvalidTag(t *testing.T) {
 		t.Fatalf("write artifact: %v", err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	summary, err := svc.PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
@@ -157,14 +157,14 @@ func TestImportE2EBlocksInvalidTag(t *testing.T) {
 
 // TestImportE2EPartial: artefato com menos textos que o total (1 de 3).
 func TestImportE2EPartial(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 		"Terceira frase do evento",
 	})
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	entry := raw["zev001"]
 
 	// Só a row 2 vai no arquivo, traduzida; hash = texto do export.
@@ -172,7 +172,7 @@ func TestImportE2EPartial(t *testing.T) {
 
 	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
-	summary := importE2EPrepare(t, out, "partial.json")
+	summary := importE2EPrepare(t, env, out, "partial.json")
 	if len(summary.Errors) != 0 {
 		t.Fatalf("erros no resumo: %v", summary.Errors)
 	}
@@ -187,13 +187,13 @@ func TestImportE2EPartial(t *testing.T) {
 // TestImportE2EMissingRowSkipsWithoutError: coordenada que não existe mais
 // no binário (artefato velho) sai como Skipped — log, não erro do resumo.
 func TestImportE2EMissingRowSkipsWithoutError(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	art := catArtifact(raw)
 	entry := art["zev001"]
 
@@ -203,7 +203,7 @@ func TestImportE2EMissingRowSkipsWithoutError(t *testing.T) {
 	}
 	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
-	summary := importE2EPrepare(t, out, "missing.json")
+	summary := importE2EPrepare(t, env, out, "missing.json")
 	if len(summary.Errors) != 0 {
 		t.Fatalf("row sem coordenada não pode ser erro do resumo: %v", summary.Errors)
 	}
@@ -222,9 +222,9 @@ func TestImportE2EMissingRowSkipsWithoutError(t *testing.T) {
 // nesta versão" — vem como AVISO (a entrada será ignorada) e nunca bloqueia
 // o arquivo.
 func TestImportE2EUnknownEntry(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase qualquer aqui"})
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase qualquer aqui"})
 
 	impPath := filepath.Join(tempdir.TempDir(t), "unknown.json")
 	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{
@@ -237,7 +237,7 @@ func TestImportE2EUnknownEntry(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	summary, err := NewMetadataService(nil).PreviewImport(impPath, common.GameVersionFFX2)
+	summary, err := NewMetadataServiceForEnv(env, nil).PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
@@ -256,11 +256,11 @@ func TestImportE2EUnknownEntry(t *testing.T) {
 // uma inexistente — a problemática é avisada/ignorada e a boa importa (o
 // "events all com 301, 1 corrompido" importa os 300 bons).
 func TestImportE2EUnknownEntryDoesNotBlockBatch(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase boa do evento"})
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase boa do evento"})
 
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	good := catArtifact(raw)["zev001"]
 	good.Rows[0].Target = "Frase traduzida"
 
@@ -276,7 +276,7 @@ func TestImportE2EUnknownEntryDoesNotBlockBatch(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	summary, err := svc.PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
@@ -305,12 +305,12 @@ func TestImportE2EUnknownEntryDoesNotBlockBatch(t *testing.T) {
 // uint16 é avisada e EXCLUÍDA — a outra entrada do mesmo arquivo importa.
 // Granularidade é o arquivo: o estouro de uma row derruba a entrada inteira.
 func TestImportE2EOverLimitEntrySkipped(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase boa do evento"})
-	seedEventsSynthetic(common.GameVersionFFX2, "zevbig", []string{"Frase curta"})
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase boa do evento"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zevbig", []string{"Frase curta"})
 
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	good := catArtifact(raw)["zev001"]
 	good.Rows[0].Target = "Frase traduzida"
 	big := catArtifact(raw)["zevbig"]
@@ -322,7 +322,7 @@ func TestImportE2EOverLimitEntrySkipped(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	summary, err := svc.PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
@@ -362,7 +362,7 @@ func contains(s, sub string) bool {
 // estouro de capacidade, row pulada) não dependem da identidade gtk1 da v4.
 func marshalLegacyV3(t *testing.T, c dto.Collection) []byte {
 	t.Helper()
-	opts := common.ArtifactOptions(nil)
+	opts := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, true).ArtifactOptions(nil)
 	opts.WriteVersion = formatters.Version3
 	out, err := jsonfmt.JSONFormatter{}.MarshalOptions(c, opts)
 	if err != nil {
@@ -376,7 +376,7 @@ func marshalLegacyV3(t *testing.T, c dto.Collection) []byte {
 // desconhecida e o import multi recusaria).
 func marshalV4FFX(t *testing.T, version common.GameVersion, c dto.Collection) []byte {
 	t.Helper()
-	out, err := jsonfmt.JSONFormatter{}.MarshalOptions(c, common.TextArtifactOptions(version, nil))
+	out, err := jsonfmt.JSONFormatter{}.MarshalOptions(c, newSvcTestEnv("", common.PlatformSteam, version, true).TextArtifactOptions(version, nil))
 	if err != nil {
 		t.Fatalf("marshal v4: %v", err)
 	}
@@ -386,7 +386,7 @@ func marshalV4FFX(t *testing.T, version common.GameVersion, c dto.Collection) []
 // marshalStringsV4FFX é o marshalV4FFX do formato .strings.
 func marshalStringsV4FFX(t *testing.T, version common.GameVersion, c dto.Collection) []byte {
 	t.Helper()
-	out, err := strfmt.StringsFormatter{}.MarshalOptions(c, common.TextArtifactOptions(version, nil))
+	out, err := strfmt.StringsFormatter{}.MarshalOptions(c, newSvcTestEnv("", common.PlatformSteam, version, true).TextArtifactOptions(version, nil))
 	if err != nil {
 		t.Fatalf("marshal strings v4: %v", err)
 	}
@@ -405,19 +405,19 @@ func indexOf(s, sub string) int {
 // TestImportE2EStringsFormatRoundtrip: o mesmo fluxo parcial pelo formato
 // .strings (dedup de valor + hash na chave da linha).
 func TestImportE2EStringsFormatRoundtrip(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	entry := raw["zev001"]
 	entry.Rows = []dto.TextRow{hEditRow(1, "", "Segunda frase do evento", "Segunda traduzida")}
 
 	out := marshalStringsV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
 
-	summary := importE2EPrepare(t, out, "partial.strings")
+	summary := importE2EPrepare(t, env, out, "partial.strings")
 	if len(summary.Errors) != 0 {
 		t.Fatalf("erros no resumo: %v", summary.Errors)
 	}
@@ -431,13 +431,13 @@ func TestImportE2EStringsFormatRoundtrip(t *testing.T) {
 // contador por entrada (SkippedRows) — o botão de detalhes do modal pulsa
 // a partir disso. Não vira erro nem warning: a importação segue.
 func TestImportE2ESkippedRowsInSummary(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
-	raw := collectionRawForTest(t)
+	raw := collectionRawForTest(t, env)
 	art := catArtifact(raw)
 	entry := art["zev001"]
 	entry.Rows = []dto.TextRow{
@@ -450,7 +450,7 @@ func TestImportE2ESkippedRowsInSummary(t *testing.T) {
 	if err := os.WriteFile(impPath, out, 0o644); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	summary, err := NewMetadataService(nil).PreviewImport(impPath, common.GameVersionFFX2)
+	summary, err := NewMetadataServiceForEnv(env, nil).PreviewImport(impPath, common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("preview: %v", err)
 	}
@@ -491,9 +491,9 @@ func TestImportE2ESkippedRowsInSummary(t *testing.T) {
 // Skipped explodiria com todas as rows e o botão de detalhes pulsa por nada;
 // com ele, o re-import fica limpo (Skipped vazio, nada a revisar).
 func TestImportE2ESkippedRowsReimportIsNoOp(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
@@ -511,7 +511,7 @@ func TestImportE2ESkippedRowsReimportIsNoOp(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	if _, err := svc.ImportFile(impPath, common.GameVersionFFX2); err != nil {
 		t.Fatalf("primeiro import: %v", err)
 	}
@@ -537,9 +537,9 @@ func TestImportE2ESkippedRowsReimportIsNoOp(t *testing.T) {
 // TestImportE2ESkippedRowsCleanImport: tudo casa — Skipped é vazio e NÃO-nil
 // (regra do DTO: slice nil vira JSON null e quebraria o frontend).
 func TestImportE2ESkippedRowsCleanImport(t *testing.T) {
-	seedEventsTempRoot(t)
-	clearEventsForTest(t)
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{
+	env := seedEventsTempRoot(t)
+	clearEventsForTest(t, env)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{
 		"Primeira frase do evento",
 		"Segunda frase do evento",
 	})
@@ -550,7 +550,7 @@ func TestImportE2ESkippedRowsCleanImport(t *testing.T) {
 		Rows:     []dto.TextRow{hEditRow(0, "", "Primeira frase do evento", "Primeira traduzida")},
 	}
 	out := marshalV4FFX(t, common.GameVersionFFX2, dto.Collection{"zev001": entry})
-	summary := importE2EPrepare(t, out, "clean.json")
+	summary := importE2EPrepare(t, env, out, "clean.json")
 	if summary.Skipped == nil {
 		t.Fatal("Skipped nil: o contrato do DTO pede slices não-nil (JSON null quebra o frontend)")
 	}

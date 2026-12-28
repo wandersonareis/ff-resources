@@ -15,6 +15,7 @@ package artifact
 // usam o par da configuração.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -88,7 +89,8 @@ func (s *ArtifactService) DupeArtifact(path string, writeVersion int, variant st
 // ProbeDedupe é a leitura prévia do menu (formato, versão, guarda de app
 // e resolução de variante).
 func (s *ArtifactService) ProbeDedupe(path string) (ArtifactProbeResult, error) {
-	c, info, opts, ext, err := readDedupe(path)
+	env := s.env()
+	c, info, opts, ext, err := readDedupe(env, path)
 	probe := ArtifactProbeResult{Format: ext}
 	if err != nil {
 		return probe, err
@@ -123,7 +125,7 @@ func (s *ArtifactService) ProbeDedupe(path string) (ArtifactProbeResult, error) 
 }
 
 // readDedupe é a leitura comum do atalho (probe e execução).
-func readDedupe(path string) (dto.Collection, formatters.DocumentInfo, formatters.Options, string, error) {
+func readDedupe(env *common.Env, path string) (dto.Collection, formatters.DocumentInfo, formatters.Options, string, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return nil, formatters.DocumentInfo{}, formatters.Options{}, "", fmt.Errorf("artefato vazio")
@@ -140,7 +142,7 @@ func readDedupe(path string) (dto.Collection, formatters.DocumentInfo, formatter
 	if !ok {
 		return nil, formatters.DocumentInfo{}, formatters.Options{}, ext, fmt.Errorf("formatter %s não registrado", ext)
 	}
-	opts := text.TextArtifactOptions()
+	opts := text.TextArtifactOptions(env)
 	// O utilitário não pertence a uma part; o par vem do documento quando ele
 	// declara, senão da configuração (v1/PO antigo).
 	opts.StrictSource = false
@@ -170,8 +172,9 @@ func dedupeFromVersion(info formatters.DocumentInfo) int {
 }
 
 func (ArtifactService) artifactOp(path, prefix string, disableDedup bool, writeVersion int, variant string) (ArtifactOpResult, error) {
+	env := ArtifactService{}.env()
 	outcome := ArtifactOpResult{Input: path}
-	c, info, opts, ext, err := readDedupe(path)
+	c, info, opts, ext, err := readDedupe(env, path)
 	if err != nil {
 		return outcome, err
 	}

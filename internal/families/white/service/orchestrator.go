@@ -5,9 +5,9 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
-	"ffresources/internal/families/white/service/core"
-	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/families/white/service/text"
 )
 
 // Orchestrator reúne as operações que cruzam domínios ou falam com o app:
@@ -16,18 +16,45 @@ import (
 //
 // Os métodos mantêm receivers por valor para que Service{} (zero value,
 // usado por menu/CLI e por seletores do app) continue funcionando.
-type Orchestrator struct{}
+type Orchestrator struct {
+	session *config.Session
+}
+
+// env devolve o snapshot ativo da sessão (ou um Env novo do config).
+func (o Orchestrator) env() *common.Env {
+	if o.session != nil {
+		return o.session.Env()
+	}
+	return config.LoadEnv()
+}
+
+// ActivePart devolve a part ativa da sessão.
+func (o Orchestrator) ActivePart() string {
+	if o.session != nil {
+		return o.session.ActivePart()
+	}
+	return o.env().Part()
+}
+
+// ReloadSession reconstrói o snapshot ativo (usado após mudanças de config
+// feitas diretamente pelo app, como SetPlatform).
+func (o Orchestrator) ReloadSession() *common.Env {
+	if o.session != nil {
+		return o.session.Reload()
+	}
+	return config.LoadEnv()
+}
 
 // SetGameRoot persiste a pasta de instalação da part e invalida o conteúdo
 // cacheado dela. O evento GameRootChanged faz a aba da part recarregar a frio
 // (o seletor de executável vive na janela de config, outra árvore React).
-func (Orchestrator) SetGameRoot(part, root string) error {
+func (o Orchestrator) SetGameRoot(part, root string) error {
 	part = config.NormalizePart(part)
 	root = strings.TrimSpace(root)
 	if err := config.SetGameRoot(part, root); err != nil {
 		return err
 	}
-	core.InvalidateCollection(part)
+	o.ReloadSession()
 	emitEvent("GameRootChanged", map[string]any{"part": part, "root": root})
 	return nil
 }
@@ -49,42 +76,35 @@ func (Orchestrator) SetGameRoot(part, root string) error {
 
 // SetActivePart registra a part ativa (a aba mandou) e re-emite o snapshot:
 // as janelas precisam do valor (o da config mostra a instalação da part).
-func (Orchestrator) SetActivePart(part string) {
-	config.SetActivePart(part)
-	emitConfigChanged()
+func (o Orchestrator) SetActivePart(part string) {
+	if o.session != nil {
+		o.session.SetActivePart(part)
+	}
+	emitEvent("AppConfigChanged", text.ConfigSnapshotForEnv(o.env()))
 }
 
 // SetDefaultLanguage persiste o idioma fonte e invalida tudo que foi
 // construído a partir dele: unidades de texto (o primário pode mudar),
 // inventário de imagens, busca e caches derivados. O frontend recebe o eco
 // AppConfigChanged e recarrega a aba.
-func (Orchestrator) SetDefaultLanguage(lang string) error {
+func (o Orchestrator) SetDefaultLanguage(lang string) error {
 	if err := config.SetDefaultLanguage(lang); err != nil {
 		return err
 	}
-	invalidateLanguageCaches()
-	emitConfigChanged()
+	o.ReloadSession()
+	emitEvent("AppConfigChanged", text.ConfigSnapshotForEnv(o.env()))
 	return nil
 }
 
 // SetTargetLanguage persiste o idioma alvo. Não há cache de dados a invalidar:
 // o alvo só muda o rótulo/linha do artefato.
-func (Orchestrator) SetTargetLanguage(lang string) error {
+func (o Orchestrator) SetTargetLanguage(lang string) error {
 	if err := config.SetTargetLanguage(lang); err != nil {
 		return err
 	}
-	emitConfigChanged()
+	o.ReloadSession()
+	emitEvent("AppConfigChanged", text.ConfigSnapshotForEnv(o.env()))
 	return nil
-}
-
-// invalidateLanguageCaches limpa os caches que dependem do idioma fonte.
-func invalidateLanguageCaches() {
-	for _, id := range []string{"part1", "part2", "part3"} {
-		part := config.NormalizePart(id)
-		core.InvalidateCollection(part)
-		filelist.InvalidateImageFileIndex(part)
-		filelist.InvalidateImageContainerIndex(part)
-	}
 }
 
 // SetEnableMods persiste a preferência e re-emite o snapshot.
@@ -93,11 +113,12 @@ func invalidateLanguageCaches() {
 // pristine E a tradução (a flag só decide qual dos dois a tabela mostra), e
 // essa escolha acontece na leitura. Invalidar custaria uma releitura de
 // disco sem mudar nada.
-func (Orchestrator) SetEnableMods(enabled bool) error {
+func (o Orchestrator) SetEnableMods(enabled bool) error {
 	if err := config.SetEnableMods(enabled); err != nil {
 		return err
 	}
-	emitConfigChanged()
+	o.ReloadSession()
+	emitEvent("AppConfigChanged", text.ConfigSnapshotForEnv(o.env()))
 	return nil
 }
 
@@ -114,17 +135,9 @@ func (Orchestrator) ResolveEnableModsChange(enabled bool, decision string) {
 	})
 }
 
-// emitConfigChanged re-emite o snapshot do config: é o "eco" que toda janela
-// aplica (o valor persistido, já normalizado).
-func emitConfigChanged() {
-	emitEvent("AppConfigChanged", Service{}.ConfigSnapshot())
-}
-
 // EmitAppConfigChanged publica o eco de configuração para as OUTRAS janelas.
-// Usado pelo app depois de trocar a plataforma (o chip do header principal
-// mora em outra árvore React que a janela de config).
-func (Orchestrator) EmitAppConfigChanged() {
-	emitEvent("AppConfigChanged", Service{}.ConfigSnapshot())
+func (o Orchestrator) EmitAppConfigChanged() {
+	emitEvent("AppConfigChanged", text.ConfigSnapshotForEnv(o.env()))
 }
 
 // emitEvent publica um evento do app (nil-safe: fora do app - teste, CLI -

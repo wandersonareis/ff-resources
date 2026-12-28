@@ -99,19 +99,20 @@ func enumerateMacroDicValues(c *macrodic.MacroDictionaryBinaryFile) []mcrValue {
 
 // snapshotMacros / restoreMacros isolam o datastore global deste teste (o
 // pacote compartilha o singleton entre os arquivos de teste).
-func snapshotMacros(version common.GameVersion) map[int]datastore.IGlobalLocalizedMacroStringObject {
+func snapshotMacros(env *common.Env, version common.GameVersion) map[int]datastore.IGlobalLocalizedMacroStringObject {
 	snap := map[int]datastore.IGlobalLocalizedMacroStringObject{}
-	datastore.GetMacros(version).ForEach(func(idx int, m datastore.IGlobalLocalizedMacroStringObject) {
+	datastore.StoreFor(env).GetMacros(version).ForEach(func(idx int, m datastore.IGlobalLocalizedMacroStringObject) {
 		snap[idx] = m
 	})
 	return snap
 }
 
-func restoreMacros(version common.GameVersion, snap map[int]datastore.IGlobalLocalizedMacroStringObject) {
-	datastore.Instance.ClearMacros(version)
+func restoreMacros(env *common.Env, version common.GameVersion, snap map[int]datastore.IGlobalLocalizedMacroStringObject) {
+	ds := datastore.StoreFor(env)
+	ds.ClearMacros(version)
 	for idx, m := range snap {
 		if m != nil {
-			datastore.Instance.SetMacro(version, idx, m)
+			ds.SetMacro(version, idx, m)
 		}
 	}
 }
@@ -166,13 +167,14 @@ func TestMCRTagRoundTripFullAddressSpace(t *testing.T) {
 	)
 
 	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
+		env := macroTestEnv(version)
 		// HasMacros=false é pré-condição do round-trip exato: esvazia os macros
 		// da versão e restaura ao final.
-		snap := snapshotMacros(version)
-		datastore.Instance.ClearMacros(version)
-		t.Cleanup(func() { restoreMacros(version, snap) })
+		snap := snapshotMacros(env, version)
+		datastore.StoreFor(env).ClearMacros(version)
+		t.Cleanup(func() { restoreMacros(env, version, snap) })
 
-		if datastore.HasMacros(version) {
+		if datastore.StoreFor(env).IsEmpty(version) {
 			t.Fatalf("%s: macros não esvaziados (HasMacros=true)", version)
 		}
 
@@ -197,7 +199,7 @@ func TestMCRTagRoundTripFullAddressSpace(t *testing.T) {
 					}
 
 					// Decode: bytes → tag. Sem dicionário, sai a tag nua e exata.
-					dec := converter.BytesToString(enc, loc, version)
+					dec := converter.BytesToString(env, enc, loc, version)
 					if dec != tag {
 						fr.add("decode % X (%s) = %q, queria %q", enc, loc, dec, tag)
 					}
@@ -227,6 +229,7 @@ func TestMCRTagDictionaryValuesRoundTrip(t *testing.T) {
 
 	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
 		vpath := common.VersionPathName(version) // "ffx" / "ffx2"
+		env := macroTestEnv(version)
 
 		// Charsets embutidos (sem I/O) para o payload do decode resolver texto
 		// de verdade; isola o estado global do pacote.
@@ -236,8 +239,8 @@ func TestMCRTagDictionaryValuesRoundTrip(t *testing.T) {
 		}
 		t.Cleanup(func() { restoreCharMaps(charSnap) })
 
-		macroSnap := snapshotMacros(version)
-		t.Cleanup(func() { restoreMacros(version, macroSnap) })
+		macroSnap := snapshotMacros(env, version)
+		t.Cleanup(func() { restoreMacros(env, version, macroSnap) })
 
 		for _, loc := range common.SupportedLanguageCodes() {
 			rel := filepath.Join("ffx_ps2", vpath, "master", "new_"+loc+"pc", "menu", "macrodic.dcp")
@@ -248,7 +251,7 @@ func TestMCRTagDictionaryValuesRoundTrip(t *testing.T) {
 				t.Logf("%s/%s: sem macrodic (%v)", version, loc, err)
 				continue
 			}
-			container, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(raw, loc, version)
+			container, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(env, raw, loc, version)
 			if err != nil {
 				t.Fatalf("%s/%s: parse do macrodic: %v", version, loc, err)
 			}
@@ -261,7 +264,7 @@ func TestMCRTagDictionaryValuesRoundTrip(t *testing.T) {
 
 			// Publica SOMENTE este idioma: cada valor enumerado passa a ter
 			// conteúdo em `loc`, então o decode com `loc` resolve (sem Missing).
-			datastore.Instance.ClearMacros(version)
+			datastore.StoreFor(env).ClearMacros(version)
 			if err := container.PublishStrings(); err != nil {
 				t.Errorf("%s/%s: PublishStrings: %v", version, loc, err)
 			}
@@ -299,7 +302,7 @@ func TestMCRTagDictionaryValuesRoundTrip(t *testing.T) {
 
 				// (c) decode dos bytes crus: seção/camada originais + payload
 				// resolvido (prefixo `{MCR:sXX:lYY:"`), jamais <Missing>.
-				dec := converter.BytesToString(want, loc, version)
+				dec := converter.BytesToString(env, want, loc, version)
 				prefix := mcrTagPrefix(v.section, v.line) + `:"`
 				if !strings.HasPrefix(dec, prefix) {
 					fr.add("decode s%02X:l%02X (% X) = %q, queria prefixo %q",
@@ -335,9 +338,10 @@ func TestMCRTagDictionaryValuesRoundTrip(t *testing.T) {
 // ----------------------------------------------------------------------------
 func TestMCRTagAddressableRangeBoundaries(t *testing.T) {
 	version := common.GameVersionFFX
-	snap := snapshotMacros(version)
-	datastore.Instance.ClearMacros(version)
-	t.Cleanup(func() { restoreMacros(version, snap) })
+	env := macroTestEnv(version)
+	snap := snapshotMacros(env, version)
+	datastore.StoreFor(env).ClearMacros(version)
+	t.Cleanup(func() { restoreMacros(env, version, snap) })
 
 	t.Run("secao_invalida_nao_vira_mcr", func(t *testing.T) {
 		// s00 → byte 0x13 (PC) e s10 → byte 0x23 (KEY): o decode não devolve MCR.
@@ -347,7 +351,7 @@ func TestMCRTagAddressableRangeBoundaries(t *testing.T) {
 			if err != nil {
 				t.Fatalf("encode %q: %v", tag, err)
 			}
-			dec := converter.BytesToString(enc, "us", version)
+			dec := converter.BytesToString(env, enc, "us", version)
 			if strings.HasPrefix(dec, "{MCR:") {
 				t.Errorf("seção 0x%02X (bytes % X) decodificou como MCR %q — colisão não documentada", sec, enc, dec)
 			}
@@ -366,7 +370,7 @@ func TestMCRTagAddressableRangeBoundaries(t *testing.T) {
 			if enc[0] != want[0] || enc[1] != want[1] {
 				t.Fatalf("encode %q = % X, queria % X", tag, enc, want)
 			}
-			if dec := converter.BytesToString(enc, "us", version); dec != tag {
+			if dec := converter.BytesToString(env, enc, "us", version); dec != tag {
 				t.Errorf("round-trip camada 0x%02X: %q, queria %q (bytes % X)", line, dec, tag, enc)
 			}
 		}
@@ -399,13 +403,14 @@ func TestMacroDicMultiSectionChunksAndWrap(t *testing.T) {
 
 	for _, version := range []common.GameVersion{common.GameVersionFFX, common.GameVersionFFX2} {
 		vpath := common.VersionPathName(version)
+		env := macroTestEnv(version)
 		charSnap := snapshotCharMaps()
 		if err := ffxencoding.PrepareVersionCharsets(version); err != nil {
 			t.Fatalf("%s: charsets: %v", version, err)
 		}
 		t.Cleanup(func() { restoreCharMaps(charSnap) })
-		macroSnap := snapshotMacros(version)
-		t.Cleanup(func() { restoreMacros(version, macroSnap) })
+		macroSnap := snapshotMacros(env, version)
+		t.Cleanup(func() { restoreMacros(env, version, macroSnap) })
 
 		// Usa um idioma com macrodic disponível (a estrutura de chunks é a
 		// mesma entre idiomas da mesma versão).
@@ -427,11 +432,11 @@ func TestMacroDicMultiSectionChunksAndWrap(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s/%s: ler macrodic: %v", version, loc, err)
 		}
-		container, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(raw, loc, version)
+		container, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(env, raw, loc, version)
 		if err != nil {
 			t.Fatalf("%s/%s: parse: %v", version, loc, err)
 		}
-		datastore.Instance.ClearMacros(version)
+		datastore.StoreFor(env).ClearMacros(version)
 		if err := container.PublishStrings(); err != nil {
 			t.Fatalf("%s/%s: publish: %v", version, loc, err)
 		}
@@ -470,7 +475,7 @@ func TestMacroDicMultiSectionChunksAndWrap(t *testing.T) {
 				if enc[0] != want[0] || enc[1] != want[1] {
 					t.Errorf("%s/%s chunk %d j=%d: encode %q = % X, queria % X", version, loc, f.Index, j, tag, enc, want)
 				}
-				dec := converter.BytesToString(want, loc, version)
+				dec := converter.BytesToString(env, want, loc, version)
 				if prefix := mcrTagPrefix(sec, line) + `:"`; !strings.HasPrefix(dec, prefix) {
 					t.Errorf("%s/%s chunk %d j=%d (s%02X:l%02X): decode = %q, queria prefixo %q",
 						version, loc, f.Index, j, sec, line, dec, prefix)

@@ -34,7 +34,7 @@ func hashHex(b []byte) string {
 
 func roundtripContainers(t *testing.T, raw []byte, loc string, version common.GameVersion) map[string]*macrodic.MacroDictionaryBinaryFile {
 	t.Helper()
-	c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(raw, loc, version)
+	c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(macroTestEnv(version), raw, loc, version)
 	if err != nil {
 		t.Fatalf("parse original: %v", err)
 	}
@@ -51,7 +51,7 @@ func roundtripContainers(t *testing.T, raw []byte, loc string, version common.Ga
 	if err != nil {
 		t.Fatalf("unmarshal JSON: %v", err)
 	}
-	back, err := builders.RebuildMacroContainers(version, backCollection)
+	back, err := builders.RebuildMacroContainers(macroTestEnv(version), version, backCollection)
 	if err != nil {
 		t.Fatalf("rebuild containers: %v", err)
 	}
@@ -83,7 +83,7 @@ func TestUSReimportHashMatch(t *testing.T) {
 func TestFFX2ReimportTexts(t *testing.T) {
 	raw := mustLoadDcp(t, testFFX2DcpPath)
 
-	orig, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(raw, "us", common.GameVersionFFX2)
+	orig, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(macroTestEnv(common.GameVersionFFX2), raw, "us", common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("parse original: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestFFX2ReimportTexts(t *testing.T) {
 	if !ok || len(rc.Bytes) == 0 {
 		t.Fatalf("import did not rebuild us container")
 	}
-	if _, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(rc.Bytes, "us", common.GameVersionFFX2); err != nil {
+	if _, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(macroTestEnv(common.GameVersionFFX2), rc.Bytes, "us", common.GameVersionFFX2); err != nil {
 		t.Fatalf("rebuilt binary does not reparse: %v", err)
 	}
 
@@ -142,7 +142,7 @@ func TestOtherLocalizationsReimport(t *testing.T) {
 	otherLocs := []string{"de", "fr", "it", "sp", "jp", "ch", "kr"}
 	containers := map[string]*macrodic.MacroDictionaryBinaryFile{}
 	for _, loc := range append([]string{"us"}, otherLocs...) {
-		c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(raw, loc, common.GameVersionFFX)
+		c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(macroTestEnv(common.GameVersionFFX), raw, loc, common.GameVersionFFX)
 		if err != nil {
 			t.Fatalf("parse as %s: %v", loc, err)
 		}
@@ -181,7 +181,7 @@ func TestOtherLocalizationsReimport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unmarshal JSON: %v", err)
 	}
-	back, err := builders.RebuildMacroContainers(common.GameVersionFFX, backCollection)
+	back, err := builders.RebuildMacroContainers(macroTestEnv(common.GameVersionFFX), common.GameVersionFFX, backCollection)
 	if err != nil {
 		t.Fatalf("rebuild containers: %v", err)
 	}
@@ -192,7 +192,7 @@ func TestOtherLocalizationsReimport(t *testing.T) {
 			t.Errorf("localization %s was not reimported", loc)
 			continue
 		}
-		if _, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(rc.Bytes, loc, common.GameVersionFFX); err != nil {
+		if _, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(macroTestEnv(common.GameVersionFFX), rc.Bytes, loc, common.GameVersionFFX); err != nil {
 			t.Errorf("rebuilt %s does not reparse: %v", loc, err)
 		}
 	}

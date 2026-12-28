@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
 )
@@ -28,9 +29,10 @@ func TestReadFilelistBytesStrict(t *testing.T) {
 		testEntry(unitID+"_us.ztr", 0, uint32(len(pristine)))), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	InvalidateAfterFilelistWrite("part1")
+	env := config.LoadEnv()
+	InvalidateAfterFilelistWrite(env, "part1")
 
-	got, err := readFilelistBytes("part1", unitID+"_us.ztr")
+	got, err := readFilelistBytes(env, "part1", unitID+"_us.ztr")
 	if err != nil {
 		t.Fatalf("readFilelistBytes: %v", err)
 	}
@@ -38,7 +40,7 @@ func TestReadFilelistBytesStrict(t *testing.T) {
 		t.Fatalf("bytes = %q, esperado o pristine do filelist", got)
 	}
 
-	source, raw, err := ResolveBaseline("part1", unitID+"_us.ztr", core.BaselineCompress)
+	source, raw, err := ResolveBaseline(env, "part1", unitID+"_us.ztr", core.BaselineCompress)
 	if err != nil {
 		t.Fatalf("ResolveBaseline(compress): %v", err)
 	}
@@ -46,7 +48,7 @@ func TestReadFilelistBytesStrict(t *testing.T) {
 		t.Fatalf("compress source=%s bytes=%q", source, raw)
 	}
 
-	source, raw, err = ResolveBaseline("part1", unitID+"_us.ztr", core.BaselineInsertOnly)
+	source, raw, err = ResolveBaseline(env, "part1", unitID+"_us.ztr", core.BaselineInsertOnly)
 	if err != nil {
 		t.Fatalf("ResolveBaseline(insert): %v", err)
 	}

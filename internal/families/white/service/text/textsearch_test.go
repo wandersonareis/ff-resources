@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/servicetest"
 )
@@ -47,13 +49,15 @@ func TestSearchTextInvalidation(t *testing.T) {
 	unitID := "txtres/resident/book/txtres"
 	dataFile := filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr")
 	servicetest.WriteFile(t, dataFile, testZtrBlob(t, []string{"k1"}, []string{"alpha"}))
+	env := config.LoadEnv()
 	svc := &TextService{}
+	svc.SetEnvProvider(func() *common.Env { return env })
 	if resp, _ := svc.SearchTextEntries("part1", "alpha"); resp.TotalFiles != 1 {
 		t.Fatalf("esperado alpha, veio %+v", resp)
 	}
 
 	servicetest.WriteFile(t, dataFile, testZtrBlob(t, []string{"k1"}, []string{"beta"}))
-	InvalidateTextSearch("part1")
+	InvalidateTextSearch(env, "part1")
 	if resp, _ := svc.SearchTextEntries("part1", "beta"); resp.TotalFiles != 1 {
 		t.Fatalf("cache não invalidou: %+v", resp)
 	}

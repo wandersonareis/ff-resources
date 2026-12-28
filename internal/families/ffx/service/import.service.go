@@ -746,20 +746,20 @@ func detectImportKind(active common.GameVersion, imported dto.Collection) (strin
 // importKnownIDs filtra os ids importados que existem estruturalmente nesta
 // versão (régua de events, layout de objects, chunks do macro). Devolve também
 // o DTO completo de macro (a capacidade mede o arquivo inteiro).
-func (s *MetadataService) importKnownIDs(kind string, version common.GameVersion, imported dto.Collection) (map[string]bool, dto.Collection, error) {
+func (s *MetadataService) importKnownIDs(env *common.Env, kind string, version common.GameVersion, imported dto.Collection) (map[string]bool, dto.Collection, error) {
 	known := make(map[string]bool)
 	var macroFull dto.Collection
 	switch kind {
 	case KindEvents:
-		if err := s.ensureEventsLoaded(version); err != nil {
+		if err := s.ensureEventsLoaded(env, version); err != nil {
 			return nil, nil, err
 		}
 		visible := make(map[string]bool)
-		for _, id := range filterEventIDsForVersion(event.GetAllEventIDs(version), version) {
+		for _, id := range filterEventIDsForVersion(event.GetAllEventIDs(env, version), version) {
 			visible[id] = true
 		}
 		for _, id := range imported.SortedKeys() {
-			if visible[id] && event.GetEvent(version, id) != nil {
+			if visible[id] && event.GetEvent(env, version, id) != nil {
 				known[id] = true
 			}
 		}
@@ -781,7 +781,7 @@ func (s *MetadataService) importKnownIDs(kind string, version common.GameVersion
 			// as entradas importadas entram no resumo como desconhecidas.
 			return known, nil, nil
 		}
-		full, err := builders.BuildMacroDTO(version, nil)
+		full, err := builders.BuildMacroDTO(env, version, nil)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -793,16 +793,16 @@ func (s *MetadataService) importKnownIDs(kind string, version common.GameVersion
 		}
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
 		for _, id := range imported.SortedKeys() {
-			if _, ok := eventtable.RelPath(kind, id); ok && originalExists(kind, id, version) {
+			if _, ok := eventtable.RelPath(kind, id); ok && originalExists(env, kind, id, version) {
 				known[id] = true
 			}
 		}
 	case KindHelp:
-		if err := ensureHelpLoaded(version); err != nil {
+		if err := ensureHelpLoaded(env, version); err != nil {
 			return nil, nil, err
 		}
 		for _, id := range imported.SortedKeys() {
-			if helpfile.GetHelp(version, id) != nil {
+			if helpfile.GetHelp(env, version, id) != nil {
 				known[id] = true
 			}
 		}
@@ -840,9 +840,9 @@ func (s *MetadataService) loadImportStore(kind string, version common.GameVersio
 // o 'us' importado nas cópias e SEMPRE roda RebuildFieldStrings — que converte
 // tags em bytes e deduplica offsets — só descartando o resultado. A store
 // nunca é tocada.
-func importEventsUsage(version common.GameVersion, id string, imp dto.FileEntry) (dto.ImportUsage, error) {
+func importEventsUsage(env *common.Env, version common.GameVersion, id string, imp dto.FileEntry) (dto.ImportUsage, error) {
 	usage := dto.ImportUsage{ID: id, Kind: KindEvents, Limit: importUint16Limit}
-	ev := event.GetEvent(version, id)
+	ev := event.GetEvent(env, version, id)
 	if ev == nil {
 		return usage, fmt.Errorf("evento não encontrado: %s", id)
 	}
@@ -866,7 +866,7 @@ func importEventsUsage(version common.GameVersion, id string, imp dto.FileEntry)
 			cp := *fs
 			c = &cp
 		} else {
-			c = event.NewEmptyFieldString(charset, version)
+			c = event.NewEmptyFieldString(env, charset, version)
 		}
 		if t, ok := importUS[i]; ok {
 			c.SetRegularString(t)
@@ -889,9 +889,9 @@ func importEventsUsage(version common.GameVersion, id string, imp dto.FileEntry)
 
 // importEventTableUsage é o importEventsUsage das famílias eventtable (btl,
 // cloud/cloudv, tutorial.msb): mesma tabela dos events → mesma régua uint16.
-func importEventTableUsage(kind string, version common.GameVersion, id string, imp dto.FileEntry) (dto.ImportUsage, error) {
+func importEventTableUsage(env *common.Env, kind string, version common.GameVersion, id string, imp dto.FileEntry) (dto.ImportUsage, error) {
 	usage := dto.ImportUsage{ID: id, Kind: kind, Limit: importUint16Limit}
-	f := eventtable.Get(kind, version, id)
+	f := eventtable.Get(env, kind, version, id)
 	if f == nil {
 		return usage, fmt.Errorf("%s: %s não encontrado", kind, id)
 	}
@@ -915,7 +915,7 @@ func importEventTableUsage(kind string, version common.GameVersion, id string, i
 			cp := *fs
 			c = &cp
 		} else {
-			c = event.NewEmptyFieldString(charset, version)
+			c = event.NewEmptyFieldString(env, charset, version)
 		}
 		if t, ok := importUS[i]; ok {
 			c.SetRegularString(t)
@@ -940,7 +940,7 @@ func importEventTableUsage(kind string, version common.GameVersion, id string, i
 // o schema chunkmap aplica as rows em memória e devolve o tamanho da tabela
 // reconstruída (dedup inclusive). Sem carregar wrappers legados e sem
 // gravar arquivo.
-func importObjectsUsage(version common.GameVersion, id string, imp dto.FileEntry) (dto.ImportUsage, error) {
+func importObjectsUsage(env *common.Env, version common.GameVersion, id string, imp dto.FileEntry) (dto.ImportUsage, error) {
 	usage := dto.ImportUsage{ID: id, Kind: KindObjects, Limit: importUint16Limit}
 	key, ok := objectKeyForID(version, id)
 	if !ok {
@@ -954,7 +954,7 @@ func importObjectsUsage(version common.GameVersion, id string, imp dto.FileEntry
 	if !ok {
 		return usage, fmt.Errorf("layout não encontrado: %s", key)
 	}
-	used, merr := measure(version, layout.PatternPath(), imp.Rows)
+	used, merr := measure(env, version, layout.PatternPath(), imp.Rows)
 	if merr != nil {
 		return usage, merr
 	}
@@ -971,9 +971,9 @@ func importObjectsUsage(version common.GameVersion, id string, imp dto.FileEntry
 // O merge é contra macroFull (o dicionário COMPLETO) e não contra a store
 // parcial: medir store+store ignorava o texto importado, e a capacidade saía
 // igual à de antes do import.
-func importMacroUsage(version common.GameVersion, macroFull dto.Collection, matched map[string][]rowPair) (dto.ImportUsage, error) {
+func importMacroUsage(env *common.Env, version common.GameVersion, macroFull dto.Collection, matched map[string][]rowPair) (dto.ImportUsage, error) {
 	usage := dto.ImportUsage{Kind: KindMacro, Limit: importUint16Limit}
-	containers, err := builders.RebuildMacroContainers(version, mergeImportUs(macroFull, matched))
+	containers, err := builders.RebuildMacroContainers(env, version, mergeImportUs(macroFull, matched))
 	if err != nil {
 		return usage, err
 	}
@@ -1026,7 +1026,7 @@ func skipImportEntry(summary *dto.ImportSummary, merged dto.Collection, id, reas
 // validação por entrada → merge do 'us' → capacidades. Erros de arquivo voltam
 // como error (toast); problemas por entrada viram AVISO e excluem só a entrada
 // (summary.Warnings); bloqueadores globais ficam em summary.Errors.
-func (s *MetadataService) prepareImport(path string, version common.GameVersion) (*importPlan, error) {
+func (s *MetadataService) prepareImport(env *common.Env, path string, version common.GameVersion) (*importPlan, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
 		return nil, fmt.Errorf("nenhum arquivo selecionado")
@@ -1058,7 +1058,7 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	if !ok {
 		return nil, fmt.Errorf("formatter %s não registrado", format)
 	}
-	imported, documentInfo, err = formatters.UnmarshalInfo(f, raw, common.ArtifactOptions(nil))
+	imported, documentInfo, err = formatters.UnmarshalInfo(f, raw, env.ArtifactOptions(nil))
 	if err != nil {
 		return nil, fmt.Errorf("falha ao analisar o arquivo: %w", err)
 	}
@@ -1086,10 +1086,10 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	if !artifactHasTarget(imported) {
 		return nil, fmt.Errorf("artefato no formato antigo (sem source/target): re-exporte no formato atual")
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return nil, err
 	}
-	known, macroFull, err := s.importKnownIDs(kind, version, imported)
+	known, macroFull, err := s.importKnownIDs(env, kind, version, imported)
 	if err != nil {
 		return nil, err
 	}
@@ -1124,7 +1124,7 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	var totalChanged, totalIndices int
 	// Cobertura por plataforma das rows gtk1 (v4): a ativa manda, common só
 	// aplica com identidade+hash no pristine daqui.
-	coverage := newPlatformCoverage(importActivePlatform())
+	coverage := newPlatformCoverage(importActivePlatform(env))
 	// Casamento por chave sem pristine (data/ incompleto ou VBF ausente):
 	// avisa UMA vez, não por entrada.
 	keyMatchDisabled := false
@@ -1155,11 +1155,11 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 		// Casamento entre plataformas: a chave do artefato reescreve a row na
 		// coordenada do pristine daqui (o índice do artefato é só dica).
 		// Sem pristine, o casamento por chave fica desativado.
-		orig := s.originalEntryFor(kind, id, version)
+		orig := s.originalEntryFor(env, kind, id, version)
 		// Regra de plataforma: só a ativa e common aplicável entram; a
 		// cobertura por plataforma é acumulada por row.
 		var platformIssues []dto.ImportRowIssue
-		imp, platformIssues = filterImportRowsByPlatform(imp, orig, version, coverage)
+		imp, platformIssues = filterImportRowsByPlatform(env, imp, orig, version, coverage)
 		skippedRows := len(platformIssues)
 		summary.Skipped = append(summary.Skipped, platformIssues...)
 
@@ -1260,7 +1260,7 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 	switch kind {
 	case KindMacro:
 		if len(matched) > 0 && macroFull != nil {
-			usage, uerr := importMacroUsage(version, macroFull, matched)
+			usage, uerr := importMacroUsage(env, version, macroFull, matched)
 			if uerr != nil {
 				summary.Errors = append(summary.Errors, fmt.Sprintf("dicionário: %s", uerr.Error()))
 			} else {
@@ -1284,11 +1284,11 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 			var uerr error
 			switch {
 			case kind == KindEvents:
-				usage, uerr = importEventsUsage(version, id, merged[id])
+				usage, uerr = importEventsUsage(env, version, id, merged[id])
 			case kind == KindBattleText || kind == KindCloud || kind == KindTutorial || kind == KindMenuMain:
-				usage, uerr = importEventTableUsage(kind, version, id, merged[id])
+				usage, uerr = importEventTableUsage(env, kind, version, id, merged[id])
 			default:
-				usage, uerr = importObjectsUsage(version, id, merged[id])
+				usage, uerr = importObjectsUsage(env, version, id, merged[id])
 			}
 			if uerr != nil {
 				skipImportEntry(&summary, merged, id, uerr.Error())
@@ -1309,9 +1309,11 @@ func (s *MetadataService) prepareImport(path string, version common.GameVersion)
 // PreviewImport parseia e valida o arquivo (sem aplicar) e devolve o resumo
 // para o modal de confirmação.
 func (s *MetadataService) PreviewImport(path string, version common.GameVersion) (summary dto.ImportSummary, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("text.import.preview", textOperationFields(version, "artifact", detectImportFormat(path), nil))
 	defer func() { op.Finish(retErr, countsFromImportSummary(summary)) }()
-	plan, err := s.prepareImport(path, version)
+	plan, err := s.prepareImport(env, path, version)
 	if err != nil {
 		return dto.ImportSummary{}, err
 	}
@@ -1330,6 +1332,8 @@ func (s *MetadataService) PreviewImport(path string, version common.GameVersion)
 // quais binários foram recompilados e em que destino de mods/ (ver
 // import_log.go) — nenhum binário escrito ou falhado fica de fora do log.
 func (s *MetadataService) ImportFile(path string, version common.GameVersion) (changed int, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("text.import.apply", textOperationFields(version, "artifact", detectImportFormat(path), nil))
 	written := 0
 	defer func() {
@@ -1339,7 +1343,7 @@ func (s *MetadataService) ImportFile(path string, version common.GameVersion) (c
 		}
 		op.Finish(retErr, logging.Counts{Total: 1, Processed: 1, Written: written, Failed: failed, ChangedTexts: changed})
 	}()
-	plan, err := s.prepareImport(path, version)
+	plan, err := s.prepareImport(env, path, version)
 	if err != nil {
 		uilog.Error("Import", "%s: %v", filepath.Base(path), err)
 		return 0, err
@@ -1362,7 +1366,7 @@ func (s *MetadataService) ImportFile(path string, version common.GameVersion) (c
 	uilog.Info("Import", "Iniciando import de 1 arquivo de um %s", format)
 	uilog.Info("Import", "%s: importando", filepath.Base(path))
 
-	sum, err := applyRecorded(version, "Import", "importado de um "+format, func() error {
+	sum, err := applyRecorded(env, version, "Import", "importado de um "+format, func() error {
 		return s.applyTextCollection(plan.kind, version, plan.merged)
 	})
 	written = sum.Written

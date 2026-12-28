@@ -22,14 +22,15 @@ import (
 func TestZoneFileStatus(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	filelists, bins := ScanPartFiles(p)
-	indexes := DiscoverFilelists(p, roots, bins)
+	filelists, bins := ScanPartFiles(env, p)
+	indexes := DiscoverFilelists(env, p, roots, bins)
 
 	// Índice -> chave de par e vice-versa.
 	byKey := map[string]string{} // chave -> nome do índice (real ou .bin2)
@@ -54,7 +55,7 @@ func TestZoneFileStatus(t *testing.T) {
 	// As entradas .bin2 só aparecem dentro dos índices globais (não são
 	// extraídas): varre os índices globais para achá-las.
 	for _, root := range roots {
-		coll, lerr := LoadFilelist(root.Path, "part1")
+		coll, lerr := LoadFilelist(env, root.Path, "part1")
 		if lerr != nil {
 			continue
 		}
@@ -70,7 +71,7 @@ func TestZoneFileStatus(t *testing.T) {
 		}
 	}
 
-	zone := filepath.Join(p.DataDir(config.GameRoot("part1")), "zone")
+	zone := filepath.Join(p.DataDir(env.GameRoot("part1")), "zone")
 	entries, err := os.ReadDir(zone)
 	if err != nil {
 		t.Fatalf("lendo zone: %v", err)
@@ -123,14 +124,15 @@ func TestZoneFileStatus(t *testing.T) {
 func TestOrphanBinSelfIndex(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	filelists, bins := ScanPartFiles(p)
-	indexes := DiscoverFilelists(p, roots, bins)
+	filelists, bins := ScanPartFiles(env, p)
+	indexes := DiscoverFilelists(env, p, roots, bins)
 	covered := map[string]bool{}
 	for key := range filelists {
 		covered[key] = true
@@ -168,14 +170,15 @@ func TestOrphanBinSelfIndex(t *testing.T) {
 func TestOrphanBinCompressedIndex(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	filelists, bins := ScanPartFiles(p)
-	indexes := DiscoverFilelists(p, roots, bins)
+	filelists, bins := ScanPartFiles(env, p)
+	indexes := DiscoverFilelists(env, p, roots, bins)
 	covered := map[string]bool{}
 	for key := range filelists {
 		covered[key] = true

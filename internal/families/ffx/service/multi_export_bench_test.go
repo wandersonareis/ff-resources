@@ -62,21 +62,22 @@ func TestMultiExportBenchmarkReal(t *testing.T) {
 		cfg.SetGameExeLocation(parsed.GameExeLocation)
 	}
 	// Zera as plataformas antes de aplicar o config e reaplica os caminhos do
-	// config de benchmark depois (o apply do Steam regrava o default local).
+	// config de benchmark depois.
 	for _, p := range common.ConfigurablePlatforms() {
 		cfg.SetPlatformLocation(p, "")
 	}
-	interactions.NewInteractionServiceWithConfig(cfg)
 	for _, p := range common.ConfigurablePlatforms() {
 		cfg.SetPlatformLocation(p, parsed.Locations[common.PlatformLocationKey(p)])
 	}
+	env := interactions.NewEnvForConfig(cfg)
+	t.Cleanup(env.Close)
 
 	logDir := tempdir.TempDir(t)
 	loggingService.ResetForTest(logDir)
 	t.Cleanup(func() { loggingService.ResetForTest(tempdir.TempDir(t)) })
 	t.Setenv("VERBOSE_MODE", "0")
 
-	res, err := NewMetadataService(nil).ExportMultiText(MultiExportRequest{
+	res, err := NewMetadataServiceForEnv(env, nil).ExportMultiText(MultiExportRequest{
 		Versions:  []string{"ffx", "eternalcalm", "ffx2", "lastmiss"},
 		Platforms: []string{"steam", "ps3", "ps4", "nsw"},
 	})

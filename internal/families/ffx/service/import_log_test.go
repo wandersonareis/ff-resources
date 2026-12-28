@@ -17,9 +17,9 @@ import (
 )
 
 // modsPath monta o destino de um binário na raiz de idioma informada.
-func modsPath(t *testing.T, version common.GameVersion, loc, pattern string) string {
+func modsPath(t *testing.T, env *common.Env, version common.GameVersion, loc, pattern string) string {
 	t.Helper()
-	return filepath.Join(common.ModsDirFor(),
+	return filepath.Join(env.ModsDirFor(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(version, loc)),
 		filepath.FromSlash(pattern))
 }
@@ -31,18 +31,19 @@ func TestNarrateImportWritesUmaLinhaPorBinario(t *testing.T) {
 	t.Cleanup(uilog.Clear)
 
 	version := common.GameVersionFFX2
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, version, true)
 	const pattern = "event/obj_ps3/ev/ev001/ev001.bin"
-	usDestino := modsPath(t, version, common.DefaultLocalization, pattern)
+	usDestino := modsPath(t, env, version, common.DefaultLocalization, pattern)
 
 	var records []common.WriteRecord
 	for _, loc := range common.SupportedLanguageCodes() {
 		records = append(records, common.WriteRecord{
-			Path:  modsPath(t, version, loc, pattern),
+			Path:  modsPath(t, env, version, loc, pattern),
 			Bytes: 1024,
 		})
 	}
 
-	summary := narrateImportWrites(version, "strings", records)
+	summary := narrateImportWrites(env, version, "strings", records)
 
 	if summary.Written != 1 || summary.Failed != 0 {
 		t.Fatalf("summary = %+v, queria 1 gravado e 0 falha", summary)
@@ -77,12 +78,13 @@ func TestNarrateImportWritesVariosBinariosOrdenados(t *testing.T) {
 	t.Cleanup(uilog.Clear)
 
 	version := common.GameVersionFFX2
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, version, true)
 	records := []common.WriteRecord{
-		{Path: modsPath(t, version, "us", "event/obj_ps3/ze/zev002/zev002.bin"), Bytes: 10},
-		{Path: modsPath(t, version, "us", "event/obj_ps3/ev/ev001/ev001.bin"), Bytes: 20},
+		{Path: modsPath(t, env, version, "us", "event/obj_ps3/ze/zev002/zev002.bin"), Bytes: 10},
+		{Path: modsPath(t, env, version, "us", "event/obj_ps3/ev/ev001/ev001.bin"), Bytes: 20},
 	}
 
-	summary := narrateImportWrites(version, "strings", records)
+	summary := narrateImportWrites(env, version, "strings", records)
 	if summary.Written != 2 {
 		t.Fatalf("summary = %+v, queria 2 gravados", summary)
 	}
@@ -103,15 +105,16 @@ func TestNarrateImportWritesFalhaComDestino(t *testing.T) {
 	t.Cleanup(uilog.Clear)
 
 	version := common.GameVersionFFX2
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, version, true)
 	const pattern = "menu/macrodic.dcp"
-	destino := modsPath(t, version, common.DefaultLocalization, pattern)
+	destino := modsPath(t, env, version, common.DefaultLocalization, pattern)
 
 	records := []common.WriteRecord{
-		{Path: modsPath(t, version, common.DefaultLocalization, pattern), Err: errors.New("acesso negado")},
-		{Path: modsPath(t, version, "jp", pattern), Bytes: 5},
+		{Path: modsPath(t, env, version, common.DefaultLocalization, pattern), Err: errors.New("acesso negado")},
+		{Path: modsPath(t, env, version, "jp", pattern), Bytes: 5},
 	}
 
-	summary := narrateImportWrites(version, "strings", records)
+	summary := narrateImportWrites(env, version, "strings", records)
 	if summary.Written != 0 || summary.Failed != 1 {
 		t.Fatalf("summary = %+v, queria 0 gravado e 1 falha", summary)
 	}
@@ -146,13 +149,14 @@ func TestNarrateImportWritesFalhaTotalDeTodasAsLocalizacoes(t *testing.T) {
 	t.Cleanup(uilog.Clear)
 
 	version := common.GameVersionFFX2
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, version, true)
 	const pattern = "battle/btl/btl001/btl001.bin"
 	records := []common.WriteRecord{
-		{Path: modsPath(t, version, common.DefaultLocalization, pattern), Err: errors.New("disco cheio")},
-		{Path: modsPath(t, version, "de", pattern), Err: errors.New("disco cheio")},
+		{Path: modsPath(t, env, version, common.DefaultLocalization, pattern), Err: errors.New("disco cheio")},
+		{Path: modsPath(t, env, version, "de", pattern), Err: errors.New("disco cheio")},
 	}
 
-	summary := narrateImportWrites(version, "strings", records)
+	summary := narrateImportWrites(env, version, "strings", records)
 	if summary.Failed != 1 || summary.Written != 0 {
 		t.Fatalf("summary = %+v, queria 1 falha", summary)
 	}
@@ -170,13 +174,13 @@ func TestNarrateImportWritesFalhaTotalDeTodasAsLocalizacoes(t *testing.T) {
 // localização (caminho avulso) não é agrupado com nada — cada um na sua.
 func TestGroupWritesByBinaryForaDasRaizesDeIdioma(t *testing.T) {
 	root := tempdir.TempDir(t)
-	withGameFilesRootTest(t, root)
+	env := newSvcTestEnv(root, common.PlatformSteam, common.GameVersionFFX, true)
 
 	records := []common.WriteRecord{
 		{Path: filepath.Join(root, "avulso", "a.bin"), Bytes: 1},
 		{Path: filepath.Join(root, "avulso", "b.bin"), Bytes: 2},
 	}
-	groups := groupWritesByBinary(common.GameVersionFFX, records)
+	groups := groupWritesByBinary(env, common.GameVersionFFX, records)
 	if len(groups) != 2 {
 		t.Fatalf("grupos = %d, queria 2 (sem agrupar caminho avulso)", len(groups))
 	}
@@ -194,12 +198,12 @@ func TestApplyRecordedDevolveErroDoApply(t *testing.T) {
 	t.Cleanup(uilog.Clear)
 
 	root := tempdir.TempDir(t)
-	withGameFilesRootTest(t, root)
+	env := newSvcTestEnv(root, common.PlatformSteam, common.GameVersionFFX, true)
 
 	boom := errors.New("apply quebrou")
-	summary, err := applyRecorded(common.GameVersionFFX, "Import", "importado de um json", func() error {
-		if werr := common.WriteBytesToFile(
-			filepath.Join(common.ModsDirFor(), "menu", "macrodic.dcp"), []byte("x"),
+	summary, err := applyRecorded(env, common.GameVersionFFX, "Import", "importado de um json", func() error {
+		if werr := env.WriteBytesToFile(
+			filepath.Join(env.ModsDirFor(), "menu", "macrodic.dcp"), []byte("x"),
 		); werr != nil {
 			t.Fatalf("gravação em mods/: %v", werr)
 		}
@@ -219,16 +223,7 @@ func TestApplyRecordedDevolveErroDoApply(t *testing.T) {
 	if !strings.Contains(h[0].Message, "importado de um json") {
 		t.Errorf("detalhe %q deveria conter 'importado de um json'", h[0].Message)
 	}
-	if _, serr := os.Stat(filepath.Join(common.ModsDirFor(), "menu", "macrodic.dcp")); serr != nil {
+	if _, serr := os.Stat(filepath.Join(env.ModsDirFor(), "menu", "macrodic.dcp")); serr != nil {
 		t.Fatalf("arquivo deveria existir: %v", serr)
 	}
-}
-
-// withGameFilesRootTest aponta o GameFilesRoot para um diretório temporário
-// (os gravadores narram destinos dentro dele).
-func withGameFilesRootTest(t *testing.T, root string) {
-	t.Helper()
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() { common.GameFilesRoot = prev })
 }

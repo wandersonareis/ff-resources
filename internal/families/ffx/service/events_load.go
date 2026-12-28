@@ -25,10 +25,6 @@ import (
 //     congelavam esse parcial - "aparece na lista mas não abre";
 //   - quem precisa do conteúdo (GetEntry/GetCollection/export) ESPERA a carga
 //     terminar, em vez de receber um store parcial.
-var (
-	eventsStateMu sync.Mutex
-	eventsStates  = map[string]*eventsLoadState{}
-)
 
 // errEventsTreeChanged aborta uma carga cuja árvore mudou no meio (troca de
 // gamefiles / toggle de mods). A próxima chamada redescobre.
@@ -60,36 +56,39 @@ func eventsTreeKey(version common.GameVersion) string {
 	return common.VersionPathName(version)
 }
 
-func eventsStateFor(version common.GameVersion) *eventsLoadState {
+func eventsStateFor(env *common.Env, version common.GameVersion) *eventsLoadState {
+	state := stateFor(env)
 	key := eventsTreeKey(version)
-	eventsStateMu.Lock()
-	defer eventsStateMu.Unlock()
-	st := eventsStates[key]
+	state.eventsStateMu.Lock()
+	defer state.eventsStateMu.Unlock()
+	st := state.eventsStates[key]
 	if st == nil {
 		st = &eventsLoadState{}
-		eventsStates[key] = st
+		state.eventsStates[key] = st
 	}
 	return st
 }
 
 // resetEventsLoadStates descarta toda a descoberta/carga (troca de árvore).
 // Chamado por InvalidateViewCaches, que já segura a escrita do viewLoadMu.
-func resetEventsLoadStates() {
-	eventsStateMu.Lock()
-	eventsStates = map[string]*eventsLoadState{}
-	eventsStateMu.Unlock()
+func resetEventsLoadStates(env *common.Env) {
+	state := stateFor(env)
+	state.eventsStateMu.Lock()
+	state.eventsStates = map[string]*eventsLoadState{}
+	state.eventsStateMu.Unlock()
 }
 
 // prepareEvents garante a DESCOBERTA da árvore (rápida) e dispara a leitura
 // em background, sem esperar por ela. Devolve o estado e o universo de ids.
-func (s *MetadataService) prepareEvents(version common.GameVersion) (*eventsLoadState, []string, error) {
-	viewLoadMu.RLock()
-	defer viewLoadMu.RUnlock()
+func (s *MetadataService) prepareEvents(env *common.Env, version common.GameVersion) (*eventsLoadState, []string, error) {
+	state := stateFor(env)
+	state.viewLoadMu.RLock()
+	defer state.viewLoadMu.RUnlock()
 
-	st := eventsStateFor(version)
-	gen := treeGeneration.Load()
-	storeGen := event.StoreGeneration()
-	root := common.GameFilesRoot
+	st := eventsStateFor(env, version)
+	gen := state.treeGeneration.Load()
+	storeGen := event.StoreGeneration(env)
+	root := env.Root()
 
 	st.mu.Lock()
 	// Árvore, store ou gamefiles mudaram: zera o estado. Uma carga em voo da
@@ -108,13 +107,13 @@ func (s *MetadataService) prepareEvents(version common.GameVersion) (*eventsLoad
 	if st.known != nil {
 		ids := st.known
 		st.mu.Unlock()
-		st.kick(s, version, gen)
+		st.kick(s, env, version, gen)
 		return st, ids, nil
 	}
 	st.mu.Unlock()
 
 	// Descoberta: só ReadDir - não lê um único evento.
-	b := event.NewEventsBinaryFile(version)
+	b := event.NewEventsBinaryFile(env, version)
 	b.OnLoaded = func(id string, done, total int) {
 		s.reportEventsProgress(version, done, total)
 	}
@@ -148,12 +147,12 @@ func (s *MetadataService) prepareEvents(version common.GameVersion) (*eventsLoad
 	ids = st.known
 	st.mu.Unlock()
 
-	st.kick(s, version, gen)
+	st.kick(s, env, version, gen)
 	return st, ids, nil
 }
 
 // kick inicia a leitura em background uma única vez por geração.
-func (st *eventsLoadState) kick(s *MetadataService, version common.GameVersion, gen int64) {
+func (st *eventsLoadState) kick(s *MetadataService, env *common.Env, version common.GameVersion, gen int64) {
 	st.mu.Lock()
 	if st.done || st.run != nil || st.file == nil || st.gen != gen {
 		st.mu.Unlock()
@@ -164,7 +163,7 @@ func (st *eventsLoadState) kick(s *MetadataService, version common.GameVersion, 
 	// recarrega por cima - a releitura do disco descartaria edições em
 	// memória. Depois que ESTA árvore começou a carregar, o store só é
 	// completo ao fim da carga; aí a regra não se aplica.
-	if !st.startedOnce && len(event.GetAllEventIDs(version)) > 0 {
+	if !st.startedOnce && len(event.GetAllEventIDs(env, version)) > 0 {
 		st.done = true
 		st.mu.Unlock()
 		return
@@ -175,17 +174,18 @@ func (st *eventsLoadState) kick(s *MetadataService, version common.GameVersion, 
 	file := st.file
 	st.mu.Unlock()
 
-	go s.runEventsLoad(version, st, run, file, gen)
+	go s.runEventsLoad(env, version, st, run, file, gen)
 }
 
 // runEventsLoad lê e publica os eventos sob o RLock (a carga não pode
 // atravessar um ClearAllEvents). Se a árvore mudou antes do lock, aborta sem
 // publicar nada: a próxima chamada redescobre.
-func (s *MetadataService) runEventsLoad(version common.GameVersion, st *eventsLoadState, run *eventsLoadRun, b *event.EventsBinaryFile, gen int64) {
-	viewLoadMu.RLock()
-	defer viewLoadMu.RUnlock()
+func (s *MetadataService) runEventsLoad(env *common.Env, version common.GameVersion, st *eventsLoadState, run *eventsLoadRun, b *event.EventsBinaryFile, gen int64) {
+	state := stateFor(env)
+	state.viewLoadMu.RLock()
+	defer state.viewLoadMu.RUnlock()
 
-	if treeGeneration.Load() != gen {
+	if state.treeGeneration.Load() != gen {
 		finishEventsRun(st, run, errEventsTreeChanged)
 		return
 	}
@@ -198,8 +198,8 @@ func (s *MetadataService) runEventsLoad(version common.GameVersion, st *eventsLo
 	s.reportEventSkips(b.Skipped)
 	// Cache limpo ANTES de liberar os waiters: quem acordar já constrói a view
 	// com o store completo (nada de reaproveitar a fração anterior).
-	clearDedupViewCache()
-	clearTextSearchCache()
+	clearDedupViewCache(env)
+	clearTextSearchCache(env)
 	finishEventsRun(st, run, nil)
 	EmitEventsLoaded(version, len(b.Discovered))
 }
@@ -223,9 +223,9 @@ const eventsLoadAttempts = 2
 
 // ensureEventsLoaded espera a carga COMPLETA da árvore. É o portão dos
 // caminhos que precisam de conteúdo (GetEntry/GetCollection/export/preload).
-func (s *MetadataService) ensureEventsLoaded(version common.GameVersion) error {
+func (s *MetadataService) ensureEventsLoaded(env *common.Env, version common.GameVersion) error {
 	for range eventsLoadAttempts {
-		st, _, err := s.prepareEvents(version)
+		st, _, err := s.prepareEvents(env, version)
 		if err != nil {
 			return fmt.Errorf("failed to load events for version %s: %w", version, err)
 		}
@@ -251,7 +251,7 @@ func (s *MetadataService) ensureEventsLoaded(version common.GameVersion) error {
 		// A troca de árvore pode ter limpado o store entre o fim da carga e
 		// este retorno (o estado é substituído): confere no estado CORRENTE
 		// antes de servir como completo.
-		current := eventsStateFor(version)
+		current := eventsStateFor(env, version)
 		current.mu.Lock()
 		stillDone := current.done
 		current.mu.Unlock()
@@ -266,15 +266,15 @@ func (s *MetadataService) ensureEventsLoaded(version common.GameVersion) error {
 // ensureAllEventsLoaded mantém o contrato do export bulk (ids vazios = tudo):
 // espera a carga completa. Diferente do antigo, não recarrega o que já está
 // completo - frescura é responsabilidade de EnsureAllEventsFresh.
-func (s *MetadataService) ensureAllEventsLoaded(version common.GameVersion) error {
-	return s.ensureEventsLoaded(version)
+func (s *MetadataService) ensureAllEventsLoaded(env *common.Env, version common.GameVersion) error {
+	return s.ensureEventsLoaded(env, version)
 }
 
 // eventsPendingStatus devolve, para cada id conhecido, se o conteúdo ainda
 // não está no store. A árvore usa "loading" em vez de sumir com o arquivo.
-func eventsPendingStatus(version common.GameVersion, ids []string) map[string]bool {
+func eventsPendingStatus(env *common.Env, version common.GameVersion, ids []string) map[string]bool {
 	loaded := make(map[string]bool, len(ids))
-	for _, id := range event.GetAllEventIDs(version) {
+	for _, id := range event.GetAllEventIDs(env, version) {
 		loaded[id] = true
 	}
 	pending := make(map[string]bool, len(ids))

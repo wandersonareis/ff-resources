@@ -24,7 +24,6 @@ import (
 	"ffresources/internal/families/ffx/codecs/reader"
 	"ffresources/internal/families/ffx/populate"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/logging"
@@ -358,6 +357,8 @@ func multiKindLabel(kind string) string {
 // por kind; cada artefato reúne todas as versões × plataformas selecionadas,
 // com dedupe de plataforma e dedupe de conteúdo sempre ativos.
 func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExportResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	exportStart := time.Now()
 	timings := multiExportTimings{Platforms: []multiPlatformTiming{}}
 	res = MultiExportResult{Files: []string{}, Scopes: []MultiExportScope{}, Warnings: []string{}}
@@ -375,11 +376,6 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 	}
 	languages := normalizeExportLanguages(req.Languages)
 
-	var cfg interactions.IAppConfig
-	if svc := interactions.NewInteractionService(); svc != nil {
-		cfg = svc.FFXAppConfig()
-	}
-
 	// Steps declarados antes de começar: preparação por plataforma, leitura
 	// por versão×plataforma (plataforma-major), dedupe de plataforma, dedupe
 	// de conteúdo e gravação por kind.
@@ -396,7 +392,7 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 	platformReads := make([]multiPlatformRead, 0, len(platforms))
 	labels := make([]string, 0, len(platforms)*(len(versions)+1)+2+len(kindList))
 	for _, platform := range platforms {
-		configuredRoot, configuredReason := multiPlatformConfiguredRoot(cfg, platform)
+		configuredRoot, configuredReason := multiPlatformConfiguredRoot(env, platform)
 		pr := multiPlatformRead{
 			platform:         platform,
 			prepLabel:        fmt.Sprintf("Preparando %s", multiPlatformLabel(platform)),
@@ -466,7 +462,7 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 		prepStep := steps[pr.prepStep]
 		prepStep.Begin(pr.prepLabel, 0)
 		prepStart := time.Now()
-		root, cleanup, reason, stats := prepareMultiPlatformRoot(pr.platform, pr.configuredRoot, pr.configuredReason, prepStep)
+		root, cleanup, reason, stats := prepareMultiPlatformRoot(env, pr.platform, pr.configuredRoot, pr.configuredReason, prepStep)
 		prepared := multiPreparedPlatform{
 			root:    root,
 			cleanup: cleanup,
@@ -499,7 +495,6 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 			return
 		}
 		func() {
-			var restore func()
 			cleaned := false
 			cleanup := func() {
 				if cleaned {
@@ -510,23 +505,16 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 				prep.cleanup()
 				pt.CleanupMS = time.Since(cleanupStart).Milliseconds()
 			}
-			defer func() {
-				if restore != nil {
-					restoreStart := time.Now()
-					restore()
-					pt.RestoreMS = time.Since(restoreStart).Milliseconds()
-				}
-				cleanup()
-			}()
+			defer cleanup()
 			enterStart := time.Now()
-			restore = enterMultiPlatform(prep.root, pr.platform)
+			platformEnv := multiEnvFor(env, prep.root, pr.platform, common.GameVersionFFX)
 			pt.EnterMS = time.Since(enterStart).Milliseconds()
 			prepared := map[common.GameVersion]bool{}
 			readPlatformStart := time.Now()
 			for _, rd := range pr.reads {
 				st := steps[rd.step]
 				readVersionStart := time.Now()
-				byKind, rreason, rerr := s.readMultiScopes(prep.root, rd.version, pr.platform, languages, prepared, st, rd.label)
+				byKind, rreason, rerr := s.readMultiScopes(platformEnv, rd.version, pr.platform, languages, prepared, st, rd.label)
 				recordScope(rd.version, pr.platform, st, byKind, rreason, rerr)
 				pt.Versions = append(pt.Versions, multiVersionTiming{
 					Version: rd.version.String(),
@@ -534,6 +522,7 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 				})
 			}
 			pt.ReadMS = time.Since(readPlatformStart).Milliseconds()
+			pt.RestoreMS = 0
 		}()
 		pt.ConsumeMS = pt.WaitMS + time.Since(consumeStart).Milliseconds()
 		timings.Platforms = append(timings.Platforms, pt)
@@ -667,10 +656,10 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 		for _, id := range coll.SortedKeys() {
 			wStep.Step(id)
 		}
-		opts := common.TextArtifactOptions(common.GameVersionFFX, languages)
+		opts := env.TextArtifactOptions(common.GameVersionFFX, languages)
 		opts.Platform = metaPlatform
 		opts.DisableDedup = req.DisableDedupe
-		file, werr := s.writeMultiExportArtifact(format, metaPlatform, namePlatform,
+		file, werr := s.writeMultiExportArtifact(env, format, metaPlatform, namePlatform,
 			multiKindSubdir(kind), multiKindBase(kind), qualifiers, coll, opts)
 		if werr != nil {
 			wStep.Fail(werr.Error())
@@ -745,15 +734,13 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 // readMultiScopes lê TODOS os kinds de (versão, plataforma) na árvore já
 // preparada da plataforma e devolve as Collections com as chaves gtk1 já
 // carimbadas. A plataforma é preparada uma vez por export (platform-major);
-// aqui só trocamos a versão ativa e preparamos os charsets/macros dela.
-func (s *MetadataService) readMultiScopes(root string, version common.GameVersion, platform common.Platform, languages []string, prepared map[common.GameVersion]bool, st *progress.Step, label string) (map[string]dto.Collection, string, error) {
-	common.SetCurrentGameVersion(version)
-	if isGameTreeDir(root) {
-		common.ReopenPsarcForRoot(root, version)
-	}
+// cada versão usa o Env derivado (stores compartilhados na plataforma).
+func (s *MetadataService) readMultiScopes(platformEnv *common.Env, version common.GameVersion, platform common.Platform, languages []string, prepared map[common.GameVersion]bool, st *progress.Step, label string) (map[string]dto.Collection, string, error) {
+	env := platformEnv.WithVersion(version)
+	s = s.forEnv(env)
 	cv := common.CharsetVersion(version)
 	if !prepared[cv] {
-		if err := reader.PrepareVersion(cv); err != nil {
+		if err := reader.PrepareVersion(env, cv); err != nil {
 			st.Begin(label, 0)
 			st.End()
 			return nil, "", err
@@ -768,7 +755,7 @@ func (s *MetadataService) readMultiScopes(root string, version common.GameVersio
 	for _, kind := range kinds {
 		var ids []string
 		if kind == KindEvents {
-			eventIDs, derr := discoverMultiEventIDs(version)
+			eventIDs, derr := discoverMultiEventIDs(env, version)
 			if derr != nil {
 				kindErrors = append(kindErrors, fmt.Sprintf("%s: %v", kind, derr))
 				st.Step(kind)
@@ -776,7 +763,7 @@ func (s *MetadataService) readMultiScopes(root string, version common.GameVersio
 			}
 			ids = eventIDs
 		}
-		c, err := s.collectionFromSource(kind, version, ids, originalSource, progress.Nop(), languages...)
+		c, err := s.collectionFromSource(env, kind, version, ids, originalSource, progress.Nop(), languages...)
 		st.Step(kind)
 		if err != nil {
 			kindErrors = append(kindErrors, fmt.Sprintf("%s: %v", kind, err))
@@ -785,7 +772,7 @@ func (s *MetadataService) readMultiScopes(root string, version common.GameVersio
 		if len(c) == 0 {
 			continue
 		}
-		if err := stampMultiScopeKeys(c, version, platform); err != nil {
+		if err := stampMultiScopeKeys(env, c, version, platform); err != nil {
 			st.Fail(err.Error())
 			st.End()
 			return nil, "", err
@@ -805,8 +792,8 @@ func (s *MetadataService) readMultiScopes(root string, version common.GameVersio
 // discoverMultiEventIDs descobre o universo de events da versão SÓ com
 // ReadDir (sem carregar o store global): o export multi lê cada event direto
 // da fonte, então não precisa da carga completa que o fluxo da árvore usa.
-func discoverMultiEventIDs(version common.GameVersion) ([]string, error) {
-	b := event.NewEventsBinaryFile(version)
+func discoverMultiEventIDs(env *common.Env, version common.GameVersion) ([]string, error) {
+	b := event.NewEventsBinaryFile(env, version)
 	if err := b.Discover(); err != nil {
 		if errors.Is(err, event.ErrEventsTreeMissing) {
 			return nil, nil
@@ -818,38 +805,17 @@ func discoverMultiEventIDs(version common.GameVersion) ([]string, error) {
 	return ids, nil
 }
 
-// enterMultiPlatform troca os globals para a árvore da plataforma (já
-// preparada) e devolve a restauração. O estado derivado da árvore é
-// invalidado uma vez por plataforma, não por versão: as versões da mesma
-// plataforma compartilham o temp tree e os caches de charsets/macros.
-func enterMultiPlatform(root string, platform common.Platform) func() {
-	prevRoot := common.GameFilesRoot
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	prevDisableMods := common.DisableMods
-
-	common.SetCurrentPlatform(platform)
-	common.SetGameFilesRoot(root)
-	common.DisableMods = true
-	if isGameTreeDir(root) {
-		common.ReopenPsarcForRoot(root, prevVersion)
-	} else {
-		common.ClosePsarcArchive()
-	}
-	InvalidateViewCaches()
-
-	return func() {
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetGameFilesRoot(prevRoot)
-		common.SetCurrentGameVersion(prevVersion)
-		common.DisableMods = prevDisableMods
-		if prevRoot != "" {
-			common.ReopenPsarcForRoot(prevRoot, prevVersion)
-		} else {
-			common.ClosePsarcArchive()
-		}
-		InvalidateViewCaches()
-	}
+// multiEnvFor deriva um Env isolado da plataforma para o export multi:
+// raiz da plataforma, ModsEnabled desligado (lê só o texto extraído da
+// fonte) e stores próprios; sem PSARC (árvore temporária/materializada).
+func multiEnvFor(base *common.Env, root string, platform common.Platform, version common.GameVersion) *common.Env {
+	cfg := base.Config()
+	cfg.Root = root
+	cfg.Platform = platform
+	cfg.Version = version
+	cfg.ModsEnabled = false
+	cfg.PSARC = nil
+	return common.NewEnv(cfg)
 }
 
 // isGameTreeDir diz se dir já é uma árvore de texto extraída do jogo.
@@ -864,21 +830,18 @@ func isGameTreeDir(dir string) bool {
 // presença de árvore extraída (ffx_ps2/) ou de container/dump reconhecido
 // (VBF/PSARC reais na pasta/data). Sem fonte, a UI desativa o chip.
 func (s *MetadataService) MultiExportPlatformAvailability() []MultiExportPlatformStatus {
-	var cfg interactions.IAppConfig
-	if svc := interactions.NewInteractionService(); svc != nil {
-		cfg = svc.FFXAppConfig()
-	}
+	env := s.env()
 	platforms := common.ConfigurablePlatforms()
 	out := make([]MultiExportPlatformStatus, 0, len(platforms))
 	for _, platform := range platforms {
 		status := MultiExportPlatformStatus{Platform: platform.String()}
-		root, reason := multiPlatformConfiguredRoot(cfg, platform)
+		root, reason := multiPlatformConfiguredRoot(env, platform)
 		switch {
 		case root == "":
 			status.Reason = reason
 		case isGameTreeDir(root):
 			status.Available = true
-		case len(populate.FindSources(platform, root)) > 0:
+		case len(populate.FindSources(env, platform, root)) > 0:
 			status.Available = true
 		default:
 			status.Reason = "sem jogo ou dados válidos na pasta apontada"
@@ -890,16 +853,16 @@ func (s *MetadataService) MultiExportPlatformAvailability() []MultiExportPlatfor
 
 // multiPlatformConfiguredRoot resolve a raiz configurada da plataforma e a
 // normaliza (EffectiveRoot). Devolve reason quando não há fonte/pasta.
-func multiPlatformConfiguredRoot(cfg interactions.IAppConfig, platform common.Platform) (root, reason string) {
+func multiPlatformConfiguredRoot(env *common.Env, platform common.Platform) (root, reason string) {
 	configured := ""
-	if cfg != nil {
+	if env != nil {
 		if platform == common.PlatformNSW {
-			configured = strings.TrimSpace(cfg.GetGameExeLocation())
+			configured = strings.TrimSpace(env.GameExeLocation())
 			if configured == "" {
-				configured = cfg.GetPlatformLocation(platform)
+				configured = env.PlatformLocation(platform)
 			}
 		} else {
-			configured = cfg.GetPlatformLocation(platform)
+			configured = env.PlatformLocation(platform)
 		}
 	}
 	if platform == common.PlatformSteam && strings.TrimSpace(configured) == "" {
@@ -921,7 +884,7 @@ func multiPlatformConfiguredRoot(cfg interactions.IAppConfig, platform common.Pl
 // servível. Roda na goroutine de preparação: não toca globals do export nem lê
 // o config (configuredRoot/configuredReason já vieram resolvidos do snapshot).
 // Devolve também as contagens da materialização (para o benchmark).
-func prepareMultiPlatformRoot(platform common.Platform, configuredRoot, configuredReason string, st *progress.Step) (root string, cleanup func(), reason string, stats multiPrepareStats) {
+func prepareMultiPlatformRoot(env *common.Env, platform common.Platform, configuredRoot, configuredReason string, st *progress.Step) (root string, cleanup func(), reason string, stats multiPrepareStats) {
 	cleanup = func() {}
 	if configuredRoot == "" {
 		return "", cleanup, configuredReason, stats
@@ -929,7 +892,7 @@ func prepareMultiPlatformRoot(platform common.Platform, configuredRoot, configur
 	if isGameTreeDir(configuredRoot) {
 		return configuredRoot, cleanup, "", stats
 	}
-	dir, files, bytes, why := materializeTextTree(platform, configuredRoot, st)
+	dir, files, bytes, why := materializeTextTree(env, platform, configuredRoot, st)
 	if dir == "" {
 		return "", cleanup, why, stats
 	}
@@ -941,8 +904,8 @@ func prepareMultiPlatformRoot(platform common.Platform, configuredRoot, configur
 // devolve arquivos/bytes escritos (benchmark). É pura em relação aos globals
 // do export (plataforma/raiz por parâmetro, handles próprios do índice), então
 // pode rodar na goroutine de preparação do pipeline.
-func materializeTextTree(platform common.Platform, root string, st *progress.Step) (dir string, files int, bytes int64, reason string) {
-	ix, err := populate.BuildIndex(platform, []string{root}, []string{root})
+func materializeTextTree(env *common.Env, platform common.Platform, root string, st *progress.Step) (dir string, files int, bytes int64, reason string) {
+	ix, err := populate.BuildIndex(env, platform, []string{root}, []string{root})
 	if err != nil {
 		return "", 0, 0, fmt.Sprintf("sem índice de textos: %v", err)
 	}
@@ -996,10 +959,10 @@ func materializeTextTree(platform common.Platform, root string, st *progress.Ste
 
 // stampMultiScopeKeys materializa a chave gtk1 de cada row com o hook do FFX,
 // na plataforma do escopo (nunca a ativa de outra).
-func stampMultiScopeKeys(c dto.Collection, version common.GameVersion, platform common.Platform) error {
-	opts := common.TextArtifactOptions(version, nil)
+func stampMultiScopeKeys(env *common.Env, c dto.Collection, version common.GameVersion, platform common.Platform) error {
+	opts := env.TextArtifactOptions(version, nil)
 	opts.Platform = platform.String()
-	hook := common.TextRowKey(version)
+	hook := env.TextRowKey(version)
 	for id, entry := range c {
 		for i := range entry.Rows {
 			locale := formatters.RowAnchorLocale(entry.Rows[i], opts)
@@ -1019,11 +982,11 @@ func stampMultiScopeKeys(c dto.Collection, version common.GameVersion, platform 
 // hook); namePlatform é o token do NOME (versões/plataformas selecionadas, ex.
 // "steam-ps3") — nunca o literal "multi". opts.DisableDedup é preservado (o
 // caller decide pelo request).
-func (s *MetadataService) writeMultiExportArtifact(format, platform, namePlatform, subdir, base string, qualifiers []string, coll dto.Collection, opts formatters.Options) (string, error) {
+func (s *MetadataService) writeMultiExportArtifact(env *common.Env, format, platform, namePlatform, subdir, base string, qualifiers []string, coll dto.Collection, opts formatters.Options) (string, error) {
 	if len(coll) == 0 {
 		return "", fmt.Errorf("coleção vazia")
 	}
-	root := strings.TrimSpace(common.ModsExportsDir())
+	root := strings.TrimSpace(env.ModsExportsDir())
 	if root == "" {
 		return "", fmt.Errorf("pasta de exports não configurada")
 	}

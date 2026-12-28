@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	sharedpop "ffresources/internal/shared/populate"
 )
 
@@ -68,7 +69,7 @@ func TestPlatformCandidates(t *testing.T) {
 // vazio é erro — não há default implícito.
 func TestPopulateDataToDestinoVazio(t *testing.T) {
 	for _, dest := range []string{"", "   "} {
-		if _, err := PopulateDataTo("part1", common.PlatformWin32, dest); err == nil {
+		if _, err := PopulateDataTo(config.LoadEnv(), "part1", common.PlatformWin32, dest); err == nil {
 			t.Errorf("destino %q devia ser recusado", dest)
 		}
 	}
@@ -128,7 +129,7 @@ func TestReferencePathsExcludesFilelistDir(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := ReferencePaths("steam", "part1")
+	got := ReferencePaths(config.LoadEnv(), "steam", "part1")
 	want := "gui/title.win32.imgb,txtres/x.ztr"
 	if strings.Join(got, ",") != want {
 		t.Fatalf("ReferencePaths = %v, queria [%s]", got, want)
@@ -144,8 +145,7 @@ func TestPopulateSmokeInstallReal(t *testing.T) {
 	if root == "" {
 		t.Skip("defina FF13_POPULATE_SMOKE_ROOT com a instalação steam do XIII-2 para o smoke real")
 	}
-	common.SetCurrentPlatform(common.PlatformWin32)
-	defer common.SetCurrentPlatform(common.PlatformWin32)
+	env := config.LoadEnvForPlatformPart("win32", "part2")
 	entries, err := LoadPopulateList(common.PlatformWin32, "part2")
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +159,7 @@ func TestPopulateSmokeInstallReal(t *testing.T) {
 			break
 		}
 	}
-	ix, err := BuildPopulateIndex("part2", root)
+	ix, err := BuildPopulateIndex(env.WithGameRoot(root), "part2", root)
 	if err != nil {
 		t.Fatal(err)
 	}

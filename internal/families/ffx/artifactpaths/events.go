@@ -21,17 +21,17 @@ func eventsScope(keys []string) (base string, ids []string) {
 	return "events", nil
 }
 
-func EventsJSONReadPath(c dto.Collection, version common.GameVersion) (string, error) {
+func EventsJSONReadPath(env *common.Env, c dto.Collection, version common.GameVersion) (string, error) {
 	base, ids := eventsScope(c.SortedKeys())
-	return readCandidate("", "", base, ids, version)
+	return readCandidate(env, "", "", base, ids, version)
 }
 
-func DefaultEventsJSONPath(version common.GameVersion) (string, error) {
-	exportsPath := common.ModsExportsDir()
+func DefaultEventsJSONPath(env *common.Env, version common.GameVersion) (string, error) {
+	exportsPath := env.ModsExportsDir()
 	if !common.IsPathExists(exportsPath) {
 		return "", fmt.Errorf("exports directory not found: %s", exportsPath)
 	}
-	path, err := readCandidate("", "", "events", nil, version)
+	path, err := readCandidate(env, "", "", "events", nil, version)
 	if err != nil {
 		return "", err
 	}

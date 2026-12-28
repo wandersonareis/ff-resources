@@ -55,7 +55,7 @@ type ExportRequest struct {
 // NÃO abortam o lote: viram FileOutcome (StatusMismatch/StatusFailed/
 // StatusCollision); o retorno com error é só para falhas do pedido inteiro
 // (nenhum input, runtime de texto indisponível).
-func ExportText(ctx context.Context, req ExportRequest) (ExportResult, error) {
+func ExportText(ctx context.Context, env *common.Env, req ExportRequest) (ExportResult, error) {
 	if len(req.Inputs) == 0 {
 		return ExportResult{}, fmt.Errorf("nenhum binário selecionado")
 	}
@@ -67,13 +67,13 @@ func ExportText(ctx context.Context, req ExportRequest) (ExportResult, error) {
 			return result, ctx.Err()
 		default:
 		}
-		result.Outcomes = append(result.Outcomes, exportOne(req, input))
+		result.Outcomes = append(result.Outcomes, exportOne(env, req, input))
 	}
 	return result, nil
 }
 
 // exportOne processa UM binário do lote.
-func exportOne(req ExportRequest, input string) FileOutcome {
+func exportOne(env *common.Env, req ExportRequest, input string) FileOutcome {
 	outcome := FileOutcome{Input: input, Status: StatusFailed}
 
 	d, err := DetectFile(input)
@@ -110,21 +110,21 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 	}
 	outcome.Version = version.String()
 
-	if _, err := prepareTextRuntime(version, d.Kind, req.MacrodicPath); err != nil {
+	if _, err := prepareTextRuntime(env, version, d.Kind, req.MacrodicPath); err != nil {
 		outcome.Reason = err.Error()
 		return outcome
 	}
 
 	// Origem = data/ (ou o próprio binário apontado, quando ele está fora da
 	// árvore): é o texto de `text`/`source`. O `target` vem de mods/.
-	origPath, origData, err := readExportOrigin(input)
+	origPath, origData, err := readExportOrigin(env, input)
 	if err != nil {
 		outcome.Reason = fmt.Sprintf("lendo binário: %v", err)
 		return outcome
 	}
 
 	lang := detectFileLanguage(origPath)
-	c, err := decodeAvulso(d, version, origPath, origData, lang)
+	c, err := decodeAvulso(env, d, version, origPath, origData, lang)
 	if err != nil {
 		outcome.Status = StatusMismatch
 		outcome.Reason = err.Error()
@@ -132,20 +132,20 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 	}
 
 	// Target = mods/, independente do toggle EnableMods.
-	c = builders.ProjectSourceTarget(c, decodeExportTargets(d, version, input, lang))
+	c = builders.ProjectSourceTarget(c, decodeExportTargets(env, d, version, input, lang))
 
 	// Source é sempre o idioma fonte (us) de data/: com o binário apontado
 	// em outro idioma, lê o par `us` da mesma entrada (a projeção acima
 	// deixaria Source vazio — o arquivo apontado não carrega o `us`).
 	if lang != common.DefaultLocalization {
-		if usC := decodeSourceLanguagePair(d, version, origPath, lang); usC != nil {
+		if usC := decodeSourceLanguagePair(env, d, version, origPath, lang); usC != nil {
 			applySourceTexts(c, usC)
 		}
 	}
 
 	// A identidade gtk1 da row é montada na escrita (Options.RowKey do
 	// perfil, ver common.TextRowKey): o artefato v4 não carrega SourceKey.
-	raw, err := marshalArtifact(req.Format, req.Langs, c, version)
+	raw, err := marshalArtifact(env, req.Format, req.Langs, c, version)
 	if err != nil {
 		outcome.Reason = fmt.Sprintf("serializando artefato: %v", err)
 		return outcome
@@ -158,7 +158,7 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 	} else {
 		key := artifactKeyOf(c)
 		var err error
-		baseName, err = ExportBaseName(d.Kind, version, key, req.Format)
+		baseName, err = ExportBaseName(env, d.Kind, version, key, req.Format)
 		if err != nil {
 			outcome.Reason = err.Error()
 			return outcome
@@ -192,18 +192,18 @@ func exportOne(req ExportRequest, input string) FileOutcome {
 // tradução) ou da árvore do jogo — aceitando o prefixo mods/ quando o usuário
 // aponta o próprio arquivo traduzido no layout antigo. Fora das duas árvores
 // não há par.
-func exportPair(input string) (dataPath, modsPath string, ok bool) {
+func exportPair(env *common.Env, input string) (dataPath, modsPath string, ok bool) {
 	abs := filepath.Clean(input)
 	// ModsRoot primeiro: quando ele vive DENTRO da árvore do jogo
 	// (<gamefiles>/mods), o caminho casaria as duas árvores e a relativa
 	// sairia com o prefixo mods/ da plataforma.
-	rel, ok := relUnder(common.ModsDirFor(), abs)
+	rel, ok := relUnder(env.ModsDirFor(), abs)
 	if !ok {
-		rel, ok = relUnder(common.GameFilesRoot, abs)
+		rel, ok = relUnder(env.Root(), abs)
 		if ok {
 			rel = filepath.FromSlash(strings.TrimPrefix(filepath.ToSlash(rel), "mods/"))
 			// Layout antigo: <gamefiles>/mods/<plataforma>/<rel>.
-			if p := common.CurrentPlatform().String() + "/"; strings.HasPrefix(rel, p) {
+			if p := env.Platform().String() + "/"; strings.HasPrefix(rel, p) {
 				rel = strings.TrimPrefix(rel, p)
 			}
 		}
@@ -211,7 +211,7 @@ func exportPair(input string) (dataPath, modsPath string, ok bool) {
 	if !ok {
 		return "", "", false
 	}
-	return filepath.Join(common.GameFilesRoot, rel), common.ModsPathFor(rel), true
+	return filepath.Join(env.Root(), rel), env.ModsPathFor(rel), true
 }
 
 // relUnder devolve o caminho de target relativo a dir (ok=false quando
@@ -231,9 +231,9 @@ func relUnder(dir, target string) (string, bool) {
 // apontado. O menu aceita binário em qualquer pasta: quando o caminho está
 // sob GameFilesRoot, o par é achado pelo caminho relativo; fora da árvore —
 // ou sem o par em data/ — o próprio arquivo apontado é a origem.
-func readExportOrigin(input string) (path string, data []byte, err error) {
-	if dataPath, _, ok := exportPair(input); ok {
-		if b, rerr := readDataPath(dataPath); rerr == nil {
+func readExportOrigin(env *common.Env, input string) (path string, data []byte, err error) {
+	if dataPath, _, ok := exportPair(env, input); ok {
+		if b, rerr := readDataPath(env, dataPath); rerr == nil {
 			return dataPath, b, nil
 		}
 	}
@@ -243,12 +243,12 @@ func readExportOrigin(input string) (path string, data []byte, err error) {
 
 // readDataPath lê um arquivo de data/: primeiro o caminho da plataforma; se
 // ele só existir em data/common, resolve pelo layer de leitura unificado.
-func readDataPath(path string) ([]byte, error) {
+func readDataPath(env *common.Env, path string) ([]byte, error) {
 	if b, err := os.ReadFile(path); err == nil {
 		return b, nil
 	}
-	if rel, ok := relUnder(common.GameFilesRoot, path); ok {
-		if acc, err := common.NewFileAccessorFrom(filepath.ToSlash(rel), common.SourceData); err == nil && acc.Exists {
+	if rel, ok := relUnder(env.Root(), path); ok {
+		if acc, err := env.NewFileAccessorFrom(filepath.ToSlash(rel), common.SourceData); err == nil && acc.Exists {
 			return acc.ReadBytes()
 		}
 	}
@@ -257,8 +257,8 @@ func readDataPath(path string) ([]byte, error) {
 
 // decodeExportTargets decodifica o par de mods/ do binário (o texto alvo do
 // export). Devolve nil quando não há par/não decodifica — target vazio.
-func decodeExportTargets(d Detection, version common.GameVersion, input, lang string) dto.Collection {
-	_, modsPath, ok := exportPair(input)
+func decodeExportTargets(env *common.Env, d Detection, version common.GameVersion, input, lang string) dto.Collection {
+	_, modsPath, ok := exportPair(env, input)
 	if !ok {
 		return nil
 	}
@@ -266,7 +266,7 @@ func decodeExportTargets(d Detection, version common.GameVersion, input, lang st
 	if err != nil {
 		return nil
 	}
-	c, err := decodeAvulso(d, version, modsPath, b, lang)
+	c, err := decodeAvulso(env, d, version, modsPath, b, lang)
 	if err != nil {
 		return nil
 	}
@@ -275,16 +275,16 @@ func decodeExportTargets(d Detection, version common.GameVersion, input, lang st
 
 // decodeSourceLanguagePair decodifica o par do idioma FONTE (us) da mesma
 // entrada, para preencher Source quando o binário apontado é de outro idioma.
-func decodeSourceLanguagePair(d Detection, version common.GameVersion, origPath, lang string) dto.Collection {
+func decodeSourceLanguagePair(env *common.Env, d Detection, version common.GameVersion, origPath, lang string) dto.Collection {
 	usPath := localizationPairPath(origPath, lang, common.DefaultLocalization)
 	if usPath == "" || strings.EqualFold(filepath.Clean(usPath), filepath.Clean(origPath)) {
 		return nil
 	}
-	b, err := readDataPath(usPath)
+	b, err := readDataPath(env, usPath)
 	if err != nil {
 		return nil
 	}
-	c, err := decodeAvulso(d, version, usPath, b, common.DefaultLocalization)
+	c, err := decodeAvulso(env, d, version, usPath, b, common.DefaultLocalization)
 	if err != nil {
 		return nil
 	}
@@ -329,7 +329,7 @@ func localizationPairPath(path, from, to string) string {
 // idênticos entre kinds) — a gravação em si é do chamador (writeChecked:
 // política de colisão é do appcore, não do formato). O perfil é o do FFX
 // com o hook gtk1 da versão: a chave da row sai da identidade lógica.
-func marshalArtifact(format ArtifactFormat, langs []string, c dto.Collection, version common.GameVersion) ([]byte, error) {
+func marshalArtifact(env *common.Env, format ArtifactFormat, langs []string, c dto.Collection, version common.GameVersion) ([]byte, error) {
 	if len(c) == 0 {
 		return nil, fmt.Errorf("nada para exportar")
 	}
@@ -341,7 +341,7 @@ func marshalArtifact(format ArtifactFormat, langs []string, c dto.Collection, ve
 	if !ok {
 		return nil, fmt.Errorf("formatter %s não serializa com opções", format)
 	}
-	opts := common.TextArtifactOptions(version, langs)
+	opts := env.TextArtifactOptions(version, langs)
 	return om.MarshalOptions(c, opts)
 }
 
@@ -422,5 +422,8 @@ func kindOfDetection(got string) (string, bool) {
 // jogo (data/). Quem mantém a trava é common.WriteBytesToFile, o caminho
 // dos escritores do frontend.
 func writeChecked(path string, data []byte) error {
-	return common.WriteBytesToFileAnywhere(path, data)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
 }

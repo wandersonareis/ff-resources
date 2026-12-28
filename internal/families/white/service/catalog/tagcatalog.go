@@ -17,7 +17,7 @@ import (
 	"strings"
 
 	ztenc "ffresources/internal/families/white/codecs/ztr/encoding"
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 )
 
@@ -58,10 +58,11 @@ type tagCatalog struct {
 // GetTagCatalog monta o catálogo de tags da part NO IDIOMA pedido. O idioma
 // vazio é o default ("us"); idioma fora do catálogo falha com
 // ErrPaletteUnavailable — nunca devolve cores com bytes de outro idioma.
-func (CatalogService) GetTagCatalog(part, lang string) (tagCatalog, error) {
-	part = config.NormalizePart(part)
+func (s CatalogService) GetTagCatalog(part, lang string) (tagCatalog, error) {
+	env := s.env()
+	part = common.NormalizePartID(part)
 	if strings.TrimSpace(lang) == "" {
-		lang = config.DefaultLanguage()
+		lang = env.DefaultLanguage()
 	}
 	lang = ztenc.NormalizeLanguage(lang)
 	if _, ok := ztenc.CodepageForLanguage(lang); !ok {

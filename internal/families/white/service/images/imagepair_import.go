@@ -10,6 +10,7 @@ package images
 // gravado para o par recusado.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path"
@@ -71,12 +72,12 @@ func resolveImportPair(picked string) (table, payload string, err error) {
 // (relativos a data/partN) que ele substitui dentro da PASTA do nó: o nome do
 // par escolhido (mesmo nome, extensão trocada) vira o nome do arquivo na
 // pasta; a ref do nó define o índice/raiz e a pasta.
-func importPairForNode(part string, r core.ImageRef, picked string) (tableDisk, payloadDisk, tableRel, payloadRel string, err error) {
+func importPairForNode(env *common.Env, part string, r core.ImageRef, picked string) (tableDisk, payloadDisk, tableRel, payloadRel string, err error) {
 	tableDisk, payloadDisk, err = resolveImportPair(picked)
 	if err != nil {
 		return "", "", "", "", err
 	}
-	nodeRel := canonicalImageRel(part, r)
+	nodeRel := canonicalImageRel(env, part, r)
 	dir := path.Dir(nodeRel)
 	if dir == "." || dir == "/" {
 		dir = ""
@@ -90,12 +91,12 @@ func importPairForNode(part string, r core.ImageRef, picked string) (tableDisk, 
 // dados casa com rel. O import precisa das duas entradas no filelist (tabela e
 // payload): o InsertBlobs só reaponta entradas existentes (não cria novas).
 // Fontes que não são do filelist (sem índice) passam direto.
-func filelistIndexHasRel(part string, r core.ImageRef, rel string) bool {
+func filelistIndexHasRel(env *common.Env, part string, r core.ImageRef, rel string) bool {
 	if r.Source != "filelist" || strings.TrimSpace(r.Root) == "" {
 		return true
 	}
 	p := parts.Get(part)
-	idx, zone, err := filelist.ResolveFilelistIndex(p, r.Root)
+	idx, zone, err := filelist.ResolveFilelistIndex(env, p, r.Root)
 	if err != nil {
 		return true // deixa o resolvedor reportar o erro real
 	}

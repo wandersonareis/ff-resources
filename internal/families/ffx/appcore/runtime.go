@@ -34,9 +34,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/macrodic"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/service"
 )
 
@@ -56,7 +56,7 @@ type TextRuntime struct {
 //
 // Falha do macrodic no lugar padrão vira ErrMacrodicUnavailable (o chamador
 // aponta e repete); falha de charset é erro comum (o app não funciona sem).
-func prepareTextRuntime(version common.GameVersion, kind string, macrodicPath string) (*TextRuntime, error) {
+func prepareTextRuntime(env *common.Env, version common.GameVersion, kind string, macrodicPath string) (*TextRuntime, error) {
 	rt := &TextRuntime{Version: version}
 
 	// Encoding: todo kind de texto decodifica texto — os charsets são
@@ -79,14 +79,14 @@ func prepareTextRuntime(version common.GameVersion, kind string, macrodicPath st
 	// Macrodic: o restante resolve tags MCR pelo dicionário. Primeiro o
 	// caminho apontado (menu/CLI sob demanda); sem ele, a pasta padrão.
 	if macrodicPath != "" {
-		if err := publishMacrodicFromPath(macrodicPath, version); err != nil {
+		if err := publishMacrodicFromPath(env, macrodicPath, version); err != nil {
 			return nil, err
 		}
 		rt.MacrodicSource = macrodicPath
 		return rt, nil
 	}
 
-	containers, err := macrodic.ReadMacroDictionaryContainers(version)
+	containers, err := macrodic.ReadMacroDictionaryContainers(env, version)
 	if err != nil || len(containers) == 0 {
 		// Presunção quebrada (ver TODO do pacote): o macrodic pode não
 		// estar na pasta padrão. O chamador aponta e repete.
@@ -104,7 +104,7 @@ func prepareTextRuntime(version common.GameVersion, kind string, macrodicPath st
 // publishMacrodicFromPath publica no datastore o dicionário APONTADO pelo
 // usuário (menu sob demanda / CLI). O arquivo é um macrodic.dcp da
 // localização padrão (us) — a que importa para a resolução de MCR.
-func publishMacrodicFromPath(path string, version common.GameVersion) error {
+func publishMacrodicFromPath(env *common.Env, path string, version common.GameVersion) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("lendo macrodic apontado: %w", err)
@@ -112,7 +112,7 @@ func publishMacrodicFromPath(path string, version common.GameVersion) error {
 	if filepath.Ext(path) != ".dcp" {
 		return Incompatible(path, "dicionário de macros", "", "extensão esperada: .dcp")
 	}
-	c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(data, common.DefaultLocalization, version)
+	c, err := macrodic.NewMacroDictionaryBinaryFileFromBytes(env, data, common.DefaultLocalization, version)
 	if err != nil {
 		return Incompatible(path, "dicionário de macros", "", "header de offsets de chunks não reconhecido")
 	}

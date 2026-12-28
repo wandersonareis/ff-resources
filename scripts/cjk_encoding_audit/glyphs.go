@@ -584,6 +584,7 @@ func cmdEnc() {
 	if err := ffxencoding.PrepareVersionCharsets(version); err != nil {
 		panic(err)
 	}
+	env := common.NewEnv(common.EnvConfig{Version: version})
 	for _, rs := range os.Args[4:] {
 		runes := []rune(rs)
 		if len(runes) != 1 {
@@ -600,7 +601,7 @@ func cmdEnc() {
 		for i, b := range bs {
 			raw[i] = byte(b)
 		}
-		back := converter.BytesToString(raw, charset, version)
+		back := converter.BytesToString(env, raw, charset, version)
 		verdict := "OK"
 		if back != string(r) {
 			verdict = "CORROMPE"
@@ -687,6 +688,7 @@ func cmdScan() {
 	if err := ffxencoding.PrepareVersionCharsets(common.GameVersionFFX); err != nil {
 		panic(err)
 	}
+	env := common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX})
 	chr, err := ffxencoding.ByteToChar(slot, "kr", common.GameVersionFFX)
 	if err != nil {
 		panic(err)
@@ -718,7 +720,7 @@ func cmdScan() {
 			if len(segment) < 2 {
 				continue
 			}
-			decoded := converter.BytesToString(segment, "kr", common.GameVersionFFX)
+			decoded := converter.BytesToString(env, segment, "kr", common.GameVersionFFX)
 			idx := 0
 			for {
 				p := strings.Index(decoded[idx:], token)

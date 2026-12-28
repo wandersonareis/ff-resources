@@ -19,8 +19,9 @@ func NewConvertService() *artifactconvert.Service {
 		platforms = append(platforms, common.DataSubdir(p))
 	}
 	return artifactconvert.New(func() formatters.Options {
-		opts := text.TextArtifactOptions()
-		opts.Platform = common.DataSubdir(config.Platform())
+		env := config.LoadEnv()
+		opts := text.TextArtifactOptions(env)
+		opts.Platform = common.DataSubdir(env.Platform())
 		return opts
 	}, platforms)
 }

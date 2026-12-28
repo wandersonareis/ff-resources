@@ -28,7 +28,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync"
 
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
@@ -40,7 +39,6 @@ import (
 	"ffresources/internal/families/ffx/codecs/objectsfile/chunkmap"
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/logging"
@@ -50,26 +48,16 @@ import (
 // descoberta das raízes
 // ---------------------------------------------------------------------------
 
-// gameExePath devolve o executável do jogo configurado ("" quando ausente).
-// É dele que sai o diretório onde os .vbf moram — um campo de ARQUIVO no
-// config, fora do map Locations (que é de diretórios e faz MkdirAll).
-func gameExePath() string {
-	svc := interactions.NewInteractionService()
-	if svc == nil {
-		return ""
-	}
-	cfg := svc.FFXAppConfig()
-	if cfg == nil {
-		return ""
-	}
-	return strings.TrimSpace(cfg.GetGameExeLocation())
+// gameExePath devolve o executável do jogo configurado no contexto ("" quando ausente).
+func gameExePath(env *common.Env) string {
+	return strings.TrimSpace(env.GameExeLocation())
 }
 
 // nswRomfsPath devolve a pasta romfs do dump do Switch. No NSW o campo
-// "executável" guarda essa PASTA (o romfs não tem executável) — é dela que
+// "executável" guarda essa PASTA (o romfs não tem executável) - é dela que
 // saem os .vbf de romfs/data.
-func nswRomfsPath() string {
-	exe := gameExePath()
+func nswRomfsPath(env *common.Env) string {
+	exe := gameExePath(env)
 	if exe == "" {
 		return ""
 	}
@@ -83,23 +71,22 @@ func nswRomfsPath() string {
 // executável e a pasta data/ ao lado dele. No NSW (que também é .vbf) a
 // busca é o romfs e o data/ dentro dele (nswContainerDirs cobre também o
 // romfs/ de quem aponta a pasta do título, 0100FE500D0CA000).
-func vbfSearchDirs() []string {
-	switch common.CurrentPlatform() {
+func vbfSearchDirs(env *common.Env) []string {
+	switch env.Platform() {
 	case common.PlatformNSW:
-		romfs := nswRomfsPath()
+		romfs := nswRomfsPath(env)
 		if romfs == "" {
 			return nil
 		}
 		return nswContainerDirs(romfs)
 	case common.PlatformSteam:
-		exe := gameExePath()
+		exe := gameExePath(env)
 		if exe == "" {
 			return nil
 		}
 		dir := filepath.Dir(exe)
 		return []string{dir, filepath.Join(dir, common.DirData)}
 	default:
-		// PS3/PS4 usam PSARC (overlay), não .vbf: sem raízes VBF na sidebar.
 		return nil
 	}
 }
@@ -109,11 +96,11 @@ func vbfSearchDirs() []string {
 // Common_Data.vbf, metamenu.vbf) e a pasta do jogo do Steam também pode ter
 // mais de dois. Sem executável/pasta configurada devolve vazio (não é erro:
 // ainda não há o que navegar).
-func discoverVbfRoots() []common.VbfRoot {
+func discoverVbfRoots(env *common.Env) []common.VbfRoot {
 	seen := map[string]bool{}
 	roots := make([]common.VbfRoot, 0, 2)
 
-	for _, dir := range vbfSearchDirs() {
+	for _, dir := range vbfSearchDirs(env) {
 		entries, err := os.ReadDir(dir)
 		if err != nil {
 			continue // diretório inexistente/ilegível: segue
@@ -152,11 +139,6 @@ func discoverVbfRoots() []common.VbfRoot {
 // registro de containers abertos
 // ---------------------------------------------------------------------------
 
-var (
-	vbfArchMu   sync.Mutex
-	vbfArchives = map[string]*vbf.Archive{}
-)
-
 // vbfArchiveFor abre (uma única vez) e devolve o .vbf pedido. Só aceita
 // caminhos que a descoberta encontrou perto do executável: o argumento vem
 // da UI e não pode virar leitura arbitrária de qualquer arquivo do disco.
@@ -164,9 +146,9 @@ var (
 // Manter o handle aberto evita reler o cabeçalho (10-18 MB) a cada clique;
 // a descoberta é barata, então é refeita a cada chamada — o exe pode ter
 // mudado de lugar.
-func vbfArchiveFor(p string) (*vbf.Archive, error) {
-	if common.CurrentPlatform() != common.PlatformSteam && common.CurrentPlatform() != common.PlatformNSW {
-		return nil, fmt.Errorf("plataforma %s usa PSARC, não .vbf", common.CurrentPlatform())
+func vbfArchiveFor(env *common.Env, p string) (*vbf.Archive, error) {
+	if platform := env.Platform(); platform != common.PlatformSteam && platform != common.PlatformNSW {
+		return nil, fmt.Errorf("plataforma %s usa PSARC, não .vbf", platform)
 	}
 	abs, err := filepath.Abs(strings.TrimSpace(p))
 	if err != nil {
@@ -174,14 +156,15 @@ func vbfArchiveFor(p string) (*vbf.Archive, error) {
 	}
 	key := strings.ToLower(abs)
 
-	vbfArchMu.Lock()
-	defer vbfArchMu.Unlock()
+	st := stateFor(env)
+	st.vbfArchMu.Lock()
+	defer st.vbfArchMu.Unlock()
 
-	if a, ok := vbfArchives[key]; ok {
+	if a, ok := st.vbfArchives[key]; ok {
 		return a, nil
 	}
 	known := false
-	for _, r := range discoverVbfRoots() {
+	for _, r := range discoverVbfRoots(env) {
 		if strings.EqualFold(r.Path, abs) {
 			known = true
 			break
@@ -194,18 +177,22 @@ func vbfArchiveFor(p string) (*vbf.Archive, error) {
 	if err != nil {
 		return nil, fmt.Errorf("abrindo %s: %w", filepath.Base(abs), err)
 	}
-	vbfArchives[key] = a
+	st.vbfArchives[key] = a
 	return a, nil
 }
 
-// CloseVbfArchives fecha os containers abertos (chamado no shutdown do app).
-func CloseVbfArchives() {
-	vbfSessionResetAll() // a sessão descreve os containers: cai junto
-	vbfArchMu.Lock()
-	defer vbfArchMu.Unlock()
-	for key, a := range vbfArchives {
+// CloseVbfArchives fecha os containers abertos no contexto (shutdown do app).
+func CloseVbfArchives(env *common.Env) {
+	if env == nil {
+		return
+	}
+	vbfSessionResetAll(env) // a sessão descreve os containers: cai junto
+	st := stateFor(env)
+	st.vbfArchMu.Lock()
+	defer st.vbfArchMu.Unlock()
+	for key, a := range st.vbfArchives {
 		_ = a.Close()
-		delete(vbfArchives, key)
+		delete(st.vbfArchives, key)
 	}
 }
 
@@ -223,13 +210,14 @@ func CloseVbfArchives() {
 // e o resto depois, em ordem alfabética; container ilegível é ignorado com
 // aviso de diagnóstico em vez de derrubar a lista.
 func (s *MetadataService) ListVbfRoots() ([]common.VbfRoot, error) {
-	if gameExePath() == "" {
+	env := s.env()
+	if gameExePath(env) == "" {
 		return []common.VbfRoot{}, nil
 	}
-	found := discoverVbfRoots()
+	found := discoverVbfRoots(env)
 	out := make([]common.VbfRoot, 0, len(found))
 	for _, r := range found {
-		a, err := vbfArchiveFor(r.Path)
+		a, err := vbfArchiveFor(env, r.Path)
 		if err != nil {
 			loggingService.DiagInfo("vbf", "container ilegível ignorado", nil)
 			continue
@@ -243,7 +231,7 @@ func (s *MetadataService) ListVbfRoots() ([]common.VbfRoot, error) {
 	// FFX-2, então um arquivo só é órfão quando não existe em NENHUM
 	// container (checar por container marcaria como erro o arquivo que só
 	// existe no outro jogo).
-	s.checkVbfSync(out)
+	s.checkVbfSync(env, out)
 	return out, nil
 }
 
@@ -339,14 +327,6 @@ var modsTreeIgnored = map[string]bool{
 	"reimported":              true,
 }
 
-// vbfSyncSeen guarda a assinatura (lista ordenada dos órfãos) já avisada
-// por container: a listagem de raízes roda a cada refresh da sidebar e o
-// toast não pode repetir para o mesmo estado.
-var (
-	vbfSyncMu   sync.Mutex
-	vbfSyncSeen = map[string]string{}
-)
-
 // checkVbfSync compara o que existe em mods/ com o ÍNDICE DE TODOS os
 // containers descobertos JUNTOS e avisa quando há arquivo em mods/ sem
 // contraparte em nenhum deles: o .vbf é a fonte da verdade, então mods/
@@ -359,14 +339,14 @@ var (
 // Arquivo ausente em mods/ NÃO é problema (mods/ guarda só o que já foi
 // tocado). E o aviso não exibe conteúdo de arquivo: só caminhos e contagens
 // (toast curto no topo direito; lista completa no diagnóstico).
-func (s *MetadataService) checkVbfSync(roots []common.VbfRoot) {
+func (s *MetadataService) checkVbfSync(env *common.Env, roots []common.VbfRoot) {
 	if len(roots) == 0 {
 		return
 	}
 	archives := make([]*vbf.Archive, 0, len(roots))
 	keys := make([]string, 0, len(roots))
 	for _, r := range roots {
-		a, err := vbfArchiveFor(r.Path)
+		a, err := vbfArchiveFor(env, r.Path)
 		if err != nil {
 			continue
 		}
@@ -378,7 +358,7 @@ func (s *MetadataService) checkVbfSync(roots []common.VbfRoot) {
 	}
 	scope := strings.Join(keys, "\n")
 
-	modsRoot := common.ModsDirFor()
+	modsRoot := env.ModsDirFor()
 	if info, err := os.Stat(modsRoot); err != nil || !info.IsDir() {
 		return // mods/ ainda não existe: nada a comparar
 	}
@@ -419,10 +399,11 @@ func (s *MetadataService) checkVbfSync(roots []common.VbfRoot) {
 	}
 	signature := strings.Join(missing, "\n")
 
-	vbfSyncMu.Lock()
-	changed := vbfSyncSeen[scope] != signature
-	vbfSyncSeen[scope] = signature
-	vbfSyncMu.Unlock()
+	st := stateFor(env)
+	st.vbfSyncMu.Lock()
+	changed := st.vbfSyncSeen[scope] != signature
+	st.vbfSyncSeen[scope] = signature
+	st.vbfSyncMu.Unlock()
 	if !changed {
 		return // mesmo estado já comunicado
 	}
@@ -471,7 +452,7 @@ func hasInAnyArchive(archives []*vbf.Archive, rel string) bool {
 // bate com o que o próprio app resolveria em data/). Vazio = formato fora do
 // escopo (áudio, vídeo, executável…): o nó continua na árvore, mas abrir avisa.
 func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]common.VbfNode, error) {
-	a, err := vbfArchiveFor(vbfPath)
+	a, err := vbfArchiveFor(s.env(), vbfPath)
 	if err != nil {
 		return nil, err
 	}
@@ -499,19 +480,20 @@ func (s *MetadataService) ListVbfDir(vbfPath, dir string) ([]common.VbfNode, err
 // dicionário é UM arquivo por localização e o app o trata como um grupo com
 // um filho por chunk (chunk_00, chunk_01, …) — o mesmo id da árvore data/.
 func (s *MetadataService) ListVbfMacroChunks(vbfPath, macroPath string) ([]common.VbfNode, error) {
-	a, t, err := s.vbfTargetOf(vbfPath, macroPath)
+	env := s.env()
+	a, t, err := s.vbfTargetOf(env, vbfPath, macroPath)
 	if err != nil {
 		return nil, err
 	}
 	if t.Kind != KindMacro {
 		return nil, fmt.Errorf("não é macrodic.dcp: %s", cleanVbfPath(macroPath))
 	}
-	if err := ensureVersionReady(t.Version); err != nil {
+	if err := ensureVersionReady(env, t.Version); err != nil {
 		return nil, err
 	}
 
-	keys, err := vbfRun(a, t, macroPath, func() ([]string, error) {
-		c, cerr := builders.BuildMacroDTOFromSource(t.Version, common.SourceVbf, nil)
+	keys, err := vbfRun(env, a, t, macroPath, func(vbfEnv *common.Env) ([]string, error) {
+		c, cerr := builders.BuildMacroDTOFromSource(vbfEnv, t.Version, common.SourceVbf, nil)
 		if cerr != nil {
 			return nil, cerr
 		}
@@ -554,7 +536,8 @@ func (s *MetadataService) ListVbfMacroChunks(vbfPath, macroPath string) ([]commo
 // é editar a def. Divergência de estrutura continua sendo reportada
 // (paths/contagens, sem conteúdo).
 func (s *MetadataService) GetVbfTextEntry(vbfPath, innerPath, id string) (dto.FileEntry, error) {
-	a, t, err := s.vbfTargetOf(vbfPath, innerPath)
+	env := s.env()
+	a, t, err := s.vbfTargetOf(env, vbfPath, innerPath)
 	if err != nil {
 		return dto.FileEntry{}, err
 	}
@@ -564,28 +547,29 @@ func (s *MetadataService) GetVbfTextEntry(vbfPath, innerPath, id string) (dto.Fi
 		}
 		t.ID = id
 	}
-	if err := ensureVersionReady(t.Version); err != nil {
+	if err := ensureVersionReady(env, t.Version); err != nil {
 		return dto.FileEntry{}, err
 	}
 
-	return vbfRun(a, t, innerPath, func() (dto.FileEntry, error) {
+	return vbfRun(env, a, t, innerPath, func(vbfEnv *common.Env) (dto.FileEntry, error) {
+		s := s.forEnv(vbfEnv)
 		// Sessão: arquivo já carregado e mods intocado serve do store, sem
 		// re-decodificar o container. O dedupe acontece a cada inserção
 		// (upsert na sessão) — clicou na cópia depois da def e ela não
 		// está traduzida, sai como ref "$hash" da própria sessão.
-		if out, ok := vbfSessionCached(vbfPath, t); ok {
-			return s.fillRefOriginals(out, t.Kind, t.ID, t.Version), nil
+		if out, ok := vbfSessionCached(vbfEnv, vbfPath, t); ok {
+			return s.fillRefOriginals(vbfEnv, out, t.Kind, t.ID, t.Version), nil
 		}
 		// Todos os kinds de texto decodificam o MESMO objeto que embute o
 		// DTO: é ele que o apply vai mutar e que o save persiste em mods/.
-		estado, current, exists, err := s.decodeVbfEstado(t, common.SourceVbfPreferred)
+		estado, current, exists, err := s.decodeVbfEstado(vbfEnv, t, common.SourceVbfPreferred)
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
 		if !exists {
 			return dto.FileEntry{}, fmt.Errorf("%s/%s indisponível no .vbf e em mods/", t.Kind, t.ID)
 		}
-		orig, okOrig, oerr := s.loadOriginalFrom(t.Kind, t.ID, t.Version, common.SourceVbf)
+		orig, okOrig, oerr := s.loadOriginalFrom(vbfEnv, t.Kind, t.ID, t.Version, common.SourceVbf)
 		if oerr != nil || !okOrig {
 			common.LogWarning(
 				"original de %s/%s/%s ausente no .vbf — entregando sem a coluna Original",
@@ -593,11 +577,11 @@ func (s *MetadataService) GetVbfTextEntry(vbfPath, innerPath, id string) (dto.Fi
 			)
 			// Registra mesmo assim: sem upsert a sessão não teria o estado
 			// do arquivo e o save recusaria na hora de editar.
-			return s.fillRefOriginals(vbfSessionUpsertEstado(vbfPath, t, current, estado), t.Kind, t.ID, t.Version), nil
+			return s.fillRefOriginals(vbfEnv, vbfSessionUpsertEstado(vbfEnv, vbfPath, t, current, estado), t.Kind, t.ID, t.Version), nil
 		}
-		merged, diverged := withOriginal(entryRef{kind: t.Kind, id: t.ID, version: t.Version}, current, orig)
-		logDivergence(diverged)
-		return s.fillRefOriginals(vbfSessionUpsertEstado(vbfPath, t, merged, estado), t.Kind, t.ID, t.Version), nil
+		merged, diverged := withOriginal(vbfEnv, entryRef{kind: t.Kind, id: t.ID, version: t.Version}, current, orig)
+		logDivergence(s.statusBar, diverged)
+		return s.fillRefOriginals(vbfEnv, vbfSessionUpsertEstado(vbfEnv, vbfPath, t, merged, estado), t.Kind, t.ID, t.Version), nil
 	})
 }
 
@@ -605,10 +589,10 @@ func (s *MetadataService) GetVbfTextEntry(vbfPath, innerPath, id string) (dto.Fi
 // devolve (estado, entry): o MESMO objeto que embute o DTO — a sessão guarda
 // ele, o apply muta ele e o save grava ele em mods/. Devolve exists=false
 // quando a fonte não tem o arquivo (sem erro: o chamador degrada).
-func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*vbfEstado, dto.FileEntry, bool, error) {
+func (s *MetadataService) decodeVbfEstado(env *common.Env, t vbfTarget, src common.FileSource) (*vbfEstado, dto.FileEntry, bool, error) {
 	switch t.Kind {
 	case KindEvents:
-		strs, err := event.ReadLocalizedEventStringsFrom(t.ID, t.Version, src)
+		strs, err := event.ReadLocalizedEventStringsFrom(env, t.ID, t.Version, src)
 		if err != nil {
 			return nil, dto.FileEntry{}, false, err
 		}
@@ -622,7 +606,7 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 		return &vbfEstado{strings: strs}, entry, true, nil
 
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
-		strs, err := eventtable.ReadLocalizedStringsFrom(t.Kind, t.ID, t.Version, src)
+		strs, err := eventtable.ReadLocalizedStringsFrom(env, t.Kind, t.ID, t.Version, src)
 		if err != nil {
 			return nil, dto.FileEntry{}, false, err
 		}
@@ -638,7 +622,7 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 	case KindHelp:
 		// O painel vem com todas as localizações que a fonte tem; o mesmo
 		// objeto vira o DTO (coluna Traduzido) e o alvo do save (mods/).
-		panel := helpfile.ReadHelpPanelFrom(t.Version, t.ID, src)
+		panel := helpfile.ReadHelpPanelFrom(env, t.Version, t.ID, src)
 		if panel == nil {
 			return nil, dto.FileEntry{}, false, nil
 		}
@@ -653,7 +637,7 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 			if l.ID() != t.ID {
 				continue
 			}
-			f, err := lockit.LoadFrom(l, src)
+			f, err := lockit.LoadFrom(env, l, src)
 			if err != nil {
 				return nil, dto.FileEntry{}, false, err
 			}
@@ -687,7 +671,7 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 		if !ok {
 			return nil, dto.FileEntry{}, false, fmt.Errorf("objects %s: schema chunkmap não registrado", key)
 		}
-		c, err := loadFrom(t.Version, layout.PatternPath(), src)
+		c, err := loadFrom(env, t.Version, layout.PatternPath(), src)
 		if err != nil {
 			return nil, dto.FileEntry{}, false, fmt.Errorf("objects %s: %w", t.ID, err)
 		}
@@ -701,7 +685,7 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 		// O dicionário é UM artefato por localização: o estado guardado é o
 		// dicionário INTEIRO (base do rebuild — os outros chunks não podem
 		// sumir quando só um foi aberto).
-		full, err := builders.BuildMacroDTOFromSource(t.Version, src, nil)
+		full, err := builders.BuildMacroDTOFromSource(env, t.Version, src, nil)
 		if err != nil {
 			return nil, dto.FileEntry{}, false, err
 		}
@@ -722,16 +706,17 @@ func (s *MetadataService) decodeVbfEstado(t vbfTarget, src common.FileSource) (*
 // container cria o mods/ na gravação. Qualquer escrita invalida os caches
 // de view (a sessão incluída: a próxima carga re-decodifica pelo mods novo).
 func (s *MetadataService) ApplyVbfTextCollection(vbfPath, kind string, version common.GameVersion, c dto.Collection) (retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("text.apply", textOperationFields(version, kind, "vbf", nil))
 	rows := countCollectionRows(c)
 	defer func() {
 		op.Finish(retErr, loggingService.Counts{Total: len(c), Processed: len(c), ChangedTexts: rows})
 	}()
 	kind = strings.ToLower(strings.TrimSpace(kind))
-	if _, err := vbfArchiveFor(vbfPath); err != nil {
+	if _, err := vbfArchiveFor(env, vbfPath); err != nil {
 		return fmt.Errorf(".vbf indisponível: %w", err)
 	}
-	if err := ensureVersionReady(version); err != nil {
+	if err := ensureVersionReady(env, version); err != nil {
 		return err
 	}
 
@@ -740,13 +725,13 @@ func (s *MetadataService) ApplyVbfTextCollection(vbfPath, kind string, version c
 
 	// Wrap com applyRecorded para capturar gravações e narrar por binário
 	// detailFormat = "salvo" (save não tem formato de artefato como import/export)
-	_, err := applyRecorded(version, "Save", "salvo", func() error {
-		return applyVbfCollectionInSession(vbfPath, kind, version, c)
+	_, err := applyRecorded(env, version, "Save", "salvo", func() error {
+		return applyVbfCollectionInSession(env, vbfPath, kind, version, c)
 	})
 	if err != nil {
 		return err
 	}
-	clearDedupViewCache() // mods mudou: cru data/, pristine e sessão de .vbf caem
+	clearDedupViewCache(env) // mods mudou: cru data/, pristine e sessão de .vbf caem
 	return nil
 }
 
@@ -755,42 +740,41 @@ func (s *MetadataService) ApplyVbfTextCollection(vbfPath, kind string, version c
 // objeto decodificado no clique); a gravação de todos os appliers vai para
 // mods/ — o container não tem API de escrita e o guard de escrita recusa
 // qualquer alvo fora de mods/ dentro da árvore do jogo.
-func applyVbfCollectionInSession(vbfPath, kind string, version common.GameVersion, c dto.Collection) error {
+func applyVbfCollectionInSession(env *common.Env, vbfPath, kind string, version common.GameVersion, c dto.Collection) error {
 	// O save roda fora do escopo de leitura do clique. Instala a fonte de
 	// EXISTÊNCIA da sessão para os writers gravarem só caminhos que o jogo
 	// carrega (o overlay não é lido; só responde Exists).
-	if paths := vbfSessionSourcePaths(vbfPath); len(paths) > 0 {
+	if paths := vbfSessionSourcePaths(env, vbfPath); len(paths) > 0 {
 		overlay := make(map[string][]byte, len(paths))
 		for _, p := range paths {
 			overlay[p] = nil
 		}
-		return common.WithVbfSource(overlay, func() error {
-			return applyVbfCollectionScoped(vbfPath, kind, version, c)
-		})
+		overlayEnv := env.WithVBF(overlay, nil)
+		return applyVbfCollectionScoped(overlayEnv, vbfPath, kind, version, c)
 	}
-	return applyVbfCollectionScoped(vbfPath, kind, version, c)
+	return applyVbfCollectionScoped(env, vbfPath, kind, version, c)
 }
 
 // applyVbfCollectionScoped é o applier do kind com o escopo da sessão.
-func applyVbfCollectionScoped(vbfPath, kind string, version common.GameVersion, c dto.Collection) error {
+func applyVbfCollectionScoped(env *common.Env, vbfPath, kind string, version common.GameVersion, c dto.Collection) error {
 	base := filepath.Base(vbfPath)
 	switch kind {
 	case KindEvents, KindBattleText, KindCloud, KindTutorial, KindMenuMain:
-		scope, ok := vbfSessionApplyScope(vbfPath, kind)
+		scope, ok := vbfSessionApplyScope(env, vbfPath, kind)
 		if !ok {
 			return fmt.Errorf("nenhum arquivo %s aberto na sessão de %s", kind, base)
 		}
 		return builders.ApplyTextDTOWithScopeForSave(kind, c, scope)
 
 	case KindHelp:
-		scope, ok := vbfSessionHelpScope(vbfPath)
+		scope, ok := vbfSessionHelpScope(env, vbfPath)
 		if !ok {
 			return fmt.Errorf("nenhum painel help aberto na sessão de %s", base)
 		}
 		return builders.ApplyHelpDTOWithScope(version, c, c.SortedKeys(), scope)
 
 	case KindLockit:
-		scope, ok := vbfSessionLockitScope(vbfPath)
+		scope, ok := vbfSessionLockitScope(env, vbfPath)
 		if !ok {
 			return fmt.Errorf("nenhum arquivo lockit aberto na sessão de %s", base)
 		}
@@ -800,15 +784,15 @@ func applyVbfCollectionScoped(vbfPath, kind string, version common.GameVersion, 
 		// Chunkmap puro: o apply lê mods-first (o container entra como fonte
 		// de leitura via o overlay de clique) e grava em mods/ — o mesmo
 		// fluxo do editor normal. Sem estado de sessão para objects.
-		return applyObjectsCollection(version, c)
+		return applyObjectsCollection(env, version, c)
 
 	case KindMacro:
-		full, ok := vbfSessionMacro(vbfPath)
+		full, ok := vbfSessionMacro(env, vbfPath)
 		if !ok {
 			return fmt.Errorf("nenhum chunk de macro aberto na sessão de %s", base)
 		}
 		// A sessão é o original do container: o payload é podado contra ela.
-		return applyMacroCollection(version, full, c, full)
+		return applyMacroCollection(env, version, full, c, full)
 
 	default:
 		return fmt.Errorf("unknown kind: %s", kind)
@@ -819,7 +803,8 @@ func applyVbfCollectionScoped(vbfPath, kind string, version common.GameVersion, 
 // com pré-visualização PNG em data URL. Sem índice de duplicatas: ele é
 // montado varrendo data/, que pode não ter sido extraída por completo.
 func (s *MetadataService) GetVbfImageEntry(vbfPath, innerPath string) (dto.ImageEntry, error) {
-	a, t, err := s.vbfTargetOf(vbfPath, innerPath)
+	env := s.env()
+	a, t, err := s.vbfTargetOf(env, vbfPath, innerPath)
 	if err != nil {
 		return dto.ImageEntry{}, err
 	}
@@ -827,9 +812,10 @@ func (s *MetadataService) GetVbfImageEntry(vbfPath, innerPath string) (dto.Image
 		return dto.ImageEntry{}, fmt.Errorf("não é uma textura do app: %s", cleanVbfPath(innerPath))
 	}
 
-	entry, err := vbfRun(a, t, innerPath, func() (dto.ImageEntry, error) {
+	entry, err := vbfRun(env, a, t, innerPath, func(vbfEnv *common.Env) (dto.ImageEntry, error) {
+		s := s.forEnv(vbfEnv)
 		if t.Loose {
-			return s.getVbfLooseImage(a, t, innerPath)
+			return s.getVbfLooseImage(vbfEnv, a, t, innerPath)
 		}
 		return s.GetImageFrom(t.Kind, t.ID, t.Version, common.SourceVbf)
 	})
@@ -838,12 +824,12 @@ func (s *MetadataService) GetVbfImageEntry(vbfPath, innerPath string) (dto.Image
 	}
 	if raw, readErr := a.Read(cleanVbfPath(innerPath)); readErr == nil {
 		effectiveRaw := raw
-		if mods, modsErr := vbfImageModsAccessor(t, innerPath); modsErr == nil && mods.Exists {
+		if mods, modsErr := vbfImageModsAccessor(env, t, innerPath); modsErr == nil && mods.Exists {
 			if bytes, bytesErr := mods.ReadBytes(); bytesErr == nil {
 				effectiveRaw = bytes
 			}
 		}
-		entry.Duplicates, entry.DupPayload = vbfImageDuplicatesFor(vbfPath, innerPath, t, raw, effectiveRaw)
+		entry.Duplicates, entry.DupPayload = vbfImageDuplicatesFor(env, vbfPath, innerPath, t, raw, effectiveRaw)
 	}
 	return entry, nil
 }
@@ -852,20 +838,20 @@ func (s *MetadataService) GetVbfImageEntry(vbfPath, innerPath string) (dto.Image
 // container. A textura standard mora no caminho que o ddsphyre.RelPath
 // calcula; a "solta" (common_data/gamedata/comdata, metamenu/…) é gravada em
 // mods/<plataforma>/<caminho do container>, o mesmo caminho do overlay.
-func vbfImageModsAccessor(t vbfTarget, innerPath string) (common.FileAccessor, error) {
+func vbfImageModsAccessor(env *common.Env, t vbfTarget, innerPath string) (common.FileAccessor, error) {
 	if t.Loose {
-		return common.NewFileAccessorFrom(cleanVbfPath(innerPath), common.SourceMods)
+		return env.NewFileAccessorFrom(cleanVbfPath(innerPath), common.SourceMods)
 	}
-	return common.NewFileAccessorFrom(ddsphyre.RelPath(t.Version, t.ID), common.SourceMods)
+	return env.NewFileAccessorFrom(ddsphyre.RelPath(t.Version, t.ID), common.SourceMods)
 }
 
 // vbfImagePayload devolve o DDS e o PNG da textura aberta no container, com a
 // mesma preferência da leitura: standard = ResolveFrom (mods-first + artefatos
 // extraídos); solta = bytes efetivos decodificados na hora.
-func vbfImagePayload(a *vbf.Archive, t vbfTarget, innerPath string) (dds, png []byte, err error) {
+func vbfImagePayload(env *common.Env, a *vbf.Archive, t vbfTarget, innerPath string) (dds, png []byte, err error) {
 	if !t.Loose {
-		resolved, rerr := vbfRun(a, t, innerPath, func() (*ddsphyre.Resolved, error) {
-			return ddsphyre.ResolveFrom(t.Version, t.ID, common.SourceVbf)
+		resolved, rerr := vbfRun(env, a, t, innerPath, func(vbfEnv *common.Env) (*ddsphyre.Resolved, error) {
+			return ddsphyre.ResolveFrom(vbfEnv, t.Version, t.ID, common.SourceVbf)
 		})
 		if rerr != nil {
 			return nil, nil, rerr
@@ -880,7 +866,7 @@ func vbfImagePayload(a *vbf.Archive, t vbfTarget, innerPath string) (dds, png []
 		return dds, resolved.PNG, nil
 	}
 
-	raw, _, rerr := vbfLooseImageBytes(a, innerPath)
+	raw, _, rerr := vbfLooseImageBytes(env, a, innerPath)
 	if rerr != nil {
 		return nil, nil, rerr
 	}
@@ -901,10 +887,10 @@ func vbfImagePayload(a *vbf.Archive, t vbfTarget, innerPath string) (dds, png []
 
 // vbfLooseImageBytes lê os bytes efetivos de uma textura solta: mods/
 // (quando o toggle está ligado e há substituição) ou o container.
-func vbfLooseImageBytes(a *vbf.Archive, innerPath string) (raw []byte, source string, err error) {
+func vbfLooseImageBytes(env *common.Env, a *vbf.Archive, innerPath string) (raw []byte, source string, err error) {
 	rel := cleanVbfPath(innerPath)
-	if !common.DisableMods {
-		if acc, aerr := common.NewFileAccessorFrom(rel, common.SourceMods); aerr == nil && acc.Exists {
+	if env.ModsEnabled() {
+		if acc, aerr := env.NewFileAccessorFrom(rel, common.SourceMods); aerr == nil && acc.Exists {
 			if bytes, berr := acc.ReadBytes(); berr == nil {
 				return bytes, "mods", nil
 			}
@@ -922,11 +908,11 @@ func vbfLooseImageBytes(a *vbf.Archive, innerPath string) (raw []byte, source st
 // .dds.phyre não têm caminho canônico em data/ para o ddsphyre.Resolve
 // montar, mas o formato é o mesmo: lê os bytes efetivos (mods/ quando ligado,
 // senão o container) e extrai DDS/PNG em memória.
-func (s *MetadataService) getVbfLooseImage(a *vbf.Archive, t vbfTarget, innerPath string) (dto.ImageEntry, error) {
-	if err := ensureVersionReady(t.Version); err != nil {
+func (s *MetadataService) getVbfLooseImage(env *common.Env, a *vbf.Archive, t vbfTarget, innerPath string) (dto.ImageEntry, error) {
+	if err := ensureVersionReady(env, t.Version); err != nil {
 		return dto.ImageEntry{}, err
 	}
-	raw, source, err := vbfLooseImageBytes(a, innerPath)
+	raw, source, err := vbfLooseImageBytes(env, a, innerPath)
 	if err != nil {
 		return dto.ImageEntry{}, err
 	}
@@ -961,6 +947,7 @@ func (s *MetadataService) getVbfLooseImage(a *vbf.Archive, t vbfTarget, innerPat
 // ImportVbfImage lê o container original do .vbf, repacka o DDS escolhido e
 // grava o resultado em mods/. O .vbf permanece somente leitura.
 func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("image.import", loggingService.Fields{"kind": "images", "format": "vbf", "mode": "single"})
 	defer func() {
 		written := 0
@@ -969,7 +956,7 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (re
 		}
 		op.Finish(retErr, loggingService.Counts{Total: 1, Processed: 1, Written: written})
 	}()
-	a, target, err := s.vbfTargetOf(vbfPath, innerPath)
+	a, target, err := s.vbfTargetOf(env, vbfPath, innerPath)
 	if err != nil {
 		return err
 	}
@@ -979,7 +966,7 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (re
 	if !target.Loose && !ddsphyre.ValidID(target.ID) {
 		return fmt.Errorf("textura desconhecida: %s", target.ID)
 	}
-	if err := ensureVersionReady(target.Version); err != nil {
+	if err := ensureVersionReady(env, target.Version); err != nil {
 		return err
 	}
 
@@ -993,7 +980,7 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (re
 	if err != nil {
 		return fmt.Errorf("lendo %s: %w", filepath.Base(ddsPath), err)
 	}
-	modsPath := imageModsPath(target.Version, target.ID)
+	modsPath := imageModsPath(env, target.Version, target.ID)
 	packed, err := ddsphyre.PackDDS(original, dds)
 	if err != nil {
 		uilog.File(importAction, modsPath, uilog.StatusFailed, err.Error())
@@ -1002,7 +989,7 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (re
 	if target.Loose {
 		// Textura fora da raiz da versão: a substituição tem de morar no
 		// MESMO caminho interno do container para o overlay vencê-la.
-		modsPath = common.ModsPathFor(cleanVbfPath(innerPath))
+		modsPath = env.ModsPathFor(cleanVbfPath(innerPath))
 		if err := common.EnsurePathExists(modsPath); err != nil {
 			return err
 		}
@@ -1010,20 +997,20 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (re
 			uilog.File(importAction, modsPath, uilog.StatusFailed, err.Error())
 			return err
 		}
-	} else if err := ddsphyre.ImportPayloadFrom(target.Version, target.ID, original, dds); err != nil {
+	} else if err := ddsphyre.ImportPayloadFrom(env, target.Version, target.ID, original, dds); err != nil {
 		uilog.File(importAction, modsPath, uilog.StatusFailed, err.Error())
 		return err
 	}
-	ddsphyre.InvalidateIndex(target.Version)
+	ddsphyre.InvalidateIndex(env, target.Version)
 	// ExtractEffective: refresh imune ao toggle EnableMods — os artefatos
 	// seguem o container recém-gravado, mesmo com mods desligados. A textura
 	// solta não tem id de árvore: o preview re-decodifica o mods direto.
 	if !target.Loose {
-		if _, err := ddsphyre.ExtractEffective(target.Version, target.ID); err != nil {
+		if _, err := ddsphyre.ExtractEffective(env, target.Version, target.ID); err != nil {
 			common.LogWarning("images %s/%s: import do .vbf ok, mas não atualizei os .dds/.png extraídos: %v", target.Version, target.ID, err)
 		}
 	}
-	vbfSessionResetAll()
+	vbfSessionResetAll(env)
 
 	uilog.File(importAction, modsPath, uilog.StatusOk, "importado de "+ddsPath)
 	return nil
@@ -1032,6 +1019,7 @@ func (s *MetadataService) ImportVbfImage(vbfPath, innerPath, ddsPath string) (re
 // SaveVbfImage salva DDS ou PNG da imagem atualmente servida pelo .vbf, sem
 // escrever no container nem depender de a árvore data/ estar extraída.
 func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath string) (retErr error) {
+	env := s.env()
 	op := loggingService.StartLongOperation("image.export", loggingService.Fields{"kind": "images", "format": normalizedLogValue(format), "mode": "vbf"})
 	defer func() {
 		written := 0
@@ -1040,7 +1028,7 @@ func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath stri
 		}
 		op.Finish(retErr, loggingService.Counts{Total: 1, Processed: 1, Written: written})
 	}()
-	a, target, err := s.vbfTargetOf(vbfPath, innerPath)
+	a, target, err := s.vbfTargetOf(env, vbfPath, innerPath)
 	if err != nil {
 		return err
 	}
@@ -1054,7 +1042,7 @@ func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath stri
 	if !target.Loose && !ddsphyre.ValidID(target.ID) {
 		return fmt.Errorf("textura desconhecida: %s", target.ID)
 	}
-	dds, png, err := vbfImagePayload(a, target, innerPath)
+	dds, png, err := vbfImagePayload(env, a, target, innerPath)
 	if err != nil {
 		return err
 	}
@@ -1071,7 +1059,7 @@ func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath stri
 	if len(payload) == 0 {
 		return fmt.Errorf("imagem %s: conteúdo %s indisponível", target.ID, format)
 	}
-	if err := common.CheckWritablePath(destPath); err != nil {
+	if err := env.CheckWritablePath(destPath); err != nil {
 		return err
 	}
 	if err := common.EnsurePathExists(destPath); err != nil {
@@ -1089,7 +1077,8 @@ func (s *MetadataService) SaveVbfImage(vbfPath, innerPath, format, destPath stri
 // mods/images/<raiz>/<id> para a textura do .vbf — usado pelo "Exportar"
 // direto sem diálogo.
 func (s *MetadataService) VbfImageExportPath(vbfPath, innerPath, format string) (string, error) {
-	_, target, err := s.vbfTargetOf(vbfPath, innerPath)
+	env := s.env()
+	_, target, err := s.vbfTargetOf(env, vbfPath, innerPath)
 	if err != nil {
 		return "", err
 	}
@@ -1100,12 +1089,12 @@ func (s *MetadataService) VbfImageExportPath(vbfPath, innerPath, format string) 
 	if formatLower != "dds" && formatLower != "png" {
 		return "", fmt.Errorf("formato %q inválido (esperado dds ou png)", format)
 	}
-	if err := ensureVersionReady(target.Version); err != nil {
+	if err := ensureVersionReady(env, target.Version); err != nil {
 		return "", err
 	}
 	if target.Loose {
 		base := filepath.Join(
-			common.ModsImagesRoot(),
+			env.ModsImagesRoot(),
 			ddsphyre.RootForVersion(target.Version),
 			filepath.FromSlash(target.ID),
 		)
@@ -1117,7 +1106,7 @@ func (s *MetadataService) VbfImageExportPath(vbfPath, innerPath, format string) 
 	if !ddsphyre.ValidID(target.ID) {
 		return "", fmt.Errorf("textura desconhecida: %s", target.ID)
 	}
-	ddsPath, pngPath := ddsphyre.ExportPaths(target.Version, target.ID)
+	ddsPath, pngPath := ddsphyre.ExportPaths(env, target.Version, target.ID)
 	if formatLower == "dds" {
 		return ddsPath, nil
 	}
@@ -1128,7 +1117,9 @@ func (s *MetadataService) VbfImageExportPath(vbfPath, innerPath, format string) 
 // cópias que também foram abertas e identificadas na sessão. O container é
 // apenas lido; cada repack é gravado em mods/.
 func (s *MetadataService) ReplicateVbfImage(vbfPath, sourcePath string, targetPaths []string) (dto.BatchResult, error) {
-	a, source, err := s.vbfTargetOf(vbfPath, sourcePath)
+	env := s.env()
+	st := stateFor(env)
+	a, source, err := s.vbfTargetOf(env, vbfPath, sourcePath)
 	if err != nil {
 		return dto.BatchResult{}, err
 	}
@@ -1143,11 +1134,11 @@ func (s *MetadataService) ReplicateVbfImage(vbfPath, sourcePath string, targetPa
 	}
 	selection := make([]vbfReplicaTarget, 0, len(targetPaths))
 	seen := make(map[string]struct{}, len(targetPaths))
-	vbfImageDedup.Lock()
-	opened := vbfImageDedup.byArchive[archiveKey]
+	st.vbfImageDedupMu.Lock()
+	opened := st.vbfImageByArchive[archiveKey]
 	sourceOpened, sourceWasOpened := opened[cleanVbfPath(sourcePath)]
 	if !sourceWasOpened {
-		vbfImageDedup.Unlock()
+		st.vbfImageDedupMu.Unlock()
 		return dto.BatchResult{}, fmt.Errorf("abra a imagem do .vbf antes de replicá-la")
 	}
 	for _, path := range targetPaths {
@@ -1160,24 +1151,24 @@ func (s *MetadataService) ReplicateVbfImage(vbfPath, sourcePath string, targetPa
 		}
 		candidate, wasOpened := opened[key]
 		if !wasOpened || candidate.originalHash != sourceOpened.originalHash {
-			vbfImageDedup.Unlock()
+			st.vbfImageDedupMu.Unlock()
 			return dto.BatchResult{}, fmt.Errorf("replicação recusada: %s não é uma cópia já identificada de %s", key, source.ID)
 		}
 		target, ok := matchVbfPath(filepath.Base(vbfPath), key)
 		if !ok || target.Kind != KindImages || target.Version != source.Version || !ddsphyre.ValidID(target.ID) {
-			vbfImageDedup.Unlock()
+			st.vbfImageDedupMu.Unlock()
 			return dto.BatchResult{}, fmt.Errorf("alvo de replicação inválido no .vbf: %s", key)
 		}
 		seen[key] = struct{}{}
 		selection = append(selection, vbfReplicaTarget{target: target, path: key})
 	}
-	vbfImageDedup.Unlock()
+	st.vbfImageDedupMu.Unlock()
 	if len(selection) == 0 {
 		return dto.BatchResult{}, fmt.Errorf("textura %s não tem cópias abertas para replicar", source.ID)
 	}
 
-	resolved, err := vbfRun(a, source, sourcePath, func() (*ddsphyre.Resolved, error) {
-		return ddsphyre.ResolveFrom(source.Version, source.ID, common.SourceVbf)
+	resolved, err := vbfRun(env, a, source, sourcePath, func(vbfEnv *common.Env) (*ddsphyre.Resolved, error) {
+		return ddsphyre.ResolveFrom(vbfEnv, source.Version, source.ID, common.SourceVbf)
 	})
 	if err != nil {
 		return dto.BatchResult{}, fmt.Errorf("lendo imagem %s do .vbf: %w", source.ID, err)
@@ -1200,7 +1191,7 @@ func (s *MetadataService) ReplicateVbfImage(vbfPath, sourcePath string, targetPa
 		target := replica.target
 		original, readErr := a.Read(replica.path)
 		if readErr == nil {
-			readErr = ddsphyre.ImportPayloadFrom(target.Version, target.ID, original, dds)
+			readErr = ddsphyre.ImportPayloadFrom(env, target.Version, target.ID, original, dds)
 		}
 		if readErr != nil {
 			result.Failed = append(result.Failed, target.ID+": "+readErr.Error())
@@ -1209,15 +1200,15 @@ func (s *MetadataService) ReplicateVbfImage(vbfPath, sourcePath string, targetPa
 		}
 		// ExtractEffective: refresh imune ao toggle EnableMods — os
 		// artefatos seguem o container recém-gravado (ver ImportVbfImage).
-		if _, extractErr := ddsphyre.ExtractEffective(target.Version, target.ID); extractErr != nil {
+		if _, extractErr := ddsphyre.ExtractEffective(env, target.Version, target.ID); extractErr != nil {
 			common.LogWarning("vbf images %s/%s: replicação ok, mas falhou a atualização dos .dds/.png: %v", target.Version, target.ID, extractErr)
 		}
 		result.Done = append(result.Done, target.ID)
 		step.Step(target.ID)
 	}
 	if len(result.Done) > 0 {
-		ddsphyre.InvalidateIndex(source.Version)
-		vbfSessionResetAll()
+		ddsphyre.InvalidateIndex(env, source.Version)
+		vbfSessionResetAll(env)
 	}
 	// O aviso é do frontend (reportBatch → "N texturas replicadas.").
 	return result, nil
@@ -1230,14 +1221,10 @@ type openedVbfImage struct {
 	effectiveHash string
 }
 
-var vbfImageDedup = struct {
-	sync.Mutex
-	byArchive map[string]map[string]openedVbfImage
-}{byArchive: make(map[string]map[string]openedVbfImage)}
-
 // Dedupe do .vbf é incremental: só compara imagens que já foram abertas por
 // clique nesta sessão/container. Não força uma varredura completa do arquivo.
-func vbfImageDuplicatesFor(vbfPath, innerPath string, target vbfTarget, raw, effectiveRaw []byte) ([]dto.ImageDuplicate, int64) {
+func vbfImageDuplicatesFor(env *common.Env, vbfPath, innerPath string, target vbfTarget, raw, effectiveRaw []byte) ([]dto.ImageDuplicate, int64) {
+	st := stateFor(env)
 	hash, size, err := ddsphyre.PayloadHash(raw)
 	if err != nil {
 		common.LogWarning("vbf images %s: payload inválido para dedupe: %v", target.ID, err)
@@ -1250,12 +1237,12 @@ func vbfImageDuplicatesFor(vbfPath, innerPath string, target vbfTarget, raw, eff
 	}
 	archiveKey := filepath.Clean(vbfPath)
 	pathKey := cleanVbfPath(innerPath)
-	vbfImageDedup.Lock()
-	defer vbfImageDedup.Unlock()
-	opened := vbfImageDedup.byArchive[archiveKey]
+	st.vbfImageDedupMu.Lock()
+	defer st.vbfImageDedupMu.Unlock()
+	opened := st.vbfImageByArchive[archiveKey]
 	if opened == nil {
 		opened = make(map[string]openedVbfImage)
-		vbfImageDedup.byArchive[archiveKey] = opened
+		st.vbfImageByArchive[archiveKey] = opened
 	}
 	opened[pathKey] = openedVbfImage{
 		id:            target.ID,
@@ -1269,7 +1256,7 @@ func vbfImageDuplicatesFor(vbfPath, innerPath string, target vbfTarget, raw, eff
 		if path == pathKey || candidate.originalHash != hash {
 			continue
 		}
-		_, modded := ddsphyre.Exists(target.Version, candidate.id)
+		_, modded := ddsphyre.Exists(env, target.Version, candidate.id)
 		duplicates = append(duplicates, dto.ImageDuplicate{
 			ID:        candidate.id,
 			Key:       ffxmetadata.NewImageMetadata(candidate.id, target.Version).Key,
@@ -1282,10 +1269,11 @@ func vbfImageDuplicatesFor(vbfPath, innerPath string, target vbfTarget, raw, eff
 	return duplicates, size
 }
 
-func clearVbfImageDedup() {
-	vbfImageDedup.Lock()
-	vbfImageDedup.byArchive = make(map[string]map[string]openedVbfImage)
-	vbfImageDedup.Unlock()
+func clearVbfImageDedup(env *common.Env) {
+	st := stateFor(env)
+	st.vbfImageDedupMu.Lock()
+	st.vbfImageByArchive = make(map[string]map[string]openedVbfImage)
+	st.vbfImageDedupMu.Unlock()
 }
 
 // ---------------------------------------------------------------------------
@@ -1294,8 +1282,8 @@ func clearVbfImageDedup() {
 
 // vbfTargetOf resolve o caminho interno para (kind, id, versão) e devolve o
 // container aberto. ok=false = formato que o app não serve.
-func (s *MetadataService) vbfTargetOf(vbfPath, innerPath string) (*vbf.Archive, vbfTarget, error) {
-	a, err := vbfArchiveFor(vbfPath)
+func (s *MetadataService) vbfTargetOf(env *common.Env, vbfPath, innerPath string) (*vbf.Archive, vbfTarget, error) {
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		return nil, vbfTarget{}, err
 	}
@@ -1310,7 +1298,7 @@ func (s *MetadataService) vbfTargetOf(vbfPath, innerPath string) (*vbf.Archive, 
 // help, macro e objects têm UM ARQUIVO POR IDIOMA) e roda fn dentro do
 // escopo de leitura do .vbf. O overlay cobre o conjunto candidato (decodifica
 // uma vez); o decodificador de reserva atende o que faltar, sem custo.
-func vbfRun[T any](a *vbf.Archive, t vbfTarget, clicked string, fn func() (T, error)) (T, error) {
+func vbfRun[T any](env *common.Env, a *vbf.Archive, t vbfTarget, clicked string, fn func(*common.Env) (T, error)) (T, error) {
 	var zero T
 	// read resolve um caminho pedido pelos readers (canônico, como em data/)
 	// no caminho REAL do índice. Nos containers com raiz própria (Common_Data
@@ -1336,15 +1324,7 @@ func vbfRun[T any](a *vbf.Archive, t vbfTarget, clicked string, fn func() (T, er
 	}
 	decode := read
 
-	var out T
-	err := common.WithVbfSourceReader(overlay, decode, func() error {
-		v, err := fn()
-		if err != nil {
-			return err
-		}
-		out = v
-		return nil
-	})
+	out, err := fn(env.WithVBF(overlay, decode))
 	if err != nil {
 		return zero, err
 	}

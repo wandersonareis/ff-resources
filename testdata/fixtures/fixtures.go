@@ -248,11 +248,12 @@ func complementTree(platform common.Platform, dir string, roots ...string) {
 	if gaps == 0 {
 		return // árvore completa pelo tamanho: nada a popular
 	}
+	env := common.NewEnv(common.EnvConfig{Platform: platform})
 	if len(roots) == 0 {
-		roots = populate.CandidateRoots(platform)
+		roots = populate.CandidateRoots(env, platform)
 		roots = append(roots, appConfigContainerRoots()...)
 	}
-	_, _ = populate.PopulateList(platform, dir, populate.ListOptions{Roots: roots})
+	_, _ = populate.PopulateList(env, platform, dir, populate.ListOptions{Roots: roots})
 }
 
 // appConfigContainerRoots lê o config do app FFX (<pasta-do-bin>/config/
@@ -330,13 +331,14 @@ func extractFromContainers() string {
 	// PSARC (PS3/PS4) traz as DUAS árvores no mesmo conjunto: uma extração
 	// plana resolve os dois jogos.
 	for _, platform := range []common.Platform{common.PlatformPS3, common.PlatformPS4} {
-		srcs := populate.FindSources(platform)
+		env := common.NewEnv(common.EnvConfig{Platform: platform})
+		srcs := populate.FindSources(env, platform)
 		for _, src := range srcs {
 			dest := filepath.Join(cache, "psarc-"+sourceKey(src))
 			if isGameTree(dest) {
 				return dest
 			}
-			if _, err := populate.Populate(platform, dest, populate.Options{
+			if _, err := populate.Populate(env, platform, dest, populate.Options{
 				Roots:        sourceRoots(src),
 				Prefix:       "",
 				SkipExisting: true,
@@ -352,7 +354,8 @@ func extractFromContainers() string {
 	// .vbf do Steam: um container por jogo, então um destino por jogo.
 	root := filepath.Join(cache, "vbf")
 	anyOK := false
-	for _, src := range populate.FindSources(common.PlatformSteam) {
+	steamEnv := common.NewEnv(common.EnvConfig{Platform: common.PlatformSteam})
+	for _, src := range populate.FindSources(steamEnv, common.PlatformSteam) {
 		game := gameOfContainer(src.Paths[0])
 		if game == "" {
 			continue
@@ -362,7 +365,7 @@ func extractFromContainers() string {
 			anyOK = true
 			continue
 		}
-		if _, err := populate.Populate(common.PlatformSteam, dest, populate.Options{
+		if _, err := populate.Populate(steamEnv, common.PlatformSteam, dest, populate.Options{
 			Roots:        sourceRoots(src),
 			SkipExisting: true,
 		}); err != nil {

@@ -1,6 +1,10 @@
 package parts
 
-import "testing"
+import (
+	"testing"
+
+	"ffresources/internal/families/white/profile/common"
+)
 
 // TestPairKeys garante que cada jogo pareia filelist <-> white bin com a sua
 // propria convencao (part1 normaliza _img/imgu; part3 mantem _a/_v).
@@ -48,7 +52,7 @@ func TestLanguageOf(t *testing.T) {
 		{"part1", "filelist_scrap.win32.bin", ""},
 	}
 	for _, c := range cases {
-		if got := Get(c.part).LanguageOf(c.file); got != c.want {
+		if got := Get(c.part).LanguageOf(c.file, common.PlatformWin32); got != c.want {
 			t.Errorf("%s: LanguageOf(%q) = %q, quer %q", c.part, c.file, got, c.want)
 		}
 	}

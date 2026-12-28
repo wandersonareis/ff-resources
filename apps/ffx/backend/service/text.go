@@ -164,7 +164,7 @@ func (s *TextService) GetTagCatalog(version common.GameVersion) (services.TagCat
 	if s.meta == nil {
 		return services.TagCatalog{}, fmt.Errorf("metadata service not initialized")
 	}
-	return services.BuildTagCatalog(version)
+	return services.BuildTagCatalog(sessionEnv(), version)
 }
 
 // ListLanguages devolve os idiomas disponíveis em formato chave/valor
@@ -194,15 +194,16 @@ func (s *TextService) ExportArtifactBatch(items []services.ExportPlanItem, versi
 // <TranslateLocation>/text; no clique de import as pastas text/ e images/ são
 // criadas se não existirem. Devolve "" quando o usuário cancela.
 func (s *TextService) SelectImportFile() string {
-	_ = services.EnsureTranslatedDirs()
-	return dialog.PickFile("Selecionar arquivo para importar", services.TranslatedTextRoot(),
+	env := sessionEnv()
+	_ = services.EnsureTranslatedDirs(env)
+	return dialog.PickFile("Selecionar arquivo para importar", services.TranslatedTextRoot(env),
 		dialogfilters.TextImportFilters()...)
 }
 
 // EnsureTranslatedDirs garante <TranslateLocation>/text e
 // <TranslateLocation>/images. Chamado pelo frontend nos cliques de import.
 func (s *TextService) EnsureTranslatedDirs() error {
-	return services.EnsureTranslatedDirs()
+	return services.EnsureTranslatedDirs(sessionEnv())
 }
 
 // PreviewImport parseia/valida o arquivo e devolve o resumo para o modal

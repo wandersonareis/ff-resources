@@ -15,27 +15,27 @@ import (
 
 // seedEventsSynthetic registra eventos sintéticos no store (sem fixtures
 // de disco): cada string vira um row com FieldString 'us'.
-func seedEventsSynthetic(version common.GameVersion, id string, texts []string) {
+func seedEventsSynthetic(env *common.Env, version common.GameVersion, id string, texts []string) {
 	charset := ffxencoding.GetCharsetForLanguage(common.DefaultLocalization)
 	objs := make([]*event.LocalizedFieldStringObject, 0, len(texts))
 	for _, text := range texts {
-		fs := event.NewEmptyFieldString(charset, version)
+		fs := event.NewEmptyFieldString(env, charset, version)
 		fs.SetRegularString(text)
 		objs = append(objs, event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs))
 	}
-	event.SetEvent(version, id, &event.EventFile{ID: id, Version: version, Strings: objs})
+	event.SetEvent(env, version, id, &event.EventFile{ID: id, Version: version, Strings: objs})
 }
 
 // ensureEventSource cria a marca de existência da fonte `us` no GameFilesRoot
 // temporário. O writer só grava o binário que o jogo carrega; os testes usam
 // store sintética, então precisam semear o caminho antes do export/apply.
-func ensureEventSource(t *testing.T, version common.GameVersion, id string) {
+func ensureEventSource(t *testing.T, env *common.Env, version common.GameVersion, id string) {
 	t.Helper()
 	rel, err := event.EventRelPath(id)
 	if err != nil {
 		t.Fatalf("relpath %s: %v", id, err)
 	}
-	src := filepath.Join(common.GameFilesRoot,
+	src := filepath.Join(env.Root(),
 		filepath.FromSlash(common.GetLocalizationRootForVersion(version, common.DefaultLocalization)),
 		filepath.FromSlash(rel))
 	if err := os.MkdirAll(filepath.Dir(src), 0o755); err != nil {
@@ -48,14 +48,13 @@ func ensureEventSource(t *testing.T, version common.GameVersion, id string) {
 
 // seedEventsTempRoot aponta o GameFilesRoot para um diretório temporário
 // (os applys gravam os binários compilados em mods/ sem tocar fixtures).
-func seedEventsTempRoot(t *testing.T) {
+func seedEventsTempRoot(t *testing.T) *common.Env {
 	t.Helper()
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = tempdir.TempDir(t)
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
+	return common.NewEnv(common.EnvConfig{
+		Root:        tempdir.TempDir(t),
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: false,
 	})
 }
 
@@ -68,20 +67,20 @@ func eventsRowIsRef(r dto.TextRow) bool {
 // (o 1º texto visto, em ordem de chave, é a def; as repetições — inclusive
 // nos outros eventos — vêm como refs "$hash" para ocultar na tabela).
 func TestGetEntryEventsDedupsDTO(t *testing.T) {
-	seedEventsTempRoot(t)
-	event.ClearEvents(common.GameVersionFFX2)
-	defer event.ClearEvents(common.GameVersionFFX2)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	event.ClearEvents(env, common.GameVersionFFX2)
+	defer event.ClearEvents(env, common.GameVersionFFX2)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase compartilhada entre eventos"})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase única deste evento", "Frase compartilhada entre eventos"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase compartilhada entre eventos"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{"Frase única deste evento", "Frase compartilhada entre eventos"})
 
 	// GetCollection continua RAW: nenhuma ref na store.
-	raw, err := NewMetadataService(nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
+	raw, err := NewMetadataServiceForEnv(env, nil).GetCollection(KindEvents, common.GameVersionFFX2, nil, nil)
 	if err != nil {
 		t.Fatalf("collection: %v", err)
 	}
@@ -94,7 +93,7 @@ func TestGetEntryEventsDedupsDTO(t *testing.T) {
 	}
 
 	// View: a cópia em zev002 vira ref (def em zev001, ordem de chave).
-	entry, err := NewMetadataService(nil).GetEntry(KindEvents, "zev002", common.GameVersionFFX2)
+	entry, err := NewMetadataServiceForEnv(env, nil).GetEntry(KindEvents, "zev002", common.GameVersionFFX2)
 	if err != nil {
 		t.Fatalf("get entry: %v", err)
 	}
@@ -129,19 +128,19 @@ func TestGetEntryEventsDedupsDTO(t *testing.T) {
 // aplicar, a próxima entrega reflete o texto novo — inclusive nas cópias
 // gêmeas (que eram refs e passam a carregar a tradução via store).
 func TestEventsDedupViewCacheInvalidatedOnApply(t *testing.T) {
-	seedEventsTempRoot(t)
-	event.ClearEvents(common.GameVersionFFX2)
-	defer event.ClearEvents(common.GameVersionFFX2)
-	if err := ensureVersionReady(common.GameVersionFFX2); err != nil {
+	env := seedEventsTempRoot(t)
+	event.ClearEvents(env, common.GameVersionFFX2)
+	defer event.ClearEvents(env, common.GameVersionFFX2)
+	if err := ensureVersionReady(env, common.GameVersionFFX2); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	clearDedupViewCache()
-	t.Cleanup(clearDedupViewCache)
+	clearDedupViewCache(env)
+	t.Cleanup(func() { clearDedupViewCache(env) })
 
-	seedEventsSynthetic(common.GameVersionFFX2, "zev001", []string{"Frase compartilhada entre eventos"})
-	seedEventsSynthetic(common.GameVersionFFX2, "zev002", []string{"Frase compartilhada entre eventos"})
-	ensureEventSource(t, common.GameVersionFFX2, "zev001")
-	svc := NewMetadataService(nil)
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev001", []string{"Frase compartilhada entre eventos"})
+	seedEventsSynthetic(env, common.GameVersionFFX2, "zev002", []string{"Frase compartilhada entre eventos"})
+	ensureEventSource(t, env, common.GameVersionFFX2, "zev001")
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	const newText = "Tradução da frase compartilhada"
 	entry, err := svc.GetEntry(KindEvents, "zev001", common.GameVersionFFX2)
@@ -184,9 +183,9 @@ func TestEventsDedupViewCacheInvalidatedOnApply(t *testing.T) {
 // eventsExportPath: escopo do pedido vira nome do artefato — bulk, 1
 // arquivo ou subconjunto, sem colisão entre eles.
 func TestEventsExportPathScopes(t *testing.T) {
-	seedEventsTempRoot(t)
+	env := seedEventsTempRoot(t)
 
-	bulk, err := eventsExportPath(common.GameVersionFFX2, nil, "")
+	bulk, err := eventsExportPath(env, common.GameVersionFFX2, nil, "")
 	if err != nil {
 		t.Fatalf("bulk: %v", err)
 	}
@@ -194,7 +193,7 @@ func TestEventsExportPathScopes(t *testing.T) {
 		t.Fatalf("bulk: %s", bulk)
 	}
 
-	single, err := eventsExportPath(common.GameVersionFFX2, []string{"azit0000"}, "")
+	single, err := eventsExportPath(env, common.GameVersionFFX2, []string{"azit0000"}, "")
 	if err != nil {
 		t.Fatalf("single: %v", err)
 	}
@@ -202,7 +201,7 @@ func TestEventsExportPathScopes(t *testing.T) {
 		t.Fatalf("single: %s", single)
 	}
 
-	sel, err := eventsExportPath(common.GameVersionFFX2, []string{"dnfr0100", "dnfr0300", "dnfr0500"}, "")
+	sel, err := eventsExportPath(env, common.GameVersionFFX2, []string{"dnfr0100", "dnfr0300", "dnfr0500"}, "")
 	if err != nil {
 		t.Fatalf("sel: %v", err)
 	}
@@ -220,9 +219,9 @@ func TestEventsExportPathScopes(t *testing.T) {
 // macroExportPath: o artefato canônico é só do export completo; chunk
 // individual e subconjunto ganham nome próprio (não sobrescrevem o bulk).
 func TestMacroExportPathScopes(t *testing.T) {
-	seedEventsTempRoot(t)
+	env := seedEventsTempRoot(t)
 
-	full, err := macroExportPath(common.GameVersionFFX2, nil, "")
+	full, err := macroExportPath(env, common.GameVersionFFX2, nil, "")
 	if err != nil {
 		t.Fatalf("full: %v", err)
 	}
@@ -230,7 +229,7 @@ func TestMacroExportPathScopes(t *testing.T) {
 		t.Fatalf("full: %s", full)
 	}
 
-	chunk, err := macroExportPath(common.GameVersionFFX2, []string{"chunk_03"}, "")
+	chunk, err := macroExportPath(env, common.GameVersionFFX2, []string{"chunk_03"}, "")
 	if err != nil {
 		t.Fatalf("chunk: %v", err)
 	}
@@ -238,7 +237,7 @@ func TestMacroExportPathScopes(t *testing.T) {
 		t.Fatalf("chunk: %s", chunk)
 	}
 
-	sel, err := macroExportPath(common.GameVersionFFX2, []string{"chunk_03", "chunk_07"}, "")
+	sel, err := macroExportPath(env, common.GameVersionFFX2, []string{"chunk_03", "chunk_07"}, "")
 	if err != nil {
 		t.Fatalf("sel: %v", err)
 	}

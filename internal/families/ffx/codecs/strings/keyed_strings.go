@@ -14,8 +14,8 @@ import (
 	"encoding/binary"
 	"sort"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/profile/models"
 )
@@ -96,6 +96,7 @@ type TableRef interface {
 }
 
 type KeyedString struct {
+	env     *common.Env
 	Charset string
 	Version common.GameVersion
 	Segment models.Segment
@@ -109,12 +110,13 @@ type KeyedString struct {
 	edited bool
 }
 
-func NewKeyedString(charset string, segment models.Segment, data []byte, version common.GameVersion) datastore.IGlobalKeyedString {
+func NewKeyedString(env *common.Env, charset string, segment models.Segment, data []byte, version common.GameVersion) datastore.IGlobalKeyedString {
 	if segment.Offset == 0 && segment.Key == 0 {
 		return nil
 	}
 
 	ks := &KeyedString{
+		env:     env,
 		Charset: charset,
 		Version: version,
 		Segment: segment,
@@ -126,7 +128,7 @@ func NewKeyedString(charset string, segment models.Segment, data []byte, version
 	// PointerEmpty também fica sem bytes: já é o terminador.
 	if ks.Status == PointerOK {
 		ks.Bytes = converter.GetStringBytesAtLookupOffset(data, int(segment.Offset))
-		ks.Text = converter.BytesToString(ks.Bytes, charset, version)
+		ks.Text = converter.BytesToString(ks.env, ks.Bytes, charset, version)
 	}
 	return ks
 }
@@ -200,7 +202,7 @@ func (ks *KeyedString) String() string {
 }
 
 func (ks *KeyedString) GetString() string {
-	return converter.BytesToString(ks.Bytes, ks.Charset, ks.Version)
+	return converter.BytesToString(ks.env, ks.Bytes, ks.Charset, ks.Version)
 }
 
 func (ks *KeyedString) IsEmpty() bool {

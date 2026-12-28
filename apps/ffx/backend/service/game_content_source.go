@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/families/ffx/service"
 	"ffresources/internal/shared/dto"
 )
@@ -156,7 +157,7 @@ func (s *psarcSource) Capabilities() ContentCapabilities {
 // passa a enxergar um arquivo renomeado/movido depois do boot. Idempotente:
 // com o conjunto certo já aberto, não relê o TOC.
 func (s *psarcSource) Refresh() error {
-	common.RefreshPsarcForRoot(common.GameFilesRoot, common.CurrentGameVersion())
+	interactions.NewInteractionService().RefreshEnv()
 	return nil
 }
 

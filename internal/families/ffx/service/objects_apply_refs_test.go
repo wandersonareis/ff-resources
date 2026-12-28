@@ -20,8 +20,8 @@ var refTextPattern = regexp.MustCompile(`^\$[0-9a-f]{16}$`)
 // "$<hash>" como texto e a view passa a exibir o hash cru (regressão do
 // lm_accesary, 57 rows, e do command, 2 rows).
 func TestApplyObjectsResolvesDedupRefs(t *testing.T) {
-	seedFFXHelpRoot(t)
-	svc := NewMetadataService(nil)
+	env := seedFFXHelpRoot(t)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// w_name tem rows suficientes e o schema chunkmap registrado.
 	const id = "w_name"
@@ -67,7 +67,7 @@ func TestApplyObjectsResolvesDedupRefs(t *testing.T) {
 	}
 
 	// A partir daqui a leitura tem de vir do binário gravado em mods/.
-	common.DisableMods = false
+	svc = NewMetadataServiceForEnv(envWithMods(t, env, true), nil)
 	got, err := svc.GetCollection(KindObjects, common.GameVersionFFX, []string{id}, nil)
 	if err != nil {
 		t.Fatalf("reload: %v", err)

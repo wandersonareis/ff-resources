@@ -90,7 +90,7 @@ type PopulateResult struct {
 // populateListName monta o nome do artefato da (plataforma, part): a
 // plataforma pelo subdir de dados (win32 → "steam").
 func populateListName(platform common.Platform, part string) string {
-	return common.DataSubdir(platform) + "-" + config.NormalizePart(part) + ".bin.gz"
+	return common.DataSubdir(platform) + "-" + common.NormalizePartID(part) + ".bin.gz"
 }
 
 // LoadPopulateList lê, descomprime e valida a lista embutida da
@@ -103,7 +103,7 @@ func LoadPopulateList(platform common.Platform, part string) ([]sharedpop.Entry,
 		return nil, fmt.Errorf("%w: lendo %s: %v", sharedpop.ErrListInvalid, name, err)
 	}
 	if len(blob) == 0 {
-		return nil, fmt.Errorf("lista do populate ainda não gerada para %s/%s (rode scripts/populate-list-ff13 com um dump pristine e commite o .bin)", common.DataSubdir(platform), config.NormalizePart(part))
+		return nil, fmt.Errorf("lista do populate ainda não gerada para %s/%s (rode scripts/populate-list-ff13 com um dump pristine e commite o .bin)", common.DataSubdir(platform), common.NormalizePartID(part))
 	}
 	return sharedpop.DecodeList(blob)
 }
@@ -148,26 +148,26 @@ func PlatformCandidates(platform common.Platform, steamRel string) []string {
 // indexado sozinho e os mapas são fundidos na ordem dos discos — e, na
 // plataforma ativa, a descoberta normal entra por último como complemento
 // (cópia de índices em data/).
-func BuildPopulateIndex(part, gameRoot string) (*sharedpop.MapIndex, error) {
-	return BuildPopulateIndexFor(part, config.Platform(), gameRoot)
+func BuildPopulateIndex(env *common.Env, part, gameRoot string) (*sharedpop.MapIndex, error) {
+	return BuildPopulateIndexFor(env, part, env.Platform(), gameRoot)
 }
 
 // BuildPopulateIndexFor é BuildPopulateIndex para uma plataforma EXPLÍCITA:
 // gameRoot vazio usa a instalação configurada daquela (part, plataforma) e
 // a resolução de discos usa o marcador dela — sem trocar a plataforma ativa
 // do processo (a tela pode popular qualquer plataforma sem fechar/abrir).
-func BuildPopulateIndexFor(part string, platform common.Platform, gameRoot string) (*sharedpop.MapIndex, error) {
-	p := parts.Get(config.NormalizePart(part))
+func BuildPopulateIndexFor(env *common.Env, part string, platform common.Platform, gameRoot string) (*sharedpop.MapIndex, error) {
+	p := parts.Get(common.NormalizePartID(part))
 	ix := sharedpop.NewMapIndex(populateKey)
-	active := platform == config.Platform()
+	active := platform == env.Platform()
 
 	root := strings.TrimSpace(gameRoot)
 	if root == "" {
-		root = config.GameRootFor(p.ID(), platform.String())
+		root = env.GameRootFor(p.ID(), platform.String())
 	}
 	if discos := config.ResolveDiscosFor(p.ID(), root, platform); len(discos) > 1 {
 		for _, discRoot := range discos {
-			discIx, err := BuildPopulateIndexFor(p.ID(), platform, discRoot)
+			discIx, err := BuildPopulateIndexFor(env, p.ID(), platform, discRoot)
 			if err != nil {
 				continue // disco ilegível não invalida os demais
 			}
@@ -180,7 +180,7 @@ func BuildPopulateIndexFor(part string, platform common.Platform, gameRoot strin
 			discIx.Close()
 		}
 		if strings.TrimSpace(gameRoot) == "" && active {
-			if actIx, err := buildPopulateIndexDiscovery(p, DiscoverPart(p)); err == nil {
+			if actIx, err := buildPopulateIndexDiscovery(p, DiscoverPart(env, p)); err == nil {
 				for _, ref := range actIx.Refs() {
 					ix.Add(ref)
 				}
@@ -197,14 +197,14 @@ func BuildPopulateIndexFor(part string, platform common.Platform, gameRoot strin
 	switch {
 	case strings.TrimSpace(gameRoot) != "":
 		if active {
-			disc = DiscoverPartAt(p, gameRoot)
+			disc = DiscoverPartAt(env, p, gameRoot)
 		} else {
-			disc = discoverPartFor(p, liveFilelistLoader{part: p.ID()}, gameRoot, platform)
+			disc = discoverPartFor(env, p, liveFilelistLoader{part: p.ID()}, gameRoot, platform)
 		}
 	case active:
-		disc = DiscoverPart(p)
+		disc = DiscoverPart(env, p)
 	default:
-		disc = DiscoverPartForPlatform(p, platform)
+		disc = DiscoverPartForPlatform(env, p, platform)
 	}
 	return buildPopulateIndexDiscovery(p, disc)
 }
@@ -253,8 +253,8 @@ func buildPopulateIndexDiscovery(p parts.Part, disc PartDiscovery) (*sharedpop.M
 // ReferencePaths enumera os caminhos internos de data/<plataforma>/partN
 // que a plataforma tem — a matéria-prima da lista de referência do gerador.
 // A pasta filelist/ (cópia dos ÍNDICES) fica fora: não é conteúdo.
-func ReferencePaths(refPlatform, part string) []string {
-	root := config.PlatformPartRoot(refPlatform, "data", config.NormalizePart(part))
+func ReferencePaths(env *common.Env, refPlatform, part string) []string {
+	root := env.PlatformPartRoot(refPlatform, "data", common.NormalizePartID(part))
 	paths, err := sharedpop.ReferencePaths(root, func(rel string) bool {
 		return rel != "filelist" && !strings.HasPrefix(rel, "filelist/")
 	})
@@ -265,13 +265,13 @@ func ReferencePaths(refPlatform, part string) []string {
 }
 
 // populateDest resolve o destino na plataforma EXPLÍCITA (sem criar).
-func populateDest(platform common.Platform, part string) string {
-	return config.PlatformPartRoot(platform.String(), "data", config.NormalizePart(part))
+func populateDest(env *common.Env, platform common.Platform, part string) string {
+	return env.PlatformPartRoot(platform.String(), "data", common.NormalizePartID(part))
 }
 
 func toPopulateResult(part string, platform common.Platform, dest, commonDest string, res sharedpop.Result, preview bool) PopulateResult {
 	out := PopulateResult{
-		Part:            config.NormalizePart(part),
+		Part:            common.NormalizePartID(part),
 		Platform:        common.DataSubdir(platform),
 		Dest:            dest,
 		Total:           res.Total,
@@ -333,7 +333,7 @@ func splitEntriesPart(part string, platform common.Platform, entries []sharedpop
 // destino explícito data/<plataforma>/partN. Fora desse formato devolve ""
 // (common desligado para o destino, preservando testes com pasta solta).
 func commonDestForExplicit(dest, part string) string {
-	part = config.NormalizePart(part)
+	part = common.NormalizePartID(part)
 	clean := filepath.Clean(dest)
 	if !strings.EqualFold(filepath.Base(clean), part) {
 		return ""
@@ -354,19 +354,19 @@ func commonDestForExplicit(dest, part string) string {
 // resolveCommonDestFor usa a derivação oficial da config quando o destino é o
 // caminho padrão da (plataforma, part); para destinos explícitos (testes)
 // deriva o irmão common/<part> do formato data/<plataforma>/partN.
-func resolveCommonDestFor(platform common.Platform, part, dest string) string {
-	if platformDest := populateDest(platform, part); platformDest != "" &&
+func resolveCommonDestFor(env *common.Env, platform common.Platform, part, dest string) string {
+	if platformDest := populateDest(env, platform, part); platformDest != "" &&
 		strings.EqualFold(filepath.Clean(dest), filepath.Clean(platformDest)) {
-		return config.PlatformCommonPartRoot(platform, part)
+		return env.PlatformCommonPartRoot(platform, part)
 	}
 	return commonDestForExplicit(dest, part)
 }
 
 // resolvePopulatePlatform interpreta a plataforma pedida pela tela:
 // vazia = a ativa; qualquer valor é normalizado (steam ≡ win32).
-func resolvePopulatePlatform(platform string) common.Platform {
+func resolvePopulatePlatform(env *common.Env, platform string) common.Platform {
 	if strings.TrimSpace(platform) == "" {
-		return config.Platform()
+		return env.Platform()
 	}
 	return common.ParsePlatform(platform)
 }
@@ -374,8 +374,8 @@ func resolvePopulatePlatform(platform string) common.Platform {
 // PreviewPopulateDataTo é o núcleo do preview com destino EXPLÍCITO: conta o
 // que o populate faria em dest, SEM gravar. A fachada do serviço passa o
 // destino configurado; testes/scripts passam o caminho direto.
-func PreviewPopulateDataTo(part string, platform common.Platform, dest string) (PopulateResult, error) {
-	part = config.NormalizePart(part)
+func PreviewPopulateDataTo(env *common.Env, part string, platform common.Platform, dest string) (PopulateResult, error) {
+	part = common.NormalizePartID(part)
 	entries, err := LoadPopulateList(platform, part)
 	if err != nil {
 		return PopulateResult{}, err
@@ -384,12 +384,12 @@ func PreviewPopulateDataTo(part string, platform common.Platform, dest string) (
 	if err != nil {
 		return PopulateResult{}, err
 	}
-	ix, err := BuildPopulateIndexFor(part, platform, "")
+	ix, err := BuildPopulateIndexFor(env, part, platform, "")
 	if err != nil {
 		return PopulateResult{}, err
 	}
 	defer ix.Close()
-	commonDest := resolveCommonDestFor(platform, part, dest)
+	commonDest := resolveCommonDestFor(env, platform, part, dest)
 	if len(commonEntries) > 0 && commonDest == "" {
 		return PopulateResult{}, fmt.Errorf("destino common não resolvido para %s", dest)
 	}
@@ -410,8 +410,8 @@ func PreviewPopulateDataTo(part string, platform common.Platform, dest string) (
 // A fachada PopulateData do serviço passa o destino configurado
 // (data/<plataforma>/partN); testes e scripts chamam esta função com o
 // caminho direto — sem refatoração em cascata.
-func PopulateDataTo(part string, platform common.Platform, dest string) (PopulateResult, error) {
-	part = config.NormalizePart(part)
+func PopulateDataTo(env *common.Env, part string, platform common.Platform, dest string) (PopulateResult, error) {
+	part = common.NormalizePartID(part)
 	if strings.TrimSpace(dest) == "" {
 		return PopulateResult{}, fmt.Errorf("destino vazio para %s/%s", platform, part)
 	}
@@ -423,11 +423,11 @@ func PopulateDataTo(part string, platform common.Platform, dest string) (Populat
 	if err != nil {
 		return PopulateResult{}, err
 	}
-	commonDest := resolveCommonDestFor(platform, part, dest)
+	commonDest := resolveCommonDestFor(env, platform, part, dest)
 	if len(commonEntries) > 0 && commonDest == "" {
 		return PopulateResult{}, fmt.Errorf("destino common não resolvido para %s", dest)
 	}
-	ix, err := BuildPopulateIndexFor(part, platform, "")
+	ix, err := BuildPopulateIndexFor(env, part, platform, "")
 	if err != nil {
 		return PopulateResult{}, err
 	}
@@ -440,9 +440,9 @@ func PopulateDataTo(part string, platform common.Platform, dest string) (Populat
 		return PopulateResult{}, err
 	}
 	out := toPopulateResult(part, platform, dest, commonDest, res, false)
-	InvalidateFilelistCaches()
+	InvalidateFilelistCaches(env)
 	// O common mudou: invalida a coleção/search também.
-	core.InvalidateCollection(part)
+	core.InvalidateCollection(env, part)
 	return out, nil
 }
 
@@ -450,8 +450,8 @@ func PopulateDataTo(part string, platform common.Platform, dest string) (Populat
 // (sem separar common) — layout válido de "plataforma completa" usado por
 // fixtures e por quem quer uma árvore autocontida. O app usa a divisão
 // mecânica via PopulateDataTo/PopulateData.
-func PopulateDataCompleteTo(part string, platform common.Platform, dest string) (PopulateResult, error) {
-	part = config.NormalizePart(part)
+func PopulateDataCompleteTo(env *common.Env, part string, platform common.Platform, dest string) (PopulateResult, error) {
+	part = common.NormalizePartID(part)
 	if strings.TrimSpace(dest) == "" {
 		return PopulateResult{}, fmt.Errorf("destino vazio para %s/%s", platform, part)
 	}
@@ -459,7 +459,7 @@ func PopulateDataCompleteTo(part string, platform common.Platform, dest string) 
 	if err != nil {
 		return PopulateResult{}, err
 	}
-	ix, err := BuildPopulateIndexFor(part, platform, "")
+	ix, err := BuildPopulateIndexFor(env, part, platform, "")
 	if err != nil {
 		return PopulateResult{}, err
 	}
@@ -471,8 +471,8 @@ func PopulateDataCompleteTo(part string, platform common.Platform, dest string) 
 	if err != nil {
 		return PopulateResult{}, err
 	}
-	InvalidateFilelistCaches()
-	core.InvalidateCollection(part)
+	InvalidateFilelistCaches(env)
+	core.InvalidateCollection(env, part)
 	return toPopulateResult(part, platform, dest, "", res, false), nil
 }
 
@@ -480,9 +480,10 @@ func PopulateDataCompleteTo(part string, platform common.Platform, dest string) 
 // pedida (vazia = a ativa), SEM gravar: total da lista, encontrados na
 // instalação, já pristine no destino, não-pristine a reparar e faltantes.
 func (FilelistService) PreviewPopulateData(part, platformName string) (PopulateResult, error) {
-	platform := resolvePopulatePlatform(platformName)
-	part = config.NormalizePart(part)
-	return PreviewPopulateDataTo(part, platform, populateDest(platform, part))
+	env := FilelistService{}.env()
+	platform := resolvePopulatePlatform(env, platformName)
+	part = common.NormalizePartID(part)
+	return PreviewPopulateDataTo(env, part, platform, populateDest(env, platform, part))
 }
 
 // PopulateData materializa por complemento a árvore pristine de
@@ -490,12 +491,13 @@ func (FilelistService) PreviewPopulateData(part, platformName string) (PopulateR
 // plataforma pedida (vazia = a ativa). É a fachada do menu/tela: o destino
 // sai do config; o núcleo parametrizado é PopulateDataTo.
 func (FilelistService) PopulateData(part, platformName string) (out PopulateResult, retErr error) {
-	platform := resolvePopulatePlatform(platformName)
-	part = config.NormalizePart(part)
+	env := FilelistService{}.env()
+	platform := resolvePopulatePlatform(env, platformName)
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("filelist.populate",
 		core.TextOperationFields(part, "filelist", "binary", "data", nil))
 	defer func() {
 		op.Finish(retErr, logging.Counts{Total: out.Total, Processed: out.Found, Written: out.Written + out.Repaired})
 	}()
-	return PopulateDataTo(part, platform, populateDest(platform, part))
+	return PopulateDataTo(env, part, platform, populateDest(env, platform, part))
 }

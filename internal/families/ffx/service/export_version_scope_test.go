@@ -30,22 +30,15 @@ import (
 // (relativos a <gamefiles>/<raiz de localização>) para um GameFilesRoot
 // temporário e devolve o caminho absoluto do diretório obj_ps3 semeado.
 // Fixture ausente em data/ pula o teste (ambiente sem o jogo extraído).
-func eventsVersionFixtures(t *testing.T, version common.GameVersion, rels []string) {
+func eventsVersionFixtures(t *testing.T, version common.GameVersion, rels []string) *common.Env {
 	t.Helper()
 	dataRoot := repoDataRootLocal(t)
 	if _, err := os.Stat(dataRoot); err != nil {
 		t.Skip("build/bin/data indisponível")
 	}
 	root := tempdir.TempDir(t)
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
-		event.ClearAllEvents()
-	})
-	event.ClearAllEvents()
+	env := newSvcTestEnv(root, common.PlatformSteam, version, false)
+	event.ClearAllEvents(env)
 
 	locRoot := filepath.FromSlash(common.GetLocalizationRootForVersion(version, common.DefaultLocalization))
 	for _, rel := range rels {
@@ -61,6 +54,7 @@ func eventsVersionFixtures(t *testing.T, version common.GameVersion, rels []stri
 			t.Fatalf("copiar %s: %v", rel, err)
 		}
 	}
+	return env
 }
 
 // idsDoArtefato lê as chaves de topo de um artefato JSON de eventos (o
@@ -84,11 +78,11 @@ var eventsScopeRels = []string{
 // A aba Eternal Calm exporta SÓ os arquivos dela: o universo do artefato é
 // o grupo "sc", e o nome do arquivo carrega o sufixo da versão.
 func TestExportEventsEternalCalmScope(t *testing.T) {
-	eventsVersionFixtures(t, common.GameVersionEternalCalm, eventsScopeRels)
-	if err := ensureVersionReady(common.GameVersionEternalCalm); err != nil {
+	env := eventsVersionFixtures(t, common.GameVersionEternalCalm, eventsScopeRels)
+	if err := ensureVersionReady(env, common.GameVersionEternalCalm); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	paths, err := svc.ExportArtifactBatch(
 		[]ExportPlanItem{{Kind: KindEvents}}, common.GameVersionEternalCalm, nil, "json")
@@ -113,11 +107,11 @@ func TestExportEventsEternalCalmScope(t *testing.T) {
 // A aba FFX NÃO exporta o grupo "sc" — é conteúdo do Eternal Calm e não
 // deve aparecer no artefato canônico do FFX.
 func TestExportEventsFfxScopeHidesEternalCalm(t *testing.T) {
-	eventsVersionFixtures(t, common.GameVersionFFX, eventsScopeRels)
-	if err := ensureVersionReady(common.GameVersionFFX); err != nil {
+	env := eventsVersionFixtures(t, common.GameVersionFFX, eventsScopeRels)
+	if err := ensureVersionReady(env, common.GameVersionFFX); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	paths, err := svc.ExportArtifactBatch(
 		[]ExportPlanItem{{Kind: KindEvents}}, common.GameVersionFFX, nil, "json")
@@ -142,11 +136,11 @@ func TestExportEventsFfxScopeHidesEternalCalm(t *testing.T) {
 // O artefato é ÚNICO por versão: o export da Eternal Calm não sobrescreve
 // o do FFX (nome canônico com o sufixo da versão) e vice-versa.
 func TestExportEventsVersionArtifactsDoNotCollide(t *testing.T) {
-	eventsVersionFixtures(t, common.GameVersionEternalCalm, eventsScopeRels)
-	if err := ensureVersionReady(common.GameVersionEternalCalm); err != nil {
+	env := eventsVersionFixtures(t, common.GameVersionEternalCalm, eventsScopeRels)
+	if err := ensureVersionReady(env, common.GameVersionEternalCalm); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	ffx, err := svc.ExportArtifactBatch(
 		[]ExportPlanItem{{Kind: KindEvents}}, common.GameVersionFFX, nil, "json")
@@ -171,11 +165,11 @@ func TestExportEventsVersionArtifactsDoNotCollide(t *testing.T) {
 // O caminho canônico continua independente do filtro: exportar um único
 // evento do Eternal Calm grava o artefato por entrada, não o bulk.
 func TestExportEventsSingleEntryKeepsCanonicalName(t *testing.T) {
-	eventsVersionFixtures(t, common.GameVersionEternalCalm, eventsScopeRels)
-	if err := ensureVersionReady(common.GameVersionEternalCalm); err != nil {
+	env := eventsVersionFixtures(t, common.GameVersionEternalCalm, eventsScopeRels)
+	if err := ensureVersionReady(env, common.GameVersionEternalCalm); err != nil {
 		t.Fatalf("prepare version: %v", err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// id do grupo sc no fixture semeado: event/obj_ps3/sc/scene1/scene1.bin.
 	scID := "scene1"
@@ -186,7 +180,7 @@ func TestExportEventsSingleEntryKeepsCanonicalName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("export unitário: %v", err)
 	}
-	want, err := eventsExportPath(common.GameVersionEternalCalm, []string{scID}, "")
+	want, err := eventsExportPath(env, common.GameVersionEternalCalm, []string{scID}, "")
 	if err != nil {
 		t.Fatalf("caminho canônico: %v", err)
 	}

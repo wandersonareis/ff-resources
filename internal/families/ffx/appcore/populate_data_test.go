@@ -97,7 +97,8 @@ func TestPreviewPopulateDataContaSemGravar(t *testing.T) {
 	writeVBF(t, dir, map[string][]byte{caminhoMacroSteam: []byte("MACRODIC")})
 
 	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := PreviewPopulateData(PopulateRequest{Platform: "steam", DestRoot: dest, Roots: []string{dir}})
+	env := common.NewEnv(common.EnvConfig{})
+	res, err := PreviewPopulateData(env, PopulateRequest{Platform: "steam", DestRoot: dest, Roots: []string{dir}})
 	if err != nil {
 		t.Fatalf("PreviewPopulateData: %v", err)
 	}
@@ -123,7 +124,8 @@ func TestPopulateDataDivergenteNaoEscreve(t *testing.T) {
 	writeVBF(t, dir, map[string][]byte{caminhoMacroSteam: []byte("MACRODIC")})
 
 	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := PopulateData(PopulateRequest{Platform: "steam", DestRoot: dest, Roots: []string{dir}})
+	env := common.NewEnv(common.EnvConfig{})
+	res, err := PopulateData(env, PopulateRequest{Platform: "steam", DestRoot: dest, Roots: []string{dir}})
 	if err != nil {
 		t.Fatalf("PopulateData: %v", err)
 	}
@@ -138,7 +140,8 @@ func TestPopulateDataDivergenteNaoEscreve(t *testing.T) {
 // TestPopulateDataSemContainer: sem fonte, o erro é explícito e nada é gravado.
 func TestPopulateDataSemContainer(t *testing.T) {
 	dest := filepath.Join(t.TempDir(), "steam")
-	res, err := PopulateData(PopulateRequest{
+	env := common.NewEnv(common.EnvConfig{})
+	res, err := PopulateData(env, PopulateRequest{
 		Platform: "steam",
 		DestRoot: dest,
 		Roots:    []string{t.TempDir()},
@@ -158,10 +161,11 @@ func TestPopulateDataSemContainer(t *testing.T) {
 // "switch" é alias válido do nsw — o que não pode passar é um nome que não
 // existe em plataforma nenhuma.
 func TestPopulateDataPlataformaDesconhecida(t *testing.T) {
-	if _, err := PopulateData(PopulateRequest{Platform: "wii"}); err == nil {
+	env := common.NewEnv(common.EnvConfig{})
+	if _, err := PopulateData(env, PopulateRequest{Platform: "wii"}); err == nil {
 		t.Fatal("plataforma desconhecida devia ser erro")
 	}
-	if p, err := resolvePlatform("switch"); err != nil || p != common.PlatformNSW {
+	if p, err := resolvePlatform(env, "switch"); err != nil || p != common.PlatformNSW {
 		t.Fatalf("switch devia resolver nsw: %v/%v", p, err)
 	}
 }

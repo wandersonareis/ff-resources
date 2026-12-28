@@ -12,11 +12,6 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// MaxSearchFiles limita quantos ARQUIVOS por consulta entram no resultado
-// (as rows de cada arquivo são ilimitadas). Variável de propósito: os
-// testes ajustam para exercitar o corte sem fixture grande.
-var MaxSearchFiles = 100
-
 // searchSnippetContext é o raio (em RUNES) de contexto antes/depois do
 // match no snippet exibido no modal de busca.
 const searchSnippetContext = 80
@@ -165,7 +160,7 @@ func indexedFileFromEntries(kind, id string, data, mods *dto.FileEntry) indexedT
 // explícita mantém a resposta estável independentemente da ordem dos mapas.
 // O corte em MaxSearchFiles limita só o payload: os totais cobrem a base
 // inteira para o modal exibir "mostrando N de M".
-func (index textSearchIndex) search(query string) TextSearchResponse {
+func (index textSearchIndex) search(query string, maxFiles int) TextSearchResponse {
 	// Matching SEM acentos nos dois sentidos: "dificil" acha "difícil" e
 	// vice-versa (a dobra é a mesma do índice).
 	query = FoldSearchText(strings.TrimSpace(query))
@@ -184,7 +179,7 @@ func (index textSearchIndex) search(query string) TextSearchResponse {
 				continue
 			}
 			// Snippet só para as rows que entram no payload.
-			if len(response.Results) < MaxSearchFiles {
+			if len(response.Results) < maxFiles {
 				match.withSnippet(row, query)
 			}
 			result.Rows = append(result.Rows, match)
@@ -194,7 +189,7 @@ func (index textSearchIndex) search(query string) TextSearchResponse {
 		}
 		response.TotalFiles++
 		response.TotalRows += len(result.Rows)
-		if len(response.Results) >= MaxSearchFiles {
+		if len(response.Results) >= maxFiles {
 			response.Truncated = true
 			continue
 		}

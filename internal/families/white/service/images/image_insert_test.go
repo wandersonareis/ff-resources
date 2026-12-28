@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/families/white/service/servicetest"
@@ -17,8 +18,8 @@ import (
 func setupInsertEnv(t *testing.T) (gameRoot, modsRoot string) {
 	t.Helper()
 	gameRoot, modsRoot = servicetest.SetupInsertEnv(t)
-	filelist.InvalidateAfterFilelistWrite("part1")
-	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite("part1") })
+	filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
+	t.Cleanup(func() { filelist.InvalidateAfterFilelistWrite(config.LoadEnv(), "part1") })
 	return gameRoot, modsRoot
 }
 
@@ -63,9 +64,10 @@ func TestImageDeliverInsertOnly(t *testing.T) {
 	if err := os.WriteFile(binPath, bin, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	filelist.InvalidateAfterFilelistWrite("part1")
+	env := config.LoadEnv()
+	filelist.InvalidateAfterFilelistWrite(env, "part1")
 
-	acc := NewImageImportBatch()
+	acc := NewImageImportBatch(env)
 	if err := acc.addDirect("u", "gui/test.win32.imgb", []byte("novo"), "gui/test.win32.imgb.dds"); err != nil {
 		t.Fatal(err)
 	}
@@ -87,8 +89,8 @@ func TestImageDeliverInsertOnly(t *testing.T) {
 	}
 
 	// A leitura do filelist devolve o conteúdo inserido.
-	filelist.InvalidateAfterFilelistWrite("part1")
-	f, err := filelist.ResolveImageFile("part1", core.ImageRef{
+	filelist.InvalidateAfterFilelistWrite(env, "part1")
+	f, err := filelist.ResolveImageFile(env, "part1", core.ImageRef{
 		Source:   "filelist",
 		Root:     filelistPath,
 		Path:     "gui/test.win32.imgb",

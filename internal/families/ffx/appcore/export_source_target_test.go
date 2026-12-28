@@ -33,16 +33,14 @@ func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
 	}
 
 	root := tempdir.TempDir(t)
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
-	})
-
 	version := common.GameVersionFFX
-	if _, err := prepareTextRuntime(version, services.KindEvents, macrodic); err != nil {
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     version,
+		ModsEnabled: false,
+	})
+	if _, err := prepareTextRuntime(env, version, services.KindEvents, macrodic); err != nil {
 		t.Fatalf("runtime: %v", err)
 	}
 	dataPath := filepath.Join(root, rel)
@@ -53,7 +51,7 @@ func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	objs, err := parseFieldStringObjects(orig, version, common.DefaultLocalization)
+	objs, err := parseFieldStringObjects(env, orig, version, common.DefaultLocalization)
 	if err != nil {
 		t.Fatalf("decode original: %v", err)
 	}
@@ -62,11 +60,11 @@ func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
 		origTexts[i] = obj.GetLocalizedString(common.DefaultLocalization)
 		obj.GetLocalizedContent(common.DefaultLocalization).SetRegularString("PT:" + origTexts[i])
 	}
-	modsBytes, err := event.EncodeLocalizedStrings(objs, common.DefaultLocalization, version)
+	modsBytes, err := event.EncodeLocalizedStrings(env, objs, common.DefaultLocalization, version)
 	if err != nil {
 		t.Fatalf("reconstruir mods/: %v", err)
 	}
-	modsPath := filepath.Join(common.ModsDirFor(), rel)
+	modsPath := filepath.Join(env.ModsDirFor(), rel)
 	if err := os.MkdirAll(filepath.Dir(modsPath), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +74,7 @@ func TestExportTextSourceTargetFromCounterparts(t *testing.T) {
 
 	exportFrom := func(input, outDir string) dto.Collection {
 		t.Helper()
-		res, err := ExportText(context.Background(), ExportRequest{
+		res, err := ExportText(context.Background(), env, ExportRequest{
 			Inputs:       []string{input},
 			Kind:         services.KindEvents,
 			Format:       FormatJSON,

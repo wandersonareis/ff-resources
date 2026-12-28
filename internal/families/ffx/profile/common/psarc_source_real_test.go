@@ -19,18 +19,14 @@ func TestReopenPS4Real(t *testing.T) {
 		t.Skipf("FFX_PS4_ROOT inacessível: %v", err)
 	}
 
-	prevPlatform := CurrentPlatform()
-	prevVersion := CurrentGameVersion()
-	t.Cleanup(func() {
-		SetCurrentPlatform(prevPlatform)
-		SetCurrentGameVersion(prevVersion)
-		ClosePsarcArchive()
-	})
-	SetCurrentPlatform(PlatformPS4)
-	SetCurrentGameVersion(GameVersionFFX)
-	ReopenPsarcForRoot(root, GameVersionFFX)
+	env := NewEnv(EnvConfig{
+		Root:     root,
+		Platform: PlatformPS4,
+		Version:  GameVersionFFX,
+	}).ReopenPSARC()
+	t.Cleanup(env.Close)
 
-	info := CurrentPsarcInfo()
+	info := env.PsarcInfo()
 	if !info.Active {
 		t.Fatal("overlay PS4 não abriu")
 	}
@@ -41,25 +37,25 @@ func TestReopenPS4Real(t *testing.T) {
 		t.Fatalf("Entries = %d (esperado > 40k no FFX completo)", info.Entries)
 	}
 
-	md, ok := psarcReadEntry("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
+	md, ok := env.psarcReadEntry("ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp")
 	if !ok || len(md) != 14625 {
 		t.Fatalf("macrodic.dcp = %d bytes/%v (esperado 14625)", len(md), ok)
 	}
-	if _, isDir, ok := psarcStat("ffx_ps2/ffx/master/new_uspc"); !ok || !isDir {
+	if _, isDir, ok := env.psarcStat("ffx_ps2/ffx/master/new_uspc"); !ok || !isDir {
 		t.Fatal("ffx_ps2/ffx/master/new_uspc não apareceu no overlay")
 	}
-	if _, ok := psarcReadEntry("ffx_ps2/ffx/master/new_uspc/battle/btl/bika00_10/bika00_10.bin"); !ok {
+	if _, ok := env.psarcReadEntry("ffx_ps2/ffx/master/new_uspc/battle/btl/bika00_10/bika00_10.bin"); !ok {
 		t.Fatal("bin de texto não lido do overlay")
 	}
 
 	// Troca para o FFX-2: abre as 8 partes do outro jogo.
-	SetCurrentGameVersion(GameVersionFFX2)
-	ReopenPsarcForRoot(root, GameVersionFFX2)
-	info = CurrentPsarcInfo()
+	env2 := env.WithVersion(GameVersionFFX2).ReopenPSARC()
+	t.Cleanup(env2.Close)
+	info = env2.PsarcInfo()
 	if !info.Active || info.Parts < 2 {
 		t.Fatalf("overlay FFX-2 = %+v", info)
 	}
-	if _, ok := psarcReadEntry("ffx_ps2/ffx2/master/new_uspc/menu/macrodic.dcp"); !ok {
+	if _, ok := env2.psarcReadEntry("ffx_ps2/ffx2/master/new_uspc/menu/macrodic.dcp"); !ok {
 		t.Fatal("macrodic.dcp do FFX-2 não lido")
 	}
 }

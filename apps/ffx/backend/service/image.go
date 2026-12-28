@@ -181,7 +181,7 @@ func (s *ImageService) SelectImageExportDir() string {
 // de imagem (árvore data/ e .vbf): abre na raiz de mods/images, o destino
 // padrão, para o caminho interno ser somado abaixo da RAIZ escolhida.
 func pickImageExportDir() string {
-	defaultDir := common.ModsImagesRoot()
+	defaultDir := sessionEnv().ModsImagesRoot()
 	// O delete poda ramos vazios até GameFilesRoot: garante a raiz para o
 	// picker não abrir em pasta fallback (ImageWorkDir faz o mesmo nos
 	// pickers de arquivo).
@@ -197,10 +197,11 @@ func pickImageExportDir() string {
 // com perda e sem mips).
 // Devolve "" quando o usuário cancela.
 func (s *ImageService) SelectImageFile(id string, version common.GameVersion) string {
-	_ = services.EnsureTranslatedDirs()
-	dir := services.TranslatedImagesRoot()
+	env := sessionEnv()
+	_ = services.EnsureTranslatedDirs(env)
+	dir := services.TranslatedImagesRoot(env)
 	if _, err := os.Stat(dir); err != nil {
-		dir = services.ImageWorkDir(version, id)
+		dir = services.ImageWorkDir(env, version, id)
 	}
 	return dialog.PickFile(
 		"Selecionar textura para importar",
@@ -218,7 +219,7 @@ func (s *ImageService) SelectImageSavePath(format, suggestedName, id string, ver
 	if format == "png" {
 		pattern, display = "*.png", "PNG (*.png)"
 	}
-	return dialog.PickSave("Salvar imagem", services.ImageWorkDir(version, id), suggestedName,
+	return dialog.PickSave("Salvar imagem", services.ImageWorkDir(sessionEnv(), version, id), suggestedName,
 		application.FileFilter{DisplayName: display, Pattern: pattern},
 	)
 }

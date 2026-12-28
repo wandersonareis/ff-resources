@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
@@ -19,17 +18,19 @@ import (
 // a variante já resolvida: a raiz neutra é leitura de legado e NÃO é criada
 // (ErrNeutralReadOnly). Se a pasta já existe, é reaproveitada.
 func (TextService) EnsureTranslatedDirs(part, variant string) error {
-	part = config.NormalizePart(part)
-	v, err := core.RequireSourceVariant(part, variant)
+	env := TextService{}.env()
+	part = common.NormalizePartID(part)
+	v, err := core.RequireSourceVariant(env, part, variant)
 	if err != nil {
 		return err
 	}
-	return fsutil.EnsureDirs(core.TranslatedTextRootVariant(part, v), core.TranslatedImagesRootVariant(part, v))
+	return fsutil.EnsureDirs(core.TranslatedTextRootVariant(env, part, v), core.TranslatedImagesRootVariant(env, part, v))
 }
 
 // ImportTranslated aplica o lote de texto com os destinos escolhidos.
 func (s *TextService) ImportTranslated(part string, kinds []string, opts common.TextImportOptions) (batch dto.ImportBatch, retErr error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("text.import.batch.apply", core.TextOperationFields(part, "batch", "translated", "apply", nil))
 	defer func() { op.Finish(retErr, core.CountsFromImportBatch(batch)) }()
 	opts = normalizedTextImportOptions(opts)
@@ -40,18 +41,18 @@ func (s *TextService) ImportTranslated(part string, kinds []string, opts common.
 	if opts.Sources == nil {
 		// Chamada antiga: o neutro é LEGADO de leitura; a gravação roda uma vez
 		// por sigla alvo, nunca no neutro.
-		root, files, err := translatedTextBatchFiles(part)
+		root, files, err := translatedTextBatchFiles(env, part)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
 		source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 		var out dto.ImportBatch
 		first := true
-		for _, target := range parts.Get(part).Siglas() {
+		for _, target := range parts.Get(part).Siglas(env.Platform()) {
 			o := opts
 			o.Variant = target
 			o.SourceVariant = core.SourceNeutral
-			plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+			plan, err := buildTextImportPlan(env, part, root, files, wants, false, nil, source, o)
 			if err != nil {
 				return dto.ImportBatch{}, err
 			}
@@ -67,19 +68,19 @@ func (s *TextService) ImportTranslated(part string, kinds []string, opts common.
 		}
 		return out, nil
 	}
-	targets, err := core.ResolveTargetSources(part, opts.Sources)
+	targets, err := core.ResolveTargetSources(env, part, opts.Sources)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
 	source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	var out dto.ImportBatch
 	first := true
-	for _, target := range parts.Get(part).Siglas() {
+	for _, target := range parts.Get(part).Siglas(env.Platform()) {
 		srcVariant, ok := targets[target]
 		if !ok {
 			continue
 		}
-		root, files, err := translatedTextBatchFilesVariant(part, srcVariant)
+		root, files, err := translatedTextBatchFilesVariant(env, part, srcVariant)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
@@ -92,7 +93,7 @@ func (s *TextService) ImportTranslated(part string, kinds []string, opts common.
 		if o.SourceVariant == "" {
 			o.SourceVariant = core.SourceNeutral
 		}
-		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+		plan, err := buildTextImportPlan(env, part, root, files, wants, false, nil, source, o)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
@@ -111,7 +112,8 @@ func (s *TextService) ImportTranslated(part string, kinds []string, opts common.
 
 // ImportFile aplica UM arquivo e devolve quantos textos mudaram.
 func (s *TextService) ImportFile(part, path string, opts common.TextImportOptions) (changed int, retErr error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	opts = normalizedTextImportOptions(opts)
 	op := logging.StartLongOperation("text.import.apply", core.TextOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
 	defer func() {
@@ -124,12 +126,12 @@ func (s *TextService) ImportFile(part, path string, opts common.TextImportOption
 	source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	wants := textKindSet(opts.Kinds)
 	total := 0
-	sourceVariant := core.SourceVariantForPath(part, path)
-	for _, target := range core.TargetRunVariants(part, path) {
+	sourceVariant := core.SourceVariantForPath(env, part, path)
+	for _, target := range core.TargetRunVariants(env, part, path) {
 		o := opts
 		o.Variant = target
 		o.SourceVariant = sourceVariant
-		plan, err := buildTextImportPlan(part, "", []string{path}, wants, true, nil, source, o)
+		plan, err := buildTextImportPlan(env, part, "", []string{path}, wants, true, nil, source, o)
 		if err != nil {
 			return total, err
 		}
@@ -147,10 +149,11 @@ func (s *TextService) ImportFile(part, path string, opts common.TextImportOption
 
 // ImportNode revalida e aplica o arquivo na unidade.
 func (s *TextService) ImportNode(part, unitID, path string, opts common.TextImportOptions) (summary dto.ImportSummary, retErr error) {
+	env := s.env()
 	op := logging.StartLongOperation("text.import.node.apply", core.TextOperationFields(part, "node", nodeImportFormat(path), "apply", nil))
 	defer func() { op.Finish(retErr, core.CountsFromImportSummary(summary)) }()
 	opts = normalizedTextImportOptions(opts)
-	if err := prepareNodeOptions(part, path, &opts); err != nil {
+	if err := prepareNodeOptions(env, part, path, &opts); err != nil {
 		return dto.ImportSummary{}, err
 	}
 	summary, err := s.previewImportNode(part, unitID, path, opts)
@@ -169,14 +172,15 @@ func (s *TextService) ImportNode(part, unitID, path string, opts common.TextImpo
 
 // ImportBulk é o wrapper por áudio do apply.
 func (s *TextService) ImportBulk(part, mode, textFormat string, opts common.TextImportOptions) (common.BulkImportResult, error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	opts = normalizedTextImportOptions(opts)
 	if opts.Sources == nil {
 		// Chamada antiga: a fonte neutra é LEGADO de leitura; a gravação roda
 		// uma vez por sigla alvo, nunca no neutro.
 		var out common.BulkImportResult
 		first := true
-		for _, target := range parts.Get(part).Siglas() {
+		for _, target := range parts.Get(part).Siglas(env.Platform()) {
 			o := opts
 			o.SourceVariant = core.SourceNeutral
 			o.Variant = target
@@ -193,13 +197,13 @@ func (s *TextService) ImportBulk(part, mode, textFormat string, opts common.Text
 		}
 		return out, nil
 	}
-	targets, err := core.ResolveTargetSources(part, opts.Sources)
+	targets, err := core.ResolveTargetSources(env, part, opts.Sources)
 	if err != nil {
 		return common.BulkImportResult{}, err
 	}
 	var out common.BulkImportResult
 	first := true
-	for _, target := range parts.Get(part).Siglas() {
+	for _, target := range parts.Get(part).Siglas(env.Platform()) {
 		src, ok := targets[target]
 		if !ok {
 			continue

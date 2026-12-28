@@ -66,7 +66,7 @@ func main() {
 	if err := os.MkdirAll(outRoot, 0o755); err != nil {
 		fatalf("%v\n", err)
 	}
-	common.SetGameFilesRoot(pcRoot)
+	env := common.NewEnv(common.EnvConfig{Root: pcRoot, Platform: common.PlatformSteam, ModsEnabled: true})
 
 	masterPC, okPC := resolveCI(pcRoot, "ffx_ps2", "ffx", "master")
 	masterPS3, okPS3 := resolveCI(ps3Root, "ffx_ps2", "ffx", "master")
@@ -94,7 +94,7 @@ func main() {
 			continue
 		}
 
-		tm, conflicts := buildTM(pcDir)
+		tm, conflicts := buildTM(env, pcDir)
 		fmt.Printf("[%s] TM: %d textos (conflitos de hash: %d)\n", l, len(tm), conflicts)
 
 		var applied, unchanged, ignored, errs int
@@ -109,7 +109,7 @@ func main() {
 			if err := os.MkdirAll(outDir, 0o755); err != nil {
 				fatalf("%v\n", err)
 			}
-			res, err := appcore.ImportTargetsFromTM(context.Background(), appcore.TMImportRequest{
+			res, err := appcore.ImportTargetsFromTM(context.Background(), env, appcore.TMImportRequest{
 				Binaries: []string{src}, Targets: tm, Version: appcore.AutoVersion,
 				OutDir: outDir, Collision: appcore.CollisionOverwrite, MacrodicPath: macrod,
 			})
@@ -160,7 +160,7 @@ func main() {
 // buildTM decodifica o pristine do PC (com o par de mods/) e monta
 // Hash[us] → Text[br]. Usa o export do próprio app (o mesmo que projeta
 // source/target), então a TM é exatamente a que o app usaria.
-func buildTM(pcDir string) (map[string]string, int) {
+func buildTM(env *common.Env, pcDir string) (map[string]string, int) {
 	tm := map[string]string{}
 	conflicts := 0
 	tmp, err := os.MkdirTemp("", "ps3import-tm-")
@@ -170,7 +170,7 @@ func buildTM(pcDir string) (map[string]string, int) {
 	defer os.RemoveAll(tmp)
 
 	for rel := range walkFiles(pcDir) {
-		exp, err := appcore.ExportText(context.Background(), appcore.ExportRequest{
+		exp, err := appcore.ExportText(context.Background(), env, appcore.ExportRequest{
 			Inputs: []string{filepath.Join(pcDir, rel)}, Kind: "", Format: appcore.FormatJSON,
 			Version: appcore.AutoVersion, OutDir: tmp, Collision: appcore.CollisionOverwrite,
 			MacrodicPath: macrod,

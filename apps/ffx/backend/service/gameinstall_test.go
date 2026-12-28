@@ -17,8 +17,8 @@ func (f *fakeGameExeStore) SetGameExeLocation(path string) {
 	f.exe = path
 }
 
-func fakeValidate(root string) func(string) common.GameInstallValidation {
-	return func(path string) common.GameInstallValidation {
+func fakeValidate(root string) func(*common.Env, string) common.GameInstallValidation {
+	return func(_ *common.Env, path string) common.GameInstallValidation {
 		if path == "" {
 			return common.GameInstallValidation{OK: true}
 		}
@@ -84,7 +84,7 @@ func TestEnsureKeepsInvalidWithoutCandidate(t *testing.T) {
 	store := &fakeGameExeStore{exe: invalid}
 	svc := NewGameInstallService(store)
 	svc.locateAll = func(uint32) []string { return nil }
-	svc.validate = func(path string) common.GameInstallValidation {
+	svc.validate = func(_ *common.Env, path string) common.GameInstallValidation {
 		return common.GameInstallValidation{Exe: path, Configured: true, OK: false, Errors: []string{"invalido"}}
 	}
 

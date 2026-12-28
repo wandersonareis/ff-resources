@@ -1,31 +1,24 @@
 package filelist
 
 import (
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"strings"
-	"sync"
 )
 
-// imageFileIndex mapeia o caminho relativo a data/partN -> fonte (white bin).
-// É construído uma vez por part e reutilizado nas prévias/expansões.
-var (
-	imageFileIndexMu    sync.Mutex
-	imageFileIndexCache = map[string]map[string]core.ImageFile{}
-)
-
-func ImageFileIndexFor(p parts.Part) map[string]core.ImageFile {
-	key := p.ID() + "|" + config.GameRoot(p.ID())
-	imageFileIndexMu.Lock()
-	if m, ok := imageFileIndexCache[key]; ok {
-		imageFileIndexMu.Unlock()
+func ImageFileIndexFor(env *common.Env, p parts.Part) map[string]core.ImageFile {
+	st := stateFor(env)
+	key := p.ID() + "|" + env.GameRoot(p.ID())
+	st.imageFileIndexMu.Lock()
+	if m, ok := st.imageFileIndexCache[key]; ok {
+		st.imageFileIndexMu.Unlock()
 		return m
 	}
-	imageFileIndexMu.Unlock()
+	st.imageFileIndexMu.Unlock()
 
 	m := map[string]core.ImageFile{}
-	for _, idx := range DiscoverPart(p).Indexes {
+	for _, idx := range DiscoverPart(env, p).Indexes {
 		if idx.Container == "" {
 			continue
 		}
@@ -45,21 +38,14 @@ func ImageFileIndexFor(p parts.Part) map[string]core.ImageFile {
 		}
 	}
 
-	imageFileIndexMu.Lock()
-	imageFileIndexCache[key] = m
-	imageFileIndexMu.Unlock()
+	st.imageFileIndexMu.Lock()
+	st.imageFileIndexCache[key] = m
+	st.imageFileIndexMu.Unlock()
 	return m
 }
 
-func InvalidateImageFileIndex(part string) {
-	part = config.NormalizePart(part)
-	imageFileIndexMu.Lock()
-	for k := range imageFileIndexCache {
-		if strings.HasPrefix(k, part+"|") {
-			delete(imageFileIndexCache, k)
-		}
+func InvalidateImageFileIndex(env *common.Env, part string) {
+	if env != nil {
+		env.ResetStores()
 	}
-	imageFileIndexMu.Unlock()
-	invalidateAudioCaches()
-	core.InvalidateYkd(part)
 }

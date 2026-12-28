@@ -43,7 +43,7 @@ const (
 // services/export_paths.go): events usa event_<id>_…, o bulk de macro é o
 // dicionário inteiro (o container é um artefato só), painéis de help
 // ganham o prefixo help_ e o resto usa a própria chave da Collection.
-func ExportBaseName(kind string, version common.GameVersion, key string, format ArtifactFormat) (string, error) {
+func ExportBaseName(env *common.Env, kind string, version common.GameVersion, key string, format ArtifactFormat) (string, error) {
 	langSuffix, err := common.ArtifactLanguageSuffix()
 	if err != nil {
 		return "", err
@@ -55,7 +55,7 @@ func ExportBaseName(kind string, version common.GameVersion, key string, format 
 	spec := formatters.ArtifactNameSpec{
 		LangSuffix: langSuffix,
 		Qualifiers: []string{strings.TrimPrefix(version.Suffix(), "_")},
-		Platform:   common.CurrentPlatform().String(),
+		Platform:   env.Platform().String(),
 	}
 	switch kind {
 	case services.KindEvents:

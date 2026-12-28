@@ -157,11 +157,12 @@ func logPrunedRows(views []PrunedRowView) {
 // previewMacroPrune devolve as linhas que o próximo save do dicionário
 // removeria (fonte preferida vs original de data/), sem gravar nada.
 func (s *MetadataService) previewMacroPrune(version common.GameVersion) ([]PrunedRowView, error) {
-	full, err := builders.BuildMacroDTO(version, nil)
+	env := s.env()
+	full, err := builders.BuildMacroDTO(env, version, nil)
 	if err != nil {
 		return nil, err
 	}
-	original, err := builders.BuildMacroDTOFromSource(version, originalSource, nil)
+	original, err := builders.BuildMacroDTOFromSource(env, version, originalSource, nil)
 	if err != nil {
 		return nil, err
 	}

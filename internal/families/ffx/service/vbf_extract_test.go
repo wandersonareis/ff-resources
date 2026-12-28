@@ -22,7 +22,6 @@ import (
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
 	"ffresources/internal/families/ffx/codecs/vbf"
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/testdata/ffx/tempdir"
 	"ffresources/testdata/fixtures"
 )
@@ -141,8 +140,8 @@ func sortStringsLocal(s []string) {
 }
 
 // seedVbfExtractRoot monta um temp dir com FFX.exe fake + FFX_Data.vbf
-// sintético e aponta o config para lá. Devolve o caminho do .vbf.
-func seedVbfExtractRoot(t *testing.T, files map[string][]byte) string {
+// sintético e devolve o caminho do .vbf e o Env com o executável configurado.
+func seedVbfExtractRoot(t *testing.T, files map[string][]byte) (string, *common.Env) {
 	t.Helper()
 	dir := tempdir.TempDir(t)
 	exe := filepath.Join(dir, "FFX.exe")
@@ -152,15 +151,9 @@ func seedVbfExtractRoot(t *testing.T, files map[string][]byte) string {
 	vbfPath := filepath.Join(dir, "FFX_Data.vbf")
 	montarVbfSintetico(t, vbfPath, files)
 
-	_ = interactions.NewInteractionService()
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	prevExe := cfg.GetGameExeLocation()
-	t.Cleanup(func() {
-		cfg.SetGameExeLocation(prevExe)
-		CloseVbfArchives()
-	})
-	cfg.SetGameExeLocation(exe)
-	return vbfPath
+	env := newSvcTestEnv(dir, common.PlatformSteam, common.GameVersionFFX, true)
+	env = envWithGameExe(t, env, exe)
+	return vbfPath, env
 }
 
 func vbfExtractFixture() map[string][]byte {
@@ -176,8 +169,8 @@ func vbfExtractFixture() map[string][]byte {
 }
 
 func TestVbfPreviewEExtracaoSelecao(t *testing.T) {
-	vbfPath := seedVbfExtractRoot(t, vbfExtractFixture())
-	svc := NewMetadataService(nil)
+	vbfPath, env := seedVbfExtractRoot(t, vbfExtractFixture())
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	dest := tempdir.TempDir(t)
 
@@ -226,16 +219,14 @@ func TestExtractVbfImagesSelectionPreservesInnerPathAndSkipsOtherKinds(t *testin
 	phyre, _ := realSampleWithPayload(t)
 	imagePath := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15040_19_0_0_128_128.dds.phyre"
 	otherPath := "ffx_data/gamedata/ps3data/a_dir/not-an-image.bin"
-	vbfPath := seedVbfExtractRoot(t, map[string][]byte{
+	vbfPath, env := seedVbfExtractRoot(t, map[string][]byte{
 		imagePath: phyre,
 		otherPath: []byte("binary"),
 	})
 	dest := tempdir.TempDir(t)
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = tempdir.TempDir(t)
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
+	env = envWithRoot(t, env, tempdir.TempDir(t))
 
-	res, err := NewMetadataService(nil).ExtractVbfImagesSelection(vbfPath, []string{"ffx_data/gamedata/ps3data"}, dest)
+	res, err := NewMetadataServiceForEnv(env, nil).ExtractVbfImagesSelection(vbfPath, []string{"ffx_data/gamedata/ps3data"}, dest)
 	if err != nil {
 		t.Fatalf("ExtractVbfImagesSelection: %v", err)
 	}
@@ -257,17 +248,15 @@ func TestVbfImageDuplicatesAreDiscoveredAsImagesAreOpened(t *testing.T) {
 	phyre, _ := realSampleWithPayload(t)
 	pathA := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15040_19_0_0_128_128.dds.phyre"
 	pathB := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15041_19_0_0_128_128.dds.phyre"
-	vbfPath := seedVbfExtractRoot(t, map[string][]byte{
+	vbfPath, env := seedVbfExtractRoot(t, map[string][]byte{
 		pathA: phyre,
 		pathB: append([]byte(nil), phyre...),
 	})
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = tempdir.TempDir(t)
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
-	vbfSessionResetAll()
-	t.Cleanup(vbfSessionResetAll)
+	env = envWithRoot(t, env, tempdir.TempDir(t))
+	vbfSessionResetAll(env)
+	t.Cleanup(func() { vbfSessionResetAll(env) })
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	first, err := svc.GetVbfImageEntry(vbfPath, pathA)
 	if err != nil {
 		t.Fatalf("abrindo primeira imagem: %v", err)
@@ -295,15 +284,13 @@ func TestVbfImageDedupMarksModsOverlayAsDivergent(t *testing.T) {
 	phyre, _ := realSampleWithPayload(t)
 	pathA := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15040_19_0_0_128_128.dds.phyre"
 	pathB := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15041_19_0_0_128_128.dds.phyre"
-	vbfPath := seedVbfExtractRoot(t, map[string][]byte{
+	vbfPath, env := seedVbfExtractRoot(t, map[string][]byte{
 		pathA: phyre,
 		pathB: append([]byte(nil), phyre...),
 	})
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = tempdir.TempDir(t)
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
-	vbfSessionResetAll()
-	t.Cleanup(vbfSessionResetAll)
+	env = envWithRoot(t, env, tempdir.TempDir(t))
+	vbfSessionResetAll(env)
+	t.Cleanup(func() { vbfSessionResetAll(env) })
 
 	texture, err := ddsphyre.Parse(phyre)
 	if err != nil {
@@ -321,7 +308,7 @@ func TestVbfImageDedupMarksModsOverlayAsDivergent(t *testing.T) {
 	if err := os.WriteFile(ddsPath, dds, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	if _, err := svc.GetVbfImageEntry(vbfPath, pathA); err != nil {
 		t.Fatalf("abrindo imagem original: %v", err)
 	}
@@ -335,7 +322,7 @@ func TestVbfImageDedupMarksModsOverlayAsDivergent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("abrindo imagem divergente: %v", err)
 	}
-	if len(entry.Duplicates) != 1 || entry.Duplicates[0].ID != matchImageID(t, vbfPath, pathA) || entry.Duplicates[0].Identical {
+	if len(entry.Duplicates) != 1 || entry.Duplicates[0].ID != matchImageID(t, env, vbfPath, pathA) || entry.Duplicates[0].Identical {
 		t.Fatalf("overlay deveria aparecer como duplicata divergente: %+v", entry.Duplicates)
 	}
 }
@@ -344,18 +331,16 @@ func TestReplicateVbfImageWritesOnlyModsForOpenedDuplicates(t *testing.T) {
 	phyre, _ := realSampleWithPayload(t)
 	pathA := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15040_19_0_0_128_128.dds.phyre"
 	pathB := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15041_19_0_0_128_128.dds.phyre"
-	vbfPath := seedVbfExtractRoot(t, map[string][]byte{
+	vbfPath, env := seedVbfExtractRoot(t, map[string][]byte{
 		pathA: phyre,
 		pathB: append([]byte(nil), phyre...),
 	})
 	gameRoot := tempdir.TempDir(t)
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = gameRoot
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
-	vbfSessionResetAll()
-	t.Cleanup(vbfSessionResetAll)
+	env = envWithRoot(t, env, gameRoot)
+	vbfSessionResetAll(env)
+	t.Cleanup(func() { vbfSessionResetAll(env) })
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	if _, err := svc.GetVbfImageEntry(vbfPath, pathA); err != nil {
 		t.Fatalf("abrindo fonte: %v", err)
 	}
@@ -373,11 +358,11 @@ func TestReplicateVbfImageWritesOnlyModsForOpenedDuplicates(t *testing.T) {
 	if !ok {
 		t.Fatal("path de imagem não reconhecido")
 	}
-	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
+	modsPath := filepath.Join(env.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
 	if _, err := os.Stat(modsPath); err != nil {
 		t.Fatalf("réplica deveria ser gravada em mods/: %v", err)
 	}
-	archive, err := vbfArchiveFor(vbfPath)
+	archive, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,9 +372,9 @@ func TestReplicateVbfImageWritesOnlyModsForOpenedDuplicates(t *testing.T) {
 	}
 }
 
-func matchImageID(t *testing.T, vbfPath, innerPath string) string {
+func matchImageID(t *testing.T, env *common.Env, vbfPath, innerPath string) string {
 	t.Helper()
-	_, target, err := NewMetadataService(nil).vbfTargetOf(vbfPath, innerPath)
+	_, target, err := NewMetadataServiceForEnv(env, nil).vbfTargetOf(env, vbfPath, innerPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,11 +384,9 @@ func matchImageID(t *testing.T, vbfPath, innerPath string) string {
 func TestVbfImageImportWritesModsAndSaveReadsVbfImage(t *testing.T) {
 	phyre, _ := realSampleWithPayload(t)
 	inner := "ffx_data/gamedata/ps3data/yonishi_data/dat_et/et_ffx/tex/d3d11/15040_19_0_0_128_128.dds.phyre"
-	vbfPath := seedVbfExtractRoot(t, map[string][]byte{inner: phyre})
+	vbfPath, env := seedVbfExtractRoot(t, map[string][]byte{inner: phyre})
 	gameRoot := tempdir.TempDir(t)
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = gameRoot
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
+	env = envWithRoot(t, env, gameRoot)
 
 	texture, err := ddsphyre.Parse(phyre)
 	if err != nil {
@@ -418,15 +401,15 @@ func TestVbfImageImportWritesModsAndSaveReadsVbfImage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	if err := svc.ImportVbfImage(vbfPath, inner, ddsPath); err != nil {
 		t.Fatalf("ImportVbfImage: %v", err)
 	}
-	_, target, err := svc.vbfTargetOf(vbfPath, inner)
+	_, target, err := svc.vbfTargetOf(env, vbfPath, inner)
 	if err != nil {
 		t.Fatal(err)
 	}
-	modsPath := filepath.Join(common.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
+	modsPath := filepath.Join(env.ModsDirFor(), ddsphyre.RelPath(target.Version, target.ID))
 	if _, err := os.Stat(modsPath); err != nil {
 		t.Fatalf("a importação deveria gravar em mods/: %v", err)
 	}
@@ -443,8 +426,8 @@ func TestVbfImageImportWritesModsAndSaveReadsVbfImage(t *testing.T) {
 }
 
 func TestVbfExtracaoRaizEAquivoSoltos(t *testing.T) {
-	vbfPath := seedVbfExtractRoot(t, vbfExtractFixture())
-	svc := NewMetadataService(nil)
+	vbfPath, env := seedVbfExtractRoot(t, vbfExtractFixture())
+	svc := NewMetadataServiceForEnv(env, nil)
 	dest := tempdir.TempDir(t)
 
 	// Arquivo solto + arquivo de outro ramo na MESMA seleção.
@@ -474,12 +457,12 @@ func TestVbfExtracaoRaizEAquivoSoltos(t *testing.T) {
 }
 
 func TestVbfSelecaoComExcecoesDeCheckbox(t *testing.T) {
-	vbfPath := seedVbfExtractRoot(t, vbfExtractFixture())
-	a, err := vbfArchiveFor(vbfPath)
+	vbfPath, env := seedVbfExtractRoot(t, vbfExtractFixture())
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		t.Fatalf("abrindo container: %v", err)
 	}
-	t.Cleanup(CloseVbfArchives)
+	t.Cleanup(func() { CloseVbfArchives(env) })
 
 	dir := "ffx_data/gamedata/ps3data/a_dir"
 	child := dir + "/other.txt"
@@ -505,12 +488,12 @@ func TestVbfSelecaoComExcecoesDeCheckbox(t *testing.T) {
 }
 
 func TestVbfSelecaoRejectsTraversal(t *testing.T) {
-	vbfPath := seedVbfExtractRoot(t, vbfExtractFixture())
-	a, err := vbfArchiveFor(vbfPath)
+	vbfPath, env := seedVbfExtractRoot(t, vbfExtractFixture())
+	a, err := vbfArchiveFor(env, vbfPath)
 	if err != nil {
 		t.Fatalf("abrindo container: %v", err)
 	}
-	t.Cleanup(CloseVbfArchives)
+	t.Cleanup(func() { CloseVbfArchives(env) })
 	for _, selection := range [][]string{
 		{"../"},
 		{"ffx_data/../../"},
@@ -524,6 +507,7 @@ func TestVbfSelecaoRejectsTraversal(t *testing.T) {
 }
 
 func TestVbfExtractTargetRejectsTraversal(t *testing.T) {
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, common.GameVersionFFX, true)
 	root := tempdir.TempDir(t)
 	for _, inner := range []string{
 		"../outside.bin",
@@ -531,22 +515,20 @@ func TestVbfExtractTargetRejectsTraversal(t *testing.T) {
 		`C:\outside.bin`,
 		"/outside.bin",
 	} {
-		if _, err := vbfExtractTarget(root, inner, true); err == nil {
+		if _, err := vbfExtractTarget(env, root, inner, true); err == nil {
 			t.Errorf("caminho inseguro aceito: %q", inner)
 		}
 	}
 }
 
 func TestVbfExtracaoDestinoDefaultEData(t *testing.T) {
-	vbfPath := seedVbfExtractRoot(t, vbfExtractFixture())
-	svc := NewMetadataService(nil)
+	vbfPath, env := seedVbfExtractRoot(t, vbfExtractFixture())
 
 	// destRoot "" = a raiz local da plataforma (GameFilesRoot: data/steam no
 	// Steam, USRDIR no PS3). Nunca data/<platform> nem data/ antigo.
 	gameRoot := tempdir.TempDir(t)
-	prevRoot := common.GameFilesRoot
-	common.GameFilesRoot = gameRoot
-	t.Cleanup(func() { common.GameFilesRoot = prevRoot })
+	env = envWithRoot(t, env, gameRoot)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	res, err := svc.ExtractVbfSelection(vbfPath, []string{"ffx_data/gamedata/ps3data/big.bin"}, "")
 	if err != nil {
@@ -572,8 +554,8 @@ func TestVbfExtracaoDestinoDefaultEData(t *testing.T) {
 }
 
 func TestVbfExportSelecaoIgnoraForaDeEscopo(t *testing.T) {
-	vbfPath := seedVbfExtractRoot(t, vbfExtractFixture())
-	svc := NewMetadataService(nil)
+	vbfPath, env := seedVbfExtractRoot(t, vbfExtractFixture())
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	// Formatos incompatíveis são ignorados silenciosamente numa seleção de texto.
 	outputs, err := svc.ExportVbfSelection(vbfPath, "json", []string{"version_config/config.bin"}, nil)
@@ -600,17 +582,11 @@ func TestVbfExportSelecaoCaminhoDeTexto(t *testing.T) {
 	}
 
 	gameRoot := tempdir.TempDir(t)
-	prevRoot, prevDisable := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = gameRoot
-	common.DisableMods = true
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevDisable
-		vbfSessionResetAll()
-	})
-
-	vbfPath := seedVbfExtractRoot(t, map[string][]byte{inner: eventBytes})
-	svc := NewMetadataService(nil)
+	vbfPath, env := seedVbfExtractRoot(t, map[string][]byte{inner: eventBytes})
+	env = envWithRoot(t, env, gameRoot)
+	env = envWithMods(t, env, false)
+	t.Cleanup(func() { vbfSessionResetAll(env) })
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	outputs, err := svc.ExportVbfSelection(vbfPath, "json", []string{inner}, nil)
 	if err != nil {

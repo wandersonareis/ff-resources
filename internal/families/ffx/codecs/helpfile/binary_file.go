@@ -130,8 +130,8 @@ func HelpPathForVersion(version common.GameVersion, localization, name string) s
 // HelpModsPathForVersion resolve o caminho de GRAVAÇÃO no padrão mods/:
 // mods/<ffx_ps2/<versão>/master/new_<loc>pc>/help/<dir>/<name>.sps2.
 // É o mesmo padrão dos demais formatos (o original do gamefiles fica intacto).
-func HelpModsPathForVersion(version common.GameVersion, localization, name string) string {
-	return common.ModsPathFor(HelpPathForVersion(version, localization, name))
+func HelpModsPathForVersion(env *common.Env, version common.GameVersion, localization, name string) string {
+	return env.ModsPathFor(HelpPathForVersion(version, localization, name))
 }
 
 // HelpSegment é um segmento de texto do arquivo: os ponteiros delimitam os
@@ -170,6 +170,7 @@ func (s *HelpSegment) SetText(text string) {
 // slices para a reconstrução: header reescrito, ponteiros recalculados e
 // blocos estruturais (sub-header, páginas, footer) preservados.
 type HelpBinaryFile struct {
+	env          *common.Env
 	Version      common.GameVersion
 	Localization string
 	Name         string
@@ -228,7 +229,7 @@ func cloneBytes(b []byte) []byte {
 }
 
 // ReadHelpBinary parseia o binário .sps2 em memória.
-func ReadHelpBinary(data []byte, name, localization string, version common.GameVersion) (*HelpBinaryFile, error) {
+func ReadHelpBinary(env *common.Env, data []byte, name, localization string, version common.GameVersion) (*HelpBinaryFile, error) {
 	if len(data) < helpFixedHeaderLen {
 		return nil, fmt.Errorf("helpfile: %s muito pequeno para o header (%d bytes)", name, len(data))
 	}
@@ -239,6 +240,7 @@ func ReadHelpBinary(data []byte, name, localization string, version common.GameV
 	}
 
 	f := &HelpBinaryFile{
+		env:          env,
 		Version:      version,
 		Localization: localization,
 		Name:         name,
@@ -324,7 +326,7 @@ func ReadHelpBinary(data []byte, name, localization string, version common.GameV
 			Index:     i,
 			RawBytes:  cloneBytes(slice[:term+1]),
 			DataBytes: cloneBytes(slice[term+1:]),
-			Text:      converter.BytesToString(slice[:term], localization, version),
+			Text:      converter.BytesToString(env, slice[:term], localization, version),
 		}
 	}
 
@@ -359,15 +361,15 @@ func ReadHelpBinary(data []byte, name, localization string, version common.GameV
 
 // ReadHelpFile lê o .sps2 do painel de ajuda para versão/localização (resolução
 // mods-first via NewFileAccessor) e parseia.
-func ReadHelpFile(version common.GameVersion, localization, name string) (*HelpBinaryFile, error) {
-	return ReadHelpFileFrom(version, localization, name, common.SourcePreferred)
+func ReadHelpFile(env *common.Env, version common.GameVersion, localization, name string) (*HelpBinaryFile, error) {
+	return ReadHelpFileFrom(env, version, localization, name, common.SourcePreferred)
 }
 
 // ReadHelpFileFrom é ReadHelpFile lendo da árvore indicada. SourceData
 // entrega o painel pristine de data/ (coluna Original).
-func ReadHelpFileFrom(version common.GameVersion, localization, name string, src common.FileSource) (*HelpBinaryFile, error) {
+func ReadHelpFileFrom(env *common.Env, version common.GameVersion, localization, name string, src common.FileSource) (*HelpBinaryFile, error) {
 	path := HelpPathForVersion(version, localization, name)
-	accessor, err := common.NewFileAccessorFrom(path, src)
+	accessor, err := env.NewFileAccessorFrom(path, src)
 	if err != nil {
 		return nil, fmt.Errorf("helpfile: falha ao resolver %s: %w", path, err)
 	}
@@ -378,7 +380,7 @@ func ReadHelpFileFrom(version common.GameVersion, localization, name string, src
 	if err != nil {
 		return nil, fmt.Errorf("helpfile: falha ao ler %s: %w", accessor.ResolvedPath, err)
 	}
-	f, err := ReadHelpBinary(data, name, localization, version)
+	f, err := ReadHelpBinary(env, data, name, localization, version)
 	if err != nil {
 		return nil, err
 	}
@@ -389,10 +391,10 @@ func ReadHelpFileFrom(version common.GameVersion, localization, name string, src
 // ReadHelpPanelFrom monta o painel completo (todas as localizações com
 // arquivo) lendo da árvore indicada, SEM registrar no store. É o caminho do
 // ORIGINAL: ReadHelpPanelFrom(version, name, common.SourceData).
-func ReadHelpPanelFrom(version common.GameVersion, name string, src common.FileSource, langs ...string) *HelpKeyedStringFile {
-	panel := NewHelpKeyedStringFile(name)
+func ReadHelpPanelFrom(env *common.Env, version common.GameVersion, name string, src common.FileSource, langs ...string) *HelpKeyedStringFile {
+	panel := NewHelpKeyedStringFile(env, name)
 	for _, loc := range common.FilterLocalizationCodes(sortedSupportedLocalizations(), langs) {
-		f, err := ReadHelpFileFrom(version, loc, name, src)
+		f, err := ReadHelpFileFrom(env, version, loc, name, src)
 		if err != nil {
 			continue
 		}

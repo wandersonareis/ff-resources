@@ -3,8 +3,8 @@ package converter
 import (
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 // TestIndexBytesCJKRoundTrip confere todos os slots CJK: indexBytes(code)
@@ -20,7 +20,7 @@ func TestIndexBytesCJKRoundTrip(t *testing.T) {
 				continue
 			}
 			want := charOrPUAToken(code, chr, cs, common.GameVersionFFX)
-			got := getStringAtLookupOffsetBinary(indexBytesU(code), 0, cs, common.GameVersionFFX)
+			got := getStringAtLookupOffsetBinary(decodeTestEnv, indexBytesU(code), 0, cs, common.GameVersionFFX)
 			if got != want {
 				t.Fatalf("%s slot 0x%X: % X -> %q, want %q",
 					cs, code, indexBytesU(code), got, want)

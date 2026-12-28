@@ -11,11 +11,9 @@ import (
 
 func TestDefaultEventsJSONPathPrefersNewAndFallsBack(t *testing.T) {
 	root := tempdir.TempDir(t)
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() { common.GameFilesRoot = prev })
+	env := common.NewEnv(common.EnvConfig{Root: root, Platform: common.PlatformSteam, Version: common.GameVersionFFX, ModsEnabled: true})
 
-	exports := common.ModsExportsDir()
+	exports := env.ModsExportsDir()
 	if err := os.MkdirAll(exports, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +22,7 @@ func TestDefaultEventsJSONPathPrefersNewAndFallsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := DefaultEventsJSONPath(common.GameVersionFFX)
+	got, err := DefaultEventsJSONPath(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("legacy fallback: %v", err)
 	}
@@ -42,7 +40,7 @@ func TestDefaultEventsJSONPathPrefersNewAndFallsBack(t *testing.T) {
 	if err := os.WriteFile(newPath, []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err = DefaultEventsJSONPath(common.GameVersionFFX)
+	got, err = DefaultEventsJSONPath(env, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("new path: %v", err)
 	}

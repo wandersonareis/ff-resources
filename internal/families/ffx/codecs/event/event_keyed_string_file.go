@@ -2,8 +2,8 @@ package event
 
 import (
 	"bytes"
-	"ffresources/internal/families/ffx/profile/common"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
+	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/profile/datastore"
 	"ffresources/internal/families/ffx/profile/models"
 	"strings"
@@ -13,12 +13,13 @@ import (
 // para o ciclo de vida via IBinaryFile. Event-específico: não reutiliza o layout
 // de objectsfile.
 type EventKeyedStringFile struct {
+	Env     *common.Env
 	Info    *models.EventFileInfo
 	Strings []*LocalizedFieldStringObject
 }
 
-func NewEventKeyedStringFile(info *models.EventFileInfo, strings []*LocalizedFieldStringObject) *EventKeyedStringFile {
-	return &EventKeyedStringFile{Info: info, Strings: strings}
+func NewEventKeyedStringFile(env *common.Env, info *models.EventFileInfo, strings []*LocalizedFieldStringObject) *EventKeyedStringFile {
+	return &EventKeyedStringFile{Env: env, Info: info, Strings: strings}
 }
 
 func (e *EventKeyedStringFile) GetName(languageCode string) string {
@@ -63,7 +64,7 @@ func (e *EventKeyedStringFile) ToBytes(languageCode string) ([]byte, error) {
 		}
 		fieldString := localizedObj.GetLocalizedContent(languageCode)
 		if fieldString == nil {
-			fieldString = NewEmptyFieldString(charset, e.Info.Version)
+			fieldString = NewEmptyFieldString(e.Env, charset, e.Info.Version)
 		}
 		fieldStrings = append(fieldStrings, fieldString)
 	}

@@ -21,13 +21,13 @@ func newGameLocation(path string, config ISetAppConfig) IGameLocation {
 			configKey: "GameFilesLocation",
 		},
 	}
-	gameLocation.SetTargetDirectory(path)
+	gameLocation.seedTargetDirectory(path)
 	return gameLocation
 }
 
-// SetTargetDirectory persiste imediatamente no config.json (via base),
-// garante a existência do diretório e sincroniza common.GameFilesRoot
-// para que BuildTree/leituras usem o novo gamefiles sem restart.
+// SetTargetDirectory persiste imediatamente no config.json (via base) e
+// garante a existência do diretório. A sessão ativa reconstrói o Env na
+// próxima leitura (revision do AppConfig).
 func (g *GameLocation) SetTargetDirectory(path string) error {
 	if err := g.interactionBase.SetTargetDirectory(path); err != nil {
 		return err
@@ -35,7 +35,6 @@ func (g *GameLocation) SetTargetDirectory(path string) error {
 	target := g.interactionBase.GetTargetDirectory()
 	if target != "" {
 		_ = common.EnsurePathExists(target)
-		common.SetGameFilesRoot(target)
 	}
 	return nil
 }

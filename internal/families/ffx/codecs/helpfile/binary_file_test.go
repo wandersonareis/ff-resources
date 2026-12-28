@@ -22,6 +22,8 @@ var (
 	testDvdcopyPagePath = fixtures.Path("FFX", "binary", "ffx_ps2", "ffx", "master", "new_uspc", "help", "dvdcopy", "dvdcopy_page.sps2")
 )
 
+var helpTestEnv = common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX})
+
 func loadFixture(t *testing.T, path, name string) ([]byte, *HelpBinaryFile) {
 	t.Helper()
 	if !fixtures.Available() {
@@ -34,7 +36,7 @@ func loadFixture(t *testing.T, path, name string) ([]byte, *HelpBinaryFile) {
 	if err := ffxencoding.PrepareVersionCharsets(common.GameVersionFFX); err != nil {
 		t.Fatalf("charset maps não carregados: %v", err)
 	}
-	f, err := ReadHelpBinary(data, name, common.DefaultLocalization, common.GameVersionFFX)
+	f, err := ReadHelpBinary(helpTestEnv, data, name, common.DefaultLocalization, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("falha ao parsear %s: %v", name, err)
 	}
@@ -251,7 +253,7 @@ func TestRebuildWithModifiedText(t *testing.T) {
 		t.Fatalf("rebuild: %v", err)
 	}
 
-	reread, err := ReadHelpBinary(rebuilt, NowHelpName, common.DefaultLocalization, common.GameVersionFFX)
+	reread, err := ReadHelpBinary(helpTestEnv, rebuilt, NowHelpName, common.DefaultLocalization, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("re-read: %v", err)
 	}
@@ -294,7 +296,7 @@ func TestRebuildPageWithModifiedText(t *testing.T) {
 		t.Fatalf("rebuild: %v", err)
 	}
 
-	reread, err := ReadHelpBinary(rebuilt, NowHelpPageName, common.DefaultLocalization, common.GameVersionFFX)
+	reread, err := ReadHelpBinary(helpTestEnv, rebuilt, NowHelpPageName, common.DefaultLocalization, common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("re-read: %v", err)
 	}

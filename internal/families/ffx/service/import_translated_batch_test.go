@@ -7,22 +7,25 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/shared/dto"
 	"ffresources/testdata/ffx/tempdir"
 )
 
 // setupTranslatedRoot aponta o TranslateLocation para um tmp e devolve a raiz
 // (sem a subpasta text/).
-func setupTranslatedRoot(t *testing.T, version common.GameVersion) string {
+func setupTranslatedRoot(t *testing.T, version common.GameVersion) (*common.Env, string) {
 	t.Helper()
 	tmp := tempdir.TempDir(t)
 	root := filepath.Join(tmp, "translated")
-	cfg := interactions.NewAppConfig()
-	cfg.SetGameVersion(version)
-	cfg.SetLocation("TranslateLocation", root)
-	interactions.NewInteractionServiceWithConfig(cfg)
-	return root
+	env := common.NewEnv(common.EnvConfig{
+		Root:           filepath.Join(tmp, "game"),
+		Platform:       common.PlatformSteam,
+		Version:        version,
+		ModsEnabled:    true,
+		ModsRoot:       filepath.Join(tmp, "mods"),
+		TranslatedRoot: root,
+	})
+	return env, root
 }
 
 func writeTextFile(t *testing.T, path string, data string) {
@@ -71,12 +74,12 @@ func TestWalkTranslatedCandidatesAllFormatsShallow(t *testing.T) {
 // TestDetectTranslatedFormatsShallow: detecta só a raiz text/, ignora
 // subpastas.
 func TestDetectTranslatedFormatsShallow(t *testing.T) {
-	root := setupTranslatedRoot(t, common.GameVersionFFX)
+	env, root := setupTranslatedRoot(t, common.GameVersionFFX)
 	writeTextFile(t, filepath.Join(root, "text", "a.json"), "{}")
 	writeTextFile(t, filepath.Join(root, "text", "b.po"), "msgid \"\"\nmsgstr \"\"\n")
 	writeTextFile(t, filepath.Join(root, "text", "sub", "c.json"), "{}")
 
-	formats, err := detectTranslatedFormats()
+	formats, err := detectTranslatedFormats(env)
 	if err != nil {
 		t.Fatalf("detectTranslatedFormats: %v", err)
 	}
@@ -91,16 +94,16 @@ func TestDetectTranslatedFormatsShallow(t *testing.T) {
 // TestEnsureTranslatedDirsCreatesOnlyTextAndImages: cria text/ e images/,
 // idempotente, sem subpastas por versão.
 func TestEnsureTranslatedDirsCreatesOnlyTextAndImages(t *testing.T) {
-	root := setupTranslatedRoot(t, common.GameVersionFFX)
+	env, root := setupTranslatedRoot(t, common.GameVersionFFX)
 	textDir := filepath.Join(root, "text")
 	imageDir := filepath.Join(root, "images")
 	if _, err := os.Stat(textDir); !os.IsNotExist(err) {
 		t.Fatalf("text/ já existia: %v", err)
 	}
-	if err := EnsureTranslatedDirs(); err != nil {
+	if err := EnsureTranslatedDirs(env); err != nil {
 		t.Fatalf("EnsureTranslatedDirs: %v", err)
 	}
-	if err := EnsureTranslatedDirs(); err != nil {
+	if err := EnsureTranslatedDirs(env); err != nil {
 		t.Fatalf("EnsureTranslatedDirs (idempotente): %v", err)
 	}
 	if st, err := os.Stat(textDir); err != nil || !st.IsDir() {
@@ -114,11 +117,11 @@ func TestEnsureTranslatedDirsCreatesOnlyTextAndImages(t *testing.T) {
 // TestPreviewWithoutFormatOnlyDetects: sem formato, o preview não valida
 // texto; devolve os formatos e o ImportTranslated exige a escolha.
 func TestPreviewWithoutFormatOnlyDetects(t *testing.T) {
-	root := setupTranslatedRoot(t, common.GameVersionFFX)
+	env, root := setupTranslatedRoot(t, common.GameVersionFFX)
 	writeTextFile(t, filepath.Join(root, "text", "a.json"), "{}")
 	writeTextFile(t, filepath.Join(root, "text", "b.po"), "msgid \"\"\nmsgstr \"\"\n")
 
-	svc := &MetadataService{}
+	svc := NewMetadataServiceForEnv(env, nil)
 	batch, err := svc.PreviewImportTranslated(common.GameVersionFFX, []string{"event"}, "")
 	if err != nil {
 		t.Fatalf("PreviewImportTranslated sem formato: %v", err)
@@ -138,29 +141,25 @@ func TestPreviewWithoutFormatOnlyDetects(t *testing.T) {
 // vale igual — artefato só com linhas steam, ativo ps3, vira erro do arquivo
 // (nunca aplica outra plataforma por ausência).
 func TestPreviewTranslatedPlatformMismatchErrors(t *testing.T) {
-	root := setupTranslatedRoot(t, common.GameVersionFFX)
-	prevRoot, prevMods := common.GameFilesRoot, common.ModsRoot()
-	t.Cleanup(func() {
-		common.SetGameFilesRoot(prevRoot)
-		common.SetModsRoot(prevMods)
-	})
-	common.SetGameFilesRoot(tempdir.TempDir(t))
-	common.SetModsRoot(filepath.Join(t.TempDir(), "mods"))
+	envBase, root := setupTranslatedRoot(t, common.GameVersionFFX)
+	cfg := envBase.Config()
+	cfg.Root = tempdir.TempDir(t)
+	cfg.ModsRoot = filepath.Join(t.TempDir(), "mods")
+	cfg.Platform = common.PlatformSteam
+	envSteam := common.NewEnv(cfg)
+	cfgPS3 := cfg
+	cfgPS3.Platform = common.PlatformPS3
+	envPS3 := common.NewEnv(cfgPS3)
 
-	prevPlatform := common.CurrentPlatform()
-	t.Cleanup(func() { common.SetCurrentPlatform(prevPlatform) })
-
-	seedEventsSynthetic(common.GameVersionFFX, "azit0000", []string{"Hello"})
-	ensureEventSource(t, common.GameVersionFFX, "azit0000")
+	seedEventsSynthetic(envPS3, common.GameVersionFFX, "azit0000", []string{"Hello"})
+	ensureEventSource(t, envPS3, common.GameVersionFFX, "azit0000")
 
 	// O artefato é gerado como se a plataforma de origem fosse steam...
-	common.SetCurrentPlatform(common.PlatformSteam)
 	writeTranslatedArtifact(t, filepath.Join(root, "text", "steam.json"),
-		translatedTestCollection("Ola"), common.ArtifactOptions(nil))
-	// ...e a ativa na hora do import é ps3: nenhuma linha ps3/common.
-	common.SetCurrentPlatform(common.PlatformPS3)
+		translatedTestCollection("Ola"), envSteam.ArtifactOptions(nil))
 
-	batch, err := NewMetadataService(nil).PreviewImportTranslated(
+	// ...e a ativa na hora do import é ps3: nenhuma linha ps3/common.
+	batch, err := NewMetadataServiceForEnv(envPS3, nil).PreviewImportTranslated(
 		common.GameVersionFFX, []string{"events"}, "json")
 	if err != nil {
 		t.Fatalf("PreviewImportTranslated: %v", err)
@@ -220,19 +219,17 @@ func TestFilterCandidatesByVersion(t *testing.T) {
 // de expansão (Eternal Calm/Last Mission) são ignorados em silêncio — nada no
 // quadro de avisos; o artefato da aba ativa continua no lote.
 func TestPreviewTranslatedIgnoresOtherTabsSilently(t *testing.T) {
-	root := setupTranslatedRoot(t, common.GameVersionFFX)
-	prevRoot, prevMods := common.GameFilesRoot, common.ModsRoot()
-	t.Cleanup(func() {
-		common.SetGameFilesRoot(prevRoot)
-		common.SetModsRoot(prevMods)
-	})
-	common.SetGameFilesRoot(tempdir.TempDir(t))
-	common.SetModsRoot(filepath.Join(t.TempDir(), "mods"))
+	envBase, root := setupTranslatedRoot(t, common.GameVersionFFX)
+	cfg := envBase.Config()
+	cfg.Root = tempdir.TempDir(t)
+	cfg.ModsRoot = filepath.Join(t.TempDir(), "mods")
+	cfg.Platform = common.PlatformSteam
+	env := common.NewEnv(cfg)
 
-	seedEventsSynthetic(common.GameVersionFFX, "azit0000", []string{"Hello"})
-	ensureEventSource(t, common.GameVersionFFX, "azit0000")
+	seedEventsSynthetic(env, common.GameVersionFFX, "azit0000", []string{"Hello"})
+	ensureEventSource(t, env, common.GameVersionFFX, "azit0000")
 	writeTranslatedArtifact(t, filepath.Join(root, "text", "normal.json"),
-		translatedTestCollection("Ola"), common.ArtifactOptions(nil))
+		translatedTestCollection("Ola"), testArtifactOptions())
 
 	exp := translatedTestCollection("Ola")
 	delete(exp, "azit0000")
@@ -241,7 +238,7 @@ func TestPreviewTranslatedIgnoresOtherTabsSilently(t *testing.T) {
 		Rows:     []dto.TextRow{{Index: 0, Source: "Hello", Target: "Ola"}},
 	}
 	writeTranslatedArtifact(t, filepath.Join(root, "text", "eternalcalm.json"),
-		exp, common.ArtifactOptions(nil))
+		exp, testArtifactOptions())
 
 	other := dto.Collection{
 		"azit0000": {
@@ -250,9 +247,9 @@ func TestPreviewTranslatedIgnoresOtherTabsSilently(t *testing.T) {
 		},
 	}
 	writeTranslatedArtifact(t, filepath.Join(root, "text", "ffx2.json"),
-		other, common.ArtifactOptions(nil))
+		other, testArtifactOptions())
 
-	batch, err := NewMetadataService(nil).PreviewImportTranslated(
+	batch, err := NewMetadataServiceForEnv(env, nil).PreviewImportTranslated(
 		common.GameVersionFFX, []string{"events"}, "json")
 	if err != nil {
 		t.Fatalf("PreviewImportTranslated: %v", err)

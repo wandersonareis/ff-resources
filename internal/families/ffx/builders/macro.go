@@ -45,15 +45,15 @@ func parseMacroChunkKey(key string) (int, bool) {
 // BuildMacroDTO monta a Collection pronta (texto + metadata + hash) lendo
 // os containers do disco para a versão dada. r recebe o progresso da
 // extração (nil = sem progresso).
-func BuildMacroDTO(version common.GameVersion, r progress.Reporter) (dto.Collection, error) {
-	return BuildMacroDTOFromSource(version, common.SourcePreferred, r)
+func BuildMacroDTO(env *common.Env, version common.GameVersion, r progress.Reporter) (dto.Collection, error) {
+	return BuildMacroDTOFromSource(env, version, common.SourcePreferred, r)
 }
 
 // BuildMacroDTOFromSource é BuildMacroDTO lendo os containers da árvore
 // indicada. SourceData entrega o dicionário pristine de data/ — é por ele
 // que se define a PRESENÇA dos chunks (árvore/coluna Original).
-func BuildMacroDTOFromSource(version common.GameVersion, src common.FileSource, r progress.Reporter, langs ...string) (dto.Collection, error) {
-	containers, err := macrodic.ReadMacroDictionaryContainersFrom(version, src, langs...)
+func BuildMacroDTOFromSource(env *common.Env, version common.GameVersion, src common.FileSource, r progress.Reporter, langs ...string) (dto.Collection, error) {
+	containers, err := macrodic.ReadMacroDictionaryContainersFrom(env, version, src, langs...)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +192,7 @@ func BuildMacroDTOFromContainers(version common.GameVersion, containers map[stri
 // RebuildMacroContainers aplica o DTO de volta em containers binários
 // (parse DTO → binário, sem tocar em disco). A ordem posicional vem do
 // Index; gaps viram entradas zero, como no rebuild legado.
-func RebuildMacroContainers(version common.GameVersion, c dto.Collection) (map[string]*macrodic.MacroDictionaryBinaryFile, error) {
+func RebuildMacroContainers(env *common.Env, version common.GameVersion, c dto.Collection) (map[string]*macrodic.MacroDictionaryBinaryFile, error) {
 	type entryKey struct {
 		chunk int
 		index int
@@ -273,21 +273,21 @@ func RebuildMacroContainers(version common.GameVersion, c dto.Collection) (map[s
 		chunks = append(chunks, macrodic.MacroChunkJsonImport{ChunkIndex: chunk, Strings: strs})
 	}
 	sort.Slice(chunks, func(a, b int) bool { return chunks[a].ChunkIndex < chunks[b].ChunkIndex })
-	return macrodic.ImportFromJson(&macrodic.MacroDictionaryJsonImport{Chunks: chunks}, version)
+	return macrodic.ImportFromJson(env, &macrodic.MacroDictionaryJsonImport{Chunks: chunks}, version)
 }
 
 // ApplyMacroDTO reconstrói os containers a partir do DTO e salva cada
 // binário de volta no seu game file. Outro responsável (formatter) fez
 // a leitura do arquivo; este applier só parseia DTO → binário.
-func ApplyMacroDTO(version common.GameVersion, c dto.Collection) error {
+func ApplyMacroDTO(env *common.Env, version common.GameVersion, c dto.Collection) error {
 	if len(c) == 0 {
 		return fmt.Errorf("no macro data in DTO to apply")
 	}
-	containers, err := RebuildMacroContainers(version, c)
+	containers, err := RebuildMacroContainers(env, version, c)
 	if err != nil {
 		return err
 	}
-	if err := macrodic.SaveMacroDictionaryBinaries(containers); err != nil {
+	if err := macrodic.SaveMacroDictionaryBinaries(env, containers); err != nil {
 		return err
 	}
 	common.LogVerbose("Macro dictionary processed successfully (%d container(s))", len(containers))

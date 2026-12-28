@@ -41,22 +41,22 @@ func hasBulkArtifact(kind string) bool {
 //   - subconjunto          → events_sel_<n>_<id1>_all_localizations[_<v>]_<plat>.json
 //
 // prefix só vale no ramo bulk: subconjunto nunca carrega prefixo.
-func eventsExportPath(version common.GameVersion, ids []string, prefix string) (string, error) {
+func eventsExportPath(env *common.Env, version common.GameVersion, ids []string, prefix string) (string, error) {
 	switch len(ids) {
 	case 0:
-		return ffxpaths.CanonicalExportPath("", prefix, "events", nil, version)
+		return ffxpaths.CanonicalExportPath(env, "", prefix, "events", nil, version)
 	case 1:
-		return ffxpaths.CanonicalExportPath("", "", "event", ids, version)
+		return ffxpaths.CanonicalExportPath(env, "", "", "event", ids, version)
 	default:
-		return ffxpaths.CanonicalExportPath("", "", "events", ids, version)
+		return ffxpaths.CanonicalExportPath(env, "", "", "events", ids, version)
 	}
 }
 
 // objectsBulkPath resolve o caminho do artefato JSON ÚNICO de objects
 // (export completo): [<prefix>]objects_all_localizations[_<v>]_<plat>.json
 // em exports/.
-func objectsBulkPath(version common.GameVersion, prefix string) (string, error) {
-	return ffxpaths.CanonicalExportPath("", prefix, "objects", nil, version)
+func objectsBulkPath(env *common.Env, version common.GameVersion, prefix string) (string, error) {
+	return ffxpaths.CanonicalExportPath(env, "", prefix, "objects", nil, version)
 }
 
 // tableBulkNames mapeia kind de tabela → base do artefato bulk em exports/.
@@ -81,12 +81,12 @@ var tableBulkNames = map[string]string{
 // completo (ids vazio) dos kinds de tabela: exports/<base>_all_localizations
 // [_<versão>]_<plat>.json — irmão do bulk de objects (objectsBulkPath), mesmo
 // padrão de dedup global entre entradas no WriteObjectsFile.
-func tableBulkPath(kind string, version common.GameVersion, prefix string) (string, error) {
+func tableBulkPath(env *common.Env, kind string, version common.GameVersion, prefix string) (string, error) {
 	base, ok := tableBulkNames[kind]
 	if !ok {
 		return "", fmt.Errorf("sem nome bulk registrado para o kind: %s", kind)
 	}
-	return ffxpaths.CanonicalExportPath("", prefix, base, nil, version)
+	return ffxpaths.CanonicalExportPath(env, "", prefix, base, nil, version)
 }
 
 // macroExportPath resolve o caminho do artefato JSON do dicionário:
@@ -94,13 +94,13 @@ func tableBulkPath(kind string, version common.GameVersion, prefix string) (stri
 //     [_<v>]_<plat> (artefato canônico, mesmo do import padrão);
 //   - 1 chunk           → macro_chunk_NN_all_localizations[_<v>]_<plat>
 //   - subconjunto       → macro_sel_<n>_<chunk1>_all_localizations[_<v>]_<plat>
-func macroExportPath(version common.GameVersion, ids []string, prefix string) (string, error) {
+func macroExportPath(env *common.Env, version common.GameVersion, ids []string, prefix string) (string, error) {
 	switch len(ids) {
 	case 0:
-		return ffxpaths.CanonicalExportPath("macrodic", prefix, "macro_dictionary", nil, version)
+		return ffxpaths.CanonicalExportPath(env, "macrodic", prefix, "macro_dictionary", nil, version)
 	case 1:
-		return ffxpaths.CanonicalExportPath("macrodic", "", "macro", ids, version)
+		return ffxpaths.CanonicalExportPath(env, "macrodic", "", "macro", ids, version)
 	default:
-		return ffxpaths.CanonicalExportPath("macrodic", "", "macro", ids, version)
+		return ffxpaths.CanonicalExportPath(env, "macrodic", "", "macro", ids, version)
 	}
 }

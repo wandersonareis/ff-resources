@@ -95,9 +95,9 @@ func copyDisplayPath(id string) string {
 // ddsDiffers empacota o .dds sobre o pristine de data/ e compara com o
 // container efetivo em mods/. Sem container em mods/ a textura é nova por
 // definição. Erros de leitura/parse/reempacotamento voltam como validação.
-func ddsDiffers(version common.GameVersion, id string, dds []byte) (bool, error) {
+func ddsDiffers(env *common.Env, version common.GameVersion, id string, dds []byte) (bool, error) {
 	rel := ddsphyre.RelPath(version, id)
-	orig, err := common.NewFileAccessorFrom(rel, common.SourceData)
+	orig, err := env.NewFileAccessorFrom(rel, common.SourceData)
 	if err != nil {
 		return false, err
 	}
@@ -112,7 +112,7 @@ func ddsDiffers(version common.GameVersion, id string, dds []byte) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	current, err := common.NewFileAccessorFrom(rel, common.SourceMods)
+	current, err := env.NewFileAccessorFrom(rel, common.SourceMods)
 	if err != nil || !current.Exists {
 		return true, nil
 	}
@@ -171,7 +171,7 @@ func walkTranslatedImages(root string, version common.GameVersion) (map[string]b
 // pristine e compara com o container efetivo em mods/. Cada imagem é
 // independente (não há ordem nem estado compartilhado), então a função roda
 // em paralelo — o que a torna segura para o fan-out.
-func buildImageCandidate(root, srcPath string, version common.GameVersion, translated map[string]bool, ix *ddsphyre.Index) imageCandidate {
+func buildImageCandidate(env *common.Env, root, srcPath string, version common.GameVersion, translated map[string]bool, ix *ddsphyre.Index) imageCandidate {
 	rel, err := filepath.Rel(root, srcPath)
 	if err != nil {
 		return imageCandidate{srcPath: srcPath, validationError: fmt.Sprintf("caminho inválido: %v", err)}
@@ -191,7 +191,7 @@ func buildImageCandidate(root, srcPath string, version common.GameVersion, trans
 		c.differs = true
 		return c
 	}
-	differs, derr := ddsDiffers(version, id, dds)
+	differs, derr := ddsDiffers(env, version, id, dds)
 	if derr != nil {
 		c.validationError = derr.Error()
 		c.differs = true
@@ -219,12 +219,12 @@ func buildImageCandidate(root, srcPath string, version common.GameVersion, trans
 // scanTranslatedImages varre a raiz traduzida e devolve os candidatos já
 // conferidos contra mods/, VALIDADOS e com as cópias ausentes do grupo.
 // Os caminhos .dds fora do padrão voltam em invalid.
-func scanTranslatedImages(root string, version common.GameVersion) ([]imageCandidate, []string, []string, error) {
+func scanTranslatedImages(env *common.Env, root string, version common.GameVersion) ([]imageCandidate, []string, []string, error) {
 	translated, sources, invalid, binaries := walkTranslatedImages(root, version)
 
 	// Índice de duplicatas UMA vez: a construção varre a árvore inteira
 	// (~1-2 s) e depois disso só consultas de leitura, seguras em paralelo.
-	ix, ixErr := ddsphyre.IndexFor(version)
+	ix, ixErr := ddsphyre.IndexFor(env, version)
 	if ixErr != nil {
 		common.LogWarning("images %s: índice de duplicatas indisponível (%v) — sem info de cópias", version, ixErr)
 	}
@@ -244,7 +244,7 @@ func scanTranslatedImages(root string, version common.GameVersion) ([]imageCandi
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[i] = buildImageCandidate(root, path, version, translated, ix)
+			results[i] = buildImageCandidate(env, root, path, version, translated, ix)
 		}(i, path)
 	}
 	wg.Wait()
@@ -259,10 +259,12 @@ func scanTranslatedImages(root string, version common.GameVersion) ([]imageCandi
 // anexadas só à PRIMEIRA entrada exibida de cada grupo. Nascem marcadas
 // apenas as novas e válidas; as iguais ao binário nascem desmarcadas.
 func (s *MetadataService) PreviewImportImages(version common.GameVersion) (dto.ImageImportPreview, error) {
-	root := TranslatedImagesRoot()
+	env := s.env()
+	s = s.forEnv(env)
+	root := env.TranslatedImagesRoot()
 	preview := dto.ImageImportPreview{Root: root, Errors: []string{}}
 
-	cands, invalid, binaries, err := scanTranslatedImages(root, version)
+	cands, invalid, binaries, err := scanTranslatedImages(env, root, version)
 	if err != nil {
 		return preview, err
 	}
@@ -330,9 +332,11 @@ func (s *MetadataService) PreviewImportImages(version common.GameVersion) (dto.I
 // de uma idêntica ao binário (o modal a marca para manter o grupo coerente
 // quando só as cópias são marcadas).
 func (s *MetadataService) ImportImages(version common.GameVersion, selection dto.ImageImportSelection) (result dto.ImageImportResult, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("image.import", imageOperationFields(version, "images", "dds", "translated"))
 	defer func() { op.Finish(retErr, countsFromImageImportResult(result)) }()
-	root := TranslatedImagesRoot()
+	root := env.TranslatedImagesRoot()
 	result = dto.ImageImportResult{Updated: []string{}, Failed: []string{}, Total: 0}
 
 	for _, e := range selection.Entries {
@@ -351,7 +355,7 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 	// id → caminho do .dds na pasta traduzida (varredura de paths).
 	_, sources, _, _ := walkTranslatedImages(root, version)
 	// Índice só para validar que a cópia é do grupo da imagem.
-	ix, _ := ddsphyre.IndexFor(version)
+	ix, _ := ddsphyre.IndexFor(env, version)
 
 	uilog.Info(importAction, "Iniciando import de %d imagem(ns) de %s", result.Total, root)
 
@@ -373,15 +377,15 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 
 		if e.Image {
 			step.Step(e.ID)
-			modsPath := imageModsPath(version, e.ID)
-			if ierr := ddsphyre.Import(version, e.ID, src); ierr != nil {
+			modsPath := imageModsPath(env, version, e.ID)
+			if ierr := ddsphyre.Import(env, version, e.ID, src); ierr != nil {
 				uilog.File(importAction, modsPath, uilog.StatusFailed, ierr.Error())
 				result.Failed = append(result.Failed, fmt.Sprintf("%s: %s", e.ID, ierr.Error()))
 				continue
 			}
 			// Sem re-extrair, os artefatos de trabalho em mods/images
 			// ficariam defasados (Resolve serviria a textura antiga).
-			if _, eerr := ddsphyre.ExtractEffective(version, e.ID); eerr != nil {
+			if _, eerr := ddsphyre.ExtractEffective(env, version, e.ID); eerr != nil {
 				common.LogWarning("images %s/%s: container gravado, mas não atualizei os .dds/.png extraídos: %v", version, e.ID, eerr)
 			}
 			uilog.File(importAction, modsPath, uilog.StatusOk, "importado de "+src)
@@ -400,13 +404,13 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 				}
 			}
 			step.Step(copyID)
-			modsPath := imageModsPath(version, copyID)
-			if ierr := ddsphyre.Import(version, copyID, src); ierr != nil {
+			modsPath := imageModsPath(env, version, copyID)
+			if ierr := ddsphyre.Import(env, version, copyID, src); ierr != nil {
 				uilog.File(importAction, modsPath, uilog.StatusFailed, ierr.Error())
 				result.Failed = append(result.Failed, fmt.Sprintf("%s: %s", copyID, ierr.Error()))
 				continue
 			}
-			if _, eerr := ddsphyre.ExtractEffective(version, copyID); eerr != nil {
+			if _, eerr := ddsphyre.ExtractEffective(env, version, copyID); eerr != nil {
 				common.LogWarning("images %s/%s: container gravado, mas não atualizei os .dds/.png extraídos: %v", version, copyID, eerr)
 			}
 			uilog.File(importAction, modsPath, uilog.StatusOk, "importado de "+src)
@@ -415,7 +419,7 @@ func (s *MetadataService) ImportImages(version common.GameVersion, selection dto
 	}
 
 	// Vários containers mudaram numa leva só: o índice em cache não serve.
-	ddsphyre.InvalidateIndex(version)
+	ddsphyre.InvalidateIndex(env, version)
 	return result, nil
 }
 

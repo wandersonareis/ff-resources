@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"path/filepath"
-	"sync"
 
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/codecs/ddsphyre"
@@ -47,19 +46,6 @@ type originalValue struct {
 	// entry: conteúdo pristine de data/ (vazio quando !exists).
 	entry dto.FileEntry
 }
-
-var (
-	originalMu    sync.Mutex
-	originalCache = map[string]originalValue{}
-	originalMacro = map[common.GameVersion]dto.Collection{}
-
-	// refOriginalsCache memoiza o pristine POR IDIOMA (RowKey → lang →
-	// texto) para o tooltip de repetição e para o editor abre-pela-ref
-	// (RefLink.Originals). nil = def sem original em data/ (ausência
-	// memoizada: não vira re-leitura por clique).
-	refOriginalsMu    sync.Mutex
-	refOriginalsCache = map[string]map[string]map[string]string{}
-)
 
 func originalCacheKey(kind string, version common.GameVersion, id string) string {
 	return kind + "|" + version.String() + "|" + id
@@ -143,22 +129,22 @@ func originalRelPathLoc(kind, id string, version common.GameVersion, loc string)
 //	nenhum  → o arquivo não está em árvore nenhuma (store sintético ou
 //	          entrada sem arquivo associado): entrega sem `original`,
 //	          sem quebrar o view.
-func originalTrees(kind, id string, version common.GameVersion) (inData, inMods bool) {
+func originalTrees(env *common.Env, kind, id string, version common.GameVersion) (inData, inMods bool) {
 	// events: a ACHAGEM do evento já é feita em data/ (o store só recebe o
 	// que veio da árvore original), então o registro no store É a presença —
 	// stat adicional aqui só tornaria o view frágil a atraso de disco.
 	if kind == KindEvents {
-		return event.GetEvent(version, id) != nil, false
+		return event.GetEvent(env, version, id) != nil, false
 	}
 
 	rel, ok := originalRelPath(kind, id, version)
 	if !ok {
 		return false, false
 	}
-	if acc, err := common.NewFileAccessorFrom(rel, common.SourceData); err == nil && acc.Exists {
+	if acc, err := env.NewFileAccessorFrom(rel, common.SourceData); err == nil && acc.Exists {
 		return true, false
 	}
-	if acc, err := common.NewFileAccessorFrom(rel, common.SourceMods); err == nil && acc.Exists {
+	if acc, err := env.NewFileAccessorFrom(rel, common.SourceMods); err == nil && acc.Exists {
 		return false, true
 	}
 	return false, false
@@ -168,48 +154,49 @@ func originalTrees(kind, id string, version common.GameVersion) (inData, inMods 
 // do custo de leitura do original na construção da ordem global de ponteiros:
 // arquivo sem mods não está traduzido, e o ponteiro de mods JÁ É o ponteiro
 // do original (mesmo conteúdo ⇒ mesmo XXH64).
-func hasModsFile(kind, id string, version common.GameVersion) bool {
+func hasModsFile(env *common.Env, kind, id string, version common.GameVersion) bool {
 	rel, ok := originalRelPath(kind, id, version)
 	if !ok {
 		return false
 	}
-	acc, err := common.NewFileAccessorFrom(rel, common.SourceMods)
+	acc, err := env.NewFileAccessorFrom(rel, common.SourceMods)
 	return err == nil && acc.Exists
 }
 
 // originalExists é o teste de presença usado na árvore lateral: só data/
 // define quem aparece (regra 4 esconde o que só existe em mods/).
-func originalExists(kind, id string, version common.GameVersion) bool {
-	inData, _ := originalTrees(kind, id, version)
+func originalExists(env *common.Env, kind, id string, version common.GameVersion) bool {
+	inData, _ := originalTrees(env, kind, id, version)
 	return inData
 }
 
 // originalFor devolve a entrada pristine de data/ para (kind, version, id),
 // com cache. Inexistência é exists=false, sem erro; erro de leitura/parse
 // NÃO é memoizado (pode ser transitória) e o chamador degrada.
-func (s *MetadataService) originalFor(kind, id string, version common.GameVersion) (dto.FileEntry, bool, error) {
+func (s *MetadataService) originalFor(env *common.Env, kind, id string, version common.GameVersion) (dto.FileEntry, bool, error) {
+	st := stateFor(env)
 	// Escopo do .vbf em curso: o cache guarda o pristine de data/ e o
 	// conteúdo do container é OUTRA coisa — nem lê nem grava aqui.
-	if common.VbfSourceActive() {
-		return s.loadOriginalFrom(kind, id, version, originalSource)
+	if env.VBFActive() {
+		return s.loadOriginalFrom(env, kind, id, version, originalSource)
 	}
 	if kind == KindMacro {
-		return s.originalMacroEntry(id, version)
+		return s.originalMacroEntry(env, id, version)
 	}
 
 	key := originalCacheKey(kind, version, id)
-	originalMu.Lock()
-	if v, ok := originalCache[key]; ok {
-		originalMu.Unlock()
+	st.originalMu.Lock()
+	if v, ok := st.originalCache[key]; ok {
+		st.originalMu.Unlock()
 		return v.entry, v.exists, nil
 	}
-	originalMu.Unlock()
+	st.originalMu.Unlock()
 
-	entry, exists, err := s.loadOriginalFrom(kind, id, version, originalSource)
+	entry, exists, err := s.loadOriginalFrom(env, kind, id, version, originalSource)
 	if err == nil {
-		originalMu.Lock()
-		originalCache[key] = originalValue{exists: exists, entry: entry}
-		originalMu.Unlock()
+		st.originalMu.Lock()
+		st.originalCache[key] = originalValue{exists: exists, entry: entry}
+		st.originalMu.Unlock()
 	}
 	return entry, exists, err
 }
@@ -217,8 +204,8 @@ func (s *MetadataService) originalFor(kind, id string, version common.GameVersio
 // originalEntryFor é originalFor na forma que o import usa: ponteiro (nil =
 // sem referência em data/) — sem original, o casamento por coordenada e a
 // validação de tags seguem desligados.
-func (s *MetadataService) originalEntryFor(kind, id string, version common.GameVersion) *dto.FileEntry {
-	entry, ok, err := s.originalFor(kind, id, version)
+func (s *MetadataService) originalEntryFor(env *common.Env, kind, id string, version common.GameVersion) *dto.FileEntry {
+	entry, ok, err := s.originalFor(env, kind, id, version)
 	if err != nil {
 		common.LogVerbose("import %s: sem original para validar origem/tags: %v", id, err)
 		return nil
@@ -231,23 +218,23 @@ func (s *MetadataService) originalEntryFor(kind, id string, version common.GameV
 
 // originalMacroEntry lê o macrodic de data/ uma vez por versão (o binário é
 // único: todos os chunks saem do mesmo arquivo) e recorta a entrada pedida.
-func (s *MetadataService) originalMacroEntry(id string, version common.GameVersion) (dto.FileEntry, bool, error) {
-	originalMu.Lock()
-	if c, ok := originalMacro[version]; ok {
-		originalMu.Unlock()
+func (s *MetadataService) originalMacroEntry(env *common.Env, id string, version common.GameVersion) (dto.FileEntry, bool, error) {
+	st := stateFor(env)
+	st.originalMu.Lock()
+	if c, ok := st.originalMacro[version]; ok {
+		st.originalMu.Unlock()
 		entry, found := c[id]
 		return entry, found, nil
 	}
-	originalMu.Unlock()
+	st.originalMu.Unlock()
 
-	c, err := builders.BuildMacroDTOFromSource(version, originalSource, nil)
+	c, err := builders.BuildMacroDTOFromSource(env, version, originalSource, nil)
 	if err != nil {
-		// Falha de leitura/interpretação: não memoiza (pode ser transitória).
 		return dto.FileEntry{}, false, err
 	}
-	originalMu.Lock()
-	originalMacro[version] = c
-	originalMu.Unlock()
+	st.originalMu.Lock()
+	st.originalMacro[version] = c
+	st.originalMu.Unlock()
 
 	entry, found := c[id]
 	return entry, found, nil
@@ -256,8 +243,8 @@ func (s *MetadataService) originalMacroEntry(id string, version common.GameVersi
 // macroEntryFrom monta a entrada de um chunk do dicionário lendo da fonte
 // indicada, SEM cache — é o caminho do .vbf, onde o binário vem do overlay
 // e varia a cada escopo (o cache é só do pristine de data/).
-func (s *MetadataService) macroEntryFrom(id string, version common.GameVersion, src common.FileSource, langs ...string) (dto.FileEntry, bool, error) {
-	c, err := builders.BuildMacroDTOFromSource(version, src, nil, langs...)
+func (s *MetadataService) macroEntryFrom(env *common.Env, id string, version common.GameVersion, src common.FileSource, langs ...string) (dto.FileEntry, bool, error) {
+	c, err := builders.BuildMacroDTOFromSource(env, version, src, nil, langs...)
 	if err != nil {
 		return dto.FileEntry{}, false, err
 	}
@@ -268,13 +255,13 @@ func (s *MetadataService) macroEntryFrom(id string, version common.GameVersion, 
 // loadOriginalFrom monta a entrada pristine da FONTE dada para o kind,
 // sem registrar nada em store nenhum (os stores continuam refletindo a
 // visão traduzida/normal). originalSource = coluna Original de data/.
-func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameVersion, src common.FileSource, langs ...string) (dto.FileEntry, bool, error) {
+func (s *MetadataService) loadOriginalFrom(env *common.Env, kind, id string, version common.GameVersion, src common.FileSource, langs ...string) (dto.FileEntry, bool, error) {
 	if kind == KindMacro {
-		return s.macroEntryFrom(id, version, src, langs...)
+		return s.macroEntryFrom(env, id, version, src, langs...)
 	}
 	switch kind {
 	case KindEvents:
-		strs, err := event.ReadLocalizedEventStringsFrom(id, version, src, langs...)
+		strs, err := event.ReadLocalizedEventStringsFrom(env, id, version, src, langs...)
 		if err != nil {
 			return dto.FileEntry{}, false, err
 		}
@@ -303,7 +290,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 		if !ok {
 			return dto.FileEntry{}, false, fmt.Errorf("objects %s: schema chunkmap não registrado", key)
 		}
-		c, cerr := loadFrom(version, layout.PatternPath(), src)
+		c, cerr := loadFrom(env, version, layout.PatternPath(), src)
 		if cerr != nil {
 			return dto.FileEntry{}, false, fmt.Errorf("objects %s: %w", id, cerr)
 		}
@@ -317,7 +304,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 			if l.ID() != id {
 				continue
 			}
-			f, err := lockit.LoadFrom(l, src, langs...)
+			f, err := lockit.LoadFrom(env, l, src, langs...)
 			if err != nil {
 				return dto.FileEntry{}, false, fmt.Errorf("lockit %s: %w", id, err)
 			}
@@ -334,7 +321,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 		return dto.FileEntry{}, false, nil
 
 	case KindHelp:
-		panel := helpfile.ReadHelpPanelFrom(version, id, src, langs...)
+		panel := helpfile.ReadHelpPanelFrom(env, version, id, src, langs...)
 		if panel == nil {
 			return dto.FileEntry{}, false, nil
 		}
@@ -345,7 +332,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 		return entry, true, nil
 
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
-		strs, err := eventtable.ReadLocalizedStringsFrom(kind, id, version, src, langs...)
+		strs, err := eventtable.ReadLocalizedStringsFrom(env, kind, id, version, src, langs...)
 		if err != nil {
 			return dto.FileEntry{}, false, err
 		}
@@ -370,7 +357,7 @@ func (s *MetadataService) loadOriginalFrom(kind, id string, version common.GameV
 // por clique): a anotação segue sem Original e o frontend cai no texto
 // atual da def. id é a entrada servida — fallback quando a anotação não
 // carrega SourceID.
-func (s *MetadataService) fillRefOriginals(entry dto.FileEntry, kind, id string, version common.GameVersion) dto.FileEntry {
+func (s *MetadataService) fillRefOriginals(env *common.Env, entry dto.FileEntry, kind, id string, version common.GameVersion) dto.FileEntry {
 	if len(entry.Refs) == 0 {
 		return entry
 	}
@@ -384,7 +371,7 @@ func (s *MetadataService) fillRefOriginals(entry dto.FileEntry, kind, id string,
 		}
 		defKey := dto.RowKey(dto.TextRow{Index: ref.SourceIndex, Name: ref.SourceName})
 		if ref.Original == "" {
-			if orig, ok := s.refOriginalRows(kind, defID, version)[defKey]; ok {
+			if orig, ok := s.refOriginalRows(env, kind, defID, version)[defKey]; ok {
 				ref.Original = orig
 			}
 		}
@@ -392,7 +379,7 @@ func (s *MetadataService) fillRefOriginals(entry dto.FileEntry, kind, id string,
 		// na coluna de idiomas extras. Sem ele, a ref cuja def vive em
 		// OUTRO arquivo perdia os extras e mostrava só 'us'.
 		if ref.Originals == nil {
-			if byLang, ok := s.refOriginalsMap(kind, defID, version)[defKey]; ok {
+			if byLang, ok := s.refOriginalsMap(env, kind, defID, version)[defKey]; ok {
 				ref.Originals = byLang
 			}
 		}
@@ -407,8 +394,8 @@ func (s *MetadataService) fillRefOriginals(entry dto.FileEntry, kind, id string,
 // recorte de um idioma do refOriginalsMap (fonte única do pristine memoizado
 // em sessão). O pristine não muda com apply (mods/ é outra árvore), então o
 // memo só cai no clearOriginalCache.
-func (s *MetadataService) refOriginalRows(kind, id string, version common.GameVersion) map[string]string {
-	byLang := s.refOriginalsMap(kind, id, version)
+func (s *MetadataService) refOriginalRows(env *common.Env, kind, id string, version common.GameVersion) map[string]string {
+	byLang := s.refOriginalsMap(env, kind, id, version)
 	if byLang == nil {
 		return nil
 	}
@@ -424,20 +411,21 @@ func (s *MetadataService) refOriginalRows(kind, id string, version common.GameVe
 // RefLink.Originals, que é o que o editor aberto pela ref mostra na coluna
 // de idiomas extras (sem isto, a ref cuja def vive em OUTRO arquivo perdia
 // os extras e mostrava só 'us').
-func (s *MetadataService) refOriginalsMap(kind, id string, version common.GameVersion) map[string]map[string]string {
+func (s *MetadataService) refOriginalsMap(env *common.Env, kind, id string, version common.GameVersion) map[string]map[string]string {
+	st := stateFor(env)
 	key := originalCacheKey(kind, version, id)
-	refOriginalsMu.Lock()
-	if rows, ok := refOriginalsCache[key]; ok {
-		refOriginalsMu.Unlock()
+	st.refOriginalsMu.Lock()
+	if rows, ok := st.refOriginalsCache[key]; ok {
+		st.refOriginalsMu.Unlock()
 		return rows
 	}
-	refOriginalsMu.Unlock()
+	st.refOriginalsMu.Unlock()
 
-	orig, exists, err := s.originalFor(kind, id, version)
+	orig, exists, err := s.originalFor(env, kind, id, version)
 	if err != nil || !exists {
-		refOriginalsMu.Lock()
-		refOriginalsCache[key] = nil
-		refOriginalsMu.Unlock()
+		st.refOriginalsMu.Lock()
+		st.refOriginalsCache[key] = nil
+		st.refOriginalsMu.Unlock()
 		return nil
 	}
 	rows := make(map[string]map[string]string, len(orig.Rows))
@@ -446,9 +434,9 @@ func (s *MetadataService) refOriginalsMap(kind, id string, version common.GameVe
 		maps.Copy(cp, r.Text)
 		rows[dto.RowKey(r)] = cp
 	}
-	refOriginalsMu.Lock()
-	refOriginalsCache[key] = rows
-	refOriginalsMu.Unlock()
+	st.refOriginalsMu.Lock()
+	st.refOriginalsCache[key] = rows
+	st.refOriginalsMu.Unlock()
 	return rows
 }
 
@@ -468,12 +456,12 @@ func (s *MetadataService) refOriginalsMap(kind, id string, version common.GameVe
 //
 // A emissão do aviso é do CHAMADOR (logDivergence), em ordem — os workers
 // paralelos apenas coletam.
-func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, divergeDiag) {
+func withOriginal(env *common.Env, ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, divergeDiag) {
 	if len(current.Rows) == 0 || len(orig.Rows) == 0 {
 		// Um dos lados sem rows: a união é o outro lado inteiro, marcado
 		// como ausente do lado que faltou (sem relatório — o chamador já
 		// decide o que fazer com um original inexistente).
-		return unionSingleSide(ref, current, orig), divergeDiag{
+		return unionSingleSide(env, ref, current, orig), divergeDiag{
 			ref:      ref,
 			dataRows: len(orig.Rows),
 			modsRows: len(current.Rows),
@@ -507,7 +495,7 @@ func withOriginal(ref entryRef, current, orig dto.FileEntry) (dto.FileEntry, div
 		counts := make(map[string]int, len(orig.Rows))
 		for _, r := range orig.Rows {
 			legacy := common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts)
-			k := displayTextKey(ref.version, orig, r)
+			k := displayTextKey(env, ref.version, orig, r)
 			if k == "" {
 				k = legacy
 			}
@@ -661,7 +649,7 @@ func rowsAlreadyMerged(rows []dto.TextRow) bool {
 
 // unionSingleSide devolve a união quando um dos lados não tem rows: o lado
 // existente inteiro, marcado como ausente do outro.
-func unionSingleSide(ref entryRef, current, orig dto.FileEntry) dto.FileEntry {
+func unionSingleSide(env *common.Env, ref entryRef, current, orig dto.FileEntry) dto.FileEntry {
 	if len(current.Rows) == 0 && len(orig.Rows) == 0 {
 		return current
 	}
@@ -671,7 +659,7 @@ func unionSingleSide(ref entryRef, current, orig dto.FileEntry) dto.FileEntry {
 		for _, r := range orig.Rows {
 			cp := r
 			legacy := common.SourceKey(r.Text[common.DefaultLocalization], r.Name, counts)
-			cp.Key = displayTextKey(ref.version, orig, r)
+			cp.Key = displayTextKey(env, ref.version, orig, r)
 			if cp.Key == "" {
 				cp.Key = legacy
 			}
@@ -699,8 +687,8 @@ func unionSingleSide(ref entryRef, current, orig dto.FileEntry) dto.FileEntry {
 // xxh64 sai do texto da row passada — quem chama passa a row do PRISTINE para
 // a chave não mudar quando a tradução muda. "" quando a chave não valida (o
 // chamador cai na SourceKey legada).
-func displayTextKey(version common.GameVersion, entry dto.FileEntry, row dto.TextRow) string {
-	key, err := common.TextRowKeyOf(version, entry, row, common.DefaultLocalization)
+func displayTextKey(env *common.Env, version common.GameVersion, entry dto.FileEntry, row dto.TextRow) string {
+	key, err := env.TextRowKeyOf(version, entry, row, common.DefaultLocalization)
 	if err != nil {
 		return ""
 	}
@@ -720,52 +708,37 @@ func copyTextMap(src map[string]string) map[string]string {
 
 // clearOriginalCache descarta o original em memória (a árvore data/ mudou —
 // ou os caches de view estão sendo invalidados por higiene).
-func clearOriginalCache() {
-	originalMu.Lock()
-	originalCache = map[string]originalValue{}
-	originalMacro = map[common.GameVersion]dto.Collection{}
-	originalMu.Unlock()
-	refOriginalsMu.Lock()
-	refOriginalsCache = map[string]map[string]map[string]string{}
-	refOriginalsMu.Unlock()
+func clearOriginalCache(env *common.Env) {
+	st := stateFor(env)
+	st.originalMu.Lock()
+	st.originalCache = map[string]originalValue{}
+	st.originalMacro = map[common.GameVersion]dto.Collection{}
+	st.originalMu.Unlock()
+	st.refOriginalsMu.Lock()
+	st.refOriginalsCache = map[string]map[string]map[string]string{}
+	st.refOriginalsMu.Unlock()
 }
 
 // InvalidateViewCaches descarta tudo que foi DERIVADO da árvore de
-// gamefiles (DTOs deduplicados, original pristine e os stores de formato).
-// Chamado ao trocar GameFilesLocation: os binários carregados pertencem à
-// árvore anterior e sem isso a view serviria texto de outro diretório.
-// O toggle EnableMods também invalida (SetEnableMods): a preferência
-// muda a resolução de caminhos de TUDO que já foi carregado.
-//
-// TODO(store-por-formato): os stores de events/eventtable/objects/macro/
-// lockit/help são globais e a troca de plataforma/root limpa tudo e força
-// um cold reload (game-version-tab.onSourceChanged). O próximo passo é um
-// store por formato keyed por (plataforma, versão, root) para alternar sem
-// reload; esta limpeza fica só como fallback.
-//
-// Sob o viewLoadMu (escrita): o clear nunca acontece no MEIO de uma carga
-// bulk — a carga em voo terminaria por repovoar o store com conteúdo da
-// árvore anterior (ver view_load_barrier.go).
-func InvalidateViewCaches() {
-	viewLoadMu.Lock()
-	defer viewLoadMu.Unlock()
-	treeGeneration.Add(1)
-	preloadMu.Lock()
-	preloadedVersions = map[string]bool{}
-	preloadMu.Unlock()
-	clearDedupViewCache()
-	event.ClearAllEvents()
-	// A descoberta/carga de events pertence à árvore anterior: zera o estado
-	// para a próxima listagem redescobrir (e aborta a carga em voo pela
-	// geração, dentro do próprio loader).
-	resetEventsLoadStates()
-	helpfile.ClearAllHelp()
-	lockit.DataStore.Clear()
-	eventtable.ClearStore()
-	datastore.Instance.ClearAllMacros()
-	// A preparação por versão (charsets + macros) leu a árvore anterior:
-	// zera para que a próxima chamada recarregue do novo diretório.
-	readyMu.Lock()
-	readyVersions = map[common.GameVersion]error{}
-	readyMu.Unlock()
+// gamefiles no contexto (DTOs deduplicados, original pristine e os stores de
+// formato). Com a config atual mudando, um Env novo nasce vazio; esta
+// invalidação cobre o mesmo contexto reutilizado (testes/CLI).
+func InvalidateViewCaches(env *common.Env) {
+	st := stateFor(env)
+	st.viewLoadMu.Lock()
+	defer st.viewLoadMu.Unlock()
+	st.treeGeneration.Add(1)
+	st.preloadMu.Lock()
+	st.preloadedVersions = map[string]bool{}
+	st.preloadMu.Unlock()
+	clearDedupViewCache(env)
+	event.ClearAllEvents(env)
+	resetEventsLoadStates(env)
+	helpfile.ClearAllHelp(env)
+	lockit.StoreFor(env).Clear()
+	eventtable.ClearStore(env)
+	datastore.StoreFor(env).ClearAllMacros()
+	st.readyMu.Lock()
+	st.readyVersions = map[common.GameVersion]error{}
+	st.readyMu.Unlock()
 }

@@ -30,6 +30,7 @@ A gravação do arquivo usa o idioma padrão.
 
 // File é um binário de objetos mapeado pela struct T.
 type File[T any] struct {
+	Env         *common.Env
 	Version     common.GameVersion
 	PatternPath string
 	Header      FileHeader
@@ -49,16 +50,16 @@ type File[T any] struct {
 
 // LoadFile carrega o binário do arquivo na resolução do app (mods-first via
 // FileAccessor) e mescla os textos dos demais idiomas nos slots.
-func LoadFile[T any](version common.GameVersion, patternPath string) (*File[T], error) {
+func LoadFile[T any](env *common.Env, version common.GameVersion, patternPath string) (*File[T], error) {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("%s: charsets: %w", patternPath, err)
 	}
 	defaultLang := common.DefaultLocalization
-	data, err := readFileBytes(version, defaultLang, patternPath)
+	data, err := readFileBytes(env, version, defaultLang, patternPath)
 	if err != nil {
 		return nil, err
 	}
-	f, err := loadFileFromBytes[T](version, patternPath, data, defaultLang)
+	f, err := loadFileFromBytes[T](env, version, patternPath, data, defaultLang)
 	if err != nil {
 		return nil, err
 	}
@@ -66,12 +67,12 @@ func LoadFile[T any](version common.GameVersion, patternPath string) (*File[T], 
 		if locKey == defaultLang {
 			continue
 		}
-		locData, err := readFileBytes(version, locKey, patternPath)
+		locData, err := readFileBytes(env, version, locKey, patternPath)
 		if err != nil {
 			common.LogVerbose("[chunkmap] %s/%s: %v", patternPath, locKey, err)
 			continue
 		}
-		locFile, err := loadFileFromBytes[T](version, patternPath, locData, locKey)
+		locFile, err := loadFileFromBytes[T](env, version, patternPath, locData, locKey)
 		if err != nil {
 			common.LogVerbose("[chunkmap] %s/%s: %v", patternPath, locKey, err)
 			continue
@@ -84,20 +85,20 @@ func LoadFile[T any](version common.GameVersion, patternPath string) (*File[T], 
 // LoadFileFromBytes decodifica bytes já lidos (testes e pipelines próprios).
 // A struct pode ser menor que individualLength: Decode guarda os bytes
 // restantes do chunk em Tail. Uma struct maior que o chunk é rejeitada.
-func LoadFileFromBytes[T any](version common.GameVersion, patternPath string, data []byte) (*File[T], error) {
-	return loadFileFromBytes[T](version, patternPath, data, common.DefaultLocalization)
+func LoadFileFromBytes[T any](env *common.Env, version common.GameVersion, patternPath string, data []byte) (*File[T], error) {
+	return loadFileFromBytes[T](env, version, patternPath, data, common.DefaultLocalization)
 }
 
 // LoadFileFromBytesForLanguage decodes one locale's binary. Use it when the
 // caller reads locale files independently rather than through LoadFile.
-func LoadFileFromBytesForLanguage[T any](version common.GameVersion, patternPath, languageCode string, data []byte) (*File[T], error) {
+func LoadFileFromBytesForLanguage[T any](env *common.Env, version common.GameVersion, patternPath, languageCode string, data []byte) (*File[T], error) {
 	if err := validateLanguage(languageCode); err != nil {
 		return nil, err
 	}
-	return loadFileFromBytes[T](version, patternPath, data, languageCode)
+	return loadFileFromBytes[T](env, version, patternPath, data, languageCode)
 }
 
-func loadFileFromBytes[T any](version common.GameVersion, patternPath string, data []byte, languageCode string) (*File[T], error) {
+func loadFileFromBytes[T any](env *common.Env, version common.GameVersion, patternPath string, data []byte, languageCode string) (*File[T], error) {
 	h, chunks, strtab, err := Split(data, version)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", patternPath, err)
@@ -107,6 +108,7 @@ func loadFileFromBytes[T any](version common.GameVersion, patternPath string, da
 			patternPath, size, h.IndividualLength)
 	}
 	f := &File[T]{
+		Env:         env,
 		Version:     version,
 		PatternPath: patternPath,
 		Header:      h,
@@ -117,6 +119,7 @@ func loadFileFromBytes[T any](version common.GameVersion, patternPath string, da
 	}
 	for i := 0; i < h.ChunkCount(); i++ {
 		obj, err := NewMappedTextObject[T](
+			env,
 			h.Chunk(chunks, i), strtab, h.IndividualLength,
 			languageCode, version, patternPath,
 		)
@@ -301,7 +304,7 @@ func (f *File[T]) SaveToBinary(filePath string) error {
 			common.GetLocalizationRootForVersion(f.Version, localizationKey),
 			filepath.FromSlash(f.PatternPath),
 		)
-		localePath, ok := common.ModsPathForSource(rel)
+		localePath, ok := f.Env.ModsPathForSource(rel)
 		if !ok {
 			common.LogWarning("[chunkmap] %s/%s: binário ausente na fonte da plataforma; nada gravado",
 				f.PatternPath, localizationKey)
@@ -312,30 +315,30 @@ func (f *File[T]) SaveToBinary(filePath string) error {
 			return err
 		}
 		localePath = filepath.FromSlash(localePath)
-		if err := common.WriteBytesToFile(localePath, buf); err != nil {
+		if err := f.Env.WriteBytesToFile(localePath, buf); err != nil {
 			return fmt.Errorf("gravar %s: %w", localePath, err)
 		}
 		common.LogVerbose("[chunkmap] gravado: %s (%d bytes)", localePath, len(buf))
 		last = buf
 	}
 	if filePath != "" && filepath.IsAbs(filePath) {
-		return common.WriteBytesToFile(filePath, last)
+		return f.Env.WriteBytesToFile(filePath, last)
 	}
 	return nil
 }
 
 // LoadFileFromSource carrega o binário de uma FONTE específica (SourceData
 // para o original de data/, SourcePreferred para mods-first).
-func LoadFileFromSource[T any](version common.GameVersion, patternPath string, src common.FileSource) (*File[T], error) {
+func LoadFileFromSource[T any](env *common.Env, version common.GameVersion, patternPath string, src common.FileSource) (*File[T], error) {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("%s: charsets: %w", patternPath, err)
 	}
 	defaultLang := common.DefaultLocalization
-	data, err := readFileBytesFrom(version, defaultLang, patternPath, src)
+	data, err := readFileBytesFrom(env, version, defaultLang, patternPath, src)
 	if err != nil {
 		return nil, err
 	}
-	f, err := loadFileFromBytes[T](version, patternPath, data, defaultLang)
+	f, err := loadFileFromBytes[T](env, version, patternPath, data, defaultLang)
 	if err != nil {
 		return nil, err
 	}
@@ -343,12 +346,12 @@ func LoadFileFromSource[T any](version common.GameVersion, patternPath string, s
 		if locKey == defaultLang {
 			continue
 		}
-		locData, lerr := readFileBytesFrom(version, locKey, patternPath, src)
+		locData, lerr := readFileBytesFrom(env, version, locKey, patternPath, src)
 		if lerr != nil {
 			common.LogVerbose("[chunkmap] %s/%s: %v", patternPath, locKey, lerr)
 			continue
 		}
-		locFile, lerr := loadFileFromBytes[T](version, patternPath, locData, locKey)
+		locFile, lerr := loadFileFromBytes[T](env, version, patternPath, locData, locKey)
 		if lerr != nil {
 			common.LogVerbose("[chunkmap] %s/%s: %v", patternPath, locKey, lerr)
 			continue
@@ -359,12 +362,12 @@ func LoadFileFromSource[T any](version common.GameVersion, patternPath string, s
 }
 
 // readFileBytesFrom lê os bytes do binário da FONTE indicada.
-func readFileBytesFrom(version common.GameVersion, languageCode, patternPath string, src common.FileSource) ([]byte, error) {
+func readFileBytesFrom(env *common.Env, version common.GameVersion, languageCode, patternPath string, src common.FileSource) ([]byte, error) {
 	rel := filepath.Join(
 		common.GetLocalizationRootForVersion(version, languageCode),
 		filepath.FromSlash(patternPath),
 	)
-	accessor, err := common.NewFileAccessorFrom(rel, src)
+	accessor, err := env.NewFileAccessorFrom(rel, src)
 	if err != nil {
 		return nil, fmt.Errorf("acessar %s: %w", rel, err)
 	}
@@ -380,18 +383,18 @@ func readFileBytesFrom(version common.GameVersion, languageCode, patternPath str
 
 // readFileBytes lê os bytes do binário na resolução do app (mods-first via
 // FileAccessor sobre GameFilesRoot).
-func readFileBytes(version common.GameVersion, languageCode, patternPath string) ([]byte, error) {
+func readFileBytes(env *common.Env, version common.GameVersion, languageCode, patternPath string) ([]byte, error) {
 	rel := filepath.Join(
 		common.GetLocalizationRootForVersion(version, languageCode),
 		filepath.FromSlash(patternPath),
 	)
-	accessor, err := common.NewFileAccessorFrom(rel, common.SourcePreferred)
+	accessor, err := env.NewFileAccessorFrom(rel, common.SourcePreferred)
 	if err != nil {
 		return nil, fmt.Errorf("acessar %s: %w", rel, err)
 	}
 	if !accessor.Exists {
 		return nil, fmt.Errorf("arquivo não existe em %s (GameFilesRoot=%s; a raiz deve conter ffx_ps2)",
-			accessor.ResolvedPath, common.GameFilesRoot)
+			accessor.ResolvedPath, env.Root())
 	}
 	data, err := accessor.ReadBytes()
 	if err != nil {

@@ -10,10 +10,6 @@ import (
 // (onde o archive mora), o disc root (PS3_GAME/USRDIR) e a raiz com data/
 // dentro. A ordem importa: o primeiro conjunto é o que vira overlay.
 func TestPsarcCandidateSets(t *testing.T) {
-	previousPlatform := CurrentPlatform()
-	t.Cleanup(func() { SetCurrentPlatform(previousPlatform) })
-	SetCurrentPlatform(PlatformPS3)
-
 	root := t.TempDir()
 	usrdir := filepath.Join(root, "PS3_GAME", "USRDIR")
 	if err := os.MkdirAll(usrdir, 0o755); err != nil {
@@ -23,7 +19,7 @@ func TestPsarcCandidateSets(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	sets := psarcCandidateSets(root, GameVersionFFX)
+	sets := psarcCandidateSetsFor(root, PlatformPS3, GameVersionFFX)
 	if len(sets) != 1 {
 		t.Fatalf("conjuntos = %#v, quer 1 (o do USRDIR)", sets)
 	}
@@ -32,12 +28,12 @@ func TestPsarcCandidateSets(t *testing.T) {
 	}
 
 	// A própria USRDIR como raiz resolve o mesmo archive.
-	if got := psarcCandidateSets(usrdir, GameVersionFFX); len(got) != 1 {
+	if got := psarcCandidateSetsFor(usrdir, PlatformPS3, GameVersionFFX); len(got) != 1 {
 		t.Fatalf("USRDIR como raiz: %#v", got)
 	}
 
 	// Raiz sem archive da versão não devolve nada (nada a abrir).
-	if got := psarcCandidateSets(t.TempDir(), GameVersionFFX); len(got) != 0 {
+	if got := psarcCandidateSetsFor(t.TempDir(), PlatformPS3, GameVersionFFX); len(got) != 0 {
 		t.Fatalf("raiz vazia: %#v", got)
 	}
 }
@@ -45,26 +41,22 @@ func TestPsarcCandidateSets(t *testing.T) {
 // O reload reabre a fonte: sem arquivo em disco o overlay fica FECHADO (e o
 // app mostra o aviso), sem pânico e sem conjunto velho pendurado.
 func TestRefreshPsarcWithoutFile(t *testing.T) {
-	previousPlatform := CurrentPlatform()
-	t.Cleanup(func() { SetCurrentPlatform(previousPlatform) })
-	SetCurrentPlatform(PlatformPS3)
-
-	previousRoot := GameFilesRoot
-	t.Cleanup(func() { GameFilesRoot = previousRoot })
-
-	SetPsarcSet(nil)
-	t.Cleanup(func() { SetPsarcSet(nil) })
-
-	GameFilesRoot = t.TempDir()
-	RefreshPsarcForRoot(GameFilesRoot, GameVersionFFX)
-	if ActivePsarc() != nil {
+	env := NewEnv(EnvConfig{
+		Root:     t.TempDir(),
+		Platform: PlatformPS3,
+		Version:  GameVersionFFX,
+	})
+	if refreshed := env.RefreshPSARC(); refreshed.ActivePsarc() != nil {
 		t.Fatal("sem PSARC no disco o overlay deveria ficar fechado")
 	}
 
 	// Steam nunca usa o overlay.
-	SetCurrentPlatform(PlatformSteam)
-	RefreshPsarcForRoot(GameFilesRoot, GameVersionFFX)
-	if ActivePsarc() != nil {
+	steam := NewEnv(EnvConfig{
+		Root:     env.Root(),
+		Platform: PlatformSteam,
+		Version:  GameVersionFFX,
+	})
+	if refreshed := steam.RefreshPSARC(); refreshed.ActivePsarc() != nil {
 		t.Fatal("Steam não deveria abrir PSARC")
 	}
 }

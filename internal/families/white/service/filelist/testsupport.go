@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 )
 
@@ -19,15 +18,16 @@ const PopulateEnv = "FF13_TESTDATA_POPULATE"
 // InjectSourcesForTest coloca um índice de fontes no cache da part e devolve o
 // cleanup. Existe para os testes de integração dos outros pacotes: sem o jogo
 // instalado o cache real viria vazio.
-func InjectSourcesForTest(part string, src *core.SourceIndex) func() {
-	key := config.NormalizePart(part) + "|" + config.GameRoot(config.NormalizePart(part))
-	sourcesMu.Lock()
-	sourcesCache[key] = src
-	sourcesMu.Unlock()
+func InjectSourcesForTest(env *common.Env, part string, src *core.SourceIndex) func() {
+	key := common.NormalizePartID(part) + "|" + env.GameRoot(common.NormalizePartID(part))
+	st := stateFor(env)
+	st.sourcesMu.Lock()
+	st.sourcesCache[key] = src
+	st.sourcesMu.Unlock()
 	return func() {
-		sourcesMu.Lock()
-		delete(sourcesCache, key)
-		sourcesMu.Unlock()
+		st.sourcesMu.Lock()
+		delete(st.sourcesCache, key)
+		st.sourcesMu.Unlock()
 	}
 }
 
@@ -50,7 +50,7 @@ func InjectSourcesForTest(part string, src *core.SourceIndex) func() {
 // a instalação do usuário — nada disso é versionado.
 //
 // FF13_TESTDATA_POPULATE=0 desliga o complemento (o BeforeAll segue sem ele).
-func PopulatePartsForTest() error {
+func PopulatePartsForTest(env *common.Env) error {
 	if strings.TrimSpace(os.Getenv(PopulateEnv)) == "0" {
 		return nil
 	}
@@ -62,7 +62,7 @@ func PopulatePartsForTest() error {
 	var errs []error
 	for _, part := range []string{"part1", "part2", "part3"} {
 		// Fixtures usam a árvore "plataforma completa" (common é opcional).
-		if _, err := PopulateDataCompleteTo(part, common.PlatformWin32, filepath.Join(destBase, part)); err != nil {
+		if _, err := PopulateDataCompleteTo(env, part, common.PlatformWin32, filepath.Join(destBase, part)); err != nil {
 			errs = append(errs, fmt.Errorf("%s: %w", part, err))
 		}
 	}

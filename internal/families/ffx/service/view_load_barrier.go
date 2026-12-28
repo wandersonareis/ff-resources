@@ -1,7 +1,5 @@
 package services
 
-import "sync"
-
 // viewLoadMu serializa a INVALIDAÇÃO dos caches de view (lado ESCRITA do
 // InvalidateViewCaches) contra as cargas bulk de store (lado LEITURA dos
 // ensure*). O clear no MEIO de uma carga faria a carga repovoar o store
@@ -21,4 +19,3 @@ import "sync"
 // cargas em voo terminarem; as cargas que vêm depois já veem o store
 // limpo. A ordem de locks é sempre viewLoadMu → locks internos (readyMu,
 // datastore, helpStore…), a mesma do escritor.
-var viewLoadMu sync.RWMutex

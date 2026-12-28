@@ -74,30 +74,17 @@ func TestPsarcBuildReal(t *testing.T) {
 		t.Skip("teste lento (grava uma parte do conjunto)")
 	}
 
-	prevRoot := common.GameFilesRoot
-	prevMods := common.ModsRoot()
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	prevDisable := common.DisableMods
-	t.Cleanup(func() {
-		common.ClosePsarcArchive()
-		common.SetGameFilesRoot(prevRoot)
-		common.SetModsRoot(prevMods)
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-		common.SetModsEnabled(!prevDisable)
-	})
-
 	mods := filepath.Join(t.TempDir(), "mods")
-	common.ClosePsarcArchive()
-	common.SetCurrentPlatform(common.PlatformPS4)
-	common.SetCurrentGameVersion(common.GameVersionFFX2)
-	common.SetGameFilesRoot(root)
-	common.SetModsRoot(mods)
-	common.SetModsEnabled(false)
-	common.ReopenPsarcForRoot(root, common.GameVersionFFX2)
+	env := common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformPS4,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: false,
+		ModsRoot:    mods,
+	}).ReopenPSARC()
+	t.Cleanup(env.Close)
 
-	set := common.ActivePsarc()
+	set := env.ActivePsarc()
 	if set == nil {
 		t.Fatalf("nenhum PSARC aberto em %s", root)
 	}
@@ -115,7 +102,7 @@ func TestPsarcBuildReal(t *testing.T) {
 		t.Fatalf("write: %v", err)
 	}
 
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 
 	preview, err := svc.PreviewPsarcBuild(common.GameVersionFFX2)
 	if err != nil {

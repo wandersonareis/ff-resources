@@ -15,6 +15,7 @@ package images
 // escolhida na tela do appmenu.
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -64,6 +65,7 @@ type PointedImageListing struct {
 // .imgb apontado direto é recusado: payload de container não é imagem
 // autônoma (os bytes de mip não têm GTEX, nome nem dimensões).
 func (ImageService) ListPointedImages(path string) (PointedImageListing, error) {
+	env := ImageService{}.env()
 	abs, err := filepath.Abs(strings.TrimSpace(path))
 	if err != nil {
 		return PointedImageListing{}, err
@@ -89,7 +91,7 @@ func (ImageService) ListPointedImages(path string) (PointedImageListing, error) 
 	})
 	switch {
 	case core.IsContainerExt(base):
-		return pointedContainerListing(abs, ref)
+		return pointedContainerListing(env, abs, ref)
 	case ext == ".dds" || ext == ".png":
 		return pointedDirectListing(abs, ref, st.Size())
 	default:
@@ -98,7 +100,7 @@ func (ImageService) ListPointedImages(path string) (PointedImageListing, error) 
 	}
 }
 
-func pointedContainerListing(abs, ref string) (PointedImageListing, error) {
+func pointedContainerListing(env *common.Env, abs, ref string) (PointedImageListing, error) {
 	if err := validatePointedPair(abs); err != nil {
 		return PointedImageListing{}, err
 	}
@@ -115,7 +117,7 @@ func pointedContainerListing(abs, ref string) (PointedImageListing, error) {
 
 	// Formato/dimensões dos registros vêm da seção de cada um (GTEX), lidos
 	// do container apontado uma vez só — sem decodificar pixel nenhum.
-	kind, raw := pointedTableRaw(pointedInternalPart, ref)
+	kind, raw := pointedTableRaw(env, pointedInternalPart, ref)
 	for _, node := range nodes {
 		if node.Kind != "image" || node.ImageRef == "" {
 			out.IgnoredRecords++
@@ -126,7 +128,7 @@ func pointedContainerListing(abs, ref string) (PointedImageListing, error) {
 			out.IgnoredRecords++
 			continue
 		}
-		record := imageRecordFileName(pointedInternalPart, r)
+		record := imageRecordFileName(env, pointedInternalPart, r)
 		item := PointedImageItem{
 			ID:       node.ImageRef,
 			Name:     record,
@@ -192,12 +194,12 @@ func validatePointedPair(containerAbs string) error {
 
 // pointedTableRaw lê a tabela apontada uma vez para a listagem tirar o
 // GTEX de cada seção. Falha devolve ("", nil) e os itens saem sem o retrato.
-func pointedTableRaw(part, ref string) (string, []byte) {
+func pointedTableRaw(env *common.Env, part, ref string) (string, []byte) {
 	r, err := core.DecodeImageRef(ref)
 	if err != nil {
 		return "", nil
 	}
-	f, err := filelist.ResolveImageFile(part, r)
+	f, err := filelist.ResolveImageFile(env, part, r)
 	if err != nil {
 		return "", nil
 	}
@@ -237,14 +239,14 @@ func pointedContainerStem(containerAbs string) string {
 // pointedDestBase resolve o destino (sem extensão) de UMA ref apontada,
 // com a mesma régua da listagem: pasta do container para registros, ao
 // lado do arquivo para imagem direta. Ref sem Disk é recusada.
-func pointedDestBase(r core.ImageRef) (string, error) {
+func pointedDestBase(env *common.Env, r core.ImageRef) (string, error) {
 	if strings.TrimSpace(r.Disk) == "" {
 		return "", fmt.Errorf("referência não apontada")
 	}
 	abs := r.Disk
 	switch {
 	case r.Entry != "":
-		record := imageRecordFileName(pointedInternalPart, r)
+		record := imageRecordFileName(env, pointedInternalPart, r)
 		if record == "" || record == "." || record == ".." || strings.ContainsAny(record, `/\`) {
 			return "", fmt.Errorf("nome do registro inválido: %q", record)
 		}
@@ -276,6 +278,7 @@ func pointedFormats(format string) ([]string, error) {
 // por item (a tela confirma tudo-antes via modal). O par do container é
 // revalidado por ref antes de gravar.
 func (ImageService) ExtractPointedImages(ids []string, format string, overwrite bool) (dto.BatchResult, error) {
+	env := ImageService{}.env()
 	formats, err := pointedFormats(format)
 	if err != nil {
 		return dto.BatchResult{}, err
@@ -293,7 +296,7 @@ func (ImageService) ExtractPointedImages(ids []string, format string, overwrite 
 				continue
 			}
 		}
-		destBase, derr := pointedDestBase(r)
+		destBase, derr := pointedDestBase(env, r)
 		if derr != nil {
 			res.Failed = append(res.Failed, r.Path+": "+derr.Error())
 			continue

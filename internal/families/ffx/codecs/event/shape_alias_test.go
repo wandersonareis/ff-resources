@@ -148,7 +148,7 @@ func TestCorpusFormaUsadaPeloJogo(t *testing.T) {
 				}
 				porLocaleArquivo++
 				totalAmostra++
-				rows, derr := event.FromFieldStringData(raw, charset, common.GameVersionFFX2)
+				rows, derr := event.FromFieldStringData(eventTestEnv(common.GameVersionFFX2), raw, charset, common.GameVersionFFX2)
 				if derr != nil {
 					return nil
 				}
@@ -221,7 +221,7 @@ func TestCorpreservaTextoEncodingApesarDaForma(t *testing.T) {
 	if err != nil {
 		t.Skipf("arquivo do corpus ausente: %v", err)
 	}
-	rows, err := event.FromFieldStringData(raw, "ch", common.GameVersionFFX2)
+	rows, err := event.FromFieldStringData(eventTestEnv(common.GameVersionFFX2), raw, "ch", common.GameVersionFFX2)
 	if err != nil {
 		t.Skipf("fora do codec: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestCorpreservaTextoEncodingApesarDaForma(t *testing.T) {
 			divergentes++
 		}
 		// A garantia que importa: o texto volta igual.
-		if back := converter.BytesToString(enc, "ch", common.GameVersionFFX2); back != r.GetRegularString() {
+		if back := converter.BytesToString(eventTestEnv(common.GameVersionFFX2), enc, "ch", common.GameVersionFFX2); back != r.GetRegularString() {
 			t.Fatalf("round-trip semântico quebrado: %q -> %q", r.GetRegularString(), back)
 		}
 	}

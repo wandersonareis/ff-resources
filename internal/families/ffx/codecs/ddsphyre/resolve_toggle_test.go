@@ -5,22 +5,20 @@ import (
 	"os"
 	"testing"
 
-	"ffresources/testdata/ffx/tempdir"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/testdata/ffx/tempdir"
 )
 
 // withToggleTree monta a árvore do toggle num root temporário: pristine em
 // data/ e a "tradução" em mods/ (mesma imagem com um byte de payload virado
-// — container que decoda igual, pixels diferentes). Sem artefatos em
+// - container que decoda igual, pixels diferentes). Sem artefatos em
 // mods/images: quem os cria é o próprio teste.
-func withToggleTree(t *testing.T) (id string, pristine, modded []byte) {
+func withToggleTree(t *testing.T) (env *common.Env, id string, pristine, modded []byte) {
 	t.Helper()
 	_, pristine = samplePhyre(t)
 
 	root := tempdir.TempDir(t)
-	prev := common.GameFilesRoot
-	common.GameFilesRoot = root
-	t.Cleanup(func() { common.GameFilesRoot = prev })
+	env = ddsTestEnv(root, true)
 
 	id = "gamedata/ps3data/toggle/a"
 	modded = append([]byte(nil), pristine...)
@@ -31,20 +29,11 @@ func withToggleTree(t *testing.T) (id string, pristine, modded []byte) {
 	modded[int(off)] ^= 0xFF
 
 	writePhyre(t, root, id, pristine)
-	writePhyre(t, common.ModsDirFor(), id, modded)
-	return id, pristine, modded
+	writePhyre(t, env.ModsDirFor(), id, modded)
+	return env, id, pristine, modded
 }
 
-// withModsOff simula o checkbox desligado (common.DisableMods é o que
-// SetModsEnabled escreve) e restaura o estado no fim do teste.
-func withModsOff(t *testing.T) {
-	t.Helper()
-	prev := common.DisableMods
-	common.DisableMods = true
-	t.Cleanup(func() { common.DisableMods = prev })
-}
-
-// decodePNG devolve o PNG da decodificação completa do container — o
+// decodePNG devolve o PNG da decodificação completa do container - o
 // mesmo caminho que resolveFrom usa quando não há artefato em disco.
 func decodePNG(t *testing.T, raw []byte) []byte {
 	t.Helper()
@@ -70,16 +59,16 @@ func extractTestDDS(t *testing.T, raw []byte) []byte {
 }
 
 // Container: mods-first clássico com EnableMods ligado; desligado, a árvore
-// mods/ fica invisível e o pristine de data/ responde sozinho — o mesmo
+// mods/ fica invisível e o pristine de data/ responde sozinho - o mesmo
 // toggle que faz o texto voltar ao inglês.
 func TestResolveRespectsDisableMods(t *testing.T) {
-	id, pristine, modded := withToggleTree(t)
+	env, id, pristine, modded := withToggleTree(t)
 	version := common.GameVersionFFX
 
 	wantModded := decodePNG(t, modded)
 	wantPristine := decodePNG(t, pristine)
 
-	on, err := Resolve(version, id)
+	on, err := Resolve(env, version, id)
 	if err != nil {
 		t.Fatalf("Resolve (mods ligado): %v", err)
 	}
@@ -90,8 +79,7 @@ func TestResolveRespectsDisableMods(t *testing.T) {
 		t.Error("mods ligado: preview não é o container traduzido")
 	}
 
-	withModsOff(t)
-	off, err := Resolve(version, id)
+	off, err := Resolve(envWithMods(env, false), version, id)
 	if err != nil {
 		t.Fatalf("Resolve (mods desligado): %v", err)
 	}
@@ -110,12 +98,12 @@ func TestResolveRespectsDisableMods(t *testing.T) {
 }
 
 // Artefatos de mods/images: preferência com mods ligado, invisíveis
-// desligado — desligados eles podem ser o export de uma tradução
+// desligado - desligados eles podem ser o export de uma tradução
 // anterior e não podem decidir o preview.
 func TestResolveSkipsArtifactsWithDisableMods(t *testing.T) {
-	id, _, _ := withToggleTree(t)
+	env, id, _, _ := withToggleTree(t)
 	version := common.GameVersionFFX
-	_, pngPath := ExportPaths(version, id)
+	_, pngPath := ExportPaths(env, version, id)
 
 	artifact := []byte("PNG-DE-EXPORT-ANTIGO")
 	if err := common.EnsurePathExists(pngPath); err != nil {
@@ -125,7 +113,7 @@ func TestResolveSkipsArtifactsWithDisableMods(t *testing.T) {
 		t.Fatalf("gravando artefato: %v", err)
 	}
 
-	on, err := Resolve(version, id)
+	on, err := Resolve(env, version, id)
 	if err != nil {
 		t.Fatalf("Resolve (mods ligado): %v", err)
 	}
@@ -133,8 +121,7 @@ func TestResolveSkipsArtifactsWithDisableMods(t *testing.T) {
 		t.Errorf("mods ligado: esperava o artefato de disco (source=%q)", on.Source)
 	}
 
-	withModsOff(t)
-	off, err := Resolve(version, id)
+	off, err := Resolve(envWithMods(env, false), version, id)
 	if err != nil {
 		t.Fatalf("Resolve (mods desligado): %v", err)
 	}
@@ -147,18 +134,18 @@ func TestResolveSkipsArtifactsWithDisableMods(t *testing.T) {
 }
 
 // Extract do usuário segue o que se vê (pristine com mods desligados);
-// ExtractEffective — o refresh interno — espelha o container efetivo
+// ExtractEffective - o refresh interno - espelha o container efetivo
 // mesmo com mods desligados E mesmo com artefato velho em disco: é o par
 // que impede o artefato pristine de mascarar uma tradução ao religar.
 func TestExtractFollowsToggleAndEffectiveDoesNot(t *testing.T) {
-	id, pristine, modded := withToggleTree(t)
+	env, id, pristine, modded := withToggleTree(t)
 	version := common.GameVersionFFX
 	wantPristine := extractTestDDS(t, pristine)
 	wantModded := extractTestDDS(t, modded)
-	ddsPath, _ := ExportPaths(version, id)
+	ddsPath, _ := ExportPaths(env, version, id)
 
-	withModsOff(t)
-	if _, err := Extract(version, id); err != nil {
+	envOff := envWithMods(env, false)
+	if _, err := Extract(envOff, version, id); err != nil {
 		t.Fatalf("Extract (mods desligado): %v", err)
 	}
 	got, err := os.ReadFile(ddsPath)
@@ -171,7 +158,7 @@ func TestExtractFollowsToggleAndEffectiveDoesNot(t *testing.T) {
 
 	// O artefato pristine recém-escrito NÃO pode se auto-servir: o refresh
 	// efetivo decodifica o container de mods/ e o sobrescreve.
-	if _, err := ExtractEffective(version, id); err != nil {
+	if _, err := ExtractEffective(envOff, version, id); err != nil {
 		t.Fatalf("ExtractEffective (mods desligado): %v", err)
 	}
 	if got, err = os.ReadFile(ddsPath); err != nil {
@@ -182,8 +169,7 @@ func TestExtractFollowsToggleAndEffectiveDoesNot(t *testing.T) {
 	}
 
 	// Mods ligado: os dois voltam ao comportamento clássico (efetivo).
-	common.DisableMods = false
-	if _, err := Extract(version, id); err != nil {
+	if _, err := Extract(env, version, id); err != nil {
 		t.Fatalf("Extract (mods ligado): %v", err)
 	}
 	if got, err = os.ReadFile(ddsPath); err != nil {
@@ -197,17 +183,16 @@ func TestExtractFollowsToggleAndEffectiveDoesNot(t *testing.T) {
 // Textura que SÓ existe em mods/: resolúvel com mods ligado; desligado, a
 // árvore invisível não é consultada e o erro nomeia o toggle.
 func TestResolveModsOnlyTextureWithToggleOff(t *testing.T) {
-	_, pristine, _ := withToggleTree(t)
+	env, _, pristine, _ := withToggleTree(t)
 	id := "gamedata/ps3data/toggle/only"
-	writePhyre(t, common.ModsDirFor(), id, pristine)
+	writePhyre(t, env.ModsDirFor(), id, pristine)
 	version := common.GameVersionFFX
 
-	if _, err := Resolve(version, id); err != nil {
+	if _, err := Resolve(env, version, id); err != nil {
 		t.Fatalf("Resolve (mods ligado) de textura só-mods: %v", err)
 	}
 
-	withModsOff(t)
-	_, err := Resolve(version, id)
+	_, err := Resolve(envWithMods(env, false), version, id)
 	if err == nil {
 		t.Fatal("mods desligado: textura só em mods/ não deveria resolver")
 	}

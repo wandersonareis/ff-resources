@@ -1,12 +1,12 @@
 package text
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"path"
 	"sort"
 	"strings"
 
 	"ffresources/internal/families/white"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
@@ -20,14 +20,14 @@ import (
 //
 // A pasta filelist/ fica de fora: os indices copies moram no grupo
 // "Filelist" da arvore, nao em /data.
-func ScanTextUnits(dataDir string, part parts.Part) ([]white.TextUnitSummary, error) {
-	return ScanTextUnitsRoots([]string{dataDir}, part)
+func ScanTextUnits(env *common.Env, dataDir string, part parts.Part) ([]white.TextUnitSummary, error) {
+	return ScanTextUnitsRoots(env, []string{dataDir}, part)
 }
 
 // ScanTextUnitsRoots é ScanTextUnits sobre uma lista ordenada de raízes
 // (plataforma primeiro, common como complemento).
-func ScanTextUnitsRoots(roots []string, part parts.Part) ([]white.TextUnitSummary, error) {
-	units, _, err := ScanDataRoots(roots, part)
+func ScanTextUnitsRoots(env *common.Env, roots []string, part parts.Part) ([]white.TextUnitSummary, error) {
+	units, _, err := ScanDataRoots(env, roots, part)
 	if err != nil {
 		return nil, err
 	}
@@ -48,14 +48,14 @@ func ScanTextUnitsRoots(roots []string, part parts.Part) ([]white.TextUnitSummar
 //
 // Um arquivo de TEXTO sem primario "_us" (o "_ck" fora do catalogo) tambem
 // fica fora do escopo: ele existe, mas nao e editavel — nao ha o que mostrar.
-func ScanDataDir(dataDir string, part parts.Part) ([]*core.TextUnit, []string, error) {
-	return ScanDataRoots([]string{dataDir}, part)
+func ScanDataDir(env *common.Env, dataDir string, part parts.Part) ([]*core.TextUnit, []string, error) {
+	return ScanDataRoots(env, []string{dataDir}, part)
 }
 
 // ScanDataRoots é ScanDataDir com as raízes de leitura em ordem de
 // precedência (plataforma → common): o mesmo caminho relativo vem só da
 // primeira raiz que o tem, e cada UnitFile guarda a raiz de onde saiu.
-func ScanDataRoots(roots []string, part parts.Part) ([]*core.TextUnit, []string, error) {
+func ScanDataRoots(env *common.Env, roots []string, part parts.Part) ([]*core.TextUnit, []string, error) {
 	overlay := dataoverlay.New(roots...)
 	// dir -> base -> idioma -> arquivo
 	byDir := map[string]map[string]map[string]core.UnitFile{}
@@ -102,7 +102,7 @@ func ScanDataRoots(roots []string, part parts.Part) ([]*core.TextUnit, []string,
 
 	units := make([]*core.TextUnit, 0, len(byDir))
 	inUnit := make(map[string]bool, len(allRels))
-	sourceLang := config.DefaultLanguage()
+	sourceLang := env.DefaultLanguage()
 	for dir, bases := range byDir {
 		for base, files := range bases {
 			id := core.UnitID(dir, base)
@@ -138,11 +138,11 @@ func ScanDataRoots(roots []string, part parts.Part) ([]*core.TextUnit, []string,
 // FillUnitVariant completa a METADATA das fontes da unidade com a sigla de
 // áudio do índice quando ela veio inteira de data/ (o disco não carrega a
 // variante). Não muda bytes nem cria diretório; o neutro continua legado.
-func FillUnitVariant(part string, unit *core.TextUnit) {
+func FillUnitVariant(env *common.Env, part string, unit *core.TextUnit) {
 	if unit == nil || core.UnitVariant(unit) != "" {
 		return
 	}
-	idx := filelist.PartSources(parts.Get(part))
+	idx := filelist.PartSources(env, parts.Get(part))
 	if idx == nil {
 		return
 	}
@@ -164,18 +164,18 @@ func FillUnitVariant(part string, unit *core.TextUnit) {
 // inteira (e o que GetTextEntry/ApplyTextCollection usam).
 //
 // Só data/partN: os arquivos que o importador extraiu.
-func ResolveTextUnit(dataDir string, p parts.Part, unitID string) (*core.TextUnit, error) {
-	return ResolveTextUnitRoots([]string{dataDir}, p, unitID)
+func ResolveTextUnit(env *common.Env, dataDir string, p parts.Part, unitID string) (*core.TextUnit, error) {
+	return ResolveTextUnitRoots(env, []string{dataDir}, p, unitID)
 }
 
 // ResolveTextUnitRoots é ResolveTextUnit sobre várias raízes ordenadas
 // (plataforma → common).
-func ResolveTextUnitRoots(roots []string, p parts.Part, unitID string) (*core.TextUnit, error) {
+func ResolveTextUnitRoots(env *common.Env, roots []string, p parts.Part, unitID string) (*core.TextUnit, error) {
 	dir, base, err := core.UnitScope(unitID)
 	if err != nil {
 		return nil, err
 	}
-	return core.BuildResolvedUnit(unitID, dir, base, collectUnitFilesRoots(roots, dir, base), p)
+	return core.BuildResolvedUnit(env, unitID, dir, base, collectUnitFilesRoots(roots, dir, base), p)
 }
 
 // ResolveUnit resolve "<dir>/<base>" com o WHITE BIN como reserva.
@@ -184,24 +184,24 @@ func ResolveTextUnitRoots(roots []string, p parts.Part, unitID string) (*core.Te
 // importador extraiu os .ztr e os arquivos traduzidos) e do white bin
 // quando não estão — o filelist tem TODOS os arquivos do jogo, data/partN
 // tem só os extraídos.
-func ResolveUnit(dataDir string, p parts.Part, id string) (*core.TextUnit, error) {
-	return ResolveUnitLazy(dataDir, p, id, func() *core.SourceIndex { return filelist.PartSources(p) })
+func ResolveUnit(env *common.Env, dataDir string, p parts.Part, id string) (*core.TextUnit, error) {
+	return ResolveUnitLazy(env, dataDir, p, id, func() *core.SourceIndex { return filelist.PartSources(env, p) })
 }
 
 // ResolveUnitRoots é ResolveUnit sobre várias raízes ordenadas.
-func ResolveUnitRoots(roots []string, p parts.Part, id string) (*core.TextUnit, error) {
-	return ResolveUnitLazyRoots(roots, p, id, func() *core.SourceIndex { return filelist.PartSources(p) })
+func ResolveUnitRoots(env *common.Env, roots []string, p parts.Part, id string) (*core.TextUnit, error) {
+	return ResolveUnitLazyRoots(env, roots, p, id, func() *core.SourceIndex { return filelist.PartSources(env, p) })
 }
 
 // ResolveUnitWithSources é o ResolveUnit com o índice de fontes injetado
 // (o teste monta o seu).
-func ResolveUnitWithSources(dataDir string, p parts.Part, src *core.SourceIndex, id string) (*core.TextUnit, error) {
-	return ResolveUnitLazy(dataDir, p, id, func() *core.SourceIndex { return src })
+func ResolveUnitWithSources(env *common.Env, dataDir string, p parts.Part, src *core.SourceIndex, id string) (*core.TextUnit, error) {
+	return ResolveUnitLazy(env, dataDir, p, id, func() *core.SourceIndex { return src })
 }
 
 // ResolveUnitWithSourcesRoots é ResolveUnitWithSources sobre várias raízes.
-func ResolveUnitWithSourcesRoots(roots []string, p parts.Part, src *core.SourceIndex, id string) (*core.TextUnit, error) {
-	return ResolveUnitLazyRoots(roots, p, id, func() *core.SourceIndex { return src })
+func ResolveUnitWithSourcesRoots(env *common.Env, roots []string, p parts.Part, src *core.SourceIndex, id string) (*core.TextUnit, error) {
+	return ResolveUnitLazyRoots(env, roots, p, id, func() *core.SourceIndex { return src })
 }
 
 // ResolveUnitLazy resolve a unidade: primeiro data/partN e, só se ela não
@@ -209,19 +209,19 @@ func ResolveUnitWithSourcesRoots(roots []string, p parts.Part, src *core.SourceI
 //
 // A fonte do white bin é preguiçosa: a árvore /data (que tem tudo em
 // data/partN) não paga a montagem do índice de fontes.
-func ResolveUnitLazy(dataDir string, p parts.Part, id string, sources func() *core.SourceIndex) (*core.TextUnit, error) {
-	return ResolveUnitLazyRoots([]string{dataDir}, p, id, sources)
+func ResolveUnitLazy(env *common.Env, dataDir string, p parts.Part, id string, sources func() *core.SourceIndex) (*core.TextUnit, error) {
+	return ResolveUnitLazyRoots(env, []string{dataDir}, p, id, sources)
 }
 
 // ResolveUnitLazyRoots é ResolveUnitLazy sobre raízes ordenadas (plataforma
 // primeiro, common como complemento).
-func ResolveUnitLazyRoots(roots []string, p parts.Part, id string, sources func() *core.SourceIndex) (*core.TextUnit, error) {
+func ResolveUnitLazyRoots(env *common.Env, roots []string, p parts.Part, id string, sources func() *core.SourceIndex) (*core.TextUnit, error) {
 	dir, base, err := core.UnitScope(id)
 	if err != nil {
 		return nil, err
 	}
 	files := collectUnitFilesRoots(roots, dir, base)
-	if u, err := core.BuildResolvedUnit(id, dir, base, files, p); err == nil {
+	if u, err := core.BuildResolvedUnit(env, id, dir, base, files, p); err == nil {
 		return u, nil
 	}
 	// A unidade não está completa em data/ (ou não existe): o white bin
@@ -236,7 +236,7 @@ func ResolveUnitLazyRoots(roots []string, p parts.Part, id string, sources func(
 			Source:    source,
 		}
 	}
-	return core.BuildResolvedUnit(id, dir, base, files, p)
+	return core.BuildResolvedUnit(env, id, dir, base, files, p)
 }
 
 // collectUnitFiles coleta os arquivos da unidade que estão em data/partN.

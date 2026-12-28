@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"ffresources/internal/families/ffx/profile/common"
-	"ffresources/internal/families/ffx/profile/interactions"
 	"ffresources/internal/platform/uilog"
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
@@ -26,24 +25,22 @@ const (
 
 // TranslatedRoot devolve a raiz de tradução configurada no app
 // (TranslateLocation, padrão <game>/mods/translated).
-func TranslatedRoot() string {
-	if svc := interactions.NewInteractionService(); svc != nil && svc.TranslateLocation != nil {
-		if root := strings.TrimSpace(svc.TranslateLocation.GetTargetDirectory()); root != "" {
-			return root
-		}
+func TranslatedRoot(env *common.Env) string {
+	if root := strings.TrimSpace(env.TranslatedRoot()); root != "" {
+		return root
 	}
 	return common.DefaultTranslatedDir(filepath.Join(common.GetExecDir(), common.DirData))
 }
 
 // TranslatedTextRoot é a raiz de TEXTOS traduzidos: <TranslateLocation>/text.
-func TranslatedTextRoot() string {
-	return filepath.Join(TranslatedRoot(), TranslatedTextSubdir)
+func TranslatedTextRoot(env *common.Env) string {
+	return filepath.Join(TranslatedRoot(env), TranslatedTextSubdir)
 }
 
 // TranslatedImagesRoot é a raiz de IMAGENS traduzidas:
 // <TranslateLocation>/images.
-func TranslatedImagesRoot() string {
-	return filepath.Join(TranslatedRoot(), TranslatedImagesSubdir)
+func TranslatedImagesRoot(env *common.Env) string {
+	return filepath.Join(TranslatedRoot(env), TranslatedImagesSubdir)
 }
 
 // walkTranslatedCandidates devolve os nomes dos artefatos do formato escolhido
@@ -69,15 +66,15 @@ func walkTranslatedCandidates(root, format string) ([]string, error) {
 
 // detectTranslatedFormats conta os formatos presentes no TOPO de
 // <TranslateLocation>/text. Subpastas são ignoradas.
-func detectTranslatedFormats() ([]dto.BulkTextFormat, error) {
-	return formatters.DetectTextFormats(TranslatedTextRoot())
+func detectTranslatedFormats(env *common.Env) ([]dto.BulkTextFormat, error) {
+	return formatters.DetectTextFormats(TranslatedTextRoot(env))
 }
 
 // EnsureTranslatedDirs garante <TranslateLocation>/text e
 // <TranslateLocation>/images. É chamado SOMENTE nos cliques de import; o
 // startup e as demais operações não criam essas pastas.
-func EnsureTranslatedDirs() error {
-	return fsutil.EnsureDirs(TranslatedTextRoot(), TranslatedImagesRoot())
+func EnsureTranslatedDirs(env *common.Env) error {
+	return fsutil.EnsureDirs(TranslatedTextRoot(env), TranslatedImagesRoot(env))
 }
 
 type translatedArtifactCandidate struct {
@@ -169,7 +166,7 @@ func filterCandidatesByVersion(candidates []translatedArtifactCandidate, active 
 	return kept, skipped
 }
 
-func translatedImportCandidates(root string, files []string) ([]translatedArtifactCandidate, int, []string, []string, error) {
+func translatedImportCandidates(env *common.Env, root string, files []string) ([]translatedArtifactCandidate, int, []string, []string, error) {
 	candidates := make([]translatedArtifactCandidate, 0, len(files))
 	ignoredPairs := map[string]int{}
 	errs := make([]string, 0)
@@ -186,7 +183,7 @@ func translatedImportCandidates(root string, files []string) ([]translatedArtifa
 			errs = append(errs, fmt.Sprintf("%s: formato não suportado: %s", name, format))
 			continue
 		}
-		c, info, err := formatters.UnmarshalInfo(f, raw, common.ArtifactOptions(nil))
+		c, info, err := formatters.UnmarshalInfo(f, raw, env.ArtifactOptions(nil))
 		if err != nil {
 			errs = append(errs, fmt.Sprintf("%s: %v", name, err))
 			continue
@@ -309,9 +306,11 @@ func sortTranslatedCandidatesForApply(candidates []translatedArtifactCandidate) 
 // lote SEM aplicar nada — é o que alimenta o diálogo de confirmação.
 // format vazio = nenhum formato escolhido: só detecta os formatos presentes.
 func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, kinds []string, format string) (batch dto.ImportBatch, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("text.import.batch.preview", textOperationFields(version, "batch", "translated", nil))
 	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
-	return s.importTranslatedBatch(version, kinds, format, false)
+	return s.importTranslatedBatch(env, version, kinds, format, false)
 }
 
 // ImportTranslated reexecuta o lote aplicando arquivo a arquivo. Um arquivo
@@ -320,13 +319,15 @@ func (s *MetadataService) PreviewImportTranslated(version common.GameVersion, ki
 // ignorada. Falhas e avisos voltam agregados em batch.Errors.
 // format vazio + formatos detectados = erro: a escolha é explícita.
 func (s *MetadataService) ImportTranslated(version common.GameVersion, kinds []string, format string) (batch dto.ImportBatch, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("text.import.batch.apply", textOperationFields(version, "batch", "translated", nil))
 	defer func() { op.Finish(retErr, countsFromImportBatch(batch)) }()
-	return s.importTranslatedBatch(version, kinds, format, true)
+	return s.importTranslatedBatch(env, version, kinds, format, true)
 }
 
-func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kinds []string, format string, apply bool) (dto.ImportBatch, error) {
-	root := TranslatedTextRoot()
+func (s *MetadataService) importTranslatedBatch(env *common.Env, version common.GameVersion, kinds []string, format string, apply bool) (dto.ImportBatch, error) {
+	root := TranslatedTextRoot(env)
 	batch := dto.ImportBatch{
 		Root:       root,
 		Format:     format,
@@ -336,7 +337,7 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		Warnings:   []string{},
 	}
 
-	formats, ferr := detectTranslatedFormats()
+	formats, ferr := detectTranslatedFormats(env)
 	if ferr != nil {
 		if apply {
 			uilog.Error("Import", "lote translated/ falhou ao detectar formatos em %s: %v", root, ferr)
@@ -369,7 +370,7 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		return batch, fmt.Errorf("nenhum kind pedido")
 	}
 
-	candidates, ignored, languageWarnings, candidateErrors, err := translatedImportCandidates(root, files)
+	candidates, ignored, languageWarnings, candidateErrors, err := translatedImportCandidates(env, root, files)
 	if err != nil {
 		return batch, err
 	}
@@ -410,7 +411,7 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		// contra a store do momento, então o 2º arquivo precisa enxergar o
 		// que o 1º acabou de gravar — um plano pré-montado para todos os
 		// arquivos ficaria defasado e regravaria o que o anterior alterou.
-		plan, perr := s.prepareImport(candidate.Path, version)
+		plan, perr := s.prepareImport(env, candidate.Path, version)
 		if perr != nil {
 			batch.Errors = append(batch.Errors, fmt.Sprintf("%s: %s", name, perr.Error()))
 			if apply {
@@ -454,7 +455,7 @@ func (s *MetadataService) importTranslatedBatch(version common.GameVersion, kind
 		uilog.Info("Import", "%s: importando", name)
 
 		// applyRecorded loga uma linha por binário com detalhe "importado de um <format>"
-		sum, aerr := applyRecorded(version, "Import", "importado de um "+format, func() error {
+		sum, aerr := applyRecorded(env, version, "Import", "importado de um "+format, func() error {
 			return s.applyTextCollection(plan.kind, version, plan.merged)
 		})
 		if aerr != nil {

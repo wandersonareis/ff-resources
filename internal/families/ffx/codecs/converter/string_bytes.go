@@ -39,9 +39,10 @@ type binaryDecoder struct {
 	gameVersion  common.GameVersion
 	localization string
 	fiveSections bool
+	env          *common.Env
 }
 
-func getStringAtLookupOffsetBinary(table []byte, offset int, localization string, version common.GameVersion) string {
+func getStringAtLookupOffsetBinary(env *common.Env, table []byte, offset int, localization string, version common.GameVersion) string {
 	if offset < 0 || offset >= len(table) {
 		return ""
 	}
@@ -54,6 +55,7 @@ func getStringAtLookupOffsetBinary(table []byte, offset int, localization string
 		charset:      ffxencoding.ResolveCharset(localization),
 		gameVersion:  common.CharsetVersion(version),
 		localization: localization,
+		env:          env,
 	}
 
 	for {
@@ -328,9 +330,13 @@ func (d *binaryDecoder) writeMacro(idx byte, line byte) {
 	lineAdjusted := line - 0x30
 
 	fmt.Fprintf(&d.out, "{MCR:s%02X:l%02X", section, lineAdjusted)
-	if datastore.HasMacros(d.gameVersion) {
+	store := (*datastore.GlobalDataStore)(nil)
+	if d.env != nil {
+		store = datastore.StoreFor(d.env)
+	}
+	if store != nil && store.IsEmpty(d.gameVersion) {
 		d.out.WriteByte(':')
-		if content, ok := d.macroContent(section, lineAdjusted); ok && content != nil {
+		if content, ok := d.macroContent(store, section, lineAdjusted); ok && content != nil {
 			d.out.WriteByte('"')
 			d.out.WriteString(content.String())
 			d.out.WriteByte('"')
@@ -348,9 +354,9 @@ func (d *binaryDecoder) writeMacro(idx byte, line byte) {
 // as entradas além de 255 resolvem na seção IMEDIATAMENTE SEGUINTE (que pode
 // estar vazia no container). Ex.: o chunk 11 do FFX (349 entradas) serve s0B
 // (linhas 0..255) + s0C (linhas 0..92).
-func (d *binaryDecoder) macroContent(section uint, line byte) (datastore.IGlobalMacroString, bool) {
+func (d *binaryDecoder) macroContent(store *datastore.GlobalDataStore, section uint, line byte) (datastore.IGlobalMacroString, bool) {
 	index := int(section*0x100 + uint(line))
-	macro, exists := datastore.GetMacro(d.gameVersion, index)
+	macro, exists := store.GetMacro(d.gameVersion, index)
 	if !exists || macro == nil {
 		return nil, false
 	}
@@ -361,11 +367,7 @@ func (d *binaryDecoder) macroContent(section uint, line byte) (datastore.IGlobal
 // está carregado.
 func (d *binaryDecoder) writeKeyItem(rawValue byte) {
 	keyIdx := rawValue - 0x30
-	fmt.Fprintf(&d.out, "{KEY:%02X", keyIdx)
-	if keyItem := datastore.KeyItems.Get(int(keyIdx)); keyItem != nil {
-		fmt.Fprintf(&d.out, `:"%s"`, keyItem.GetName(d.localization))
-	}
-	d.out.WriteByte('}')
+	fmt.Fprintf(&d.out, "{KEY:%02X}", keyIdx)
 }
 
 // writeHex é a sentinela do último byte sem terminador: qualquer byte que
@@ -374,6 +376,6 @@ func (d *binaryDecoder) writeHex(idx byte) {
 	fmt.Fprintf(&d.out, "{HEX:%02X}", idx)
 }
 
-func BytesToString(rawData []byte, localization string, version common.GameVersion) string {
-	return getStringAtLookupOffsetBinary(rawData, 0, localization, common.CharsetVersion(version))
+func BytesToString(env *common.Env, rawData []byte, localization string, version common.GameVersion) string {
+	return getStringAtLookupOffsetBinary(env, rawData, 0, localization, common.CharsetVersion(version))
 }

@@ -26,7 +26,7 @@ func TestApplyTextDTOResolvesRefsAndPropagates(t *testing.T) {
 	bare := hash.Sum64Hex(orig)
 
 	str := func(us string) *event.LocalizedFieldStringObject {
-		fs := event.NewEmptyFieldString(charset, common.GameVersionFFX2)
+		fs := event.NewEmptyFieldString(testEnv(common.GameVersionFFX2), charset, common.GameVersionFFX2)
 		fs.SetRegularString(us)
 		return event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs)
 	}
@@ -86,7 +86,7 @@ func TestApplyTextDTODivergentCopyStaysIndependent(t *testing.T) {
 	const divergentText = "Translation B for this copy"
 
 	str := func(us string) *event.LocalizedFieldStringObject {
-		fs := event.NewEmptyFieldString(charset, common.GameVersionFFX2)
+		fs := event.NewEmptyFieldString(testEnv(common.GameVersionFFX2), charset, common.GameVersionFFX2)
 		fs.SetRegularString(us)
 		return event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs)
 	}
@@ -143,7 +143,7 @@ func TestApplyTextDTOOrphanRefKeepsCurrent(t *testing.T) {
 	bare := hash.Sum64Hex(orig)
 
 	str := func(us string) *event.LocalizedFieldStringObject {
-		fs := event.NewEmptyFieldString(charset, common.GameVersionFFX2)
+		fs := event.NewEmptyFieldString(testEnv(common.GameVersionFFX2), charset, common.GameVersionFFX2)
 		fs.SetRegularString(us)
 		return event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs)
 	}
@@ -182,7 +182,7 @@ func TestApplyTextDTOSaveDeletesBlankRowsAndForcesWrite(t *testing.T) {
 	}
 	charset := ffxencoding.GetCharsetForLanguage(common.DefaultLocalization)
 	str := func(us string) *event.LocalizedFieldStringObject {
-		fs := event.NewEmptyFieldString(charset, common.GameVersionFFX2)
+		fs := event.NewEmptyFieldString(testEnv(common.GameVersionFFX2), charset, common.GameVersionFFX2)
 		fs.SetRegularString(us)
 		return event.NewLocalizedFieldStringObjectWithContent(common.DefaultLocalization, fs)
 	}

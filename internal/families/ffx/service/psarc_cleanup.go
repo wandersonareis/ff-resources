@@ -43,11 +43,11 @@ type psarcCleanupPlan struct {
 }
 
 // classifyCleanupFiles resolve cada arquivo do mods e compara com a fonte.
-func classifyCleanupFiles(set *psarc.Set, files []common.PsarcBuildPartFile) psarcCleanupPlan {
+func classifyCleanupFiles(env *common.Env, set *psarc.Set, files []common.PsarcBuildPartFile) psarcCleanupPlan {
 	var plan psarcCleanupPlan
 	for _, f := range files {
 		item := psarcCleanupItem{Rel: f.Rel, Path: f.Path, Size: f.Size}
-		item.Loc = common.ResolveSourceLocation(f.Rel)
+		item.Loc = env.ResolveSourceLocation(f.Rel)
 		if !item.Loc.Exists {
 			item.Phantom = true
 			plan.items = append(plan.items, item)
@@ -182,20 +182,21 @@ func cleanupCounts(plan psarcCleanupPlan) (redundant int, redundantBytes int64, 
 // PreviewPsarcBuildCleanup devolve o que a limpeza removeria/normalizaria,
 // sem apagar nada.
 func (s *MetadataService) PreviewPsarcBuildCleanup() (common.PsarcBuildCleanupPreview, error) {
+	env := s.env()
 	out := common.PsarcBuildCleanupPreview{Sample: []string{}, Errors: []string{}}
-	set := common.ActivePsarc()
+	set := env.ActivePsarc()
 	if set == nil {
 		return out, fmt.Errorf("nenhum PSARC aberto — configure a pasta do jogo PS3/PS4")
 	}
-	p := common.CurrentPlatform()
+	p := env.Platform()
 	if p != common.PlatformPS3 && p != common.PlatformPS4 {
 		return out, fmt.Errorf("plataforma %s não usa PSARC", p)
 	}
-	files, err := psarcBuildFiles()
+	files, err := psarcBuildFiles(env)
 	if err != nil {
 		return out, err
 	}
-	plan := classifyCleanupFiles(set, files)
+	plan := classifyCleanupFiles(env, set, files)
 	var removable []psarcCleanupItem
 	var nonUS int
 	var nonUSBytes int64
@@ -220,24 +221,25 @@ func (s *MetadataService) PreviewPsarcBuildCleanup() (common.PsarcBuildCleanupPr
 // binários de texto de OUTRAS localizações (opt-in). Revalida cada arquivo
 // antes de remover (TOCTOU) e nunca toca fora do subtree do jogo da plataforma.
 func (s *MetadataService) CleanPsarcBuildFiles(includeNonUS bool) (out common.PsarcBuildCleanupResult, retErr error) {
+	env := s.env()
 	out = common.PsarcBuildCleanupResult{Errors: []string{}}
-	set := common.ActivePsarc()
+	set := env.ActivePsarc()
 	if set == nil {
 		return out, fmt.Errorf("nenhum PSARC aberto — configure a pasta do jogo PS3/PS4")
 	}
-	platform := common.CurrentPlatform()
+	platform := env.Platform()
 	if platform != common.PlatformPS3 && platform != common.PlatformPS4 {
 		return out, fmt.Errorf("plataforma %s não usa PSARC", platform)
 	}
-	modsDir := common.ModsDirFor()
+	modsDir := env.ModsDirFor()
 	if modsDir == "" {
 		return out, fmt.Errorf("raiz de mods não configurada")
 	}
-	files, err := psarcBuildFiles()
+	files, err := psarcBuildFiles(env)
 	if err != nil {
 		return out, err
 	}
-	plan := classifyCleanupFiles(set, files)
+	plan := classifyCleanupFiles(env, set, files)
 	out.Errors = append(out.Errors, plan.errors...)
 	removable := func(item psarcCleanupItem) bool {
 		return item.Phantom || item.Redundant || (includeNonUS && item.NonUS)
@@ -259,7 +261,7 @@ func (s *MetadataService) CleanPsarcBuildFiles(includeNonUS bool) (out common.Ps
 			if !nonUSRemovable(item.Rel) {
 				continue
 			}
-		} else if !cleanupStillRemovable(set, item) {
+		} else if !cleanupStillRemovable(env, set, item) {
 			continue
 		}
 		if err := os.Remove(item.Path); err != nil {
@@ -297,7 +299,7 @@ func (s *MetadataService) CleanPsarcBuildFiles(includeNonUS bool) (out common.Ps
 			out.Errors = append(out.Errors, fmt.Sprintf("%s: variantes de caixa com conteúdo divergente; não normalizado", item.Rel))
 			continue
 		}
-		target := common.ModsPathFor(item.Loc.Rel)
+		target := env.ModsPathFor(item.Loc.Rel)
 		if err := normalizeCase(item.Path, target); err != nil {
 			out.Errors = append(out.Errors, fmt.Sprintf("%s: normalizar caixa: %v", item.Rel, err))
 			continue
@@ -311,14 +313,14 @@ func (s *MetadataService) CleanPsarcBuildFiles(includeNonUS bool) (out common.Ps
 	loggingService.Info("psarc: limpeza do mods (%d removido(s), %d redundante(s), %d fantasma(s), %d non-us, %d normalizado(s))",
 		out.Removed, out.RemovedRedundant, out.RemovedPhantom, out.RemovedNonUS, out.Normalized)
 	if out.Removed > 0 || out.Normalized > 0 {
-		InvalidateViewCaches()
+		InvalidateViewCaches(env)
 	}
 	return out, nil
 }
 
 // cleanupStillRemovable revalida um item do plano contra a fonte atual.
-func cleanupStillRemovable(set *psarc.Set, item psarcCleanupItem) bool {
-	loc := common.ResolveSourceLocation(item.Rel)
+func cleanupStillRemovable(env *common.Env, set *psarc.Set, item psarcCleanupItem) bool {
+	loc := env.ResolveSourceLocation(item.Rel)
 	if !loc.Exists {
 		return true
 	}

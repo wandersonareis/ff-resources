@@ -22,7 +22,7 @@ func newTranslateLocation(path string, config ISetAppConfig) ITranslateLocation 
 			configKey: "TranslateLocation",
 		},
 	}
-	translateLocation.SetTargetDirectory(path)
+	translateLocation.seedTargetDirectory(path)
 	return translateLocation
 }
 

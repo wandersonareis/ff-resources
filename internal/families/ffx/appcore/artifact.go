@@ -53,14 +53,14 @@ type ArtifactProbe struct {
 
 // DedupeArtifact colapsa textos repetidos do artefato em refs "$hash".
 // A saída é dedupe_<stem>.<ext> ao lado da entrada.
-func DedupeArtifact(ctx context.Context, req ArtifactRequest) (FileOutcome, error) {
-	return artifactOp(ctx, req, PrefixDedupe, "dedupe")
+func DedupeArtifact(ctx context.Context, env *common.Env, req ArtifactRequest) (FileOutcome, error) {
+	return artifactOp(ctx, env, req, PrefixDedupe, "dedupe")
 }
 
 // DupeArtifact resolve os hashes de conteúdo do artefato de volta ao texto
 // completo (marshal sem dedup). A saída é dupe_<stem>.<ext>.
-func DupeArtifact(ctx context.Context, req ArtifactRequest) (FileOutcome, error) {
-	return artifactOp(ctx, req, PrefixDupe, "dupe")
+func DupeArtifact(ctx context.Context, env *common.Env, req ArtifactRequest) (FileOutcome, error) {
+	return artifactOp(ctx, env, req, PrefixDupe, "dupe")
 }
 
 // dedupeRead é a leitura comum do atalho (probe e execução): detecta,
@@ -69,8 +69,8 @@ func DupeArtifact(ctx context.Context, req ArtifactRequest) (FileOutcome, error)
 // atende o arquivo (o motivo vai para o diálogo). O parse EXPANDE as
 // refs "$hash" atuais pela tabela do próprio arquivo — a Collection é
 // sempre texto completo, não importa o estado do artefato escolhido.
-func dedupeRead(path string) (dto.Collection, formatters.DocumentInfo, formatters.Options, string) {
-	opts := common.ArtifactOptions(nil)
+func dedupeRead(env *common.Env, path string) (dto.Collection, formatters.DocumentInfo, formatters.Options, string) {
+	opts := env.ArtifactOptions(nil)
 	opts.StrictSource = false
 	opts.CheckWrite = nil
 	d, err := DetectFile(path)
@@ -96,7 +96,7 @@ func dedupeRead(path string) (dto.Collection, formatters.DocumentInfo, formatter
 	// O conversor avulso também é do app: a conversão de origem legada
 	// (v1/v2/v3) para a v4 usa o hook gtk1 do FFX, não o upgrade padrão do
 	// shared (que não conhece title/version do jogo).
-	opts.RowKey = common.TextRowKey(artifactGameVersion(c))
+	opts.RowKey = env.TextRowKey(artifactGameVersion(env, c))
 	if info.Declared {
 		opts.SourceLang = info.SourceLang
 		opts.TargetLang = info.TargetLang
@@ -109,7 +109,7 @@ func dedupeRead(path string) (dto.Collection, formatters.DocumentInfo, formatter
 // do artefato (o primeiro segmento, a mesma convenção do artifactTarget) e,
 // sem key reconhecível, a versão ativa do app. É o contexto que o hook gtk1
 // do conversor avulso usa para preencher title/version da row convertida.
-func artifactGameVersion(c dto.Collection) common.GameVersion {
+func artifactGameVersion(env *common.Env, c dto.Collection) common.GameVersion {
 	for _, id := range c.SortedKeys() {
 		p, ok := dto.ParseKey(strings.TrimSpace(c[id].Metadata.Key))
 		if !ok {
@@ -119,7 +119,7 @@ func artifactGameVersion(c dto.Collection) common.GameVersion {
 			return v
 		}
 	}
-	return common.CurrentGameVersion()
+	return env.Version()
 }
 
 func dedupeFromVersion(info formatters.DocumentInfo) int {
@@ -131,8 +131,8 @@ func dedupeFromVersion(info formatters.DocumentInfo) int {
 
 // ProbeArtifact é a leitura prévia do menu: formato, versão detectada
 // e compatibilidade com ESTE app (guarda de prefixos da Metadata.Key).
-func ProbeArtifact(path string) ArtifactProbe {
-	c, info, opts, mismatch := dedupeRead(path)
+func ProbeArtifact(env *common.Env, path string) ArtifactProbe {
+	c, info, opts, mismatch := dedupeRead(env, path)
 	probe := ArtifactProbe{
 		Format:      strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), "."),
 		FromVersion: dedupeFromVersion(info),
@@ -151,7 +151,7 @@ func ProbeArtifact(path string) ArtifactProbe {
 
 // artifactOp é o motor comum: read (expande refs) → marshal (com ou sem o
 // colapso, na versão decidida) → grava com prefixo, sobrescrevendo.
-func artifactOp(ctx context.Context, req ArtifactRequest, prefix, label string) (FileOutcome, error) {
+func artifactOp(ctx context.Context, env *common.Env, req ArtifactRequest, prefix, label string) (FileOutcome, error) {
 	outcome := FileOutcome{Input: req.Path, Status: StatusFailed}
 
 	select {
@@ -160,7 +160,7 @@ func artifactOp(ctx context.Context, req ArtifactRequest, prefix, label string) 
 	default:
 	}
 
-	c, info, opts, mismatch := dedupeRead(req.Path)
+	c, info, opts, mismatch := dedupeRead(env, req.Path)
 	if mismatch != "" {
 		outcome.Status = StatusMismatch
 		outcome.Reason = mismatch

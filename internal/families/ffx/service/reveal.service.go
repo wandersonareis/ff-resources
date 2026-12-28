@@ -17,10 +17,11 @@ import (
 // em mods/ quando existe, senão o pristine em data/. Servir data/ num caso
 // em que o jogo carrega mods/ mandaria o usuário no caminho errado.
 func (s *MetadataService) RevealEntryFile(kind, id string, version common.GameVersion) error {
-	if err := ensureVersionReady(version); err != nil {
+	env := s.env()
+	if err := ensureVersionReady(env, version); err != nil {
 		return err
 	}
-	abs, err := revealTargetPath(kind, id, version)
+	abs, err := revealTargetPath(env, kind, id, version)
 	if err != nil {
 		return err
 	}
@@ -48,17 +49,17 @@ func revealInExplorer(path string) error {
 // deve revelar: mods-first como o app lê, com queda para data/ (e erro
 // claro quando o arquivo não existe em lugar nenhum — abrir uma pasta sem o
 // item seria enganoso).
-func revealTargetPath(kind, id string, version common.GameVersion) (string, error) {
+func revealTargetPath(env *common.Env, kind, id string, version common.GameVersion) (string, error) {
 	rel, ok := originalRelPath(kind, id, version)
 	if !ok {
 		return "", fmt.Errorf("%s: sem arquivo associado", id)
 	}
-	acc, err := common.NewFileAccessorFrom(rel, common.SourceMods)
+	acc, err := env.NewFileAccessorFrom(rel, common.SourceMods)
 	if err != nil {
 		return "", err
 	}
 	if !acc.Exists {
-		if acc, err = common.NewFileAccessorFrom(rel, common.SourceData); err != nil {
+		if acc, err = env.NewFileAccessorFrom(rel, common.SourceData); err != nil {
 			return "", err
 		}
 		if !acc.Exists {

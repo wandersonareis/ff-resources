@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
@@ -20,7 +19,8 @@ func (s *TextService) PreviewImportTranslated(part string, kinds []string) (dto.
 // PreviewImportTranslatedWithOptions é o preview do lote com o destino
 // explícito; a fonte do baseline segue o destino (Comprimir/Inserir).
 func (s *TextService) PreviewImportTranslatedWithOptions(part string, kinds []string, opts common.TextImportOptions) (batch dto.ImportBatch, retErr error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("text.import.batch.preview", core.TextOperationFields(part, "batch", "translated", "preview", nil))
 	defer func() { op.Finish(retErr, core.CountsFromImportBatch(batch)) }()
 	opts = normalizedTextImportOptions(opts)
@@ -31,18 +31,18 @@ func (s *TextService) PreviewImportTranslatedWithOptions(part string, kinds []st
 	if opts.Sources == nil {
 		// Chamada antiga: o neutro é LEGADO de leitura; o preview roda uma vez
 		// por sigla alvo, nunca no neutro.
-		root, files, err := translatedTextBatchFiles(part)
+		root, files, err := translatedTextBatchFiles(env, part)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
 		source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 		var out dto.ImportBatch
 		first := true
-		for _, target := range parts.Get(part).Siglas() {
+		for _, target := range parts.Get(part).Siglas(env.Platform()) {
 			o := opts
 			o.Variant = target
 			o.SourceVariant = core.SourceNeutral
-			plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+			plan, err := buildTextImportPlan(env, part, root, files, wants, false, nil, source, o)
 			if err != nil {
 				return dto.ImportBatch{}, err
 			}
@@ -55,19 +55,19 @@ func (s *TextService) PreviewImportTranslatedWithOptions(part string, kinds []st
 		}
 		return out, nil
 	}
-	targets, err := core.ResolveTargetSources(part, opts.Sources)
+	targets, err := core.ResolveTargetSources(env, part, opts.Sources)
 	if err != nil {
 		return dto.ImportBatch{}, err
 	}
 	source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	var out dto.ImportBatch
 	first := true
-	for _, target := range parts.Get(part).Siglas() {
+	for _, target := range parts.Get(part).Siglas(env.Platform()) {
 		srcVariant, ok := targets[target]
 		if !ok {
 			continue
 		}
-		root, files, err := translatedTextBatchFilesVariant(part, srcVariant)
+		root, files, err := translatedTextBatchFilesVariant(env, part, srcVariant)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
@@ -80,7 +80,7 @@ func (s *TextService) PreviewImportTranslatedWithOptions(part string, kinds []st
 		if o.SourceVariant == "" {
 			o.SourceVariant = core.SourceNeutral
 		}
-		plan, err := buildTextImportPlan(part, root, files, wants, false, nil, source, o)
+		plan, err := buildTextImportPlan(env, part, root, files, wants, false, nil, source, o)
 		if err != nil {
 			return dto.ImportBatch{}, err
 		}
@@ -96,19 +96,20 @@ func (s *TextService) PreviewImportTranslatedWithOptions(part string, kinds []st
 
 // PreviewImport lê UM arquivo e devolve o resumo do modal "Importar de…".
 func (s *TextService) PreviewImport(part, path string, opts common.TextImportOptions) (summary dto.ImportSummary, retErr error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	opts = normalizedTextImportOptions(opts)
 	op := logging.StartLongOperation("text.import.preview", core.TextOperationFields(part, "artifact", nodeImportFormat(path), "single", nil))
 	defer func() { op.Finish(retErr, core.CountsFromImportSummary(summary)) }()
 	source := core.ValidationSourceFor(opts.WriteMods, opts.InsertFilelist)
 	wants := textKindSet(opts.Kinds)
 	var out dto.ImportSummary
-	sourceVariant := core.SourceVariantForPath(part, path)
-	for i, target := range core.TargetRunVariants(part, path) {
+	sourceVariant := core.SourceVariantForPath(env, part, path)
+	for i, target := range core.TargetRunVariants(env, part, path) {
 		o := opts
 		o.Variant = target
 		o.SourceVariant = sourceVariant
-		plan, err := buildTextImportPlan(part, "", []string{path}, wants, true, nil, source, o)
+		plan, err := buildTextImportPlan(env, part, "", []string{path}, wants, true, nil, source, o)
 		if err != nil {
 			return dto.ImportSummary{}, err
 		}
@@ -138,7 +139,8 @@ func (s *TextService) PreviewBulkImport(part, mode, textFormat string) (common.B
 // comportamento legado (um plano neutro); Sources não-nil resolve uma fonte por
 // alvo e chama o motor uma vez por filelist.
 func (s *TextService) PreviewBulkImportWithOptions(part, mode, textFormat string, opts common.TextImportOptions) (common.BulkImportPreview, error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	opts = normalizedTextImportOptions(opts)
 	detected, derr := s.ListImportSources(part, mode, textFormat, opts.IncludeExports)
 	if derr != nil {
@@ -149,7 +151,7 @@ func (s *TextService) PreviewBulkImportWithOptions(part, mode, textFormat string
 		// sigla alvo para refletir a gravação (nunca no neutro).
 		var out common.BulkImportPreview
 		first := true
-		for _, target := range parts.Get(part).Siglas() {
+		for _, target := range parts.Get(part).Siglas(env.Platform()) {
 			o := opts
 			o.SourceVariant = core.SourceNeutral
 			o.Variant = target
@@ -167,13 +169,13 @@ func (s *TextService) PreviewBulkImportWithOptions(part, mode, textFormat string
 		out.DetectedSources = detected
 		return out, nil
 	}
-	targets, err := core.ResolveTargetSources(part, opts.Sources)
+	targets, err := core.ResolveTargetSources(env, part, opts.Sources)
 	if err != nil {
 		return common.BulkImportPreview{}, err
 	}
 	var out common.BulkImportPreview
 	first := true
-	for _, target := range parts.Get(part).Siglas() {
+	for _, target := range parts.Get(part).Siglas(env.Platform()) {
 		src, ok := targets[target]
 		if !ok {
 			continue

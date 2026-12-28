@@ -1,31 +1,30 @@
 package text
 
 import (
-	"fmt"
-	"strings"
-
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/shared/dto"
+	"fmt"
+	"strings"
 )
 
 // resolveBaselineTextUnit resolves a text unit for the chosen destination. A
 // visão de baseline escolhe o backup ou o estado atual por caminho; data/ só
 // entra quando a unidade não está no filelist.
-func resolveBaselineTextUnit(part, unitID string, _ core.BaselineMode, variant ...string) (string, *core.TextUnit, error) {
-	part = config.NormalizePart(part)
+func resolveBaselineTextUnit(env *common.Env, part, unitID string, _ core.BaselineMode, variant ...string) (string, *core.TextUnit, error) {
+	part = common.NormalizePartID(part)
 	v := ""
 	if len(variant) > 0 {
 		v = strings.ToLower(strings.TrimSpace(variant[0]))
 	}
 	var flErr error
-	if u, err := filelist.ResolveFilelistTextUnitBaselineVariant(part, unitID, v); err == nil {
+	if u, err := filelist.ResolveFilelistTextUnitBaselineVariant(env, part, unitID, v); err == nil {
 		return dto.ValidationSourceFilelist, u, nil
 	} else {
 		flErr = err
 	}
-	u, dataErr := resolveTextUnitSource(part, unitID, dto.ValidationSourceData)
+	u, dataErr := resolveTextUnitSource(env, part, unitID, dto.ValidationSourceData)
 	if dataErr == nil {
 		return dto.ValidationSourceData, u, nil
 	}

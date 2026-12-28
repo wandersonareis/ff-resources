@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
@@ -17,14 +18,15 @@ import (
 func TestZoneIndexDetails(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	_, bins := ScanPartFiles(p)
-	indexes := DiscoverFilelists(p, roots, bins)
+	_, bins := ScanPartFiles(env, p)
+	indexes := DiscoverFilelists(env, p, roots, bins)
 
 	for _, idx := range indexes {
 		if idx.Level == 0 {
@@ -63,16 +65,17 @@ func TestZoneIndexDetails(t *testing.T) {
 func TestEmptySecondIndexes(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	_, _ = ScanPartFiles(p)
+	_, _ = ScanPartFiles(env, p)
 
 	for _, root := range roots {
-		coll, lerr := LoadFilelist(root.Path, "part1")
+		coll, lerr := LoadFilelist(env, root.Path, "part1")
 		if lerr != nil {
 			continue
 		}
@@ -86,7 +89,7 @@ func TestEmptySecondIndexes(t *testing.T) {
 			if !strings.HasPrefix(strings.ToLower(base), "filelist") || !strings.HasSuffix(strings.ToLower(base), ".bin2") {
 				continue
 			}
-			embedded, err := ReadEmbeddedIndex(parent, ep, p.GameCode())
+			embedded, err := ReadEmbeddedIndex(env, parent, ep, p.GameCode())
 			if err != nil {
 				t.Logf("%s: nao parseou (%v)", base, err)
 				continue

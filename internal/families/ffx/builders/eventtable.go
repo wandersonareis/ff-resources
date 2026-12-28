@@ -19,12 +19,12 @@ import (
 // ResolveTableTargets implementa o fluxo estrito de seleção (padrão events):
 //   - ids vazio → todos os ids disponíveis na versão, ordenados;
 //   - ids dado → somente os pedidos; id desconhecido é erro.
-func ResolveTableTargets(kind string, version common.GameVersion, ids []string) ([]string, error) {
+func ResolveTableTargets(env *common.Env, kind string, version common.GameVersion, ids []string) ([]string, error) {
 	if err := eventtable.Validate(kind); err != nil {
 		return nil, err
 	}
 	if len(ids) == 0 {
-		all := eventtable.IDs(kind, version)
+		all := eventtable.IDs(env, kind, version)
 		if len(all) == 0 {
 			return nil, fmt.Errorf("no %s files found for version %s", kind, version)
 		}
@@ -51,9 +51,9 @@ func ResolveTableTargets(kind string, version common.GameVersion, ids []string) 
 // BuildTableDTO monta a Collection pronta (texto + metadata + hash) a
 // partir dos binários carregados no store. ids vazio = tudo.
 // r recebe o progresso da extração (nil = sem progresso).
-func BuildTableDTO(kind string, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
+func BuildTableDTO(env *common.Env, kind string, version common.GameVersion, ids []string, r progress.Reporter) (dto.Collection, error) {
 	r = progress.OrNop(r)
-	targets, err := ResolveTableTargets(kind, version, ids)
+	targets, err := ResolveTableTargets(env, kind, version, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func BuildTableDTO(kind string, version common.GameVersion, ids []string, r prog
 	out := make(dto.Collection, len(targets))
 	for _, id := range targets {
 		r.Step(id)
-		f, err := eventtable.LoadFromStore(kind, version, id)
+		f, err := eventtable.LoadFromStore(env, kind, version, id)
 		if err != nil {
 			common.LogVerbose("%s: skip %s: %v", kind, id, err)
 			continue
@@ -131,38 +131,38 @@ func buildTableEntry(kind, id string, version common.GameVersion, strings []*eve
 // cada binário tocado é recompilado em mods/. Tradução divergente não
 // participa (dedupe é de original para original). Refs "$hash" do payload
 // (view dedupada) resolvem contra as defs do lote.
-func ApplyTableDTO(kind string, version common.GameVersion, c dto.Collection) error {
-	return applyTableDTO(kind, version, c, false)
+func ApplyTableDTO(env *common.Env, kind string, version common.GameVersion, c dto.Collection) error {
+	return applyTableDTO(env, kind, version, c, false)
 }
 
 // ApplyTableDTOForSave aplica também a deleção física das órfãs do editor.
-func ApplyTableDTOForSave(kind string, version common.GameVersion, c dto.Collection) error {
-	return applyTableDTO(kind, version, c, true)
+func ApplyTableDTOForSave(env *common.Env, kind string, version common.GameVersion, c dto.Collection) error {
+	return applyTableDTO(env, kind, version, c, true)
 }
 
-func applyTableDTO(kind string, version common.GameVersion, c dto.Collection, structuralDelete bool) error {
+func applyTableDTO(env *common.Env, kind string, version common.GameVersion, c dto.Collection, structuralDelete bool) error {
 	if err := eventtable.Validate(kind); err != nil {
 		return err
 	}
 	scope := TableApplyScope{
-		Ids: eventtable.List(kind, version),
+		Ids: eventtable.List(env, kind, version),
 		StringsFor: func(id string) []*event.LocalizedFieldStringObject {
-			f := eventtable.Get(kind, version, id)
+			f := eventtable.Get(env, kind, version, id)
 			if f == nil {
 				return nil
 			}
 			return f.Strings
 		},
 		SetStrings: func(id string, strings []*event.LocalizedFieldStringObject) {
-			if f := eventtable.Get(kind, version, id); f != nil {
+			if f := eventtable.Get(env, kind, version, id); f != nil {
 				f.Strings = strings
 			}
 		},
 		AlignAfterDelete: func(id string, kept []*event.LocalizedFieldStringObject) error {
-			return eventtable.AlignModsLocalizations(kind, version, id, kept)
+			return eventtable.AlignModsLocalizations(env, kind, version, id, kept)
 		},
 		Save: func(id string) error {
-			f := eventtable.Get(kind, version, id)
+			f := eventtable.Get(env, kind, version, id)
 			if f == nil {
 				return fmt.Errorf("%s %s: não carregado", kind, id)
 			}

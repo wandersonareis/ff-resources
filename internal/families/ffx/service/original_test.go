@@ -32,6 +32,7 @@ func rawRow(index int, textUS string) dto.TextRow {
 // original; twin não traduzida é no-op (hashes já coincidem)
 // ⇒ par def/twin compartilha o ponteiro e o dedup de display os agrupa.
 func TestWithOriginalRewritesPointerToOriginalHash(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
 	const shared = "Frase original compartilhada" // ≥ MinDedupRunes
 	const translation = "Tradução da frase"
 
@@ -41,7 +42,7 @@ func TestWithOriginalRewritesPointerToOriginalHash(t *testing.T) {
 	orig := dto.FileEntry{Rows: []dto.TextRow{dataRow(0, shared), dataRow(1, shared)}}
 
 	ref := entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}
-	out, diverged := withOriginal(ref, current, orig)
+	out, diverged := withOriginal(env, ref, current, orig)
 
 	wantPointer := hash.Sum64Hex(shared)
 	if got := out.Rows[0].Hash[common.DefaultLocalization]; got != wantPointer {
@@ -70,12 +71,13 @@ func TestWithOriginalRewritesPointerToOriginalHash(t *testing.T) {
 // Row sem contraparte em data/ degrada POR ROW: sem Original e sem
 // reescrita de ponteiro — e o relatório identifica a direção da divergência.
 func TestWithOriginalReportsDivergence(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
 	ref := entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}
 	current := dto.FileEntry{Rows: []dto.TextRow{rawRow(0, "Tradução")}}
 	// data/ divergiu: só tem a row 1, ausente no estado atual.
 	orig := dto.FileEntry{Rows: []dto.TextRow{dataRow(1, "Outra frase")}}
 
-	out, diverged := withOriginal(ref, current, orig)
+	out, diverged := withOriginal(env, ref, current, orig)
 
 	if out.Rows[0].Original != nil {
 		t.Fatal("merge parcial não deveria anexar Original em row sem contraparte")
@@ -103,12 +105,13 @@ func TestWithOriginalReportsDivergence(t *testing.T) {
 // rows de entrada não são mutadas: withOriginal copia o slice antes de
 // escrever Original/Hash (o cache do cru fica intacto).
 func TestWithOriginalDoesNotMutateInputRows(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
 	const shared = "Frase original compartilhada"
 	row := rawRow(0, shared)
 	entry := dto.FileEntry{Rows: []dto.TextRow{row}}
 	orig := dto.FileEntry{Rows: []dto.TextRow{dataRow(0, shared)}}
 
-	withOriginal(entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}, entry, orig)
+	withOriginal(env, entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}, entry, orig)
 
 	if row.Original != nil {
 		t.Fatal("row de entrada mutada pelo merge")
@@ -123,6 +126,7 @@ func TestWithOriginalDoesNotMutateInputRows(t *testing.T) {
 // ordenada, com Text vazio e marcada MissingInTranslated. O texto de um lado
 // nunca vaza para o outro.
 func TestWithOriginalMontaUniaoDasRows(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, true)
 	ref := entryRef{kind: KindEvents, id: "zev001", version: common.GameVersionFFX2}
 	current := dto.FileEntry{Rows: []dto.TextRow{
 		rawRow(0, "Traduzida"),
@@ -133,7 +137,7 @@ func TestWithOriginalMontaUniaoDasRows(t *testing.T) {
 		dataRow(1, "Só no original"),
 	}}
 
-	out, diverged := withOriginal(ref, current, orig)
+	out, diverged := withOriginal(env, ref, current, orig)
 
 	if len(out.Rows) != 3 {
 		t.Fatalf("união com %d rows, esperava 3: %+v", len(out.Rows), out.Rows)

@@ -154,8 +154,6 @@ func TestMigrateNSWModsLayoutNoopWithoutTrees(t *testing.T) {
 // trocar a pasta do dump (SetGameExeLocation) ou a plataforma
 // (SetPlatform) reaplica o segmento resolvido da origem.
 func TestNSWTitleSegmentFollowsConfig(t *testing.T) {
-	defer common.SetNSWTitleSegmentFromPath("") // volta ao fallback constante
-
 	romfs := filepath.Join(t.TempDir(), "0100ABCDEF012345", "romfs")
 	if err := os.MkdirAll(filepath.Join(romfs, "data"), 0o755); err != nil {
 		t.Fatal(err)
@@ -170,14 +168,17 @@ func TestNSWTitleSegmentFollowsConfig(t *testing.T) {
 		gameVersion: common.GameVersionFFX,
 		platform:    common.PlatformNSW,
 	}
+	segment := func() string {
+		return NewEnvForConfig(c).NSWTitleSegment()
+	}
 	c.SetGameExeLocation(romfs)
-	if got, want := common.NSWTitleSegment(), "0100ABCDEF012345/romfs"; got != want {
+	if got, want := segment(), "0100ABCDEF012345/romfs"; got != want {
 		t.Fatalf("após SetGameExeLocation: segmento = %q (esperado %q)", got, want)
 	}
 
 	// Apontar romfs/data mantém o título da ancestralidade.
 	c.SetGameExeLocation(filepath.Join(romfs, "data"))
-	if got, want := common.NSWTitleSegment(), "0100ABCDEF012345/romfs"; got != want {
+	if got, want := segment(), "0100ABCDEF012345/romfs"; got != want {
 		t.Fatalf("após apontar romfs/data: segmento = %q (esperado %q)", got, want)
 	}
 
@@ -190,14 +191,14 @@ func TestNSWTitleSegmentFollowsConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.SetGameExeLocation(loose)
-	if got, want := common.NSWTitleSegment(), common.NSWTitleID+"/romfs"; got != want {
+	if got, want := segment(), common.NSWTitleID+"/romfs"; got != want {
 		t.Fatalf("após apontar pasta solta: segmento = %q (esperado %q)", got, want)
 	}
 
 	// Entrar no NSW com a origem já guardada resolve o segmento também.
 	c.gameExeLoc = romfs
 	c.SetPlatform(common.PlatformNSW)
-	if got, want := common.NSWTitleSegment(), "0100ABCDEF012345/romfs"; got != want {
+	if got, want := segment(), "0100ABCDEF012345/romfs"; got != want {
 		t.Fatalf("após SetPlatform(nsw): segmento = %q (esperado %q)", got, want)
 	}
 }
@@ -604,13 +605,6 @@ func TestNormalizeGameExe_SoAceitaFFXeFFX2(t *testing.T) {
 func newTestInteractionConfig(t *testing.T, platform common.Platform, steamPath, ps3Path string) *AppConfig {
 	t.Helper()
 	tmp := tempdir.TempDir(t)
-	prevRoot, prevMods, prevPlatform := common.GameFilesRoot, common.ModsRoot(), common.CurrentPlatform()
-	t.Cleanup(func() {
-		common.ClosePsarcArchive()
-		common.GameFilesRoot = prevRoot
-		common.SetModsRoot(prevMods)
-		common.SetCurrentPlatform(prevPlatform)
-	})
 	return &AppConfig{
 		filePath: filepath.Join(tmp, "config.json"),
 		locations: map[string]string{
@@ -630,9 +624,10 @@ func newTestInteractionConfig(t *testing.T, platform common.Platform, steamPath,
 // TestApplyConfigPS3DoesNotInheritSteam: PS3 sem caminho não lê o Steam.
 func TestApplyConfigPS3DoesNotInheritSteam(t *testing.T) {
 	cfg := newTestInteractionConfig(t, common.PlatformPS3, `C:\steam\data`, "")
-	NewInteractionServiceWithConfig(cfg)
-	if common.GameFilesRoot != "" {
-		t.Fatalf("PS3 sem caminho herdou a fonte: %q", common.GameFilesRoot)
+	svc := NewInteractionServiceWithConfig(cfg)
+	t.Cleanup(svc.Close)
+	if root := svc.Env().Root(); root != "" {
+		t.Fatalf("PS3 sem caminho herdou a fonte: %q", root)
 	}
 }
 
@@ -641,9 +636,10 @@ func TestApplyConfigPS3DoesNotInheritSteam(t *testing.T) {
 func TestApplyConfigPS3RejectsSteamSource(t *testing.T) {
 	steamDir := filepath.Join(common.GetExecDir(), common.DirData, common.PlatformSteam.String())
 	cfg := newTestInteractionConfig(t, common.PlatformPS3, steamDir, steamDir)
-	NewInteractionServiceWithConfig(cfg)
-	if common.GameFilesRoot != "" {
-		t.Fatalf("PS3 leu a árvore do Steam: %q", common.GameFilesRoot)
+	svc := NewInteractionServiceWithConfig(cfg)
+	t.Cleanup(svc.Close)
+	if root := svc.Env().Root(); root != "" {
+		t.Fatalf("PS3 leu a árvore do Steam: %q", root)
 	}
 }
 
@@ -651,9 +647,10 @@ func TestApplyConfigPS3RejectsSteamSource(t *testing.T) {
 // que a config guarde outro caminho (o install/.vbf fica no GameExeLocation).
 func TestApplyConfigSteamForcesLocalWorkspace(t *testing.T) {
 	cfg := newTestInteractionConfig(t, common.PlatformSteam, `C:\steam\install\data`, "")
-	NewInteractionServiceWithConfig(cfg)
+	svc := NewInteractionServiceWithConfig(cfg)
+	t.Cleanup(svc.Close)
 	want := filepath.Join(common.GetExecDir(), common.DirData, common.PlatformSteam.String())
-	if common.GameFilesRoot != want {
-		t.Fatalf("Steam GameFilesRoot = %q, esperado %q", common.GameFilesRoot, want)
+	if root := svc.Env().Root(); root != want {
+		t.Fatalf("Steam Root = %q, esperado %q", root, want)
 	}
 }

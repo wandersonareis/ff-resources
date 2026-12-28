@@ -46,6 +46,11 @@ type App struct {
 	unsavedEdits bool
 }
 
+// sessionEnv devolve o snapshot ativo de configuração/árvore da UI.
+func sessionEnv() *common.Env {
+	return interactions.NewInteractionService().Env()
+}
+
 // NewApp cria o App e toda a árvore de dependências de uma vez.
 //
 // Construir aqui (e não em ServiceStartup) é o que permite registrar os
@@ -62,12 +67,12 @@ func NewApp() *App {
 	// Ponte da barra de status: desalinhamentos (original vs tradução)
 	// publicados pelos services chegam à barra de rodapé do frontend.
 	statusSvc := services.NewStatusBarService()
-	services.SetStatusBarService(statusSvc)
 
 	// Um único MetadataService é compartilhado por todos os serviços de
 	// domínio: ele carrega os caches de índice/imagens, e instâncias
 	// separadas serviriam caches diferentes para o mesmo dado.
 	meta := services.NewMetadataService(notifier, progressEmitter)
+	meta.SetStatusBar(statusSvc)
 	config := &ConfigService{notifier: notifier}
 
 	return &App{
@@ -265,7 +270,9 @@ func (a *App) QuitApp() {
 // confirmada, antes do shutdown dos services em ordem reversa.
 func (a *App) ServiceShutdown() error {
 	// Os .vbf abertos seguram handle de leitura: solta antes de sair.
-	services.CloseVbfArchives()
+	svc := interactions.NewInteractionService()
+	services.CloseVbfArchives(svc.Env())
+	svc.Close()
 	loggingService.EndSession()
 	return nil
 }

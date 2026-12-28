@@ -119,7 +119,8 @@ func run(platform common.Platform, steamData, root, out string) error {
 		containerRoot = common.EffectiveRoot(root, platform)
 		looseRoots = []string{containerRoot}
 	}
-	ix, err := populate.BuildIndex(platform, []string{containerRoot}, looseRoots)
+	env := common.NewEnv(common.EnvConfig{Platform: platform})
+	ix, err := populate.BuildIndex(env, platform, []string{containerRoot}, looseRoots)
 	if err != nil {
 		return fmt.Errorf("indexando %s: %w", root, err)
 	}

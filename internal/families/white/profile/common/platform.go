@@ -68,14 +68,6 @@ func DataSubdir(p Platform) string {
 	return "steam"
 }
 
-var currentPlatform = PlatformWin32
-
-// CurrentPlatform devolve a plataforma ativa do processo.
-func CurrentPlatform() Platform { return currentPlatform }
-
-// SetCurrentPlatform define a plataforma ativa.
-func SetCurrentPlatform(p Platform) { currentPlatform = ParsePlatform(p.String()) }
-
 // DetectPlatform tenta descobrir a plataforma pela raiz da instalação. Os
 // marcadores reais (filelists/white bins com segmento de plataforma) valem
 // mais que o nome da pasta; o default histórico é win32.

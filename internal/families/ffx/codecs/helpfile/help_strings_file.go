@@ -64,12 +64,14 @@ func (o *LocalizedHelpStringObject) String() string {
 // estrutural (header, sub-header, bloco de páginas, footer) e os segmentos
 // daquela localização.
 type HelpKeyedStringFile struct {
+	Env   *common.Env
 	Name  string
 	Files map[string]*HelpBinaryFile
 }
 
-func NewHelpKeyedStringFile(name string) *HelpKeyedStringFile {
+func NewHelpKeyedStringFile(env *common.Env, name string) *HelpKeyedStringFile {
 	return &HelpKeyedStringFile{
+		Env:   env,
 		Name:  name,
 		Files: make(map[string]*HelpBinaryFile),
 	}
@@ -189,12 +191,14 @@ func sortedSupportedLocalizations() []string {
 // carrega todos os painéis (FFX-only — as árvores ffx2/lastmiss não têm a
 // pasta help/) e salva de volta os que têm segmentos alterados.
 type HelpStringsBinaryFile struct {
+	Env     *common.Env
 	Version common.GameVersion
 	Objects components.IList[datastore.IGlobalLocalizedTextObject]
 }
 
-func NewHelpStringsBinaryFile(version common.GameVersion) *HelpStringsBinaryFile {
+func NewHelpStringsBinaryFile(env *common.Env, version common.GameVersion) *HelpStringsBinaryFile {
 	return &HelpStringsBinaryFile{
+		Env:     env,
 		Version: version,
 		Objects: components.NewEmptyList[datastore.IGlobalLocalizedTextObject](),
 	}
@@ -213,7 +217,7 @@ func (b *HelpStringsBinaryFile) LoadFromBinary() error {
 
 	for _, loc := range sortedSupportedLocalizations() {
 		for _, entry := range HelpEntries {
-			f, err := ReadHelpFile(b.Version, loc, entry.Name)
+			f, err := ReadHelpFile(b.Env, b.Version, loc, entry.Name)
 			if err != nil {
 				// Arquivo ausente é esperado (ex.: ffx2); demais falhas logam.
 				common.LogVerbose("helpfile: %s/%s indisponível: %v", loc, entry.Name, err)
@@ -221,7 +225,7 @@ func (b *HelpStringsBinaryFile) LoadFromBinary() error {
 			}
 			obj, ok := loaded[entry.Name]
 			if !ok {
-				obj = NewHelpKeyedStringFile(entry.Name)
+				obj = NewHelpKeyedStringFile(b.Env, entry.Name)
 				loaded[entry.Name] = obj
 			}
 			obj.Files[loc] = f
@@ -273,79 +277,86 @@ func (b *HelpStringsBinaryFile) GetObjects() components.IList[datastore.IGlobalL
 	return b.Objects
 }
 
-// ---- store (padrão event.SetEvent) ------------------------------------------
+// ---- store por Env -----------------------------------------------------------
 
-var (
-	helpStoreMu sync.Mutex
-	helpStore   = map[common.GameVersion]map[string]*HelpKeyedStringFile{}
-)
+type helpStoreState struct {
+	mu    sync.Mutex
+	byVer map[common.GameVersion]map[string]*HelpKeyedStringFile
+}
 
-// GetHelp devolve o painel carregado para a versão (nil se ausente).
-func GetHelp(version common.GameVersion, name string) *HelpKeyedStringFile {
-	helpStoreMu.Lock()
-	defer helpStoreMu.Unlock()
-	if byName, ok := helpStore[version]; ok {
+func helpStateFor(env *common.Env) *helpStoreState {
+	return common.StoreFor(env, "ffx.helpfile.store", func() *helpStoreState {
+		return &helpStoreState{byVer: map[common.GameVersion]map[string]*HelpKeyedStringFile{}}
+	})
+}
+
+// GetHelp devolve o painel carregado no contexto para a versão (nil se ausente).
+func GetHelp(env *common.Env, version common.GameVersion, name string) *HelpKeyedStringFile {
+	st := helpStateFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if byName, ok := st.byVer[version]; ok {
 		return byName[name]
 	}
 	return nil
 }
 
-// SetHelp registra o painel no store da versão.
-func SetHelp(version common.GameVersion, file *HelpKeyedStringFile) {
+// SetHelp registra o painel no store da versão do contexto.
+func SetHelp(env *common.Env, version common.GameVersion, file *HelpKeyedStringFile) {
 	if file == nil {
 		return
 	}
-	helpStoreMu.Lock()
-	defer helpStoreMu.Unlock()
-	byName, ok := helpStore[version]
+	st := helpStateFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	byName, ok := st.byVer[version]
 	if !ok {
 		byName = make(map[string]*HelpKeyedStringFile)
-		helpStore[version] = byName
+		st.byVer[version] = byName
 	}
 	byName[file.Name] = file
 }
 
-// HasHelp informa se a versão tem painéis carregados.
-func HasHelp(version common.GameVersion) bool {
-	helpStoreMu.Lock()
-	defer helpStoreMu.Unlock()
-	return len(helpStore[version]) > 0
+// HasHelp informa se a versão tem painéis carregados no contexto.
+func HasHelp(env *common.Env, version common.GameVersion) bool {
+	st := helpStateFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return len(st.byVer[version]) > 0
 }
 
-// ClearHelp limpa o store da versão (higiene de testes).
-func ClearHelp(version common.GameVersion) {
-	helpStoreMu.Lock()
-	defer helpStoreMu.Unlock()
-	delete(helpStore, version)
+// ClearHelp limpa o store da versão no contexto.
+func ClearHelp(env *common.Env, version common.GameVersion) {
+	st := helpStateFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	delete(st.byVer, version)
 }
 
-// ClearAllHelp limpa o store de todas as versões (troca de GameFilesLocation:
-// os painéis carregados pertencem à árvore anterior).
-func ClearAllHelp() {
-	helpStoreMu.Lock()
-	defer helpStoreMu.Unlock()
-	helpStore = map[common.GameVersion]map[string]*HelpKeyedStringFile{}
+// ClearAllHelp limpa o store de todas as versões no contexto.
+func ClearAllHelp(env *common.Env) {
+	st := helpStateFor(env)
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	st.byVer = map[common.GameVersion]map[string]*HelpKeyedStringFile{}
 }
 
 // EnsureHelpLoaded garante o store da versão (carga única, lazily).
-func EnsureHelpLoaded(version common.GameVersion) error {
-	if HasHelp(version) {
+func EnsureHelpLoaded(env *common.Env, version common.GameVersion) error {
+	if HasHelp(env, version) {
 		return nil
 	}
-	binFile := NewHelpStringsBinaryFile(version)
+	binFile := NewHelpStringsBinaryFile(env, version)
 	if err := binFile.LoadFromBinary(); err != nil {
 		return fmt.Errorf("helpfile: falha ao carregar painéis de %s: %w", version, err)
 	}
 	names := make([]string, 0, binFile.GetObjects().Len())
 	for i := 0; i < binFile.GetObjects().Len(); i++ {
 		if obj, ok := binFile.GetObjects().Get(i).(*HelpKeyedStringFile); ok {
-			SetHelp(version, obj)
+			SetHelp(env, version, obj)
 			names = append(names, obj.Name)
 		}
 	}
-	// Vigia de frescura: carimbo físico de cada painel — binário modificado
-	// no disco (tradução copiada em mods/) recarrega na próxima leitura
-	// (EnsureHelpFresh).
-	StampAllPanels(version, names)
+	StampAllPanels(env, version, names)
 	return nil
 }

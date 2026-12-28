@@ -23,14 +23,6 @@ const TextSearchMinQueryRunes = 2
 // nova tentativa em vez de loopar.
 const textSearchAttempts = 2
 
-// TextSearchFreshCheckInterval limita a REVALIDAÇÃO do índice por versão
-// entre consultas: o isFresh dá stat em todos os arquivos indexados, então
-// consulta repetida reaproveita o último veredito. Escritas do app chamam
-// clearTextSearchCache direto, então o intervalo só atrasa mudanças
-// EXTERNAS (alguém mexeu nos gamefiles com o app aberto). Testes podem
-// zerar para forçar a revalidação imediata.
-var TextSearchFreshCheckInterval = 2 * time.Second
-
 type indexedSourceStamps struct {
 	data    common.FileStamp
 	hasData bool
@@ -52,26 +44,23 @@ type textSearchIndexSlot struct {
 }
 
 // indexFresh aplica o throttle sobre o isFresh (stat de cada arquivo).
-func (slot *textSearchIndexSlot) indexFresh() bool {
+func (slot *textSearchIndexSlot) indexFresh(env *common.Env, interval time.Duration) bool {
 	slot.freshMu.Lock()
 	defer slot.freshMu.Unlock()
-	if time.Since(slot.freshCheckedAt) < TextSearchFreshCheckInterval {
+	if time.Since(slot.freshCheckedAt) < interval {
 		return slot.fresh
 	}
-	slot.fresh = slot.index.isFresh()
+	slot.fresh = slot.index.isFresh(env)
 	slot.freshCheckedAt = time.Now()
 	return slot.fresh
 }
-
-var textSearchCache = struct {
-	sync.Mutex
-	byVersion map[common.GameVersion]*textSearchIndexSlot
-}{byVersion: make(map[common.GameVersion]*textSearchIndexSlot)}
 
 // SearchText procura em data/ (Original) e mods/ (Traduzido), somente no
 // idioma us. O índice de cada versão é criado na primeira consulta e mantido
 // até que seus arquivos mudem ou os caches da árvore sejam invalidados.
 func (s *MetadataService) SearchText(version common.GameVersion, query string) (response TextSearchResponse, retErr error) {
+	env := s.env()
+	s = s.forEnv(env)
 	op := logging.StartLongOperation("text.search", textOperationFields(version, "text", "search", nil))
 	defer func() {
 		op.Finish(retErr, logging.Counts{Total: response.TotalRows, Processed: response.TotalRows})
@@ -81,17 +70,17 @@ func (s *MetadataService) SearchText(version common.GameVersion, query string) (
 	}
 
 	for range textSearchAttempts {
-		slot, err := s.textSearchSlot(version)
+		slot, err := s.textSearchSlot(env, version)
 		if err != nil {
 			return TextSearchResponse{}, err
 		}
-		if !textSearchSlotIsCurrent(version, slot) {
+		if !textSearchSlotIsCurrent(env, version, slot) {
 			continue
 		}
-		if slot.indexFresh() {
-			return slot.index.search(query), nil
+		if slot.indexFresh(env, s.freshCheckInterval) {
+			return slot.index.search(query, s.maxSearchFiles), nil
 		}
-		textSearchDropSlot(version, slot)
+		textSearchDropSlot(env, version, slot)
 	}
 	return TextSearchResponse{}, fmt.Errorf("gamefiles mudaram durante a indexação da busca; tente novamente")
 }
@@ -99,57 +88,62 @@ func (s *MetadataService) SearchText(version common.GameVersion, query string) (
 // WarmTextSearch pré-constrói o índice da versão sem consulta (o slot é o
 // mesmo do SearchText): a primeira busca da aba não paga a construção.
 func (s *MetadataService) WarmTextSearch(version common.GameVersion) {
-	_, _ = s.textSearchSlot(version)
+	env := s.env()
+	_, _ = s.forEnv(env).textSearchSlot(env, version)
 }
 
 // textSearchSlot devolve o slot da versão com o índice pronto. Um build que
 // FALHOU não fica em cache para sempre: o slot é removido para a próxima
 // consulta tentar de novo (a chamada atual ainda recebe o erro).
-func (s *MetadataService) textSearchSlot(version common.GameVersion) (*textSearchIndexSlot, error) {
-	slot := textSearchSlotFor(version)
+func (s *MetadataService) textSearchSlot(env *common.Env, version common.GameVersion) (*textSearchIndexSlot, error) {
+	slot := textSearchSlotFor(env, version)
 	var buildErr error
 	slot.once.Do(func() {
-		slot.index, buildErr = s.buildTextSearchIndex(version)
+		slot.index, buildErr = s.buildTextSearchIndex(env, version)
 		slot.err = buildErr
 	})
 	if slot.err != nil {
-		textSearchDropSlot(version, slot)
+		textSearchDropSlot(env, version, slot)
 		return nil, slot.err
 	}
 	return slot, nil
 }
 
-func textSearchSlotFor(version common.GameVersion) *textSearchIndexSlot {
-	textSearchCache.Lock()
-	defer textSearchCache.Unlock()
-	slot := textSearchCache.byVersion[version]
+func textSearchSlotFor(env *common.Env, version common.GameVersion) *textSearchIndexSlot {
+	st := stateFor(env)
+	st.textSearchMu.Lock()
+	defer st.textSearchMu.Unlock()
+	slot := st.textSearchByVersion[version]
 	if slot == nil {
 		slot = &textSearchIndexSlot{}
-		textSearchCache.byVersion[version] = slot
+		st.textSearchByVersion[version] = slot
 	}
 	return slot
 }
 
-func textSearchSlotIsCurrent(version common.GameVersion, slot *textSearchIndexSlot) bool {
-	textSearchCache.Lock()
-	defer textSearchCache.Unlock()
-	return textSearchCache.byVersion[version] == slot
+func textSearchSlotIsCurrent(env *common.Env, version common.GameVersion, slot *textSearchIndexSlot) bool {
+	st := stateFor(env)
+	st.textSearchMu.Lock()
+	defer st.textSearchMu.Unlock()
+	return st.textSearchByVersion[version] == slot
 }
 
 // textSearchDropSlot remove o slot SÓ se ainda for o corrente — descarte
 // idempotente para o retry de build/consulta falhada.
-func textSearchDropSlot(version common.GameVersion, slot *textSearchIndexSlot) {
-	textSearchCache.Lock()
-	if textSearchCache.byVersion[version] == slot {
-		delete(textSearchCache.byVersion, version)
+func textSearchDropSlot(env *common.Env, version common.GameVersion, slot *textSearchIndexSlot) {
+	st := stateFor(env)
+	st.textSearchMu.Lock()
+	if st.textSearchByVersion[version] == slot {
+		delete(st.textSearchByVersion, version)
 	}
-	textSearchCache.Unlock()
+	st.textSearchMu.Unlock()
 }
 
-func clearTextSearchCache() {
-	textSearchCache.Lock()
-	textSearchCache.byVersion = make(map[common.GameVersion]*textSearchIndexSlot)
-	textSearchCache.Unlock()
+func clearTextSearchCache(env *common.Env) {
+	st := stateFor(env)
+	st.textSearchMu.Lock()
+	st.textSearchByVersion = make(map[common.GameVersion]*textSearchIndexSlot)
+	st.textSearchMu.Unlock()
 }
 
 func searchKindsFor(version common.GameVersion) []string {
@@ -167,11 +161,11 @@ func searchKindsFor(version common.GameVersion) []string {
 	}
 }
 
-func (s *MetadataService) buildTextSearchIndex(version common.GameVersion) (textSearchIndex, error) {
+func (s *MetadataService) buildTextSearchIndex(env *common.Env, version common.GameVersion) (textSearchIndex, error) {
 	index := textSearchIndex{stamps: make(map[string]indexedSourceStamps)}
 	for _, kind := range searchKindsFor(version) {
 		if kind == KindMacro {
-			s.indexMacroSearch(version, &index)
+			s.indexMacroSearch(env, version, &index)
 			continue
 		}
 
@@ -183,7 +177,7 @@ func (s *MetadataService) buildTextSearchIndex(version common.GameVersion) (text
 		for _, summary := range entries {
 			var dataEntry, modsEntry *dto.FileEntry
 			for _, source := range []common.FileSource{common.SourceData, common.SourceMods} {
-				entry, exists, loadErr := s.loadOriginalFrom(kind, summary.ID, version, source)
+				entry, exists, loadErr := s.loadOriginalFrom(env, kind, summary.ID, version, source)
 				if loadErr != nil || !exists {
 					continue
 				}
@@ -194,19 +188,19 @@ func (s *MetadataService) buildTextSearchIndex(version common.GameVersion) (text
 					modsEntry = &copy
 				}
 			}
-			index.addFile(version, kind, summary.ID, summary.Key, dataEntry, modsEntry)
+			index.addFile(env, version, kind, summary.ID, summary.Key, dataEntry, modsEntry)
 		}
 	}
 	return index, nil
 }
 
-func (s *MetadataService) indexMacroSearch(version common.GameVersion, index *textSearchIndex) {
-	data, err := builders.BuildMacroDTOFromSource(version, common.SourceData, nil)
+func (s *MetadataService) indexMacroSearch(env *common.Env, version common.GameVersion, index *textSearchIndex) {
+	data, err := builders.BuildMacroDTOFromSource(env, version, common.SourceData, nil)
 	if err != nil {
 		common.LogVerbose("busca de texto: sem índice de macro/%s em data/: %v", version, err)
 		return
 	}
-	mods, _ := builders.BuildMacroDTOFromSource(version, common.SourceMods, nil)
+	mods, _ := builders.BuildMacroDTOFromSource(env, version, common.SourceMods, nil)
 	for _, id := range data.SortedKeys() {
 		dataEntry := data[id]
 		if !macroChunkHasText(dataEntry) {
@@ -218,11 +212,12 @@ func (s *MetadataService) indexMacroSearch(version common.GameVersion, index *te
 			modsEntry = &copy
 		}
 		copy := dataEntry
-		index.addFile(version, KindMacro, id, dataEntry.Metadata.Key, &copy, modsEntry)
+		index.addFile(env, version, KindMacro, id, dataEntry.Metadata.Key, &copy, modsEntry)
 	}
 }
 
 func (index *textSearchIndex) addFile(
+	env *common.Env,
 	version common.GameVersion,
 	kind, id, key string,
 	data, mods *dto.FileEntry,
@@ -232,8 +227,8 @@ func (index *textSearchIndex) addFile(
 	if rel == "" {
 		return
 	}
-	dataStamp, hasData := common.StampFileFrom(rel, common.SourceData)
-	modsStamp, hasMods := common.StampFileFrom(rel, common.SourceMods)
+	dataStamp, hasData := env.StampFileFrom(rel, common.SourceData)
+	modsStamp, hasMods := env.StampFileFrom(rel, common.SourceMods)
 	index.stamps[rel] = indexedSourceStamps{
 		data: dataStamp, hasData: hasData,
 		mods: modsStamp, hasMods: hasMods,
@@ -251,10 +246,10 @@ func textSearchPathForKey(version common.GameVersion, key string) string {
 	)
 }
 
-func (index textSearchIndex) isFresh() bool {
+func (index textSearchIndex) isFresh(env *common.Env) bool {
 	for rel, stored := range index.stamps {
-		data, hasData := common.StampFileFrom(rel, common.SourceData)
-		mods, hasMods := common.StampFileFrom(rel, common.SourceMods)
+		data, hasData := env.StampFileFrom(rel, common.SourceData)
+		mods, hasMods := env.StampFileFrom(rel, common.SourceMods)
 		if stored.hasData != hasData || (hasData && stored.data != data) ||
 			stored.hasMods != hasMods || (hasMods && stored.mods != mods) {
 			return false

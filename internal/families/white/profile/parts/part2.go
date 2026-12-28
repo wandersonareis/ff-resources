@@ -59,7 +59,7 @@ func (part2) TextKind(rel string) string { return textKindByPath(rel) }
 // LanguageOf: no part2 o idioma do indice vem do sufixo do nome ("u" = ingles,
 // "c" = japones). No Xbox 360 o sufixo e "e"/"j" e o script PS3 vem em
 // .sdat ("white_scru.ps3.sdat"): a chave do par resolve os dois casos.
-func (part2) LanguageOf(fileName string) string {
+func (part2) LanguageOf(fileName string, platform common.Platform) string {
 	if l := common.LanguageOf(fileName); l != "" {
 		return l
 	}
@@ -73,11 +73,11 @@ func (part2) LanguageOf(fileName string) string {
 	case 'c':
 		return common.LangC
 	case 'e':
-		if common.CurrentPlatform() != common.PlatformWin32 {
+		if platform != common.PlatformWin32 {
 			return common.LangU
 		}
 	case 'j':
-		if common.CurrentPlatform() != common.PlatformWin32 {
+		if platform != common.PlatformWin32 {
 			return common.LangC
 		}
 	}

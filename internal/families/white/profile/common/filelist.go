@@ -252,8 +252,8 @@ func DataDirName(part string) string {
 // usuário identificar a origem do arquivo — e o caminho real depende da
 // plataforma e do disco. Quem precisa do caminho em disco usa
 // config.PartRoot, que resolve os dois.
-func AppDataDir(part string) string {
-	sub := DataSubdir(CurrentPlatform())
+func AppDataDir(platform Platform, part string) string {
+	sub := DataSubdir(platform)
 	switch strings.ToLower(strings.TrimSpace(part)) {
 	case "part2":
 		return "data/" + sub + "/part2"
@@ -265,7 +265,7 @@ func AppDataDir(part string) string {
 }
 
 // AppModsDir é o mesmo rótulo do lado das traduções: "mods/<plataforma>/partN".
-func AppModsDir(part string) string {
-	return "mods/" + DataSubdir(CurrentPlatform()) + "/" +
+func AppModsDir(platform Platform, part string) string {
+	return "mods/" + DataSubdir(platform) + "/" +
 		strings.ToLower(strings.TrimSpace(part))
 }

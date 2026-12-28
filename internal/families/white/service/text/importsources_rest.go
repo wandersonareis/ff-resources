@@ -2,21 +2,20 @@ package text
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
+	"ffresources/internal/families/white/service/images"
+	formatters "ffresources/internal/shared/artifact"
 	"os"
 	"sort"
 	"strings"
-
-	"ffresources/internal/families/white/profile/config"
-	"ffresources/internal/families/white/profile/parts"
-	"ffresources/internal/families/white/service/images"
-	formatters "ffresources/internal/shared/artifact"
 )
 
 // ListImportSources devolve as fontes realmente detectadas no modo/formato.
 // É read-only: não cria diretórios.
 func (s *TextService) ListImportSources(part, mode, format string, includeExports bool) ([]common.ImportSource, error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	p := parts.Get(part)
 	mode = normalizeBulkMode(mode)
 	format = normalizeBulkTextFormat(format)
@@ -32,7 +31,7 @@ func (s *TextService) ListImportSources(part, mode, format string, includeExport
 				Variant: variant,
 				Root:    root,
 				Count:   0,
-				Targets: core.TargetVariantsForSource(part, variant),
+				Targets: core.TargetVariantsForSource(env, part, variant),
 				Legacy:  variant == core.SourceNeutral,
 			}
 			by[variant] = src
@@ -43,8 +42,8 @@ func (s *TextService) ListImportSources(part, mode, format string, includeExport
 	}
 
 	if mode != BulkModeBinary {
-		for _, variant := range append([]string{core.SourceNeutral}, p.Siglas()...) {
-			root := core.TranslatedTextRootVariant(part, variant)
+		for _, variant := range append([]string{core.SourceNeutral}, p.Siglas(env.Platform())...) {
+			root := core.TranslatedTextRootVariant(env, part, variant)
 			if root == "" {
 				continue
 			}
@@ -55,12 +54,12 @@ func (s *TextService) ListImportSources(part, mode, format string, includeExport
 			add(variant, root, files, formats, 0)
 		}
 		if includeExports {
-			for _, root := range exportScanRoots() {
+			for _, root := range exportScanRoots(env) {
 				files, formats, err := textSourceFiles(root, format)
 				if err != nil {
 					return nil, err
 				}
-				add(core.SourceNeutral, core.TranslatedTextRootVariant(part, core.SourceNeutral), files, formats, 0)
+				add(core.SourceNeutral, core.TranslatedTextRootVariant(env, part, core.SourceNeutral), files, formats, 0)
 			}
 		}
 
@@ -68,16 +67,16 @@ func (s *TextService) ListImportSources(part, mode, format string, includeExport
 		// IncludeExports, também exports/images (e a legada edits/images).
 		// Uma fonte só de imagens precisa aparecer para o lote poder
 		// selecioná-la.
-		for _, variant := range append([]string{core.SourceNeutral}, p.Siglas()...) {
-			root := core.TranslatedImagesRootVariant(part, variant)
+		for _, variant := range append([]string{core.SourceNeutral}, p.Siglas(env.Platform())...) {
+			root := core.TranslatedImagesRootVariant(env, part, variant)
 			imageCount := 0
 			if rels, ierr := images.WalkTranslatedDDS(root); ierr == nil {
 				imageCount += len(rels)
 			}
 			if includeExports {
 				for _, imgRoot := range []func() (string, error){
-					func() (string, error) { return core.ImageExportRootVariant(part, variant) },
-					func() (string, error) { return core.LegacyImageExportRootVariant(part, variant) },
+					func() (string, error) { return core.ImageExportRootVariant(env, part, variant) },
+					func() (string, error) { return core.LegacyImageExportRootVariant(env, part, variant) },
 				} {
 					if exports, eerr := imgRoot(); eerr == nil {
 						if rels, ierr := images.WalkTranslatedDDS(exports); ierr == nil {
@@ -91,12 +90,12 @@ func (s *TextService) ListImportSources(part, mode, format string, includeExport
 	}
 
 	if mode == BulkModeBinary || mode == BulkModeDefault {
-		for _, variant := range append([]string{core.SourceNeutral}, p.Siglas()...) {
-			root, err := core.PartRootVariantPath("mods", part, variant)
+		for _, variant := range append([]string{core.SourceNeutral}, p.Siglas(env.Platform())...) {
+			root, err := core.PartRootVariantPath(env, "mods", part, variant)
 			if err != nil {
 				return nil, err
 			}
-			binaries, err := scanBulkBinariesVariant(part, variant)
+			binaries, err := scanBulkBinariesVariant(env, part, variant)
 			if err != nil {
 				return nil, err
 			}
@@ -108,7 +107,7 @@ func (s *TextService) ListImportSources(part, mode, format string, includeExport
 
 	out := make([]common.ImportSource, 0, len(by))
 	order := map[string]int{core.SourceNeutral: 0}
-	for i, sigla := range p.Siglas() {
+	for i, sigla := range p.Siglas(env.Platform()) {
 		order[sigla] = i + 1
 	}
 	for _, src := range by {

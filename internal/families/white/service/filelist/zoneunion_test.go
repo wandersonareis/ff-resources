@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/servicetest"
 )
@@ -17,14 +18,15 @@ import (
 func TestZoneUnion(t *testing.T) {
 	servicetest.TestGameRoot(t, "part1")
 
+	env := config.LoadEnv()
 	p := parts.Get("part1")
 	var svc FilelistService
 	roots, err := svc.ListFilelistRoots("part1")
 	if err != nil {
 		t.Fatalf("ListFilelistRoots: %v", err)
 	}
-	_, bins := ScanPartFiles(p)
-	indexes := DiscoverFilelists(p, roots, bins)
+	_, bins := ScanPartFiles(env, p)
+	indexes := DiscoverFilelists(env, p, roots, bins)
 
 	owner := map[string][]string{} // caminho -> zonas que o declaram
 	perZone := map[string]int{}

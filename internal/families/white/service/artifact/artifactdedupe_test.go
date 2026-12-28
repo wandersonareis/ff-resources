@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/appconfig"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 	"ffresources/internal/families/white/service/text"
 	formatters "ffresources/internal/shared/artifact"
@@ -25,7 +26,7 @@ func writeDedupeArtifact(t *testing.T, path, ext string, c dto.Collection) {
 	if !ok {
 		t.Fatalf("formatter %s não registrado", ext)
 	}
-	opts := text.TextArtifactOptions()
+	opts := text.TextArtifactOptions(config.LoadEnv())
 	opts.DisableDedup = true
 	if _, err := formatters.NewWriter(f, c, path, opts).Write(); err != nil {
 		t.Fatalf("gravando %s: %v", ext, err)
@@ -91,7 +92,7 @@ func TestArtifactDedupeDupeFormats(t *testing.T) {
 			if !ok {
 				t.Fatalf("formatter %s", ext)
 			}
-			opts := text.TextArtifactOptions()
+			opts := text.TextArtifactOptions(config.LoadEnv())
 			opts.StrictSource = false
 			for _, out := range []string{deduped.Output, expanded.Output} {
 				got, _, err := formatters.ReadInfo(f, out, opts)
@@ -152,7 +153,7 @@ func TestArtifactPrefixedPath(t *testing.T) {
 func detectedJSONVersion(t *testing.T, path string) int {
 	t.Helper()
 	f, _ := formatters.Get("json")
-	_, info, err := formatters.ReadInfo(f, path, text.TextArtifactOptions())
+	_, info, err := formatters.ReadInfo(f, path, text.TextArtifactOptions(config.LoadEnv()))
 	if err != nil {
 		t.Fatalf("ReadInfo %s: %v", path, err)
 	}
@@ -169,7 +170,7 @@ func TestArtifactDedupeVersionPolicy(t *testing.T) {
 	c, _ := dedupeCollection()
 
 	// Entrada v2 gravada de propósito.
-	v2opts := text.TextArtifactOptions()
+	v2opts := text.TextArtifactOptions(config.LoadEnv())
 	v2opts.WriteVersion = 2
 	path := filepath.Join(dir, "events.json")
 	jf, _ := formatters.Get("json")
@@ -293,7 +294,7 @@ func TestArtifactDedupeVariantStampAndProbe(t *testing.T) {
 		t.Fatalf("variante da saída = %q, want c", out.Variant)
 	}
 	jf, _ := formatters.Get("json")
-	got, _, err := formatters.ReadInfo(jf, out.Output, text.TextArtifactOptions())
+	got, _, err := formatters.ReadInfo(jf, out.Output, text.TextArtifactOptions(config.LoadEnv()))
 	if err != nil {
 		t.Fatalf("relendo saída: %v", err)
 	}

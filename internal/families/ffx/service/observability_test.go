@@ -14,6 +14,7 @@ import (
 )
 
 func TestImageAndVbfOperationsEmitSafeUsageEvents(t *testing.T) {
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, common.GameVersionFFX, true)
 	logging.ResetForTest(tempdir.TempDir(t))
 	t.Cleanup(func() { logging.ResetForTest(tempdir.TempDir(t)) })
 	var operations []string
@@ -23,7 +24,7 @@ func TestImageAndVbfOperationsEmitSafeUsageEvents(t *testing.T) {
 		}
 	})
 	defer remove()
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	version := common.GameVersionFFX
 
 	_, _ = svc.ExtractImage("unknown", "", version)
@@ -70,6 +71,7 @@ func TestSensitiveLintDetailsDoNotReachPersistedLog(t *testing.T) {
 }
 
 func TestTextOperationsEmitSafeUsageEvents(t *testing.T) {
+	env := newSvcTestEnv(tempdir.TempDir(t), common.PlatformSteam, common.GameVersionFFX, true)
 	logging.ResetForTest(tempdir.TempDir(t))
 	t.Cleanup(func() { logging.ResetForTest(tempdir.TempDir(t)) })
 	var events []map[string]any
@@ -84,7 +86,7 @@ func TestTextOperationsEmitSafeUsageEvents(t *testing.T) {
 		})
 	})
 	defer remove()
-	svc := NewMetadataService(nil)
+	svc := NewMetadataServiceForEnv(env, nil)
 	missing := filepath.Join(t.TempDir(), "nao-existe.json")
 
 	_, _ = svc.PreviewImport(missing, common.GameVersionFFX)

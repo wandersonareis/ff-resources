@@ -20,7 +20,6 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"sync"
 
 	"ffresources/internal/families/ffx/builders"
 	"ffresources/internal/families/ffx/codecs/event"
@@ -29,12 +28,6 @@ import (
 	"ffresources/internal/families/ffx/codecs/lockit"
 	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/shared/dto"
-)
-
-var (
-	vbfSessionMu sync.Mutex
-	// vbfSessions: lower(abs caminho do container) → sessão daquele .vbf.
-	vbfSessions = map[string]*vbfSession{}
 )
 
 // vbfSession é o estado acumulado de UM container na sessão: um estado por
@@ -83,7 +76,7 @@ type vbfEstado struct {
 // eventtable e help). Lockit e objects salvam dentro do próprio applier
 // (o arquivo carregado é o da sessão) e macro salva pelo rebuild do
 // dicionário inteiro — nenhum dos três passa por aqui.
-func (k *vbfSessionKind) save(id string) error {
+func (k *vbfSessionKind) save(env *common.Env, id string) error {
 	e := k.estado[id]
 	if e == nil {
 		return fmt.Errorf("%s %s: sem estado na sessão", k.kind, id)
@@ -93,7 +86,7 @@ func (k *vbfSessionKind) save(id string) error {
 		if len(e.strings) == 0 {
 			return fmt.Errorf("%s %s: sem strings na sessão", k.kind, id)
 		}
-		return event.ExportLocalizedStringsToLocalizations(k.version, id, e.strings)
+		return event.ExportLocalizedStringsToLocalizations(env, k.version, id, e.strings)
 	case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
 		if len(e.strings) == 0 {
 			return fmt.Errorf("%s %s: sem strings na sessão", k.kind, id)
@@ -103,6 +96,7 @@ func (k *vbfSessionKind) save(id string) error {
 			bins = append(bins, eventtable.BinSpec{Name: id, Rel: rel, Start: 0, Len: len(e.strings)})
 		}
 		f := &eventtable.File{
+			Env:     env,
 			Kind:    k.kind,
 			ID:      id,
 			Version: k.version,
@@ -119,12 +113,12 @@ func (k *vbfSessionKind) save(id string) error {
 	return fmt.Errorf("%s: kind sem fluxo de save na sessão", k.kind)
 }
 
-func vbfSessionFor(vbfPath string) *vbfSession {
+func vbfSessionFor(st *serviceState, vbfPath string) *vbfSession {
 	key := strings.ToLower(strings.TrimSpace(vbfPath))
-	sess := vbfSessions[key]
+	sess := st.vbfSessions[key]
 	if sess == nil {
 		sess = &vbfSession{kinds: map[string]*vbfSessionKind{}}
-		vbfSessions[key] = sess
+		st.vbfSessions[key] = sess
 	}
 	return sess
 }
@@ -150,22 +144,23 @@ func (s *vbfSession) kind(kind string, version common.GameVersion) *vbfSessionKi
 // (apply/import invalidam clearDedupViewCache) e fechamento dos containers.
 // O custo é re-decodificar na próxima carga — o comportamento original do
 // fluxo por clique.
-func vbfSessionResetAll() {
-	clearVbfImageDedup()
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	vbfSessions = map[string]*vbfSession{}
+func vbfSessionResetAll(env *common.Env) {
+	clearVbfImageDedup(env)
+	st := stateFor(env)
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	st.vbfSessions = map[string]*vbfSession{}
 }
 
 // vbfModsStamp mede o arquivo de mods da entrada (localização padrão): é o
 // gatilho de frescura por arquivo. Vazio = sem arquivo em mods (estado puro
 // do container).
-func vbfModsStamp(t vbfTarget) string {
+func vbfModsStamp(env *common.Env, t vbfTarget) string {
 	rel, ok := originalRelPath(t.Kind, t.ID, t.Version)
 	if !ok {
 		return "none"
 	}
-	if st, ok := common.StampFileFrom(rel, common.SourceMods); ok {
+	if st, ok := env.StampFileFrom(rel, common.SourceMods); ok {
 		return fmt.Sprintf("%d:%d", st.ModTime.UnixNano(), st.Size)
 	}
 	return ""
@@ -174,10 +169,11 @@ func vbfModsStamp(t vbfTarget) string {
 // vbfSessionCached devolve a view atual da entrada se ela JÁ está na
 // sessão e o arquivo de mods não mudou desde a carga — sem decodificar o
 // container de novo. ok=false → o chamador decodifica (fluxo normal).
-func vbfSessionCached(vbfPath string, t vbfTarget) (dto.FileEntry, bool) {
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	sess := vbfSessions[strings.ToLower(strings.TrimSpace(vbfPath))]
+func vbfSessionCached(env *common.Env, vbfPath string, t vbfTarget) (dto.FileEntry, bool) {
+	st := stateFor(env)
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	sess := st.vbfSessions[strings.ToLower(strings.TrimSpace(vbfPath))]
 	if sess == nil {
 		return dto.FileEntry{}, false
 	}
@@ -189,7 +185,7 @@ func vbfSessionCached(vbfPath string, t vbfTarget) (dto.FileEntry, bool) {
 	if !ok {
 		return dto.FileEntry{}, false
 	}
-	if k.stamp[t.ID] != vbfModsStamp(t) {
+	if k.stamp[t.ID] != vbfModsStamp(env, t) {
 		return dto.FileEntry{}, false
 	}
 	base, _ := k.order.Offset(t.ID)
@@ -202,12 +198,12 @@ func vbfSessionCached(vbfPath string, t vbfTarget) (dto.FileEntry, bool) {
 // devolve a view dedupada com a régua do clique. strings é o estado
 // decodificado do arquivo no motor de events/eventtable; nil = kind sem
 // fluxo de save (mantém o contrato antigo dos testes).
-func vbfSessionUpsert(vbfPath string, t vbfTarget, merged dto.FileEntry, strings []*event.LocalizedFieldStringObject) dto.FileEntry {
+func vbfSessionUpsert(env *common.Env, vbfPath string, t vbfTarget, merged dto.FileEntry, strings []*event.LocalizedFieldStringObject) dto.FileEntry {
 	var estado *vbfEstado
 	if strings != nil {
 		estado = &vbfEstado{strings: strings}
 	}
-	return vbfSessionUpsertEstado(vbfPath, t, merged, estado)
+	return vbfSessionUpsertEstado(env, vbfPath, t, merged, estado)
 }
 
 // vbfSessionUpsertEstado registra a entrada com o ESTADO completo do kind:
@@ -216,17 +212,18 @@ func vbfSessionUpsert(vbfPath string, t vbfTarget, merged dto.FileEntry, strings
 // (carimbo mudou) é substituída no lugar (Replace) — o que re-registra as
 // defs dela e refresca o texto dos links que apontam para cá. estado nil =
 // só DTO (cache/visualização), sem fluxo de edição.
-func vbfSessionUpsertEstado(vbfPath string, t vbfTarget, merged dto.FileEntry, estado *vbfEstado) dto.FileEntry {
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	k := vbfSessionFor(vbfPath).kind(t.Kind, t.Version)
+func vbfSessionUpsertEstado(env *common.Env, vbfPath string, t vbfTarget, merged dto.FileEntry, estado *vbfEstado) dto.FileEntry {
+	st := stateFor(env)
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	k := vbfSessionFor(st, vbfPath).kind(t.Kind, t.Version)
 	if _, had := k.stored[t.ID]; had {
 		k.order.Replace(t.ID, merged.Rows)
 	} else {
 		k.order.Extend(t.ID, merged.Rows)
 	}
 	k.stored[t.ID] = merged
-	k.stamp[t.ID] = vbfModsStamp(t)
+	k.stamp[t.ID] = vbfModsStamp(env, t)
 	if estado != nil {
 		k.estado[t.ID] = estado
 	}
@@ -239,8 +236,8 @@ func vbfSessionUpsertEstado(vbfPath string, t vbfTarget, merged dto.FileEntry, e
 }
 
 // vbfSessionForKind devolve a sessão/kind abertos no .vbf (lock segurado).
-func vbfSessionForKind(vbfPath, kind string) (*vbfSession, *vbfSessionKind, bool) {
-	sess := vbfSessions[strings.ToLower(strings.TrimSpace(vbfPath))]
+func vbfSessionForKind(st *serviceState, vbfPath, kind string) (*vbfSession, *vbfSessionKind, bool) {
+	sess := st.vbfSessions[strings.ToLower(strings.TrimSpace(vbfPath))]
 	if sess == nil {
 		return nil, nil, false
 	}
@@ -254,10 +251,11 @@ func vbfSessionForKind(vbfPath, kind string) (*vbfSession, *vbfSessionKind, bool
 // vbfSessionApplyScope monta o escopo do motor de apply com os arquivos
 // ABERTOS na sessão do container: é por essa limitação que a propagação do
 // .vbf alcança só as cópias que foram carregadas no clique.
-func vbfSessionApplyScope(vbfPath, kind string) (builders.TableApplyScope, bool) {
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	sess, k, ok := vbfSessionForKind(vbfPath, kind)
+func vbfSessionApplyScope(env *common.Env, vbfPath, kind string) (builders.TableApplyScope, bool) {
+	st := stateFor(env)
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	sess, k, ok := vbfSessionForKind(st, vbfPath, kind)
 	if !ok {
 		return builders.TableApplyScope{}, false
 	}
@@ -289,16 +287,16 @@ func vbfSessionApplyScope(vbfPath, kind string) (builders.TableApplyScope, bool)
 		AlignAfterDelete: func(id string, kept []*event.LocalizedFieldStringObject) error {
 			switch kind {
 			case KindEvents:
-				return event.AlignModsLocalizations(k.version, id, kept)
+				return event.AlignModsLocalizations(env, k.version, id, kept)
 			case KindBattleText, KindCloud, KindTutorial, KindMenuMain:
-				return eventtable.AlignModsLocalizations(kind, k.version, id, kept)
+				return eventtable.AlignModsLocalizations(env, kind, k.version, id, kept)
 			}
 			return nil
 		},
 		Save: func(id string) error {
-			vbfSessionMu.Lock()
-			defer vbfSessionMu.Unlock()
-			return sess.kinds[kind].save(id)
+			st.vbfSessionMu.Lock()
+			defer st.vbfSessionMu.Unlock()
+			return sess.kinds[kind].save(env, id)
 		},
 	}, true
 }
@@ -306,10 +304,11 @@ func vbfSessionApplyScope(vbfPath, kind string) (builders.TableApplyScope, bool)
 // vbfSessionHelpScope é o escopo de help com os PAINÉIS abertos no clique:
 // índice de propagação e save correm só sobre eles (o store de data/ não
 // participa — a fonte é o container).
-func vbfSessionHelpScope(vbfPath string) (builders.HelpApplyScope, bool) {
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	sess, k, ok := vbfSessionForKind(vbfPath, KindHelp)
+func vbfSessionHelpScope(env *common.Env, vbfPath string) (builders.HelpApplyScope, bool) {
+	st := stateFor(env)
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	sess, k, ok := vbfSessionForKind(st, vbfPath, KindHelp)
 	if !ok {
 		return builders.HelpApplyScope{}, false
 	}
@@ -334,18 +333,19 @@ func vbfSessionHelpScope(vbfPath string) (builders.HelpApplyScope, bool) {
 			return nil
 		},
 		Save: func(name string) error {
-			vbfSessionMu.Lock()
-			defer vbfSessionMu.Unlock()
-			return sess.kinds[KindHelp].save(name)
+			st.vbfSessionMu.Lock()
+			defer st.vbfSessionMu.Unlock()
+			return sess.kinds[KindHelp].save(env, name)
 		},
 	}, true
 }
 
 // vbfSessionLockitScope devolve o arquivo de lockit aberto no clique.
-func vbfSessionLockitScope(vbfPath string) (builders.LockitApplyScope, bool) {
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	_, k, ok := vbfSessionForKind(vbfPath, KindLockit)
+func vbfSessionLockitScope(env *common.Env, vbfPath string) (builders.LockitApplyScope, bool) {
+	st := stateFor(env)
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	_, k, ok := vbfSessionForKind(st, vbfPath, KindLockit)
 	if !ok {
 		return builders.LockitApplyScope{}, false
 	}
@@ -363,10 +363,11 @@ func vbfSessionLockitScope(vbfPath string) (builders.LockitApplyScope, bool) {
 // vbfSessionMacro devolve o dicionário completo guardado no clique — a base
 // do rebuild (macro não tem propagação por arquivo: o artefato é um só por
 // localização, então o escopo é o dicionário inteiro).
-func vbfSessionMacro(vbfPath string) (dto.Collection, bool) {
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	_, k, ok := vbfSessionForKind(vbfPath, KindMacro)
+func vbfSessionMacro(env *common.Env, vbfPath string) (dto.Collection, bool) {
+	st := stateFor(env)
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	_, k, ok := vbfSessionForKind(st, vbfPath, KindMacro)
 	if !ok {
 		return nil, false
 	}

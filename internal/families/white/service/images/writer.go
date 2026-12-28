@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
 	"ffresources/internal/shared/dto"
@@ -36,13 +35,14 @@ func (ImageService) SaveImage(part, ref, format, destPath string) (retErr error)
 //
 // Só aceita refs com Source == "filelist": data/ não tem o que extrair.
 func (ImageService) ExtractImageFiles(part string, refs []string, destRoot string, force bool) (res dto.BatchResult, retErr error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("image.extract", core.TextOperationFields(part, "image", "binary", "files", nil))
 	defer func() { op.Finish(retErr, core.CountsFromBatchResult(res)) }()
 	res = dto.BatchResult{Done: []string{}, Failed: []string{}, Skipped: []string{}, Total: len(refs)}
 	dest := strings.TrimSpace(destRoot)
 	if dest == "" {
-		d, err := config.PartRoot("data", part)
+		d, err := env.PartRoot("data", part)
 		if err != nil {
 			return res, err
 		}
@@ -66,12 +66,12 @@ func (ImageService) ExtractImageFiles(part string, refs []string, destRoot strin
 		var rel string
 		if r.Entry != "" {
 			// Imagem dentro de container: o arquivo é o payload .imgb.
-			_, table, serr := ImageSection(part, r)
+			_, table, serr := ImageSection(env, part, r)
 			if serr != nil {
 				res.Failed = append(res.Failed, r.Path+": "+serr.Error())
 				continue
 			}
-			pf, perr := filelist.ResolveImagePayload(part, r, table.Rel)
+			pf, perr := filelist.ResolveImagePayload(env, part, r, table.Rel)
 			if perr != nil {
 				res.Failed = append(res.Failed, r.Path+": "+perr.Error())
 				continue
@@ -79,12 +79,12 @@ func (ImageService) ExtractImageFiles(part string, refs []string, destRoot strin
 			f, rel = pf, pf.Rel
 		} else {
 			// Arquivo direto ou container inteiro.
-			ff, ferr := filelist.ResolveImageFile(part, r)
+			ff, ferr := filelist.ResolveImageFile(env, part, r)
 			if ferr != nil {
 				res.Failed = append(res.Failed, r.Path+": "+ferr.Error())
 				continue
 			}
-			f, rel = ff, canonicalImageRel(part, r)
+			f, rel = ff, canonicalImageRel(env, part, r)
 		}
 		if rel == "" || strings.Contains(rel, "..") {
 			res.Failed = append(res.Failed, r.Path+": caminho interno inválido")
@@ -152,7 +152,8 @@ func expandImageSelectionRefs(part string, refs []string) (leaves []string, fail
 // é expandida para as folhas dele antes de extrair (decodificar a ref do
 // container direto falharia sempre: sem registro selecionado).
 func (ImageService) ExtractImageSelection(part string, refs []string, destRoot string) (res dto.BatchResult, retErr error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("image.extract", core.TextOperationFields(part, "image", "dds+png", "selection", nil))
 	defer func() { op.Finish(retErr, core.CountsFromBatchResult(res)) }()
 	leaves, failed := expandImageSelectionRefs(part, refs)
@@ -170,12 +171,12 @@ func (ImageService) ExtractImageSelection(part string, refs []string, destRoot s
 			res.Failed = append(res.Failed, r.Path+": "+gerr.Error())
 			continue
 		}
-		target, terr := ImageExtractTarget(part, r, destRoot)
+		target, terr := ImageExtractTarget(env, part, r, destRoot)
 		if terr != nil {
 			res.Failed = append(res.Failed, ref+": "+terr.Error())
 			continue
 		}
-		rel, rerr := imageExportRelative(part, r)
+		rel, rerr := imageExportRelative(env, part, r)
 		if rerr != nil {
 			res.Failed = append(res.Failed, ref+": "+rerr.Error())
 			continue
@@ -204,7 +205,8 @@ func (ImageService) ExtractImageSelection(part string, refs []string, destRoot s
 // DeleteImages apaga as tabelas/pares/diretos no escopo escolhido
 // (data, mods ou both). O default da UI é both.
 func (ImageService) DeleteImages(part string, refs []string, scope string) (res dto.BatchResult, retErr error) {
-	part = config.NormalizePart(part)
+	env := ImageService{}.env()
+	part = common.NormalizePartID(part)
 	op := logging.StartLongOperation("image.delete", core.TextOperationFields(part, "image", "binary", scope, nil))
 	defer func() { op.Finish(retErr, core.CountsFromBatchResult(res)) }()
 	scope = strings.ToLower(strings.TrimSpace(scope))
@@ -236,8 +238,8 @@ func (ImageService) DeleteImages(part string, refs []string, scope string) (res 
 			res.Done = append(res.Done, plan.ID)
 		}
 	}
-	core.InvalidateCollection(part)
-	filelist.InvalidateImageFileIndex(part)
+	core.InvalidateCollection(env, part)
+	filelist.InvalidateImageFileIndex(env, part)
 	return res, nil
 }
 
@@ -261,14 +263,15 @@ type ImageContainerListing struct {
 // gravadas. Cada arquivo é revalidado na hora da gravação (o disco pode ter
 // mudado desde o preview).
 func (s *ImageService) ImportImages(part string, selection dto.ImageImportSelection) (res dto.ImageImportResult, retErr error) {
-	part = config.NormalizePart(part)
+	env := s.env()
+	part = common.NormalizePartID(part)
 	op := loggingService.StartLongOperation("image.import", core.TextOperationFields(part, "images", "dds.phyre", "translated", nil))
 	defer func() { op.Finish(retErr, core.CountsFromImageImportResult(res)) }()
-	targetVariant, verr := core.NormalizeImageVariant(part, selection.Variant)
+	targetVariant, verr := core.NormalizeImageVariant(env, part, selection.Variant)
 	if verr != nil {
 		return res, verr
 	}
-	root := core.TranslatedImagesRootVariant(part, targetVariant)
+	root := core.TranslatedImagesRootVariant(env, part, targetVariant)
 	if strings.TrimSpace(selection.Root) != "" {
 		root = selection.Root
 	}
@@ -295,7 +298,7 @@ func (s *ImageService) ImportImages(part string, selection dto.ImageImportSelect
 	}
 	step.Begin("Imagens", res.Total)
 
-	acc := NewImageImportBatch()
+	acc := NewImageImportBatch(env)
 	for _, e := range selection.Entries {
 		if e.ID == "" || !e.Image {
 			continue
@@ -322,7 +325,7 @@ func (s *ImageService) ImportImages(part string, selection dto.ImageImportSelect
 		dir := filepath.ToSlash(filepath.Dir(filepath.FromSlash(display)))
 		base := filepath.Base(display)
 		record := strings.TrimSuffix(base, filepath.Ext(base))
-		target, err := resolveImageImportTargetSource(part, dir, record, selection.Source, targetVariant)
+		target, err := resolveImageImportTargetSource(env, part, dir, record, selection.Source, targetVariant)
 		if err != nil {
 			fail(err.Error())
 			continue
@@ -352,9 +355,9 @@ func (s *ImageService) ImportImages(part string, selection dto.ImageImportSelect
 	step.End()
 	batch.SetSummary(len(res.Updated), root)
 	batch.End()
-	filelist.InvalidateImageFileIndex(part)
-	filelist.InvalidateImageContainerIndex(part)
-	core.InvalidateCollection(part)
+	filelist.InvalidateImageFileIndex(env, part)
+	filelist.InvalidateImageContainerIndex(env, part)
+	core.InvalidateCollection(env, part)
 	return res, nil
 }
 
@@ -396,6 +399,7 @@ func (s *ImageService) ImportImageGroup(part, ref, ddsPath string, targets []str
 // arquivos seguem para os destinos — a inserção no filelist passa pelo
 // InsertBlobs, que não reanexa bytes idênticos aos que o white bin já tem.
 func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.ImageImportOptions) (dto.ImageImportFileSummary, error) {
+	env := s.env()
 	opts = normalizeImageImportOptions(opts)
 	summary, err := s.PreviewImportImageNodeBinary(part, ref, path, opts)
 	if err != nil {
@@ -412,9 +416,9 @@ func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.Im
 	if err != nil {
 		return summary, err
 	}
-	variant := core.ImageVariantOfRef(part, refDecoded)
+	variant := core.ImageVariantOfRef(env, part, refDecoded)
 	if variant == "" {
-		if v, verr := core.RequireImageVariant(part, opts.Variant); verr == nil {
+		if v, verr := core.RequireImageVariant(env, part, opts.Variant); verr == nil {
 			variant = v
 		}
 	}
@@ -424,7 +428,7 @@ func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.Im
 	// PAR completo: as duas metades são lidas no disco e gravadas juntas nas
 	// entradas homônimas da pasta do nó (o nome do par apontado define o
 	// alvo; o nó dá o índice e a pasta).
-	tablePath, payloadPath, tableRel, payloadRel, perr := importPairForNode(part, refDecoded, path)
+	tablePath, payloadPath, tableRel, payloadRel, perr := importPairForNode(env, part, refDecoded, path)
 	if perr != nil {
 		return summary, perr
 	}
@@ -440,10 +444,10 @@ func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.Im
 		return summary, fmt.Errorf("caminho do alvo vazio")
 	}
 	if opts.WriteMods {
-		if err := WriteModsFileVariant(part, variant, tableRel, tableRaw); err != nil {
+		if err := WriteModsFileVariant(env, part, variant, tableRel, tableRaw); err != nil {
 			return summary, err
 		}
-		if err := WriteModsFileVariant(part, variant, payloadRel, payloadRaw); err != nil {
+		if err := WriteModsFileVariant(env, part, variant, payloadRel, payloadRaw); err != nil {
 			return summary, err
 		}
 	}
@@ -465,8 +469,8 @@ func (s *ImageService) ImportImageNodeBinary(part, ref, path string, opts dto.Im
 			}
 		}
 	}
-	core.InvalidateCollection(part)
-	filelist.InvalidateImageFileIndex(part)
+	core.InvalidateCollection(env, part)
+	filelist.InvalidateImageFileIndex(env, part)
 	return summary, nil
 }
 

@@ -19,13 +19,13 @@ import (
 	"strconv"
 	"testing"
 
-	xxhash "github.com/bouine-cache/xxhash/v3"
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
 	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
+	xxhash "github.com/bouine-cache/xxhash/v3"
 )
 
 // parityEntry é a fonte de um rel dentro do white bin de um índice de áudio.
@@ -45,17 +45,16 @@ func TestAudioListParityReal(t *testing.T) {
 			limit = n
 		}
 	}
-	common.SetCurrentPlatform(common.PlatformWin32)
-	defer common.SetCurrentPlatform(common.PlatformWin32)
+	env := config.LoadEnvForPlatformPart("win32", "part1")
 
 	for _, part := range []string{"part1", "part2", "part3"} {
 		p := parts.Get(part)
-		siglas := p.Siglas()
+		siglas := p.Siglas(common.PlatformWin32)
 		if len(siglas) < 2 {
 			t.Logf("%s: %d sigla(s) %v — sem par de áudio para comparar (consoles regionais?)", part, len(siglas), siglas)
 			continue
 		}
-		root := config.GameRootFor(part, "steam")
+		root := env.GameRootFor(part, "steam")
 		if root == "" {
 			t.Logf("%s: sem root steam configurado — pulando", part)
 			continue
@@ -64,7 +63,7 @@ func TestAudioListParityReal(t *testing.T) {
 			t.Logf("%s: root steam inacessível (%q) — pulando", part, root)
 			continue
 		}
-		byVariant := audioIndexByVariant(t, p, root)
+		byVariant := audioIndexByVariant(t, env, p, root)
 		compareAudioParity(t, part, siglas[0], siglas[1], byVariant, limit)
 	}
 }
@@ -73,15 +72,15 @@ func TestAudioListParityReal(t *testing.T) {
 // que cada filelist de áudio indexa (primeira ocorrência ganha, como no
 // populate). Índices unificados (variante "") ficam de fora — a paridade é
 // entre os filelists de áudio reais.
-func audioIndexByVariant(t *testing.T, p parts.Part, root string) map[string]map[string]parityEntry {
+func audioIndexByVariant(t *testing.T, env *common.Env, p parts.Part, root string) map[string]map[string]parityEntry {
 	t.Helper()
-	disc := discoverPartFor(p, liveFilelistLoader{part: p.ID()}, root, common.PlatformWin32)
+	disc := discoverPartFor(env, p, liveFilelistLoader{part: p.ID()}, root, common.PlatformWin32)
 	out := map[string]map[string]parityEntry{}
 	for _, idx := range disc.Indexes {
 		if idx == nil || idx.Coll == nil || idx.Container == "" {
 			continue
 		}
-		variant := core.IndexVariant(p, idx)
+		variant := core.IndexVariant(env, p, idx)
 		if variant == "" {
 			continue
 		}

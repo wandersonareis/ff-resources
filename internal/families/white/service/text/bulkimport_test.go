@@ -85,7 +85,7 @@ func setupBulkRoot(t *testing.T) string {
 func TestBulkPreviewImageNotFoundIsError(t *testing.T) {
 	setupBulkRoot(t)
 	rel := "gui/resident/missing.win32.xgr/461728_256_1.dds"
-	servicetest.WriteFile(t, filepath.Join(core.TranslatedImagesRoot("part1"), filepath.FromSlash(rel)),
+	servicetest.WriteFile(t, filepath.Join(core.TranslatedImagesRoot(config.LoadEnv(), "part1"), filepath.FromSlash(rel)),
 		[]byte("DDS invalido de proposito: o container nem existe em data"))
 
 	got, err := (&TextService{}).PreviewBulkImport("part1", BulkModeTextImage, "json")
@@ -107,7 +107,7 @@ func TestBulkPreviewTextIncompatibleIsError(t *testing.T) {
 	unitID := "txtres/zone/ac/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"real1"}, []string{"A"}))
-	art := filepath.Join(TranslatedTextRoot("part1"), "ac.json")
+	art := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "ac.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
 		dto.TextRow{Index: 0, Name: "resident1", Source: "X", Target: "Y"}))
 
@@ -147,7 +147,7 @@ func TestBulkBinaryKnownFormats(t *testing.T) {
 	}
 	servicetest.WriteFile(t, filepath.Join(mods, "img", "tex.win32.bin"), imgWpd)
 
-	files, err := scanBulkBinaries("part1")
+	files, err := scanBulkBinaries(config.LoadEnv(), "part1")
 	if err != nil {
 		t.Fatalf("scanBulkBinaries: %v", err)
 	}
@@ -179,7 +179,7 @@ func TestBulkTextFromEdits(t *testing.T) {
 	unitID := "txtres/zone/ac/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"A"}))
-	editsRoot, err := config.DataRoot("mods")
+	editsRoot, err := config.LoadEnv().DataRoot("mods")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestBulkInvalidBinaryDoesNotSuppressText(t *testing.T) {
 		testZtrBlob(t, []string{"real1"}, []string{"A"}))
 	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"other"}, []string{"B"}))
-	art := filepath.Join(TranslatedTextRoot("part1"), "ac.json")
+	art := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "ac.json")
 	writeTextArtifact(t, art, textUnitCollection(unitID, "part1",
 		dto.TextRow{Index: 0, Name: "real1", Source: "A", Target: "B"}))
 
@@ -324,7 +324,7 @@ func TestBulkImportPrecedence(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Ola"}))
 
-	artifact := filepath.Join(TranslatedTextRoot("part1"), "resident.json")
+	artifact := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident.json")
 	writeTextArtifact(t, artifact, textUnitCollection(
 		unitID, "part1",
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
@@ -370,7 +370,7 @@ func TestBulkPreviewNoopTextIsUnchangedNotSelected(t *testing.T) {
 	unitID := "txtres/resident/book/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"A"}))
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "ac.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "ac.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "A"}))
 
@@ -416,7 +416,7 @@ func TestBulkPreviewArtifactsAndChangedTexts(t *testing.T) {
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hello"},
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "World"},
 	))
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), c)
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident.json"), c)
 
 	got, err := (&TextService{}).PreviewBulkImport("part1", BulkModeTextImage, "json")
 	if err != nil {
@@ -442,7 +442,7 @@ func TestBulkTextItemsPropagatesSkipIdentical(t *testing.T) {
 	unitID := "txtres/resident/book/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "ac.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "ac.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
 
@@ -463,7 +463,7 @@ func TestBulkImportTextFormat(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "book.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "book.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
 
@@ -494,13 +494,13 @@ func TestBulkPreviewFiltersOtherLanguagePair(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "br.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "br.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
-	spOpts := TextArtifactOptions()
+	spOpts := TextArtifactOptions(config.LoadEnv())
 	spOpts.TargetLang = "sp"
 	spOpts.TargetLanguageName = "sp"
-	writeTextArtifactWithOptions(t, filepath.Join(TranslatedTextRoot("part1"), "sp.json"),
+	writeTextArtifactWithOptions(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "sp.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"}), spOpts)
 
@@ -522,10 +522,10 @@ func TestBulkImportOtherLanguagePairIsNotApplied(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
 
-	spOpts := TextArtifactOptions()
+	spOpts := TextArtifactOptions(config.LoadEnv())
 	spOpts.TargetLang = "sp"
 	spOpts.TargetLanguageName = "sp"
-	writeTextArtifactWithOptions(t, filepath.Join(TranslatedTextRoot("part1"), "sp.json"),
+	writeTextArtifactWithOptions(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "sp.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hola"}), spOpts)
 
@@ -548,7 +548,7 @@ func TestBulkImportTextApplies(t *testing.T) {
 	unitID := "txtres/resident/book/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "book.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "book.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"}))
 
@@ -577,7 +577,7 @@ func TestBulkImportResultSeparatesUnitsAndLines(t *testing.T) {
 	unitID := "txtres/resident/book/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1", "id2"}, []string{"Hello", "World"}))
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "book.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "book.json"),
 		textUnitCollection(unitID, "part1",
 			dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola"},
 			dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "Mundo"}))
@@ -600,7 +600,7 @@ func writePOArtifact(t *testing.T, path string, c dto.Collection) {
 	if !ok {
 		t.Fatal("formatter po não registrado")
 	}
-	if _, err := formatters.NewWriter(f, c, path, TextArtifactOptions()).Write(); err != nil {
+	if _, err := formatters.NewWriter(f, c, path, TextArtifactOptions(config.LoadEnv())).Write(); err != nil {
 		t.Fatalf("gravando PO %s: %v", path, err)
 	}
 }
@@ -613,7 +613,7 @@ func TestBulkDetectsFormatsAndRequiresSelection(t *testing.T) {
 	unitID := "txtres/resident/book/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-	partDir := TranslatedTextRoot("part1")
+	partDir := TranslatedTextRoot(config.LoadEnv(), "part1")
 	rowJSON := dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola JSON"}
 	rowPO := dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola PO"}
 	writeTextArtifact(t, filepath.Join(partDir, "book.json"),
@@ -621,10 +621,10 @@ func TestBulkDetectsFormatsAndRequiresSelection(t *testing.T) {
 	writePOArtifact(t, filepath.Join(partDir, "book.po"),
 		textUnitCollection(unitID, "part1", rowPO))
 	// De outra part: não pode contar nem validar no part1.
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part2"), "book.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part2"), "book.json"),
 		textUnitCollection(unitID, "part2", dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola 2"}))
 
-	formats, err := detectBulkTextFormats("part1", false)
+	formats, err := detectBulkTextFormats(config.LoadEnv(), "part1", false)
 	if err != nil {
 		t.Fatalf("detectBulkTextFormats: %v", err)
 	}
@@ -676,7 +676,7 @@ func TestBulkSelectedFormatIgnoresOthers(t *testing.T) {
 			unitID := "txtres/resident/book/txtres"
 			servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 				testZtrBlob(t, []string{"id1"}, []string{"Hello"}))
-			partDir := TranslatedTextRoot("part1")
+			partDir := TranslatedTextRoot(config.LoadEnv(), "part1")
 			writeTextArtifact(t, filepath.Join(partDir, "book.json"),
 				textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Ola JSON"}))
 			writePOArtifact(t, filepath.Join(partDir, "book.po"),
@@ -715,17 +715,17 @@ func TestBulkUsesOnlyPartRoot(t *testing.T) {
 	unitID := "txtres/zone/ac/txtres"
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
 		testZtrBlob(t, []string{"id1"}, []string{"A"}))
-	partDir := TranslatedTextRoot("part1")
+	partDir := TranslatedTextRoot(config.LoadEnv(), "part1")
 	writeTextArtifact(t, filepath.Join(partDir, "ac.json"),
 		textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "B"}))
 	// Subpasta: ignorada.
 	writeTextArtifact(t, filepath.Join(partDir, "sub", "ac.json"),
 		textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "C"}))
 	// Flat na raiz base: ignorado.
-	writeTextArtifact(t, filepath.Join(core.TranslatedTextBaseRoot(), "ac_flat.json"),
+	writeTextArtifact(t, filepath.Join(core.TranslatedTextBaseRoot(config.LoadEnv()), "ac_flat.json"),
 		textUnitCollection(unitID, "part1", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "D"}))
 	// Outra part: ignorada.
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part2"), "ac.json"),
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part2"), "ac.json"),
 		textUnitCollection(unitID, "part2", dto.TextRow{Index: 0, Name: "id1", Source: "A", Target: "E"}))
 
 	preview, err := (&TextService{}).PreviewBulkImportWithOptions("part1", BulkModeTextImage, "json",
@@ -808,8 +808,8 @@ func TestBulkNoTextFormatsDoesNotRequireSelection(t *testing.T) {
 // variante real: o neutro é somente leitura de legado.
 func TestEnsureTranslatedDirsCreatesOnlyOnClick(t *testing.T) {
 	setupBulkRoot(t)
-	textDir := core.TranslatedTextRootVariant("part1", "u")
-	imageDir := core.TranslatedImagesRootVariant("part1", "u")
+	textDir := core.TranslatedTextRootVariant(config.LoadEnv(), "part1", "u")
+	imageDir := core.TranslatedImagesRootVariant(config.LoadEnv(), "part1", "u")
 	if _, err := os.Stat(textDir); !os.IsNotExist(err) {
 		t.Fatalf("translated/text/part1_u já existia: %v", err)
 	}
@@ -830,14 +830,14 @@ func TestEnsureTranslatedDirsCreatesOnlyOnClick(t *testing.T) {
 	if st, err := os.Stat(imageDir); err != nil || !st.IsDir() {
 		t.Fatalf("translated/images/part1_u não criado: %v", err)
 	}
-	if _, err := os.Stat(core.TranslatedTextRootVariant("part2", "u")); !os.IsNotExist(err) {
+	if _, err := os.Stat(core.TranslatedTextRootVariant(config.LoadEnv(), "part2", "u")); !os.IsNotExist(err) {
 		t.Fatalf("EnsureTranslatedDirs criou a part2: %v", err)
 	}
 	// O neutro é somente leitura de legado: nem cria pasta, nem aceita gravar.
 	if err := (&TextService{}).EnsureTranslatedDirs("part1", ""); !errors.Is(err, core.ErrNeutralReadOnly) {
 		t.Fatalf("EnsureTranslatedDirs neutro = %v, esperado ErrNeutralReadOnly", err)
 	}
-	if _, err := os.Stat(TranslatedTextRoot("part1")); !os.IsNotExist(err) {
+	if _, err := os.Stat(TranslatedTextRoot(config.LoadEnv(), "part1")); !os.IsNotExist(err) {
 		t.Fatalf("EnsureTranslatedDirs criou a raiz neutra: %v", err)
 	}
 }
@@ -850,10 +850,10 @@ func TestBulkPreviewDoesNotCreateTranslatedDirs(t *testing.T) {
 		common.TextImportOptions{WriteMods: true}); err != nil {
 		t.Fatalf("PreviewBulkImport: %v", err)
 	}
-	if _, err := os.Stat(TranslatedTextRoot("part1")); !os.IsNotExist(err) {
+	if _, err := os.Stat(TranslatedTextRoot(config.LoadEnv(), "part1")); !os.IsNotExist(err) {
 		t.Fatalf("preview criou translated/text/part1: %v", err)
 	}
-	if _, err := os.Stat(core.TranslatedImagesRoot("part1")); !os.IsNotExist(err) {
+	if _, err := os.Stat(core.TranslatedImagesRoot(config.LoadEnv(), "part1")); !os.IsNotExist(err) {
 		t.Fatalf("preview criou translated/images/part1: %v", err)
 	}
 }
@@ -864,7 +864,7 @@ func TestBulkImageItemsUsesVariantRoots(t *testing.T) {
 	t.Setenv("FF_RESOURCES_MODS", mods)
 	t.Setenv("FF_RESOURCES_DATA", data)
 
-	sub := common.DataSubdir(common.CurrentPlatform())
+	sub := common.DataSubdir(config.LoadEnv().Platform())
 	writeImageFile(t, filepath.Join(mods, sub, "translated", "images", "part1", "gui", "neutral.dds"))
 	writeImageFile(t, filepath.Join(mods, sub, "translated", "images", "part1_u", "gui", "english.dds"))
 	writeImageFile(t, filepath.Join(mods, sub, "edits", "images", "part1_u", "gui", "english-edit.dds"))

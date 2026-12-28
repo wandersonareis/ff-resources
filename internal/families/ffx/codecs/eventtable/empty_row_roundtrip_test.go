@@ -35,7 +35,8 @@ func TestRoundTripComLinhasVazias(t *testing.T) {
 		t.Skip("fixture ausente: ", err)
 	}
 
-	rows, err := event.FromFieldStringData(raw, "us", common.GameVersionFFX)
+	env := common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX})
+	rows, err := event.FromFieldStringData(env, raw, "us", common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("parse do original: %v", err)
 	}
@@ -44,7 +45,7 @@ func TestRoundTripComLinhasVazias(t *testing.T) {
 		t.Fatalf("round-trip divergiu: original=%d bytes, reconstruido=%d bytes", len(raw), len(rebuilt))
 	}
 
-	relidos, err := event.FromFieldStringData(rebuilt, "us", common.GameVersionFFX)
+	relidos, err := event.FromFieldStringData(env, rebuilt, "us", common.GameVersionFFX)
 	if err != nil {
 		t.Fatalf("releitura: %v", err)
 	}

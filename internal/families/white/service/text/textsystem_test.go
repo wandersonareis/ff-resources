@@ -3,6 +3,7 @@ package text
 import (
 	"bytes"
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"os"
@@ -122,7 +123,7 @@ func TestTextImportSystemUnitWritesMods(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", filepath.FromSlash(unitID)+"_us.ztr"),
 		testZtrBlob(t, []string{"$_Tt_00_00", "$_Tt_00_01"}, []string{"hogehoge", "hogehoge"}))
 
-	artifact := filepath.Join(TranslatedTextRoot("part1"), "resident-system.json")
+	artifact := filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident-system.json")
 	writeTextArtifact(t, artifact, textUnitCollection(unitID, "part1",
 		dto.TextRow{Index: 0, Name: "$_Tt_00_00", Source: "hogehoge", Target: "Batalha em tempo real"},
 		dto.TextRow{Index: 1, Name: "$_Tt_00_01", Source: "hogehoge"},

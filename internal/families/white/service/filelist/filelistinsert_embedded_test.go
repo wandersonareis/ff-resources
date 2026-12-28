@@ -8,6 +8,7 @@ import (
 
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
+	"ffresources/internal/families/white/profile/config"
 )
 
 // TestInsertBlobEmbeddedIndexRoundTrip  o teste que faltava: um .ztr que
@@ -62,7 +63,7 @@ func TestInsertBlobEmbeddedIndexRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	InvalidateAfterFilelistWrite("part1")
+	InvalidateAfterFilelistWrite(config.LoadEnv(), "part1")
 	svc := &FilelistService{}
 
 	// --- insert ---

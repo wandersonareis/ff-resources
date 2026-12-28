@@ -8,39 +8,38 @@ import (
 	"ffresources/testdata/fixtures"
 )
 
-// Absolutiza a raiz de gamefiles dos fixtures e devolve restaurador.
-// Sem fixture o teste ABORTA — nunca falha por arquivo ausente.
-func useTestDataRoot(t *testing.T) {
+// useTestDataRoot cria um Env apontando para os fixtures do FFX.
+// Sem fixture o teste ABORTA - nunca falha por arquivo ausente.
+func useTestDataRoot(t *testing.T) *common.Env {
 	t.Helper()
 	root := fixtures.RequireTree(t, "FFX")
-
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
+	return common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
 	})
 }
 
-func useFFX2Root(t *testing.T) {
+func useFFX2Root(t *testing.T) *common.Env {
 	t.Helper()
 	root := fixtures.Tree("FFX-2")
 	if root == "" {
 		t.Skip("fixtures do FFX-2 indisponíveis")
 	}
-	prevRoot, prevMods := common.GameFilesRoot, common.DisableMods
-	common.GameFilesRoot = root
-	t.Cleanup(func() {
-		common.GameFilesRoot = prevRoot
-		common.DisableMods = prevMods
+	return common.NewEnv(common.EnvConfig{
+		Root:        root,
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX2,
+		ModsEnabled: true,
 	})
 }
 
 // LoadFromBinary carrega os 6 painéis (FFX) fundindo as localizações que têm
 // o arquivo (us e jp nas fixtures).
 func TestLoadFromBinaryLoadsAllPanels(t *testing.T) {
-	useTestDataRoot(t)
-	binFile := NewHelpStringsBinaryFile(common.GameVersionFFX)
+	env := useTestDataRoot(t)
+	binFile := NewHelpStringsBinaryFile(env, common.GameVersionFFX)
 	if err := binFile.LoadFromBinary(); err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -80,8 +79,8 @@ func TestLoadFromBinaryLoadsAllPanels(t *testing.T) {
 
 // ffx2/lastmiss não têm a pasta help/: carga vazia, sem erro.
 func TestLoadFromBinaryFFX2Empty(t *testing.T) {
-	useFFX2Root(t)
-	binFile := NewHelpStringsBinaryFile(common.GameVersionFFX2)
+	env := useFFX2Root(t)
+	binFile := NewHelpStringsBinaryFile(env, common.GameVersionFFX2)
 	if err := binFile.LoadFromBinary(); err != nil {
 		t.Fatalf("load ffx2: %v", err)
 	}
@@ -92,8 +91,8 @@ func TestLoadFromBinaryFFX2Empty(t *testing.T) {
 
 // ToBytes reconstrói o binário da localização (byte-exato sem edição).
 func TestToBytesRoundTrip(t *testing.T) {
-	useTestDataRoot(t)
-	binFile := NewHelpStringsBinaryFile(common.GameVersionFFX)
+	env := useTestDataRoot(t)
+	binFile := NewHelpStringsBinaryFile(env, common.GameVersionFFX)
 	if err := binFile.LoadFromBinary(); err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -115,7 +114,7 @@ func TestToBytesRoundTrip(t *testing.T) {
 // nunca um arquivo arbitrário do mapa (ordem de iteração não determinística
 // se os idiomas divergirem em contagem).
 func TestSegmentCountFollowsDefaultLocalization(t *testing.T) {
-	panel := NewHelpKeyedStringFile("now_help")
+	panel := NewHelpKeyedStringFile(common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX}), "now_help")
 	panel.Files["us"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 2)}
 	panel.Files["jp"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 3)}
 	panel.Files["fr"] = &HelpBinaryFile{Segments: make([]*HelpSegment, 5)}
@@ -133,19 +132,19 @@ func TestSegmentCountFollowsDefaultLocalization(t *testing.T) {
 
 // EnsureHelpLoaded popula o store da versão; GetHelp devolve os painéis.
 func TestEnsureHelpLoadedStore(t *testing.T) {
-	useTestDataRoot(t)
-	if err := EnsureHelpLoaded(common.GameVersionFFX); err != nil {
+	env := useTestDataRoot(t)
+	if err := EnsureHelpLoaded(env, common.GameVersionFFX); err != nil {
 		t.Fatalf("ensure: %v", err)
 	}
 	for _, name := range HelpEntryNames() {
-		if GetHelp(common.GameVersionFFX, name) == nil {
+		if GetHelp(env, common.GameVersionFFX, name) == nil {
 			t.Fatalf("painel %s ausente no store", name)
 		}
 	}
-	if !HasHelp(common.GameVersionFFX) {
+	if !HasHelp(env, common.GameVersionFFX) {
 		t.Fatal("HasHelp deveria ser true para ffx")
 	}
-	if GetHelp(common.GameVersionFFX2, NowHelpName) != nil {
+	if GetHelp(env, common.GameVersionFFX2, NowHelpName) != nil {
 		t.Fatal("ffx2 não deveria ter painéis")
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/codecs/wpd"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/export"
 	"ffresources/internal/families/white/service/servicetest"
@@ -45,7 +46,7 @@ func TestExportEntryRowsStampsVariant(t *testing.T) {
 			},
 		},
 	}
-	entry, err := export.ExportEntryRows("part1", unit)
+	entry, err := export.ExportEntryRows(config.LoadEnv(), "part1", unit)
 	if err != nil {
 		t.Fatalf("ExportEntryRows: %v", err)
 	}
@@ -87,23 +88,24 @@ func TestExportRowsSourceFromDataTargetFromMods(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "b", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Traducao B"}))
 
-	coll, err := text.CollectionFor("part1")
+	env := config.LoadEnv()
+	coll, err := text.CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("text.CollectionFor: %v", err)
 	}
-	unitA, err := text.CollectionUnit(coll, "part1", "a/txtres")
+	unitA, err := text.CollectionUnit(env, coll, "part1", "a/txtres")
 	if err != nil {
 		t.Fatalf("text.CollectionUnit(a): %v", err)
 	}
-	unitB, err := text.CollectionUnit(coll, "part1", "b/txtres")
+	unitB, err := text.CollectionUnit(env, coll, "part1", "b/txtres")
 	if err != nil {
 		t.Fatalf("text.CollectionUnit(b): %v", err)
 	}
-	entryA, err := export.ExportEntryRows("part1", unitA)
+	entryA, err := export.ExportEntryRows(env, "part1", unitA)
 	if err != nil {
 		t.Fatalf("export.ExportEntryRows(a): %v", err)
 	}
-	entryB, err := export.ExportEntryRows("part1", unitB)
+	entryB, err := export.ExportEntryRows(env, "part1", unitB)
 	if err != nil {
 		t.Fatalf("export.ExportEntryRows(b): %v", err)
 	}
@@ -146,15 +148,16 @@ func TestExportEntryRowsKeepsReferences(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "mods", "steam", "part1", "txtres", "txtres_us.ztr"),
 		testZtrBlob(t, ids, []string{"Ola"}))
 
-	coll, err := text.CollectionFor("part1")
+	env := config.LoadEnv()
+	coll, err := text.CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatalf("text.CollectionFor: %v", err)
 	}
-	unit, err := text.CollectionUnit(coll, "part1", "txtres/txtres")
+	unit, err := text.CollectionUnit(env, coll, "part1", "txtres/txtres")
 	if err != nil {
 		t.Fatalf("text.CollectionUnit: %v", err)
 	}
-	entry, err := export.ExportEntryRows("part1", unit)
+	entry, err := export.ExportEntryRows(env, "part1", unit)
 	if err != nil {
 		t.Fatalf("export.ExportEntryRows: %v", err)
 	}
@@ -205,8 +208,9 @@ func TestExportArtifactPath(t *testing.T) {
 		// Subconjunto: escopo entra no nome.
 		{"resident", []string{"a/one", "b/two"}, "resident_sel_2_a_one_all_localizations_US_BR_part1_steam.json"},
 	}
+	env := config.LoadEnv()
 	for _, c := range cases {
-		got, err := export.ExportArtifactPath("part1", c.kind, c.ids, "")
+		got, err := export.ExportArtifactPath(env, "part1", c.kind, c.ids, "")
 		if err != nil {
 			t.Fatalf("export.ExportArtifactPath: %v", err)
 		}
@@ -511,7 +515,7 @@ func TestExportStepSpecsDeclaresTotals(t *testing.T) {
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", "txtres", "resident", "book2", "txtres_us.ztr"), blob)
 	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part3", "txtres", "event", "ev_a", "txtres_us.ztr"), blob)
 
-	specs := export.ExportStepSpecs("part3", []ExportPlanItem{
+	specs := export.ExportStepSpecs(config.LoadEnv(), "part3", []ExportPlanItem{
 		{Kind: "resident"},
 		{Kind: "event"},
 	})

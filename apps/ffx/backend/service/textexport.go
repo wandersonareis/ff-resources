@@ -148,7 +148,7 @@ func (TextExportService) ExportPointedText(paths []string, format string, overwr
 	if overwrite {
 		collision = appcore.CollisionOverwrite
 	}
-	res, err := appcore.ExportText(context.Background(), appcore.ExportRequest{
+	res, err := appcore.ExportText(context.Background(), sessionEnv(), appcore.ExportRequest{
 		Inputs:           paths,
 		Kind:             "",
 		Format:           f,

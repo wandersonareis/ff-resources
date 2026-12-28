@@ -41,10 +41,6 @@ func DiscMarkerFor(part string, p common.Platform) string {
 //
 // A ordenação é numérica e determinística: os discos são complementares, mas
 // a ordem estável faz o desempate ser previsível.
-func ResolveDiscos(part, gameRoot string) []string {
-	return ResolveDiscosFor(part, gameRoot, common.CurrentPlatform())
-}
-
 // ResolveDiscosFor é ResolveDiscos para uma plataforma EXPLÍCITA.
 func ResolveDiscosFor(part, gameRoot string, p common.Platform) []string {
 	root := strings.TrimSpace(gameRoot)

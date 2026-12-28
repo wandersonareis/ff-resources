@@ -2,23 +2,25 @@ package common
 
 import (
 	"errors"
-	"ffresources/testdata/ffx/tempdir"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"ffresources/testdata/ffx/tempdir"
 )
 
-// Escopo do .vbf: o overlay vive SÓ durante a chamada, resolve pelo
-// accessor (nunca pelo disco) e o decodificador de reserva cobre o que o
-// conjunto pré-montado não previu.
+// Escopo do .vbf: o overlay vive no Env derivado, resolve pelo accessor
+// (nunca pelo disco) e o decodificador de reserva cobre o que o conjunto
+// pré-montado não previu.
 
-func vbfTestRoot(t *testing.T) string {
+func vbfTestEnv(t *testing.T, modsEnabled bool) *Env {
 	t.Helper()
-	prev := GameFilesRoot
-	root := tempdir.TempDir(t)
-	GameFilesRoot = root
-	t.Cleanup(func() { GameFilesRoot = prev })
-	return root
+	return NewEnv(EnvConfig{
+		Root:        tempdir.TempDir(t),
+		Platform:    PlatformSteam,
+		Version:     GameVersionFFX,
+		ModsEnabled: modsEnabled,
+	})
 }
 
 func writeFile(t *testing.T, path string, content []byte) {
@@ -31,42 +33,37 @@ func writeFile(t *testing.T, path string, content []byte) {
 	}
 }
 
-// Overlay resolve dentro do escopo e some fora dele — e nunca cai no disco.
-func TestWithVbfSourceReader_ResolveNoOverlayEDepoisSome(t *testing.T) {
-	vbfTestRoot(t)
+// Overlay resolve no Env derivado e não aparece no Env original.
+func TestWithVBF_ResolveNoOverlayEDepoisSome(t *testing.T) {
+	env := vbfTestEnv(t, false)
 	rel := filepath.FromSlash("ffx_data/gamedata/ps3data/lockit/us.bin")
 
-	err := WithVbfSourceReader(map[string][]byte{rel: []byte("do-container")}, nil, func() error {
-		acc, aerr := NewFileAccessorFrom(rel, SourceVbf)
-		if aerr != nil {
-			t.Fatalf("accessor: %v", aerr)
-		}
-		if !acc.Exists {
-			t.Fatal("fonte SourceVbf não enxergou o overlay")
-		}
-		if !acc.IsVbf() {
-			t.Fatal("accessor deveria estar marcado como vindo do .vbf")
-		}
-		data, rerr := acc.ReadBytes()
-		if rerr != nil {
-			t.Fatalf("ReadBytes: %v", rerr)
-		}
-		if string(data) != "do-container" {
-			t.Fatalf("conteúdo = %q, queria %q", data, "do-container")
-		}
-		if !VbfSourceActive() {
-			t.Fatal("VbfSourceActive deveria ser true dentro do escopo")
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("WithVbfSourceReader: %v", err)
+	vbfEnv := env.WithVBF(map[string][]byte{rel: []byte("do-container")}, nil)
+	acc, aerr := vbfEnv.NewFileAccessorFrom(rel, SourceVbf)
+	if aerr != nil {
+		t.Fatalf("accessor: %v", aerr)
+	}
+	if !acc.Exists {
+		t.Fatal("fonte SourceVbf não enxergou o overlay")
+	}
+	if !acc.IsVbf() {
+		t.Fatal("accessor deveria estar marcado como vindo do .vbf")
+	}
+	data, rerr := acc.ReadBytes()
+	if rerr != nil {
+		t.Fatalf("ReadBytes: %v", rerr)
+	}
+	if string(data) != "do-container" {
+		t.Fatalf("conteúdo = %q, queria %q", data, "do-container")
+	}
+	if !vbfEnv.VBFActive() {
+		t.Fatal("VBFActive deveria ser true no Env derivado")
 	}
 
-	if VbfSourceActive() {
-		t.Fatal("escopo não foi encerrado")
+	if env.VBFActive() {
+		t.Fatal("o Env original não pode ficar com overlay ativo")
 	}
-	acc, err := NewFileAccessorFrom(rel, SourceVbf)
+	acc, err := env.NewFileAccessorFrom(rel, SourceVbf)
 	if err != nil {
 		t.Fatalf("accessor fora do escopo: %v", err)
 	}
@@ -78,10 +75,10 @@ func TestWithVbfSourceReader_ResolveNoOverlayEDepoisSome(t *testing.T) {
 	}
 }
 
-// Miss do overlay cai no decodificador de reserva — mas HIT não o chama
+// Miss do overlay cai no decodificador de reserva - mas HIT não o chama
 // (o overlay é a memória-cache; a reserva só cobre o que faltou).
-func TestWithVbfSourceReader_DecodificadorDeReservaSoNoMiss(t *testing.T) {
-	vbfTestRoot(t)
+func TestWithVBF_DecodificadorDeReservaSoNoMiss(t *testing.T) {
+	env := vbfTestEnv(t, false)
 	hits, misses := 0, 0
 	overlay := map[string][]byte{"a/b.bin": []byte("cache")}
 	decode := func(p string) ([]byte, bool) {
@@ -92,31 +89,26 @@ func TestWithVbfSourceReader_DecodificadorDeReservaSoNoMiss(t *testing.T) {
 		return []byte("reserva:" + p), true
 	}
 
-	err := WithVbfSourceReader(overlay, decode, func() error {
-		for _, p := range []string{"a/b.bin", "c/d.bin"} {
-			acc, aerr := NewFileAccessorFrom(p, SourceVbf)
-			if aerr != nil {
-				return aerr
-			}
-			if !acc.Exists {
-				t.Fatalf("%s: não resolveu", p)
-			}
-			data, rerr := acc.ReadBytes()
-			if rerr != nil {
-				return rerr
-			}
-			want := "cache"
-			if p != "a/b.bin" {
-				want = "reserva:" + p
-			}
-			if string(data) != want {
-				t.Fatalf("%s = %q, queria %q", p, data, want)
-			}
+	vbfEnv := env.WithVBF(overlay, decode)
+	for _, p := range []string{"a/b.bin", "c/d.bin"} {
+		acc, aerr := vbfEnv.NewFileAccessorFrom(p, SourceVbf)
+		if aerr != nil {
+			t.Fatalf("%s: %v", p, aerr)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("escopo: %v", err)
+		if !acc.Exists {
+			t.Fatalf("%s: não resolveu", p)
+		}
+		data, rerr := acc.ReadBytes()
+		if rerr != nil {
+			t.Fatalf("%s: %v", p, rerr)
+		}
+		want := "cache"
+		if p != "a/b.bin" {
+			want = "reserva:" + p
+		}
+		if string(data) != want {
+			t.Fatalf("%s = %q, queria %q", p, data, want)
+		}
 	}
 	if hits != 0 {
 		t.Fatalf("overlay hit chamou a reserva %d vezes", hits)
@@ -128,90 +120,76 @@ func TestWithVbfSourceReader_DecodificadorDeReservaSoNoMiss(t *testing.T) {
 
 // SourceVbfPreferred mantém mods-first: o arquivo traduzido vence o
 // container; sem ele, o container.
-func TestWithVbfSourceReader_PreferredModsFirst(t *testing.T) {
-	vbfTestRoot(t)
+func TestWithVBF_PreferredModsFirst(t *testing.T) {
+	env := vbfTestEnv(t, true)
 	rel := filepath.FromSlash("ffx_data/menu/x.bin")
-	writeFile(t, filepath.Join(ModsDirFor(), rel), []byte("de-mods"))
+	writeFile(t, filepath.Join(env.ModsDirFor(), rel), []byte("de-mods"))
 	overlay := map[string][]byte{rel: []byte("do-container")}
 
-	err := WithVbfSourceReader(overlay, nil, func() error {
-		acc, aerr := NewFileAccessorFrom(rel, SourceVbfPreferred)
-		if aerr != nil {
-			return aerr
-		}
-		data, rerr := acc.ReadBytes()
-		if rerr != nil {
-			return rerr
-		}
-		if string(data) != "de-mods" {
-			t.Fatalf("mods-first violado: %q", data)
-		}
-		if acc.IsVbf() {
-			t.Fatal("conteúdo veio do disco: não deve estar marcado como .vbf")
-		}
+	vbfEnv := env.WithVBF(overlay, nil)
+	acc, aerr := vbfEnv.NewFileAccessorFrom(rel, SourceVbfPreferred)
+	if aerr != nil {
+		t.Fatalf("accessor: %v", aerr)
+	}
+	data, rerr := acc.ReadBytes()
+	if rerr != nil {
+		t.Fatalf("ReadBytes: %v", rerr)
+	}
+	if string(data) != "de-mods" {
+		t.Fatalf("mods-first violado: %q", data)
+	}
+	if acc.IsVbf() {
+		t.Fatal("conteúdo veio do disco: não deve estar marcado como .vbf")
+	}
 
-		// Sem o arquivo em mods/, o mesmo caminho cai no container.
-		if err := os.Remove(filepath.Join(ModsDirFor(), rel)); err != nil {
-			t.Fatalf("removendo mods: %v", err)
-		}
-		acc2, aerr2 := NewFileAccessorFrom(rel, SourceVbfPreferred)
-		if aerr2 != nil {
-			return aerr2
-		}
-		data2, rerr2 := acc2.ReadBytes()
-		if rerr2 != nil {
-			return rerr2
-		}
-		if string(data2) != "do-container" {
-			t.Fatalf("sem mods deveria vir do container, veio %q", data2)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("escopo: %v", err)
+	// Sem o arquivo em mods/, o mesmo caminho cai no container.
+	if err := os.Remove(filepath.Join(env.ModsDirFor(), rel)); err != nil {
+		t.Fatalf("removendo mods: %v", err)
+	}
+	acc2, aerr2 := vbfEnv.NewFileAccessorFrom(rel, SourceVbfPreferred)
+	if aerr2 != nil {
+		t.Fatalf("accessor sem mods: %v", aerr2)
+	}
+	data2, rerr2 := acc2.ReadBytes()
+	if rerr2 != nil {
+		t.Fatalf("ReadBytes sem mods: %v", rerr2)
+	}
+	if string(data2) != "do-container" {
+		t.Fatalf("sem mods deveria vir do container, veio %q", data2)
 	}
 }
 
 // Fontes normais (data/ e preferred) continuam lendo DISCO dentro do
 // escopo: o overlay só existe para quem pediu fonte de .vbf.
-func TestWithVbfSourceReader_FontesNormaisIgnoramOverlay(t *testing.T) {
-	root := vbfTestRoot(t)
+func TestWithVBF_FontesNormaisIgnoramOverlay(t *testing.T) {
+	env := vbfTestEnv(t, false)
 	rel := filepath.FromSlash("ffx_data/menu/y.bin")
-	writeFile(t, filepath.Join(root, rel), []byte("de-data"))
+	writeFile(t, filepath.Join(env.Root(), rel), []byte("de-data"))
 
-	err := WithVbfSourceReader(map[string][]byte{rel: []byte("do-container")}, nil, func() error {
-		for _, src := range []FileSource{SourceData, SourcePreferred} {
-			acc, aerr := NewFileAccessorFrom(rel, src)
-			if aerr != nil {
-				return aerr
-			}
-			data, rerr := acc.ReadBytes()
-			if rerr != nil {
-				return rerr
-			}
-			if string(data) != "de-data" {
-				t.Fatalf("fonte %s leu %q, queria o arquivo de data/", src, data)
-			}
+	vbfEnv := env.WithVBF(map[string][]byte{rel: []byte("do-container")}, nil)
+	for _, src := range []FileSource{SourceData, SourcePreferred} {
+		acc, aerr := vbfEnv.NewFileAccessorFrom(rel, src)
+		if aerr != nil {
+			t.Fatalf("%s: %v", src, aerr)
 		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("escopo: %v", err)
+		data, rerr := acc.ReadBytes()
+		if rerr != nil {
+			t.Fatalf("%s: %v", src, rerr)
+		}
+		if string(data) != "de-data" {
+			t.Fatalf("fonte %s leu %q, queria o arquivo de data/", src, data)
+		}
 	}
 }
 
-// Erro/panic dentro do escopo sempre desmonta o overlay.
-func TestWithVbfSourceReader_DesmontaNoErro(t *testing.T) {
-	vbfTestRoot(t)
-	sentinel := errors.New("falhou")
-
-	err := WithVbfSourceReader(map[string][]byte{"a/b.bin": []byte("x")}, nil, func() error {
-		return sentinel
-	})
-	if !errors.Is(err, sentinel) {
-		t.Fatalf("erro não propagado: %v", err)
+// WithVBF devolve um Env derivado sem mutar o original.
+func TestWithVBF_NaoMutaOriginal(t *testing.T) {
+	env := vbfTestEnv(t, false)
+	derived := env.WithVBF(map[string][]byte{"a/b.bin": []byte("x")}, nil)
+	if !derived.VBFActive() {
+		t.Fatal("Env derivado deveria ter o overlay ativo")
 	}
-	if VbfSourceActive() {
-		t.Fatal("overlay ficou preso ativo após o erro")
+	if env.VBFActive() {
+		t.Fatal("Env original não pode ter overlay ativo")
 	}
 }

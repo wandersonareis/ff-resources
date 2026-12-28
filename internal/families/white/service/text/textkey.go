@@ -20,7 +20,6 @@ import (
 	"strings"
 
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	formatters "ffresources/internal/shared/artifact"
 	"ffresources/internal/shared/dto"
@@ -36,19 +35,19 @@ const (
 
 // FF13RowKeyHook devolve o hook formatters.Options.RowKey do FF13 para a
 // plataforma ATIVA.
-func FF13RowKeyHook() formatters.RowKeyFunc {
-	return FF13RowKeyHookFor(config.Platform().String())
+func FF13RowKeyHook(env *common.Env) formatters.RowKeyFunc {
+	return FF13RowKeyHookFor(env, env.Platform().String())
 }
 
 // FF13RowKeyHookFor é o hook para uma plataforma EXPLÍCITA (o export multi lê
 // várias sem trocar a ativa). A plataforma e o par de idiomas são resolvidos
 // UMA vez: config.Platform lê o config a cada chamada e o hook roda por linha.
-func FF13RowKeyHookFor(platform string) formatters.RowKeyFunc {
+func FF13RowKeyHookFor(env *common.Env, platform string) formatters.RowKeyFunc {
 	// Identidade do artefato: win32/pc/windows viram steam (o filesystem
 	// interno continua win32).
 	platform = common.NormalizeArtifactPlatform(platform)
-	source := config.DefaultLanguage()
-	target := config.TargetLanguage()
+	source := env.DefaultLanguage()
+	target := env.TargetLanguage()
 	return func(entry dto.FileEntry, row dto.TextRow, locale string) (string, error) {
 		return ff13RowKey(entry, row, locale, platform, source, target)
 	}

@@ -27,10 +27,11 @@ type ConfigService struct {
 func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 	service := interactions.NewInteractionService()
 	config := service.FFXAppConfig()
-	psarc := common.CurrentPsarcInfo()
+	env := service.Env()
+	psarc := env.PsarcInfo()
 	exports := config.GetLocation("ExportsLocation")
 	if exports == "" {
-		exports = common.DefaultExportsDir(common.ModsRoot())
+		exports = env.ModsExportsDir()
 	}
 	return dto.AppConfigSnapshot{
 		GameFilesLocation:      config.GetLocation("GameFilesLocation"),
@@ -40,7 +41,7 @@ func (c *ConfigService) snapshot() dto.AppConfigSnapshot {
 		GameExeLocation:        config.GetGameExeLocation(),
 		EnableMods:             config.GetEnableMods(),
 		GameVersion:            config.GetGameVersion().String(),
-		Platform:               common.CurrentPlatform().String(),
+		Platform:               env.Platform().String(),
 		SteamGameFilesLocation: config.GetPlatformLocation(common.PlatformSteam),
 		PS3GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS3),
 		PS4GameFilesLocation:   config.GetPlatformLocation(common.PlatformPS4),
@@ -100,8 +101,9 @@ func (c *ConfigService) GetEnableMods() bool {
 // a preferência ANTIGA. O eco AppConfigChanged sai DEPOIS da invalidação,
 // então o reload que ele dispara nunca pega cache velho.
 func (c *ConfigService) SetEnableMods(enabled bool) error {
-	interactions.NewInteractionService().FFXAppConfig().SetEnableMods(enabled)
-	services.InvalidateViewCaches()
+	svc := interactions.NewInteractionService()
+	svc.FFXAppConfig().SetEnableMods(enabled)
+	services.InvalidateViewCaches(svc.Env())
 	c.emitConfigChanged()
 	return nil
 }
@@ -148,8 +150,10 @@ func (c *ConfigService) GetGameExeLocation() string {
 // abertos são fechados: a pasta de busca mudou e os handles antigos não são
 // mais alcançáveis (a próxima ListVbfRoots reabre os da nova pasta).
 func (c *ConfigService) SetGameExeLocation(path string) {
-	interactions.NewInteractionService().FFXAppConfig().SetGameExeLocation(path)
-	services.CloseVbfArchives()
+	svc := interactions.NewInteractionService()
+	oldEnv := svc.Env()
+	svc.FFXAppConfig().SetGameExeLocation(path)
+	services.CloseVbfArchives(oldEnv)
 	// Eco SEMPRE (o backend recusa caminho fora de FFX.exe/FFX-2.exe em
 	// silêncio e mantém o anterior): o snapshot devolve a UI ao estado
 	// realmente persistido.
@@ -162,25 +166,22 @@ func (c *ConfigService) SetGameVersion(version string) error {
 	if err != nil {
 		return err
 	}
-	interactions.NewInteractionService().FFXAppConfig().SetGameVersion(v)
-	// A versão escolhe o PSARC do overlay (FFX_Data × FFX-2_Data).
-	common.ReopenPsarcForRoot(common.GameFilesRoot, v)
-	services.InvalidateViewCaches()
+	svc := interactions.NewInteractionService()
+	svc.FFXAppConfig().SetGameVersion(v)
+	services.InvalidateViewCaches(svc.Env())
 	c.emitConfigChanged()
 	return nil
 }
 
 // SetPlatform persiste a plataforma (steam|ps3|ps4) e troca o caminho ativo
-// para o ÚLTIMO caminho apontado naquela plataforma (o input da UI acompanha
-// pelo snapshot). A plataforma muda a validação da instalação, o local/nome
-// do lockit e o container de imagem esperado; os caches de view são
-// invalidados para a árvore ser relida com o codec certo.
+// para o ÚLTIMO caminho apontado naquela plataforma. A sessão reconstrói o
+// Env com o novo snapshot de configuração.
 func (c *ConfigService) SetPlatform(platform string) error {
 	service := interactions.NewInteractionService()
 	cfg := service.FFXAppConfig()
 	p := common.ParsePlatform(platform)
 
-	cfg.SetPlatform(p) // persiste Platform, sincroniza GameFilesLocation e SetCurrentPlatform
+	cfg.SetPlatform(p) // persiste Platform e sincroniza GameFilesLocation
 	newPath := cfg.GetPlatformLocation(p)
 
 	if newPath != "" {
@@ -188,20 +189,8 @@ func (c *ConfigService) SetPlatform(platform string) error {
 		if err := service.GameLocation.SetTargetDirectory(newPath); err != nil {
 			return err
 		}
-		common.ReopenPsarcForRoot(newPath, common.CurrentGameVersion())
-	} else {
-		// Plataforma sem caminho apontado: a árvore fica vazia até o usuário
-		// escolher a pasta (não herdamos o caminho da outra plataforma).
-		common.GameFilesRoot = ""
-		common.ClosePsarcArchive()
 	}
-	// Os roots de mods/translated/exports são GLOBAIS: trocar a plataforma
-	// só muda o subtree de binários lido/escrito (<mods>/<plataforma>) —
-	// exports/ é pasta única, a plataforma vai no nome do arquivo.
-	common.SetModsRoot(cfg.GetLocation("ModsLocation"))
-	common.SetModsExportsRoot(cfg.GetLocation("ExportsLocation"))
-
-	services.InvalidateViewCaches()
+	services.InvalidateViewCaches(service.Env())
 	c.emitConfigChanged()
 	return nil
 }
@@ -225,17 +214,11 @@ func (c *ConfigService) SetGameLocation(path string) error {
 	path = common.EffectiveRoot(path, cfg.GetPlatform())
 
 	// SetTargetDirectory grava GameFilesLocation (que, no AppConfig, também
-	// grava a chave da plataforma ativa) e sincroniza GameFilesRoot.
+	// grava a chave da plataforma ativa) e a sessão reconstrói o Env.
 	if err := service.GameLocation.SetTargetDirectory(path); err != nil {
 		return err
 	}
-	// PS3: (re)abre o FFX_Data.psarc da pasta apontada; Steam sem psarc fecha.
-	common.ReopenPsarcForRoot(path, common.CurrentGameVersion())
-	services.InvalidateViewCaches()
-
-	// O GameFilesRoot mudou: reaplica a raiz de mods da config para ela
-	// continuar valendo (o ModsRoot não deriva mais da pasta do jogo).
-	common.SetModsRoot(cfg.GetLocation("ModsLocation"))
+	services.InvalidateViewCaches(service.Env())
 	c.emitConfigChanged()
 	return nil
 }
@@ -250,15 +233,13 @@ func (c *ConfigService) SetModsLocation(path string) error {
 	cfg := service.FFXAppConfig()
 
 	cfg.SetLocation("ModsLocation", path)
-	common.SetModsRoot(path)
 
 	translated := common.DefaultTranslatedDir(path)
 	_ = service.TranslateLocation.SetTargetDirectory(translated)
 	exports := common.DefaultExportsDir(path)
 	cfg.SetLocation("ExportsLocation", exports)
-	common.SetModsExportsRoot(exports)
 
-	services.InvalidateViewCaches()
+	services.InvalidateViewCaches(service.Env())
 	c.emitConfigChanged()
 	return nil
 }
@@ -279,14 +260,13 @@ func (c *ConfigService) SetTranslateLocation(path string) error {
 // (ExportsLocation). O caminho é GLOBAL e único — a plataforma ativa entra
 // no nome de cada arquivo, não numa subpasta.
 func (c *ConfigService) SetExportsLocation(path string) error {
-	cfg := interactions.NewInteractionService().FFXAppConfig()
-	cfg.SetLocation("ExportsLocation", path)
-	common.SetModsExportsRoot(path)
+	service := interactions.NewInteractionService()
+	service.FFXAppConfig().SetLocation("ExportsLocation", path)
 	if err := os.MkdirAll(path, 0755); err != nil {
 		return err
 	}
 
-	services.InvalidateViewCaches()
+	services.InvalidateViewCaches(service.Env())
 	c.emitConfigChanged()
 	return nil
 }
@@ -315,7 +295,7 @@ func (c *ConfigService) gameExeDefaultDir() string {
 func (c *ConfigService) SelectGameExeFile() string {
 	// No NSW o campo guarda a pasta romfs do dump: o seletor é de PASTA e a
 	// validação é a do dump do Switch (não há executável no romfs).
-	if common.CurrentPlatform() == common.PlatformNSW {
+	if sessionEnv().Platform() == common.PlatformNSW {
 		selection := dialog.PickDirectory(
 			"Selecionar a pasta romfs do dump do Switch", c.gameExeDefaultDir())
 		normalized, ok := interactions.NormalizeGameRomfs(selection)

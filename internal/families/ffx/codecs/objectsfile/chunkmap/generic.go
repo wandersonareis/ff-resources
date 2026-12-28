@@ -14,14 +14,14 @@ import (
 )
 
 // SchemaLoader carrega um arquivo binario e devolve o DTO pronto.
-type SchemaLoader func(version common.GameVersion, patternPath string) (dto.Collection, error)
+type SchemaLoader func(env *common.Env, version common.GameVersion, patternPath string) (dto.Collection, error)
 
 // SchemaSourceLoader carrega de uma FONTE especifica (SourceData para o
 // original de data/, SourcePreferred para mods-first).
-type SchemaSourceLoader func(version common.GameVersion, patternPath string, src common.FileSource) (dto.Collection, error)
+type SchemaSourceLoader func(env *common.Env, version common.GameVersion, patternPath string, src common.FileSource) (dto.Collection, error)
 
 // SchemaApplier aplica um DTO de volta no binario e persiste em mods/.
-type SchemaApplier func(version common.GameVersion, entry dto.FileEntry) error
+type SchemaApplier func(env *common.Env, version common.GameVersion, entry dto.FileEntry) error
 
 // BuildCollectionFromChunks monta a dto.Collection a partir das rows ja
 // montadas pelo chamador. Chave = basename sem extensao.
@@ -45,18 +45,18 @@ func BuildCollectionFromChunks(version common.GameVersion, patternPath string, r
 
 // loadGeneric carrega qualquer arquivo binario via chunkmap e monta o DTO
 // com rows nomeadas pelo campo Go (Name.Standard, Help.Simplified, ...).
-func loadGeneric[T any](version common.GameVersion, patternPath string) (dto.Collection, error) {
-	return loadGenericFrom[T](version, patternPath, common.SourcePreferred)
+func loadGeneric[T any](env *common.Env, version common.GameVersion, patternPath string) (dto.Collection, error) {
+	return loadGenericFrom[T](env, version, patternPath, common.SourcePreferred)
 }
 
 // loadGenericFrom carrega de uma FONTE especifica (SourceData para original).
-func loadGenericFrom[T any](version common.GameVersion, patternPath string, src common.FileSource) (dto.Collection, error) {
+func loadGenericFrom[T any](env *common.Env, version common.GameVersion, patternPath string, src common.FileSource) (dto.Collection, error) {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("%s: charsets: %w", patternPath, err)
 	}
 
 	defaultLang := common.DefaultLocalization
-	main, err := LoadFileFromSource[T](version, patternPath, src)
+	main, err := LoadFileFromSource[T](env, version, patternPath, src)
 	if err != nil {
 		return nil, err
 	}
@@ -66,12 +66,12 @@ func loadGenericFrom[T any](version common.GameVersion, patternPath string, src 
 		if lang == defaultLang {
 			continue
 		}
-		langData, lerr := readFileBytesFrom(version, lang, patternPath, src)
+		langData, lerr := readFileBytesFrom(env, version, lang, patternPath, src)
 		if lerr != nil {
 			common.LogVerbose("[chunkmap] %s/%s: %v", patternPath, lang, lerr)
 			continue
 		}
-		langFile, lerr := LoadFileFromBytesForLanguage[T](version, patternPath, lang, langData)
+		langFile, lerr := LoadFileFromBytesForLanguage[T](env, version, patternPath, lang, langData)
 		if lerr != nil {
 			common.LogVerbose("[chunkmap] %s/%s: %v", patternPath, lang, lerr)
 			continue
@@ -88,24 +88,24 @@ func loadGenericFrom[T any](version common.GameVersion, patternPath string, src 
 
 // SchemaMeasurer aplica as rows em memória e devolve o tamanho da string
 // table reconstruída no idioma da carga (sem gravar).
-type SchemaMeasurer func(version common.GameVersion, patternPath string, rows []dto.TextRow) (int, error)
+type SchemaMeasurer func(env *common.Env, version common.GameVersion, patternPath string, rows []dto.TextRow) (int, error)
 
 // SchemaBytesLoader decodifica um binário avulso (bytes crus) no DTO pronto
 // de uma entrada — o caminho do menu/CLI: o usuário aponta qualquer cópia
 // do arquivo, fora da árvore do jogo.
-type SchemaBytesLoader func(version common.GameVersion, data []byte) (dto.Collection, error)
+type SchemaBytesLoader func(env *common.Env, version common.GameVersion, data []byte) (dto.Collection, error)
 
 // SchemaRebuilder aplica as rows num binário avulso e devolve os bytes
 // reconstruídos, sem gravar na árvore (o destino é decisão do chamador).
-type SchemaRebuilder func(version common.GameVersion, data []byte, rows []dto.TextRow) ([]byte, error)
+type SchemaRebuilder func(env *common.Env, version common.GameVersion, data []byte, rows []dto.TextRow) ([]byte, error)
 
 // measureGeneric aplica as rows em memória e devolve o tamanho da string
 // table reconstruída (com dedup) no idioma da carga. Sem gravar nada.
-func measureGeneric[T any](version common.GameVersion, patternPath string, rows []dto.TextRow) (int, error) {
+func measureGeneric[T any](env *common.Env, version common.GameVersion, patternPath string, rows []dto.TextRow) (int, error) {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return 0, fmt.Errorf("%s: charsets: %w", patternPath, err)
 	}
-	f, err := LoadFile[T](version, patternPath)
+	f, err := LoadFile[T](env, version, patternPath)
 	if err != nil {
 		return 0, err
 	}
@@ -113,12 +113,12 @@ func measureGeneric[T any](version common.GameVersion, patternPath string, rows 
 }
 
 // applyGeneric aplica rows de volta no binario e persiste em mods/.
-func applyGeneric[T any](version common.GameVersion, patternPath string, entry dto.FileEntry) error {
+func applyGeneric[T any](env *common.Env, version common.GameVersion, patternPath string, entry dto.FileEntry) error {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return fmt.Errorf("%s: charsets: %w", patternPath, err)
 	}
 
-	file, err := LoadFile[T](version, patternPath)
+	file, err := LoadFile[T](env, version, patternPath)
 	if err != nil {
 		return err
 	}
@@ -132,12 +132,12 @@ func applyGeneric[T any](version common.GameVersion, patternPath string, entry d
 // pelo usuário) no DTO de uma entrada. Só o idioma padrão existe na carga
 // — rows carregam apenas o texto desse idioma. É o export do menu/CLI
 // arquivo→arquivo: nenhuma árvore é consultada.
-func loadGenericFromBytes[T any](version common.GameVersion, patternPath string, data []byte) (dto.Collection, error) {
+func loadGenericFromBytes[T any](env *common.Env, version common.GameVersion, patternPath string, data []byte) (dto.Collection, error) {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("%s: charsets: %w", patternPath, err)
 	}
 
-	f, err := LoadFileFromBytesForLanguage[T](version, patternPath, common.DefaultLocalization, data)
+	f, err := LoadFileFromBytesForLanguage[T](env, version, patternPath, common.DefaultLocalization, data)
 	if err != nil {
 		return nil, err
 	}
@@ -151,11 +151,11 @@ func loadGenericFromBytes[T any](version common.GameVersion, patternPath string,
 // rebuildGeneric aplica as rows num binário AVULSO e devolve os bytes
 // reconstruídos (sem gravar): o import arquivo→arquivo do menu/CLI. As
 // rows não presentes no DTO ficam com o conteúdo original do binário.
-func rebuildGeneric[T any](version common.GameVersion, patternPath string, data []byte, rows []dto.TextRow) ([]byte, error) {
+func rebuildGeneric[T any](env *common.Env, version common.GameVersion, patternPath string, data []byte, rows []dto.TextRow) ([]byte, error) {
 	if err := ffxencoding.EnsureAllCharsetsLoaded(version); err != nil {
 		return nil, fmt.Errorf("%s: charsets: %w", patternPath, err)
 	}
-	f, err := LoadFileFromBytesForLanguage[T](version, patternPath, common.DefaultLocalization, data)
+	f, err := LoadFileFromBytesForLanguage[T](env, version, patternPath, common.DefaultLocalization, data)
 	if err != nil {
 		return nil, err
 	}

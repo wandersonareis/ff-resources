@@ -32,7 +32,7 @@ func isTextArtifactFormat(ext string) bool {
 }
 
 // PreviewImportNode valida UM arquivo contra a unidade alvo.
-func prepareNodeOptions(part, path string, opts *common.TextImportOptions) error {
+func prepareNodeOptions(env *common.Env, part, path string, opts *common.TextImportOptions) error {
 	if opts == nil {
 		return nil
 	}
@@ -40,11 +40,11 @@ func prepareNodeOptions(part, path string, opts *common.TextImportOptions) error
 	if err != nil {
 		return err
 	}
-	if err := core.EnsureNodeSource(part, target, path); err != nil {
+	if err := core.EnsureNodeSource(env, part, target, path); err != nil {
 		return err
 	}
 	opts.Variant = target
-	opts.SourceVariant = core.SourceVariantForPath(part, path)
+	opts.SourceVariant = core.SourceVariantForPath(env, part, path)
 	if opts.SourceVariant == "" {
 		opts.SourceVariant = core.SourceNeutral
 	}
@@ -52,7 +52,8 @@ func prepareNodeOptions(part, path string, opts *common.TextImportOptions) error
 }
 
 func (s *TextService) previewImportNode(part, unitID, path string, opts common.TextImportOptions) (dto.ImportSummary, error) {
-	if err := prepareNodeOptions(part, path, &opts); err != nil {
+	env := s.env()
+	if err := prepareNodeOptions(env, part, path, &opts); err != nil {
 		return dto.ImportSummary{}, err
 	}
 	ext := nodeImportFormat(path)
@@ -93,6 +94,7 @@ func findArtifactEntry(part, unitID string, c dto.Collection) (dto.FileEntry, st
 // aplicar). O serviço compara por ocorrência de chave: 1+ casada = compatível;
 // nenhuma = incompatível.
 func (s *TextService) previewImportNodeText(part, unitID, path, ext string, opts common.TextImportOptions) (dto.ImportSummary, error) {
+	env := s.env()
 	unitID = strings.TrimSpace(unitID)
 	summary := dto.ImportSummary{
 		Path: path, Format: ext, Version: part, Unit: unitID, Variant: opts.Variant,
@@ -113,7 +115,7 @@ func (s *TextService) previewImportNodeText(part, unitID, path, ext string, opts
 	// Versão do FORMATO do artefato para o aviso de identidade na UI
 	// (gtk1 na v4 × SourceKey no legado). O binário pronto (ztr/bin) não tem
 	// gramática de artefato: fica 0 e o aviso não aparece.
-	summary.FormatVersion = artifactFormatVersion(path)
+	summary.FormatVersion = artifactFormatVersion(env, path)
 	summary.Kind = v.Kind
 	summary.Rows = v.Rows
 	summary.UnitKeys = v.UnitKeys
@@ -184,6 +186,7 @@ func wpdReplaceZtr(base, ztr []byte) ([]byte, error) {
 
 // previewImportNodeBinary valida o conteúdo (chaves ZTR) além do tamanho.
 func (s *TextService) previewImportNodeBinary(part, unitID, path, ext string, opts common.TextImportOptions) (dto.ImportSummary, error) {
+	env := s.env()
 	opts = normalizedTextImportOptions(opts)
 	summary := dto.ImportSummary{
 		Path: path, Format: ext, Version: part, Unit: unitID, Variant: opts.Variant,
@@ -193,10 +196,10 @@ func (s *TextService) previewImportNodeBinary(part, unitID, path, ext string, op
 		SavesBinary: opts.WriteMods, Binary: true, Compatible: true,
 	}
 	mode := core.BaselineModeFor(opts.WriteMods, opts.InsertFilelist)
-	effective, unit, err := resolveBaselineTextUnit(part, unitID, mode, opts.Variant)
+	effective, unit, err := resolveBaselineTextUnit(env, part, unitID, mode, opts.Variant)
 	if err != nil {
 		if effective == dto.ValidationSourceData {
-			summary.Warnings = append(summary.Warnings, missingInDataMessage(unitID, part))
+			summary.Warnings = append(summary.Warnings, missingInDataMessage(env, unitID, part))
 			return summary, nil
 		}
 		summary.Compatible = false
@@ -204,7 +207,7 @@ func (s *TextService) previewImportNodeBinary(part, unitID, path, ext string, op
 		return summary, nil
 	}
 	summary.Kind = unit.Kind
-	if c := filelist.ConflictForUnitVariant(part, unit, opts.Variant); c.Changed {
+	if c := filelist.ConflictForUnitVariant(env, part, unit, opts.Variant); c.Changed {
 		summary.Conflict = &c
 	}
 	imp, err := os.ReadFile(path)
@@ -294,8 +297,9 @@ func applyTextReportToSummary(summary *dto.ImportSummary, report contentvalidati
 }
 
 func (s *TextService) applyImportNodeBinary(part, unitID, path, ext string, opts common.TextImportOptions) error {
+	env := s.env()
 	mode := core.BaselineModeFor(opts.WriteMods, opts.InsertFilelist)
-	_, unit, err := resolveBaselineTextUnit(part, unitID, mode, opts.Variant)
+	_, unit, err := resolveBaselineTextUnit(env, part, unitID, mode, opts.Variant)
 	if err != nil {
 		return err
 	}
@@ -323,7 +327,7 @@ func (s *TextService) applyImportNodeBinary(part, unitID, path, ext string, opts
 		blob = imp
 	}
 	if opts.WriteMods {
-		if err := images.WriteModsFileVariant(part, opts.Variant, unit.Primary, blob); err != nil {
+		if err := images.WriteModsFileVariant(env, part, opts.Variant, unit.Primary, blob); err != nil {
 			return err
 		}
 	}
@@ -336,12 +340,13 @@ func (s *TextService) applyImportNodeBinary(part, unitID, path, ext string, opts
 			return fmt.Errorf("não indexado no filelist: %s", unit.Primary)
 		}
 	}
-	invalidateCollection(part)
+	invalidateCollection(env, part)
 	return nil
 }
 
 func (s *TextService) applyImportNodeText(part, unitID, path string, summary dto.ImportSummary, source string, opts common.TextImportOptions) (dto.ImportSummary, error) {
-	c, _, _, err := parseTextArtifact(path)
+	env := s.env()
+	c, _, _, err := parseTextArtifact(env, path)
 	if err != nil {
 		return summary, err
 	}
@@ -349,17 +354,17 @@ func (s *TextService) applyImportNodeText(part, unitID, path string, summary dto
 	if !ok {
 		return summary, fmt.Errorf("unidade não encontrada no arquivo")
 	}
-	unit, effective, err := resolveValidationTextUnit(part, unitID, source, opts.Variant)
+	unit, effective, err := resolveValidationTextUnit(env, part, unitID, source, opts.Variant)
 	if err != nil {
 		return summary, err
 	}
-	content, err := loadTextContentVariant(part, unit, true, opts.Variant)
+	content, err := loadTextContentVariant(env, part, unit, true, opts.Variant)
 	if err != nil {
 		return summary, err
 	}
-	lintOpts := FF13LintOptions(part, unit.Kind, unit)
+	lintOpts := FF13LintOptions(env, part, unit.Kind, unit)
 	lintRow := func(row dto.TextRow) []dto.ImportRowIssue {
-		return LintTextRowFF13(part, unit, unitID, path, row, lintOpts)
+		return LintTextRowFF13(env, part, unit, unitID, path, row, lintOpts)
 	}
 	m := matchTextRows(unitID, entry.Rows, content, opts.SkipIdentical, lintRow)
 	// Só a Issue bloqueante é row ignorada; aviso não bloqueante foi

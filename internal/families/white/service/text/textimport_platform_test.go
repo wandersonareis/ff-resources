@@ -12,6 +12,7 @@ import (
 
 	"ffresources/internal/families/white/codecs/ztr"
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	formatters "ffresources/internal/shared/artifact"
@@ -39,7 +40,6 @@ func setupPlatformImport(t *testing.T, platform string) *platformFixture {
 	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
-	common.SetCurrentPlatform(common.ParsePlatform(platform))
 
 	p := common.ParsePlatform(platform)
 	sub := common.DataSubdir(p)
@@ -80,7 +80,7 @@ func writePlatformArtifact(t *testing.T, f *platformFixture, metaPlatform string
 			Rows:     rows,
 		},
 	}
-	opts := TextArtifactOptions()
+	opts := TextArtifactOptions(config.LoadEnv())
 	opts.Platform = metaPlatform
 	fm, ok := formatters.Get("json")
 	if !ok {
@@ -95,7 +95,7 @@ func writePlatformArtifact(t *testing.T, f *platformFixture, metaPlatform string
 func runPlatformImport(t *testing.T, f *platformFixture, artifact string) *textImportPlan {
 	t.Helper()
 	opts := common.TextImportOptions{WriteMods: true, Variant: "u", SourceVariant: "u"}
-	plan, err := buildTextImportPlan(f.part, "", []string{artifact}, nil, true, nil,
+	plan, err := buildTextImportPlan(config.LoadEnv(), f.part, "", []string{artifact}, nil, true, nil,
 		core.ValidationSourceFor(true, false), opts)
 	if err != nil {
 		t.Fatalf("plano: %v", err)
@@ -261,7 +261,7 @@ func TestPlatformImportMixedScopeErrors(t *testing.T) {
 		gtkRow("steam", "part2", f.unitID, "id2", 1, "us", textkey.ContentHash("World"), "World", "B"),
 	)
 	opts := common.TextImportOptions{WriteMods: true, Variant: "u", SourceVariant: "u"}
-	_, err := buildTextImportPlan(f.part, "", []string{artifact}, nil, true, nil,
+	_, err := buildTextImportPlan(config.LoadEnv(), f.part, "", []string{artifact}, nil, true, nil,
 		core.ValidationSourceFor(true, false), opts)
 	if err == nil || !strings.Contains(err.Error(), "escopos incompatíveis") {
 		t.Fatalf("esperado erro de escopo misturado, veio %v", err)

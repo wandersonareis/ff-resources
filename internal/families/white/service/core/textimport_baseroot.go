@@ -1,7 +1,7 @@
 package core
 
 import (
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"path/filepath"
 )
 
@@ -11,8 +11,8 @@ const TranslatedTextSubdir = "translated/text"
 // TranslatedTextBaseRoot devolve a raiz de TEXTOS traduzidos:
 // <mods>/translated/text. Cada part tem a sua subpasta (translated/text/<part>);
 // a varredura do lote é SOMENTE dentro dela e NÃO é recursiva.
-func TranslatedTextBaseRoot() string {
-	mods, err := config.DataRoot("mods")
+func TranslatedTextBaseRoot(env *common.Env) string {
+	mods, err := env.DataRoot("mods")
 	if err != nil {
 		return ""
 	}

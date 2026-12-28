@@ -2,6 +2,7 @@ package text
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 	"maps"
 	"os"
@@ -238,7 +239,7 @@ func TestPreviewImportTranslatedMergesIdenticalWarnings(t *testing.T) {
 		dto.TextRow{Index: 0, Name: "id1", Source: "Hello", Target: "Hello"},
 		dto.TextRow{Index: 1, Name: "id2", Source: "World", Target: "World"},
 	))
-	writeTextArtifact(t, filepath.Join(TranslatedTextRoot("part1"), "resident.json"), c)
+	writeTextArtifact(t, filepath.Join(TranslatedTextRoot(config.LoadEnv(), "part1"), "resident.json"), c)
 
 	preview, err := (&TextService{}).PreviewImportTranslated("part1", []string{"resident"})
 	if err != nil {

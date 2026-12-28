@@ -8,8 +8,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"ffresources/apps/ff13/backend/dialog"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/config"
-	whiteservice "ffresources/internal/families/white/service"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/platform/nativedialog"
 )
@@ -19,8 +19,8 @@ import (
 
 // imageExportBase é a pasta-base dos exports de imagem (mods/exports/images).
 // A variante de áudio entra como subpasta (<part>_<sigla>), nunca no neutro.
-func imageExportBase() string {
-	root, err := config.ExportsRoot()
+func imageExportBase(env *common.Env) string {
+	root, err := env.ExportsRoot()
 	if err != nil {
 		return ""
 	}
@@ -29,44 +29,45 @@ func imageExportBase() string {
 
 // imageExportRoot é a raiz de UMA variante (ou a base quando vazia). O neutro
 // <part> não é devolvido: é só leitura de legado.
-func imageExportRoot(part, variant string) string {
+func imageExportRoot(env *common.Env, part, variant string) string {
 	part = config.NormalizePart(part)
 	if variant != "" {
-		if root, err := core.ImageExportRootVariant(part, variant); err == nil {
+		if root, err := core.ImageExportRootVariant(env, part, variant); err == nil {
 			return root
 		}
 	}
-	return imageExportBase()
+	return imageExportBase(env)
 }
 
 // imageVariantOfID resolve a variante de áudio da imagem pela ref opaca.
-func imageVariantOfID(part, id string) string {
+func imageVariantOfID(env *common.Env, part, id string) string {
 	r, err := core.DecodeImageRef(id)
 	if err != nil {
 		return ""
 	}
-	return core.ImageVariantOfRef(part, r)
+	return core.ImageVariantOfRef(env, part, r)
 }
 
 // imageImportDefaultDir escolhe a pasta inicial do import de imagem: a raiz da
 // VARIANTE da imagem aberta (criada só ela) ou a base translated/images. O
 // neutro nunca é default nem é criado.
-func imageImportDefaultDir(part, id string) string {
+func (s *FF13Service) imageImportDefaultDir(part, id string) string {
+	env := s.Env()
 	part = config.NormalizePart(part)
-	if v := imageVariantOfID(part, id); v != "" {
-		_ = (whiteservice.Service{}).EnsureTranslatedDirs(part, v)
-		return core.TranslatedImagesRootVariant(part, v)
+	if v := imageVariantOfID(env, part, id); v != "" {
+		_ = s.Service.EnsureTranslatedDirs(part, v)
+		return core.TranslatedImagesRootVariant(env, part, v)
 	}
-	if base := core.TranslatedImagesBaseRoot(); dirExists(base) {
+	if base := core.TranslatedImagesBaseRoot(env); dirExists(base) {
 		return base
 	}
-	root, _ := config.DataRoot("mods")
+	root, _ := env.DataRoot("mods")
 	return root
 }
 
 // SelectImageExportDir escolhe a pasta raiz do "Extrair para…".
-func (FF13Service) SelectImageExportDir(part string) string {
-	return dialog.PickDirectory("Extrair imagens para…", imageExportBase())
+func (s *FF13Service) SelectImageExportDir(part string) string {
+	return dialog.PickDirectory("Extrair imagens para…", imageExportBase(s.Env()))
 }
 
 // lastPointedImageDir guarda a pasta do último arquivo apontado na tela de
@@ -147,8 +148,8 @@ func (FF13Service) SelectImportDDSFiles() []string {
 // SelectImageFile abre o seletor de DDS para importar. O diretório inicial é
 // a raiz da VARIANTE da imagem aberta (ou a base translated/images): o neutro
 // é leitura de legado e não é criado.
-func (FF13Service) SelectImageFile(part, id, version string) string {
-	return dialog.PickFile("Importar DDS", imageImportDefaultDir(part, id), imageImportFilters()...)
+func (s *FF13Service) SelectImageFile(part, id, version string) string {
+	return dialog.PickFile("Importar DDS", s.imageImportDefaultDir(part, id), imageImportFilters()...)
 }
 
 func imageImportFilters() []application.FileFilter {
@@ -162,8 +163,8 @@ func imageImportFilters() []application.FileFilter {
 // pronto" é só de binário (a aba DDS tem o seletor próprio); o usuário aponta
 // uma metade do par e a outra é resolvida ao lado dela. O primeiro filtro é
 // "todos os formatos"; não existe coringa *.*.
-func (FF13Service) SelectImageNodeFile(part, id string) string {
-	return dialog.PickFile("Importar binário pronto (par tabela + .imgb)", imageImportDefaultDir(part, id), imageNodeImportFilters()...)
+func (s *FF13Service) SelectImageNodeFile(part, id string) string {
+	return dialog.PickFile("Importar binário pronto (par tabela + .imgb)", s.imageImportDefaultDir(part, id), imageNodeImportFilters()...)
 }
 
 func imageNodeImportFilters() []application.FileFilter {
@@ -181,8 +182,9 @@ func dirExists(path string) bool {
 }
 
 // SelectImageSavePath abre o diálogo "Salvar imagem".
-func (FF13Service) SelectImageSavePath(part, format, suggestedName, id, version string) string {
+func (s *FF13Service) SelectImageSavePath(part, format, suggestedName, id, version string) string {
+	env := s.Env()
 	part = config.NormalizePart(part)
-	return dialog.PickSave("Salvar imagem", imageExportRoot(part, imageVariantOfID(part, id)), suggestedName,
+	return dialog.PickSave("Salvar imagem", imageExportRoot(env, part, imageVariantOfID(env, part, id)), suggestedName,
 		application.FileFilter{DisplayName: strings.ToUpper(format), Pattern: "*." + format})
 }

@@ -11,14 +11,7 @@ import (
 // canônico minúsculo do app.
 func TestModsPathForSourceKeepsPlatformCase(t *testing.T) {
 	root := t.TempDir()
-	withGameFilesRoot(t, root)
-	prevMods, prevPlatform := ModsRoot(), CurrentPlatform()
-	SetModsRoot(filepath.Join(t.TempDir(), "mods"))
-	SetCurrentPlatform(PlatformPS3)
-	t.Cleanup(func() {
-		SetModsRoot(prevMods)
-		SetCurrentPlatform(prevPlatform)
-	})
+	env := NewEnv(EnvConfig{Root: root, Platform: PlatformPS3, ModsRoot: filepath.Join(t.TempDir(), "mods")})
 
 	realRel := "FFX_Data/GameData/PS3Data/LocKit/FFX_LOC_KIT_PS3_US.BIN"
 	realPath := filepath.Join(root, filepath.FromSlash(realRel))
@@ -29,11 +22,11 @@ func TestModsPathForSourceKeepsPlatformCase(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, ok := ModsPathForSource("ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin")
+	got, ok := env.ModsPathForSource("ffx_data/gamedata/ps3data/lockit/ffx_loc_kit_ps3_us.bin")
 	if !ok {
 		t.Fatal("ModsPathForSource devolveu ok=false para fonte existente")
 	}
-	want := filepath.Join(ModsDirFor(), filepath.FromSlash(realRel))
+	want := filepath.Join(env.ModsDirFor(), filepath.FromSlash(realRel))
 	if got != want {
 		t.Fatalf("ModsPathForSource = %q, esperado %q", got, want)
 	}
@@ -42,16 +35,9 @@ func TestModsPathForSourceKeepsPlatformCase(t *testing.T) {
 // TestModsPathForSourceAbsent: caminho sem fonte não vira binário fantasma.
 func TestModsPathForSourceAbsent(t *testing.T) {
 	root := t.TempDir()
-	withGameFilesRoot(t, root)
-	prevMods, prevPlatform := ModsRoot(), CurrentPlatform()
-	SetModsRoot(filepath.Join(t.TempDir(), "mods"))
-	SetCurrentPlatform(PlatformPS3)
-	t.Cleanup(func() {
-		SetModsRoot(prevMods)
-		SetCurrentPlatform(prevPlatform)
-	})
+	env := NewEnv(EnvConfig{Root: root, Platform: PlatformPS3, ModsRoot: filepath.Join(t.TempDir(), "mods")})
 
-	if path, ok := ModsPathForSource("ffx_ps2/ffx/master/new_chpc/cloudsave/cloud.bin"); ok {
+	if path, ok := env.ModsPathForSource("ffx_ps2/ffx/master/new_chpc/cloudsave/cloud.bin"); ok {
 		t.Fatalf("fonte ausente devolveu %q com ok=true", path)
 	}
 }

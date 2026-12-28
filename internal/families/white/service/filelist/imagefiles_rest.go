@@ -1,13 +1,13 @@
 package filelist
 
 import (
+	"ffresources/internal/families/white/profile/common"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	fl "ffresources/internal/families/white/codecs/filelist"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 )
@@ -15,28 +15,28 @@ import (
 // ResolveRelFile procura um caminho relativo a data/partN no disco e, por
 // fim, no white bin. A preferência MODS/DATA segue a flag enableMods (ligada =
 // tradução primeiro): é ela que faz uma imagem importada em mods/ ser servida.
-func ResolveRelFile(part, rel string) (core.ImageFile, bool) {
-	return ResolveRelFileVariant(part, rel, "")
+func ResolveRelFile(env *common.Env, part, rel string) (core.ImageFile, bool) {
+	return ResolveRelFileVariant(env, part, rel, "")
 }
 
 // ResolveRelFileVariant é o ResolveRelFile com a variante de áudio da ref: a
 // raiz da variante vence e o neutro entra só como LEITURA de legado.
-func ResolveRelFileVariant(part, rel, variant string) (core.ImageFile, bool) {
-	part = config.NormalizePart(part)
+func ResolveRelFileVariant(env *common.Env, part, rel, variant string) (core.ImageFile, bool) {
+	part = common.NormalizePartID(part)
 	rel = core.NormalizeImageRel(rel)
 	if rel == "" {
 		return core.ImageFile{}, false
 	}
-	modsFirst := config.EnableModsEnabled()
+	modsFirst := env.EnableModsEnabled()
 	resolveMods := func() (core.ImageFile, bool) {
-		return ResolveModsRel(part, rel, variant)
+		return ResolveModsRel(env, part, rel, variant)
 	}
 	if modsFirst {
 		if f, ok := resolveMods(); ok {
 			return f, true
 		}
 	}
-	if f, ok := ResolveDiskRel(part, "data", rel); ok {
+	if f, ok := ResolveDiskRel(env, part, "data", rel); ok {
 		return f, true
 	}
 	if !modsFirst {
@@ -44,7 +44,7 @@ func ResolveRelFileVariant(part, rel, variant string) (core.ImageFile, bool) {
 			return f, true
 		}
 	}
-	if f, ok := ImageFileIndexFor(parts.Get(part))[rel]; ok && f.Exists() {
+	if f, ok := ImageFileIndexFor(env, parts.Get(part))[rel]; ok && f.Exists() {
 		return f, true
 	}
 	return core.ImageFile{}, false
@@ -52,16 +52,16 @@ func ResolveRelFileVariant(part, rel, variant string) (core.ImageFile, bool) {
 
 // ResolveRelFilePristine resolve SÓ data/ (e o white bin): é o lado
 // "original" usado para decidir se uma cópia em mods/ realmente difere.
-func ResolveRelFilePristine(part, rel string) (core.ImageFile, bool) {
-	part = config.NormalizePart(part)
+func ResolveRelFilePristine(env *common.Env, part, rel string) (core.ImageFile, bool) {
+	part = common.NormalizePartID(part)
 	rel = core.NormalizeImageRel(rel)
 	if rel == "" {
 		return core.ImageFile{}, false
 	}
-	if f, ok := ResolveDiskRel(part, "data", rel); ok {
+	if f, ok := ResolveDiskRel(env, part, "data", rel); ok {
 		return f, true
 	}
-	if f, ok := ImageFileIndexFor(parts.Get(part))[rel]; ok && f.Exists() {
+	if f, ok := ImageFileIndexFor(env, parts.Get(part))[rel]; ok && f.Exists() {
 		return f, true
 	}
 	return core.ImageFile{}, false
@@ -71,14 +71,14 @@ func ResolveRelFilePristine(part, rel string) (core.ImageFile, bool) {
 // (modsReadCandidates): a variante dela; para uma ref neutra, todas as siglas
 // de áudio REAIS da part (descobertas) e o neutro como leitura de legado. Não
 // cria diretório.
-func ResolveModsRel(part, rel, variant string) (core.ImageFile, bool) {
-	part = config.NormalizePart(part)
+func ResolveModsRel(env *common.Env, part, rel, variant string) (core.ImageFile, bool) {
+	part = common.NormalizePartID(part)
 	rel = core.NormalizeImageRel(rel)
 	if rel == "" {
 		return core.ImageFile{}, false
 	}
-	for _, v := range modsReadCandidates(part, variant) {
-		if f, ok := core.ResolveDiskRelVariant(part, "mods", rel, v); ok {
+	for _, v := range modsReadCandidates(env, part, variant) {
+		if f, ok := core.ResolveDiskRelVariant(env, part, "mods", rel, v); ok {
 			return f, true
 		}
 	}
@@ -96,7 +96,7 @@ func ResolveModsRel(part, rel, variant string) (core.ImageFile, bool) {
 // o import grava em mods/<part>_<sigla>. Consultar as siglas reais (u antes de
 // c, a antes de v; consoles regionais podem ter um áudio só ou siglas e/j) faz
 // o nó de /data servir a imagem importada em vez do pristine de data/.
-func modsReadCandidates(part, variant string) []string {
+func modsReadCandidates(env *common.Env, part, variant string) []string {
 	out := []string{}
 	seen := map[string]bool{}
 	add := func(v string) {
@@ -106,7 +106,7 @@ func modsReadCandidates(part, variant string) []string {
 		seen[v] = true
 		out = append(out, v)
 	}
-	switch v, err := core.NormalizeImageVariant(part, variant); {
+	switch v, err := core.NormalizeImageVariant(env, part, variant); {
 	case err != nil:
 		// Variante inválida: mesmo fallback de antes, só o neutro.
 		add("")
@@ -114,7 +114,7 @@ func modsReadCandidates(part, variant string) []string {
 		add(v)
 		add("")
 	default:
-		for _, sigla := range AudioVariants(part) {
+		for _, sigla := range AudioVariants(env, part) {
 			add(sigla)
 		}
 		add("")
@@ -126,11 +126,11 @@ func modsReadCandidates(part, variant string) []string {
 // Em data/ a plataforma ativa vem primeiro e data/common é o complemento;
 // mods/ continua só a raiz da plataforma. Não cria diretório: é caminho de
 // leitura.
-func ResolveDiskRel(part, scope, rel string) (core.ImageFile, bool) {
+func ResolveDiskRel(env *common.Env, part, scope, rel string) (core.ImageFile, bool) {
 	var dirs []string
 	if scope == "data" {
-		dirs = config.DataReadRoots(part)
-	} else if dir := config.PlatformPartRoot(config.Platform().String(), scope, part); dir != "" {
+		dirs = env.DataReadRoots(part)
+	} else if dir := env.PlatformPartRoot(env.Platform().String(), scope, part); dir != "" {
 		dirs = []string{dir}
 	}
 	for _, dir := range dirs {
@@ -151,8 +151,8 @@ func ResolveDiskRel(part, scope, rel string) (core.ImageFile, bool) {
 // só overlay (quando "Exibir mods" está ligado) e data/ NUNCA entra. É isso
 // que faz o navegador de filelist mostrar o que está no filelist — inclusive
 // o que foi inserido — enquanto /data continua mostrando o extraído.
-func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
-	part = config.NormalizePart(part)
+func ResolveImageFile(env *common.Env, part string, r core.ImageRef) (core.ImageFile, error) {
+	part = common.NormalizePartID(part)
 	// Ref de "apontar e extrair" (menu nativo): os bytes são os do arquivo
 	// apontado, onde quer que ele esteja — sem passar pelas raízes canônicas.
 	if disk := strings.TrimSpace(r.Disk); disk != "" {
@@ -163,13 +163,13 @@ func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
 	}
 	if r.Source == "filelist" && r.Root != "" {
 		p := parts.Get(part)
-		idx, zone, err := ResolveFilelistIndex(p, r.Root)
+		idx, zone, err := ResolveFilelistIndex(env, p, r.Root)
 		if err == nil {
 			rel := core.FilelistDataPath(zone, r.Path)
 			// Mods continua sendo overlay opcional (a flag da config). A
 			// variante da ref vence; o neutro é fallback para arquivos legados.
-			if config.EnableModsEnabled() {
-				if f, ok := ResolveModsRel(part, rel, r.Variant); ok {
+			if env.EnableModsEnabled() {
+				if f, ok := ResolveModsRel(env, part, rel, r.Variant); ok {
 					return f, nil
 				}
 			}
@@ -184,13 +184,13 @@ func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
 			}
 			// Índice sem white bin (cópia extraída sem o jogo): cai no
 			// resolver normal, que ainda pode achar mods/data.
-			if f, ok := ResolveRelFile(part, rel); ok {
+			if f, ok := ResolveRelFile(env, part, rel); ok {
 				return f, nil
 			}
 			return core.ImageFile{}, fmt.Errorf("imagem: arquivo não encontrado no índice (%s)", r.Path)
 		}
 	}
-	if f, ok := ResolveRelFileVariant(part, r.Path, r.Variant); ok {
+	if f, ok := ResolveRelFileVariant(env, part, r.Path, r.Variant); ok {
 		return f, nil
 	}
 	return core.ImageFile{}, fmt.Errorf("imagem: arquivo não encontrado: %s", r.Path)
@@ -200,8 +200,8 @@ func ResolveImageFile(part string, r core.ImageRef) (core.ImageFile, error) {
 //
 // Numa ref de FILELIST o payload é procurado no MESMO índice/container
 // primeiro (é onde a inserção grava); mods continua como overlay opcional.
-func ResolveImagePayload(part string, r core.ImageRef, tableRel string) (core.ImageFile, error) {
-	part = config.NormalizePart(part)
+func ResolveImagePayload(env *common.Env, part string, r core.ImageRef, tableRel string) (core.ImageFile, error) {
+	part = common.NormalizePartID(part)
 	pairRel := r.Payload
 	if pairRel == "" {
 		pairRel = core.ImagePairPath(tableRel)
@@ -216,12 +216,12 @@ func ResolveImagePayload(part string, r core.ImageRef, tableRel string) (core.Im
 		}
 	}
 	if r.Source == "filelist" && r.Root != "" {
-		if config.EnableModsEnabled() {
-			if f, ok := ResolveModsRel(part, pairRel, r.Variant); ok {
+		if env.EnableModsEnabled() {
+			if f, ok := ResolveModsRel(env, part, pairRel, r.Variant); ok {
 				return f, nil
 			}
 		}
-		if idx, zone, err := ResolveFilelistIndex(parts.Get(part), r.Root); err == nil &&
+		if idx, zone, err := ResolveFilelistIndex(env, parts.Get(part), r.Root); err == nil &&
 			idx.Container != "" && idx.Coll != nil {
 			if vpath, ok := indexVirtualPathForRel(idx, zone, pairRel); ok {
 				return core.ImageFile{
@@ -236,11 +236,11 @@ func ResolveImagePayload(part string, r core.ImageRef, tableRel string) (core.Im
 		// Payload declarado em OUTRO índice (ex.: tabela numa zona e o .imgb
 		// no índice global): procura em todos os filelists antes de cair no
 		// resolver data/mods.
-		if f, ok := ImageFileIndexFor(parts.Get(part))[pairRel]; ok && f.Exists() {
+		if f, ok := ImageFileIndexFor(env, parts.Get(part))[pairRel]; ok && f.Exists() {
 			return f, nil
 		}
 	}
-	if f, ok := ResolveRelFileVariant(part, pairRel, r.Variant); ok {
+	if f, ok := ResolveRelFileVariant(env, part, pairRel, r.Variant); ok {
 		return f, nil
 	}
 	return core.ImageFile{}, fmt.Errorf("imagem: binário .imgb não encontrado (%s)", pairRel)

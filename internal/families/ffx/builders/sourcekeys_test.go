@@ -35,7 +35,7 @@ func TestAssignSourceKeys(t *testing.T) {
 	other := common.SourceKeyBase("Other line")
 	want := map[string][]string{
 		// Ocorrência por (hash, name): o name "game" abre a própria contagem.
-		"ev001":   {same + "#0", same + "#1", other + "#0", "", same + "#0|game"},
+		"ev001": {same + "#0", same + "#1", other + "#0", "", same + "#0|game"},
 		// A contagem é POR ARQUIVO: o mesmo texto em outro binário volta a #0.
 		"command": {same + "#0"},
 	}

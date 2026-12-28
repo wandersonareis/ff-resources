@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	fl "ffresources/internal/families/white/codecs/filelist"
 	"ffresources/internal/families/white/codecs/whitebin"
-	"ffresources/internal/families/white/profile/config"
+	"ffresources/internal/families/white/profile/common"
 	"ffresources/internal/families/white/profile/parts"
 	"fmt"
 	"os"
@@ -64,13 +64,13 @@ func DecodeImageRef(s string) (ImageRef, error) {
 // NormalizeImageVariant valida a sigla de áudio de uma imagem. Vazio/neutro é
 // o caminho LEGADO (somente leitura); u/c (part1/2) e a/v (part3) são as siglas
 // reais. Para gravar use RequireImageVariant.
-func NormalizeImageVariant(part, variant string) (string, error) {
-	part = config.NormalizePart(part)
+func NormalizeImageVariant(env *common.Env, part, variant string) (string, error) {
+	part = common.NormalizePartID(part)
 	v := strings.ToLower(strings.TrimSpace(variant))
 	if v == "" || v == SourceNeutral {
 		return "", nil
 	}
-	if slices.Contains(parts.Get(part).Siglas(), v) {
+	if slices.Contains(parts.Get(part).Siglas(env.Platform()), v) {
 		return v, nil
 	}
 	return "", fmt.Errorf("variante de áudio inválida para %s: %q", part, variant)
@@ -78,8 +78,8 @@ func NormalizeImageVariant(part, variant string) (string, error) {
 
 // RequireImageVariant é o NormalizeImageVariant de GRAVAÇÃO: o neutro é
 // recusado (ErrNeutralReadOnly).
-func RequireImageVariant(part, variant string) (string, error) {
-	v, err := NormalizeImageVariant(part, variant)
+func RequireImageVariant(env *common.Env, part, variant string) (string, error) {
+	v, err := NormalizeImageVariant(env, part, variant)
 	if err != nil {
 		return "", err
 	}
@@ -91,8 +91,8 @@ func RequireImageVariant(part, variant string) (string, error) {
 
 // ImageVariantOfRef devolve a variante válida da ref ("" = neutro). Refs
 // antigas, sem o campo, continuam neutras.
-func ImageVariantOfRef(part string, r ImageRef) string {
-	v, err := NormalizeImageVariant(part, r.Variant)
+func ImageVariantOfRef(env *common.Env, part string, r ImageRef) string {
+	v, err := NormalizeImageVariant(env, part, r.Variant)
 	if err != nil {
 		return ""
 	}
@@ -107,35 +107,35 @@ func ImageVariantOfRef(part string, r ImageRef) string {
 // Sem subpasta nem sufixo de plataforma: o DDS é o artefato portátil
 // (mesmos pixels nas plataformas) e o rel interno é preservado — a
 // plataforma só entra no nome dos artefatos de TEXTO.
-func ImageExportRootVariant(part, variant string) (string, error) {
-	return imageExportRootVariant(part, variant, false)
+func ImageExportRootVariant(env *common.Env, part, variant string) (string, error) {
+	return imageExportRootVariant(env, part, variant, false)
 }
 
 // LegacyImageExportRootVariant é a raiz do layout anterior
 // (<mods>/<plat>/edits/images/…), mantida como fonte de fallback do import
 // bulk enquanto houver artefato antigo sem migração.
-func LegacyImageExportRootVariant(part, variant string) (string, error) {
-	return imageExportRootVariant(part, variant, true)
+func LegacyImageExportRootVariant(env *common.Env, part, variant string) (string, error) {
+	return imageExportRootVariant(env, part, variant, true)
 }
 
-func imageExportRootVariant(part, variant string, legacy bool) (string, error) {
-	part = config.NormalizePart(part)
-	v, err := NormalizeImageVariant(part, variant)
+func imageExportRootVariant(env *common.Env, part, variant string, legacy bool) (string, error) {
+	part = common.NormalizePartID(part)
+	v, err := NormalizeImageVariant(env, part, variant)
 	if err != nil {
 		return "", err
 	}
 	name := part
 	if v != "" {
-		name += parts.Get(part).VariantSuffix(v)
+		name += parts.Get(part).VariantSuffix(v, env.Platform())
 	}
 	if legacy {
-		base, err := config.DataRoot("mods")
+		base, err := env.DataRoot("mods")
 		if err != nil {
 			return "", err
 		}
 		return filepath.Join(base, "edits", "images", name), nil
 	}
-	base, err := ImageExportBaseRoot()
+	base, err := ImageExportBaseRoot(env)
 	if err != nil {
 		return "", err
 	}
@@ -145,8 +145,8 @@ func imageExportRootVariant(part, variant string, legacy bool) (string, error) {
 // ImageExportBaseRoot devolve <mods>/exports/images, o pai das raízes por
 // variante de áudio. Não inclui a part: é o destino base quando a variante é
 // desconhecida (o neutro <part> é somente leitura de legado).
-func ImageExportBaseRoot() (string, error) {
-	base, err := config.ExportsRoot()
+func ImageExportBaseRoot(env *common.Env) (string, error) {
+	base, err := env.ExportsRoot()
 	if err != nil {
 		return "", err
 	}
@@ -155,18 +155,18 @@ func ImageExportBaseRoot() (string, error) {
 
 // ResolveDiskRelVariant resolve um caminho interno dentro da raiz da variante.
 // Para data/ a variante é ignorada (os originais não são separados por áudio).
-func ResolveDiskRelVariant(part, scope, rel, variant string) (ImageFile, bool) {
-	part = config.NormalizePart(part)
+func ResolveDiskRelVariant(env *common.Env, part, scope, rel, variant string) (ImageFile, bool) {
+	part = common.NormalizePartID(part)
 	v := ""
 	if scope != "data" {
 		var err error
-		v, err = NormalizeImageVariant(part, variant)
+		v, err = NormalizeImageVariant(env, part, variant)
 		if err != nil {
 			return ImageFile{}, false
 		}
 	}
 	if scope == "data" {
-		for _, dir := range config.DataReadRoots(part) {
+		for _, dir := range env.DataReadRoots(part) {
 			if dir == "" {
 				continue
 			}
@@ -177,7 +177,7 @@ func ResolveDiskRelVariant(part, scope, rel, variant string) (ImageFile, bool) {
 		}
 		return ImageFile{}, false
 	}
-	dir, err := PartRootVariantPath(scope, part, v)
+	dir, err := PartRootVariantPath(env, scope, part, v)
 	if err != nil {
 		return ImageFile{}, false
 	}

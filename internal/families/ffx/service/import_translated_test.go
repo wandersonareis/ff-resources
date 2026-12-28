@@ -43,13 +43,13 @@ func writeTranslatedArtifact(t *testing.T, path string, c dto.Collection, opts f
 func TestTranslatedImportCandidatesFilterOtherPair(t *testing.T) {
 	root := tempdir.TempDir(t)
 	files := []string{"br.json", "sp.json"}
-	writeTranslatedArtifact(t, filepath.Join(root, "br.json"), translatedTestCollection("Ola"), common.ArtifactOptions(nil))
-	spOpts := common.ArtifactOptions(nil)
+	writeTranslatedArtifact(t, filepath.Join(root, "br.json"), translatedTestCollection("Ola"), testArtifactOptions())
+	spOpts := testArtifactOptions()
 	spOpts.TargetLang = "sp"
 	spOpts.TargetLanguageName = "sp"
 	writeTranslatedArtifact(t, filepath.Join(root, "sp.json"), translatedTestCollection("Hola"), spOpts)
 
-	candidates, ignored, warnings, errs, err := translatedImportCandidates(root, files)
+	candidates, ignored, warnings, errs, err := translatedImportCandidates(newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, true), root, files)
 	if err != nil {
 		t.Fatalf("translatedImportCandidates: %v", err)
 	}
@@ -71,8 +71,8 @@ func TestTranslatedConflictNewestCandidateWinsAndOrdersApply(t *testing.T) {
 	root := tempdir.TempDir(t)
 	files := []string{"a_new.json", "z_old.json"}
 	base := time.Now().Add(-time.Hour)
-	writeTranslatedArtifact(t, filepath.Join(root, "a_new.json"), translatedTestCollection("Novo"), common.ArtifactOptions(nil))
-	writeTranslatedArtifact(t, filepath.Join(root, "z_old.json"), translatedTestCollection("Old"), common.ArtifactOptions(nil))
+	writeTranslatedArtifact(t, filepath.Join(root, "a_new.json"), translatedTestCollection("Novo"), testArtifactOptions())
+	writeTranslatedArtifact(t, filepath.Join(root, "z_old.json"), translatedTestCollection("Old"), testArtifactOptions())
 	if err := os.Chtimes(filepath.Join(root, "a_new.json"), base.Add(time.Minute), base.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestTranslatedConflictNewestCandidateWinsAndOrdersApply(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	candidates, _, _, _, err := translatedImportCandidates(root, files)
+	candidates, _, _, _, err := translatedImportCandidates(newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, true), root, files)
 	if err != nil {
 		t.Fatalf("translatedImportCandidates: %v", err)
 	}
@@ -104,7 +104,7 @@ func TestTranslatedImportCandidatesKeepLegacyPair(t *testing.T) {
 	if err := os.WriteFile(path, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	candidates, ignored, _, errs, err := translatedImportCandidates(root, []string{"legacy.json"})
+	candidates, ignored, _, errs, err := translatedImportCandidates(newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, true), root, []string{"legacy.json"})
 	if err != nil {
 		t.Fatalf("translatedImportCandidates: %v", err)
 	}
@@ -120,7 +120,7 @@ func TestTranslatedImportCandidatesKeepLegacyPair(t *testing.T) {
 func TestTranslatedStrictSourceRejectsOtherSource(t *testing.T) {
 	root := tempdir.TempDir(t)
 	path := filepath.Join(root, "jp.json")
-	jpOpts := common.ArtifactOptions(nil)
+	jpOpts := testArtifactOptions()
 	jpOpts.SourceLang = "jp"
 	writeTranslatedArtifact(t, path, translatedTestCollection("Ola"), jpOpts)
 
@@ -132,7 +132,7 @@ func TestTranslatedStrictSourceRejectsOtherSource(t *testing.T) {
 	if !ok {
 		t.Fatal("formatter json não registrado")
 	}
-	if _, _, err := formatters.UnmarshalInfo(f, raw, common.ArtifactOptions(nil)); err == nil {
+	if _, _, err := formatters.UnmarshalInfo(f, raw, testArtifactOptions()); err == nil {
 		t.Fatal("source diferente de us deveria ser rejeitado")
 	}
 }

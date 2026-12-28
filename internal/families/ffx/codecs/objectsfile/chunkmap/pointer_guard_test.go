@@ -188,7 +188,7 @@ func checkGuardedReferences[T any](t *testing.T, pattern string, version common.
 	t.Helper()
 
 	data := readPointerGuardBinary(t, version, pattern)
-	f, err := LoadFileFromBytes[T](version, pattern, data)
+	f, err := LoadFileFromBytes[T](chunkTestEnv(version), version, pattern, data)
 	if err != nil {
 		t.Fatalf("%s: %v", pattern, err)
 	}
@@ -236,7 +236,7 @@ func checkSaveKeepsSegments[T any](t *testing.T, pattern string, version common.
 	t.Helper()
 
 	data := readPointerGuardBinary(t, version, pattern)
-	f, err := LoadFileFromBytes[T](version, pattern, data)
+	f, err := LoadFileFromBytes[T](chunkTestEnv(version), version, pattern, data)
 	if err != nil {
 		t.Fatalf("%s: %v", pattern, err)
 	}
@@ -279,7 +279,7 @@ func checkSaveKeepsSegments[T any](t *testing.T, pattern string, version common.
 	if err != nil {
 		t.Fatalf("%s: ToBytes: %v", pattern, err)
 	}
-	reloaded, err := LoadFileFromBytes[T](version, pattern, out)
+	reloaded, err := LoadFileFromBytes[T](chunkTestEnv(version), version, pattern, out)
 	if err != nil {
 		t.Fatalf("%s: reload do save: %v", pattern, err)
 	}
@@ -364,7 +364,7 @@ func guardOf[T any](wantBroken bool) func(t *testing.T, pattern string, version 
 func reportOf[T any](t *testing.T, pattern string, version common.GameVersion) {
 	t.Helper()
 	data := readPointerGuardBinary(t, version, pattern)
-	f, err := LoadFileFromBytes[T](version, pattern, data)
+	f, err := LoadFileFromBytes[T](chunkTestEnv(version), version, pattern, data)
 	if err != nil {
 		t.Errorf("%s: %v", pattern, err)
 		return

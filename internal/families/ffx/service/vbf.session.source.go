@@ -23,11 +23,12 @@ import (
 // vbfSessionSourcePaths devolve todos os caminhos (relativos ao
 // GameFilesRoot) que a sessão do container carregou. O save instala esse
 // conjunto como fonte para os writers resolverem a plataforma.
-func vbfSessionSourcePaths(vbfPath string) []string {
+func vbfSessionSourcePaths(env *common.Env, vbfPath string) []string {
+	st := stateFor(env)
 	key := strings.ToLower(strings.TrimSpace(vbfPath))
-	vbfSessionMu.Lock()
-	defer vbfSessionMu.Unlock()
-	sess := vbfSessions[key]
+	st.vbfSessionMu.Lock()
+	defer st.vbfSessionMu.Unlock()
+	sess := st.vbfSessions[key]
 	if sess == nil {
 		return nil
 	}

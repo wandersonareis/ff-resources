@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/servicetest"
 )
 
@@ -18,7 +19,8 @@ func TestDataReadsPlatformThenCommon(t *testing.T) {
 	dataBase := filepath.Join(root, "data")
 	t.Setenv("FF_RESOURCES_DATA", dataBase)
 	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
-	sub := common.DataSubdir(common.CurrentPlatform())
+	env := config.LoadEnv()
+	sub := common.DataSubdir(env.Platform())
 	platformPart := filepath.Join(dataBase, sub, "part1")
 	commonPart := filepath.Join(dataBase, "common", "part1")
 
@@ -46,7 +48,7 @@ func TestDataReadsPlatformThenCommon(t *testing.T) {
 		t.Fatalf("unidades da coleção = %v, queria plat/comum/both", ids)
 	}
 
-	coll, err := CollectionFor("part1")
+	coll, err := CollectionFor(env, "part1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,14 +61,14 @@ func TestDataReadsPlatformThenCommon(t *testing.T) {
 		{"txtres/comum/comum", "Common only", commonPart},
 		{"txtres/both/both", "Platform wins", platformPart},
 	} {
-		unit, err := CollectionUnit(coll, "part1", tc.id)
+		unit, err := CollectionUnit(env, coll, "part1", tc.id)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.id, err)
 		}
 		if got := filepath.Clean(unit.Sources["us"].Source.Root); !strings.EqualFold(got, tc.root) {
 			t.Fatalf("%s: raiz do UnitFile = %q, queria %q", tc.id, got, tc.root)
 		}
-		content, err := unitContentOf(coll, "part1", unit)
+		content, err := unitContentOf(env, coll, "part1", unit)
 		if err != nil {
 			t.Fatalf("%s: conteúdo: %v", tc.id, err)
 		}
@@ -77,7 +79,7 @@ func TestDataReadsPlatformThenCommon(t *testing.T) {
 
 	// Sem common (plataforma completa) o mesmo caminho continua funcionando.
 	t.Setenv("FF_RESOURCES_DATA", dataBase)
-	if _, err := CollectionFor("part1"); err != nil {
+	if _, err := CollectionFor(config.LoadEnv(), "part1"); err != nil {
 		t.Fatal(err)
 	}
 }

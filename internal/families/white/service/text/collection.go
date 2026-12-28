@@ -1,19 +1,18 @@
 package text
 
 import (
+	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/parts"
+	"ffresources/internal/families/white/service/core"
+	"ffresources/internal/families/white/service/filelist"
+	"ffresources/internal/families/white/service/images"
+	loggingService "ffresources/internal/shared/logging"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
-
-	"ffresources/internal/families/white/profile/config"
-	"ffresources/internal/families/white/profile/parts"
-	"ffresources/internal/families/white/service/core"
-	"ffresources/internal/families/white/service/filelist"
-	"ffresources/internal/families/white/service/images"
-	loggingService "ffresources/internal/shared/logging"
 )
 
 // COLEÇÃO de data/partN: o INVENTÁRIO do que foi extraído, cacheado por part.
@@ -73,22 +72,28 @@ type dataBuild struct {
 	err  error
 }
 
-var (
-	dataMu       sync.Mutex
-	dataCache    = map[string]*DataCollection{}
-	dataBuilders = map[string]*dataBuild{}
-)
+type collectionState struct {
+	mu       sync.Mutex
+	cache    map[string]*DataCollection
+	builders map[string]*dataBuild
+}
+
+func collectionStateFor(env *common.Env) *collectionState {
+	return common.StoreFor(env, "white.text.collection", func() *collectionState {
+		return &collectionState{cache: map[string]*DataCollection{}, builders: map[string]*dataBuild{}}
+	})
+}
 
 // collectionKey identifica a coleção: a PART e as raízes de data/mods.
 //
 // A raiz entra na chave porque o mesmo app pode apontar para árvores
 // diferentes (o env FF_RESOURCES_DATA/FF_RESOURCES_MODS muda entre
 // execuções) — coleções de raízes diferentes não podem se misturar.
-func collectionKey(part string) string {
-	data, _ := config.DataRoot("data")
-	common := config.CommonPartRoot(part)
-	mods, _ := config.DataRoot("mods")
-	return config.NormalizePart(part) + "|" + data + "|" + common + "|" + mods + "|" + config.DefaultLanguage()
+func collectionKey(env *common.Env, part string) string {
+	data, _ := env.DataRoot("data")
+	commonRoot := env.CommonPartRoot(part)
+	mods, _ := env.DataRoot("mods")
+	return common.NormalizePartID(part) + "|" + data + "|" + commonRoot + "|" + mods + "|" + env.DefaultLanguage()
 }
 
 // CollectionFor devolve a coleção da part, construindo se preciso.
@@ -96,31 +101,32 @@ func collectionKey(part string) string {
 // A construção é única por part: a demanda (ListDataEntries) e o preload
 // podem chegar juntos (o usuário troca de aba enquanto o preload roda) e
 // quem pedir durante a construção espera o MESMO resultado.
-func CollectionFor(part string) (*DataCollection, error) {
-	part = config.NormalizePart(part)
-	key := collectionKey(part)
-	dataMu.Lock()
-	if c, ok := dataCache[key]; ok {
-		dataMu.Unlock()
+func CollectionFor(env *common.Env, part string) (*DataCollection, error) {
+	part = common.NormalizePartID(part)
+	st := collectionStateFor(env)
+	key := collectionKey(env, part)
+	st.mu.Lock()
+	if c, ok := st.cache[key]; ok {
+		st.mu.Unlock()
 		return c, nil
 	}
-	if b, ok := dataBuilders[key]; ok {
-		dataMu.Unlock()
+	if b, ok := st.builders[key]; ok {
+		st.mu.Unlock()
 		<-b.done
 		return b.coll, b.err
 	}
 	b := &dataBuild{done: make(chan struct{})}
-	dataBuilders[key] = b
-	dataMu.Unlock()
+	st.builders[key] = b
+	st.mu.Unlock()
 
-	coll, err := buildDataCollection(part)
+	coll, err := buildDataCollection(env, part)
 
-	dataMu.Lock()
-	delete(dataBuilders, key)
+	st.mu.Lock()
+	delete(st.builders, key)
 	if err == nil {
-		dataCache[key] = coll
+		st.cache[key] = coll
 	}
-	dataMu.Unlock()
+	st.mu.Unlock()
 
 	b.coll, b.err = coll, err
 	close(b.done)
@@ -129,13 +135,13 @@ func CollectionFor(part string) (*DataCollection, error) {
 
 // buildDataCollection monta a coleção da part: varre data/partN uma vez e
 // separa as unidades de texto dos arquivos fora do escopo.
-func buildDataCollection(part string) (*DataCollection, error) {
+func buildDataCollection(env *common.Env, part string) (*DataCollection, error) {
 	p := parts.Get(part)
-	roots := config.DataReadRoots(part)
+	roots := env.DataReadRoots(part)
 	if len(roots) == 0 {
 		return nil, os.ErrNotExist
 	}
-	units, others, err := ScanDataRoots(roots, p)
+	units, others, err := ScanDataRoots(env, roots, p)
 	if err != nil {
 		return nil, err
 	}
@@ -149,13 +155,13 @@ func buildDataCollection(part string) (*DataCollection, error) {
 	// certa quando o mesmo caminho visual aparece no global e na zona. O neutro
 	// entra como LEITURA de legado, ao lado das variantes reais.
 	modsRoots := []string{}
-	audioOrder := filelist.AudioVariants(part)
+	audioOrder := filelist.AudioVariants(env, part)
 	for _, v := range append(append([]string{}, audioOrder...), core.SourceNeutral) {
-		if root, err := core.PartRootVariantPath("mods", part, v); err == nil && root != "" {
+		if root, err := core.PartRootVariantPath(env, "mods", part, v); err == nil && root != "" {
 			modsRoots = append(modsRoots, root)
 		}
 	}
-	membership := filelist.AudioMembershipFor(part)
+	membership := filelist.AudioMembershipFor(env, part)
 	for _, u := range units {
 		coll.units[u.ID] = u
 		entry := core.DataEntry{
@@ -199,7 +205,7 @@ func buildDataCollection(part string) (*DataCollection, error) {
 			all[images.LowerRel(f)] = true
 		}
 	}
-	coll.entries = append(coll.entries, images.ImageDataEntries(part, all)...)
+	coll.entries = append(coll.entries, images.ImageDataEntries(env, part, all)...)
 	sort.Slice(coll.entries, func(i, j int) bool { return coll.entries[i].ID < coll.entries[j].ID })
 	return coll, nil
 }
@@ -288,7 +294,8 @@ func orderedAudioVariants(vs []string, order []string) []string {
 // É a carga da aba: a coleção é cacheada por part, então a troca de aba não
 // paga a varredura de novo.
 func (TextService) ListDataEntries(part string) ([]core.DataEntry, error) {
-	coll, err := CollectionFor(config.NormalizePart(part))
+	env := TextService{}.env()
+	coll, err := CollectionFor(env, common.NormalizePartID(part))
 	if err != nil {
 		return nil, err
 	}
@@ -306,18 +313,20 @@ func (TextService) ListDataEntries(part string) ([]core.DataEntry, error) {
 //
 // Idempotente: part já cacheada é pulada.
 func (TextService) PreloadVersions(partIDs []string) {
+	env := TextService{}.env()
 	for _, id := range partIDs {
-		part := config.NormalizePart(id)
-		key := collectionKey(part)
-		dataMu.Lock()
-		_, cached := dataCache[key]
-		_, building := dataBuilders[key]
-		dataMu.Unlock()
+		part := common.NormalizePartID(id)
+		st := collectionStateFor(env)
+		key := collectionKey(env, part)
+		st.mu.Lock()
+		_, cached := st.cache[key]
+		_, building := st.builders[key]
+		st.mu.Unlock()
 		if cached || building {
 			continue
 		}
 		go func(part string) {
-			if _, err := CollectionFor(part); err != nil {
+			if _, err := CollectionFor(env, part); err != nil {
 				loggingService.Warn("preload da coleção %s falhou", part)
 			}
 		}(part)
@@ -327,42 +336,34 @@ func (TextService) PreloadVersions(partIDs []string) {
 // InvalidateDataCollection limpa o cache da part: a próxima leitura refaz a
 // varredura (e o conteúdo decodificado). É o que acontece quando o mods/
 // muda (um save) ou quando o app recarrega a aba a frio.
-func (TextService) InvalidateDataCollection(part string) {
-	invalidateCollection(config.NormalizePart(part))
+func (s TextService) InvalidateDataCollection(part string) {
+	env := s.env()
+	invalidateCollection(env, common.NormalizePartID(part))
 }
 
-func init() { core.OnInvalidateCollection(invalidateCollection) }
-
 // invalidateCollection tira a coleção da part do cache.
-func invalidateCollection(part string) {
-	part = config.NormalizePart(part)
-	InvalidateTextSearch(part)
-	prefix := part + "|"
-	dataMu.Lock()
-	for k := range dataCache {
-		if strings.HasPrefix(k, prefix) {
-			delete(dataCache, k)
-		}
+func invalidateCollection(env *common.Env, part string) {
+	if env != nil {
+		env.ResetStores()
 	}
-	dataMu.Unlock()
 }
 
 // CollectionUnit devolve a unidade de texto da coleção (a do data/partN) e,
 // se ela não estiver lá, resolve pelo white bin (o arquivo pode não ter sido
 // extraído) — a unidade resolvida entra no cache da coleção.
-func CollectionUnit(coll *DataCollection, part, id string) (*core.TextUnit, error) {
+func CollectionUnit(env *common.Env, coll *DataCollection, part, id string) (*core.TextUnit, error) {
 	coll.mu.Lock()
 	unit, ok := coll.units[id]
 	coll.mu.Unlock()
 	if ok {
 		return unit, nil
 	}
-	roots := config.DataReadRoots(part)
+	roots := env.DataReadRoots(part)
 	if len(roots) == 0 {
 		return nil, os.ErrNotExist
 	}
 	var err error
-	unit, err = ResolveUnitRoots(roots, parts.Get(part), id)
+	unit, err = ResolveUnitRoots(env, roots, parts.Get(part), id)
 	if err != nil {
 		return nil, err
 	}
@@ -375,15 +376,15 @@ func CollectionUnit(coll *DataCollection, part, id string) (*core.TextUnit, erro
 // unitContentOf devolve a visão default (o slot "us") da unidade, com cache
 // na coleção: o pristine, o texto atual (mods-first) e as referências dos
 // demais idiomas.
-func unitContentOf(coll *DataCollection, part string, unit *core.TextUnit) (*core.UnitContent, error) {
+func unitContentOf(env *common.Env, coll *DataCollection, part string, unit *core.TextUnit) (*core.UnitContent, error) {
 	coll.mu.Lock()
 	content, ok := coll.content[unit.ID]
 	coll.mu.Unlock()
 	if ok {
 		return content, nil
 	}
-	FillUnitVariant(part, unit)
-	content, err := core.ReadUnitContent(part, unit)
+	FillUnitVariant(env, part, unit)
+	content, err := core.ReadUnitContent(env, part, unit)
 	if err != nil {
 		return nil, err
 	}

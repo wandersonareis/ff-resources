@@ -104,19 +104,19 @@ func populateDest(req PopulateRequest, platform common.Platform) string {
 // populateCommonDest é data/common no destino padrão do app. Quando há
 // DestRoot explícito (testes/ferramentas que pedem uma pasta única), o common
 // fica desligado e tudo vai para a pasta pedida.
-func populateCommonDest(req PopulateRequest) string {
+func populateCommonDest(env *common.Env, req PopulateRequest) string {
 	if strings.TrimSpace(req.DestRoot) != "" {
 		return ""
 	}
-	return common.DataCommonDir()
+	return env.DataCommonDir()
 }
 
 // hasAnySource informa se há ao menos um container ou solto disponível —
 // conferido ANTES de criar o destino, para sem fonte o destino não nascer
 // vazio (ele passaria a ser "fonte" de nada e sumiria o sinal de que falta
 // popular).
-func hasAnySource(platform common.Platform, req PopulateRequest) bool {
-	if len(populate.FindSources(platform, req.Roots...)) > 0 {
+func hasAnySource(env *common.Env, platform common.Platform, req PopulateRequest) bool {
+	if len(populate.FindSources(env, platform, req.Roots...)) > 0 {
 		return true
 	}
 	return slices.ContainsFunc(req.LooseRoots, common.DirHasFiles)
@@ -126,8 +126,8 @@ func hasAnySource(platform common.Platform, req PopulateRequest) bool {
 // (ativa se Platform vier vazio) em <app>/data/<plataforma> a partir da
 // lista embutida e dos containers disponíveis. É a função que o menu nativo
 // chama na ação "Popular dados".
-func PopulateData(req PopulateRequest) (PopulateResult, error) {
-	platform, err := resolvePlatform(req.Platform)
+func PopulateData(env *common.Env, req PopulateRequest) (PopulateResult, error) {
+	platform, err := resolvePlatform(env, req.Platform)
 	if err != nil {
 		return PopulateResult{}, err
 	}
@@ -135,15 +135,15 @@ func PopulateData(req PopulateRequest) (PopulateResult, error) {
 	if dest == "" {
 		return PopulateResult{}, fmt.Errorf("destino vazio para a plataforma %s", platform)
 	}
-	if !hasAnySource(platform, req) {
+	if !hasAnySource(env, platform, req) {
 		return PopulateResult{Platform: platform.String(), Dest: dest}, populate.ErrNoSource
 	}
 	if err := os.MkdirAll(dest, 0o755); err != nil {
 		return PopulateResult{}, fmt.Errorf("criando %s: %w", dest, err)
 	}
 
-	commonDest := populateCommonDest(req)
-	res, err := populate.PopulateList(platform, dest, populate.ListOptions{
+	commonDest := populateCommonDest(env, req)
+	res, err := populate.PopulateList(env, platform, dest, populate.ListOptions{
 		Roots:      req.Roots,
 		LooseRoots: req.LooseRoots,
 		CommonDest: commonDest,
@@ -182,14 +182,14 @@ func PopulateData(req PopulateRequest) (PopulateResult, error) {
 // PreviewPopulateData devolve o que o populate faria, SEM gravar: total da
 // lista, encontrados nos containers, já existentes, a gravar e faltantes.
 // É o resumo do diálogo de confirmação do menu.
-func PreviewPopulateData(req PopulateRequest) (PopulateResult, error) {
-	platform, err := resolvePlatform(req.Platform)
+func PreviewPopulateData(env *common.Env, req PopulateRequest) (PopulateResult, error) {
+	platform, err := resolvePlatform(env, req.Platform)
 	if err != nil {
 		return PopulateResult{}, err
 	}
 	dest := populateDest(req, platform)
-	commonDest := populateCommonDest(req)
-	res, err := populate.PreviewList(platform, populate.ListOptions{
+	commonDest := populateCommonDest(env, req)
+	res, err := populate.PreviewList(env, platform, populate.ListOptions{
 		Roots:      req.Roots,
 		LooseRoots: req.LooseRoots,
 		Dest:       dest,
@@ -222,10 +222,10 @@ func PreviewPopulateData(req PopulateRequest) (PopulateResult, error) {
 
 // resolvePlatform converte o nome da plataforma; vazio = ativa.
 // ParsePlatform é a fonte dos aliases ("switch" → nsw, "playstation3" → ps3).
-func resolvePlatform(name string) (common.Platform, error) {
+func resolvePlatform(env *common.Env, name string) (common.Platform, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	if name == "" {
-		return common.CurrentPlatform(), nil
+		return env.Platform(), nil
 	}
 	for _, p := range common.ConfigurablePlatforms() {
 		if p.String() == name {

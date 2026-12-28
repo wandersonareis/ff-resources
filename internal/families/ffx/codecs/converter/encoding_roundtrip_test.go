@@ -53,7 +53,7 @@ func TestCharsetEncodeDecodeRoundTrip(t *testing.T) {
 				for i, b := range bs {
 					raw[i] = byte(b)
 				}
-				if got := converter.BytesToString(raw, charset, version); got != string(r) {
+				if got := converter.BytesToString(converterTestEnv(), raw, charset, version); got != string(r) {
 					t.Errorf("version=%v charset=%s rune %q (U+%04X) slot 0x%02X: round-trip corrompeu → %q",
 						version, charset, string(r), r, slot, got)
 				} else {
@@ -92,7 +92,7 @@ func TestDeadSlotCharsUnencodable(t *testing.T) {
 		for i, b := range bs {
 			raw[i] = byte(b)
 		}
-		if got := converter.BytesToString(raw, "ch", common.GameVersionFFX2); got != string(r) {
+		if got := converter.BytesToString(converterTestEnv(), raw, "ch", common.GameVersionFFX2); got != string(r) {
 			t.Errorf("rune %q round-trip corrompeu → %q", string(r), got)
 		}
 	}
@@ -141,7 +141,7 @@ func TestTextoInteiroDoCharsetRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatalf("version=%v charset=%s: StringToBytes: %v", version, charset, err)
 			}
-			got := converter.BytesToString(bs, charset, version)
+			got := converter.BytesToString(converterTestEnv(), bs, charset, version)
 
 			// Perdas reais: runas do texto ausentes no round-trip (por contagem).
 			restam := map[rune]int{}
@@ -213,7 +213,7 @@ func TestForaDoCharsetCaiSemCorromperOTexto(t *testing.T) {
 		if err != nil {
 			t.Fatalf("version=%v charset=%s: StringToBytes: %v", version, charset, err)
 		}
-		got := converter.BytesToString(bs, charset, version)
+		got := converter.BytesToString(converterTestEnv(), bs, charset, version)
 		esperado := string([]rune{dentro, dentro})
 		if got != esperado {
 			t.Errorf("version=%v charset=%s: %q round-tripou %q, esperado %q (runa fora %q cairia, o resto sobrevive)",

@@ -42,7 +42,8 @@ func writeFFXInstall(t *testing.T, withFFX2 bool) string {
 }
 
 func TestValidateGameInstallEmptyIsOK(t *testing.T) {
-	got := ValidateGameInstallAt("")
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
+	got := ValidateGameInstallAt(env, "")
 	if got.Configured {
 		t.Fatalf("vazio marcado como configurado: %+v", got)
 	}
@@ -52,10 +53,11 @@ func TestValidateGameInstallEmptyIsOK(t *testing.T) {
 }
 
 func TestValidateGameInstallAcceptsRootAndExe(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
 	root := writeFFXInstall(t, false)
 
 	for _, path := range []string{root, filepath.Join(root, "FFX.exe")} {
-		got := ValidateGameInstallAt(path)
+		got := ValidateGameInstallAt(env, path)
 		if !got.Configured || !got.OK {
 			t.Fatalf("instalação válida recusada para %q: %+v", path, got)
 		}
@@ -66,36 +68,39 @@ func TestValidateGameInstallAcceptsRootAndExe(t *testing.T) {
 }
 
 func TestValidateGameInstallRejectsWrongExe(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
 	root := writeFFXInstall(t, false)
 	wrong := filepath.Join(root, "outro.exe")
 	if err := os.WriteFile(wrong, []byte("x"), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	got := ValidateGameInstallAt(wrong)
+	got := ValidateGameInstallAt(env, wrong)
 	if got.OK {
 		t.Fatalf("exe errado aceito: %+v", got)
 	}
 }
 
 func TestValidateGameInstallRequiresExe(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
 	root := t.TempDir()
 	writeProbeVBF(t, filepath.Join(root, "data", "FFX_Data.vbf"), 1)
 
-	got := ValidateGameInstallAt(root)
+	got := ValidateGameInstallAt(env, root)
 	if got.OK {
 		t.Fatalf("pasta sem exe aceita: %+v", got)
 	}
 }
 
 func TestValidateGameInstallRejectsCorruptContainer(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
 	root := writeFFXInstall(t, false)
 	path := filepath.Join(root, "data", "FFX_Data.vbf")
 	if err := os.WriteFile(path, make([]byte, 64), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	got := ValidateGameInstallAt(root)
+	got := ValidateGameInstallAt(env, root)
 	if got.OK {
 		t.Fatalf("container corrompido aceito: %+v", got)
 	}
@@ -105,12 +110,10 @@ func TestValidateGameInstallRejectsCorruptContainer(t *testing.T) {
 }
 
 func TestValidateGameInstallWarnsMissingActiveVersionContainer(t *testing.T) {
-	prev := common.CurrentGameVersion()
-	t.Cleanup(func() { common.SetCurrentGameVersion(prev) })
-	common.SetCurrentGameVersion(common.GameVersionFFX2)
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, false)
 
 	root := writeFFXInstall(t, false) // só FFX_Data.vbf
-	got := ValidateGameInstallAt(root)
+	got := ValidateGameInstallAt(env, root)
 	if !got.OK {
 		t.Fatalf("instalação com um container deveria ser ok: %+v", got)
 	}
@@ -120,12 +123,13 @@ func TestValidateGameInstallWarnsMissingActiveVersionContainer(t *testing.T) {
 }
 
 func TestValidateGameInstallWithoutContainersFails(t *testing.T) {
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "FFX.exe"), []byte("x"), 0o644); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
 
-	got := ValidateGameInstallAt(root)
+	got := ValidateGameInstallAt(env, root)
 	if got.OK {
 		t.Fatalf("instalação sem containers aceita: %+v", got)
 	}
@@ -167,12 +171,10 @@ func writePS4Install(t *testing.T, parts ...string) string {
 }
 
 func TestValidateGameInstallPS4DirectoryListsParts(t *testing.T) {
-	prev := common.CurrentGameVersion()
-	t.Cleanup(func() { common.SetCurrentGameVersion(prev) })
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
 
 	root := writePS4Install(t, "FFX_Data_P1.psarc", "FFX_Data_P2.psarc", "FFX_Data_P3.psarc")
-	got := ValidateGameInstallAt(root)
+	got := ValidateGameInstallAt(env, root)
 	if !got.Configured || !got.OK {
 		t.Fatalf("instalação PS4 recusada: %+v", got)
 	}
@@ -190,25 +192,22 @@ func TestValidateGameInstallPS4DirectoryListsParts(t *testing.T) {
 }
 
 func TestValidateGameInstallPS4PartFileAcceptsSiblings(t *testing.T) {
-	prev := common.CurrentGameVersion()
-	t.Cleanup(func() { common.SetCurrentGameVersion(prev) })
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
 
 	root := writePS4Install(t, "FFX_Data_P1.psarc", "FFX_Data_P2.psarc")
-	got := ValidateGameInstallAt(filepath.Join(root, "FFX_Data_P1.psarc"))
+	got := ValidateGameInstallAt(env, filepath.Join(root, "FFX_Data_P1.psarc"))
 	if !got.OK || got.Platform != "ps4" || len(got.Containers) != 2 {
 		t.Fatalf("parte avulsa: %+v", got)
 	}
 }
 
 func TestValidateGameInstallPS4ValidatesActiveVersion(t *testing.T) {
-	prev := common.CurrentGameVersion()
-	t.Cleanup(func() { common.SetCurrentGameVersion(prev) })
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	envFFX := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX, false)
+	envFFX2 := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, false)
 
 	root := writePS4Install(t,
 		"FFX_Data_P1.psarc", "FFX_Data_P3.psarc", "FFX-2_Data_P1.psarc")
-	got := ValidateGameInstallAt(root)
+	got := ValidateGameInstallAt(envFFX, root)
 	if !got.OK {
 		t.Fatalf("instalação com lacuna deveria continuar ok: %+v", got)
 	}
@@ -225,8 +224,7 @@ func TestValidateGameInstallPS4ValidatesActiveVersion(t *testing.T) {
 	}
 
 	// Trocar a versão ativa troca SÓ as partes validadas.
-	common.SetCurrentGameVersion(common.GameVersionFFX2)
-	got = ValidateGameInstallAt(root)
+	got = ValidateGameInstallAt(envFFX2, root)
 	if !got.OK || len(got.Containers) != 1 {
 		t.Fatalf("validação FFX-2: %+v", got)
 	}
@@ -239,12 +237,10 @@ func TestValidateGameInstallPS4ValidatesActiveVersion(t *testing.T) {
 }
 
 func TestValidateGameInstallPS4MissingActiveVersionFails(t *testing.T) {
-	prev := common.CurrentGameVersion()
-	t.Cleanup(func() { common.SetCurrentGameVersion(prev) })
-	common.SetCurrentGameVersion(common.GameVersionFFX2)
+	env := newSvcTestEnv("", common.PlatformSteam, common.GameVersionFFX2, false)
 
 	root := writePS4Install(t, "FFX_Data_P1.psarc")
-	got := ValidateGameInstallAt(root)
+	got := ValidateGameInstallAt(env, root)
 	if got.OK {
 		t.Fatalf("instalação sem as partes da versão ativa aceita: %+v", got)
 	}
@@ -254,26 +250,10 @@ func TestValidateGameInstallPS4MissingActiveVersionFails(t *testing.T) {
 	}
 }
 
-// ---- NSW (Nintendo Switch) -------------------------------------------------
-//
-// O dump do Switch NÃO TEM executável: o campo guarda a pasta romfs e os
-// containers vivem em romfs/data. A validação lista TODOS os .vbf — o dump
-// tem quatro (Common_Data.vbf, FFX_Data.vbf, FFX2_Data.vbf, metamenu.vbf) —
-// e nenhuma mensagem pode pedir FFX.exe.
-
-func withNSWPlatform(t *testing.T) {
+func withNSWPlatform(t *testing.T) *common.Env {
 	t.Helper()
-	prevPlatform := common.CurrentPlatform()
-	prevVersion := common.CurrentGameVersion()
-	t.Cleanup(func() {
-		common.SetCurrentPlatform(prevPlatform)
-		common.SetCurrentGameVersion(prevVersion)
-	})
-	common.SetCurrentPlatform(common.PlatformNSW)
-	common.SetCurrentGameVersion(common.GameVersionFFX)
+	return newSvcTestEnv("", common.PlatformNSW, common.GameVersionFFX, false)
 }
-
-// writeNSWInstall monta um dump do Switch: romfs/data com os quatro .vbf.
 func writeNSWInstall(t *testing.T) string {
 	t.Helper()
 	root := t.TempDir()
@@ -284,9 +264,9 @@ func writeNSWInstall(t *testing.T) string {
 }
 
 func TestValidateGameInstallNSWListsEveryContainer(t *testing.T) {
-	withNSWPlatform(t)
+	env := withNSWPlatform(t)
 
-	got := ValidateGameInstallAt(writeNSWInstall(t))
+	got := ValidateGameInstallAt(env, writeNSWInstall(t))
 	if !got.Configured || !got.OK {
 		t.Fatalf("dump do Switch recusado: %+v", got)
 	}
@@ -307,14 +287,14 @@ func TestValidateGameInstallNSWListsEveryContainer(t *testing.T) {
 // Quem aponta a pasta do título (0100FE500D0CA000) em vez do romfs também
 // funciona: a varredura desce no romfs/.
 func TestValidateGameInstallNSWAcceptsTitleFolder(t *testing.T) {
-	withNSWPlatform(t)
+	env := withNSWPlatform(t)
 
 	title := t.TempDir()
 	for _, name := range []string{"Common_Data.vbf", "FFX_Data.vbf", "FFX2_Data.vbf", "metamenu.vbf"} {
 		writeProbeVBF(t, filepath.Join(title, "romfs", "data", name), 1)
 	}
 
-	got := ValidateGameInstallAt(title)
+	got := ValidateGameInstallAt(env, title)
 	if !got.Configured || !got.OK {
 		t.Fatalf("pasta do título recusada: %+v", got)
 	}
@@ -325,9 +305,9 @@ func TestValidateGameInstallNSWAcceptsTitleFolder(t *testing.T) {
 
 // Pasta sem .vbf no Switch: a mensagem fala do dump, nunca de FFX.exe.
 func TestValidateGameInstallNSWWithoutVBFDoesNotAskForExe(t *testing.T) {
-	withNSWPlatform(t)
+	env := withNSWPlatform(t)
 
-	got := ValidateGameInstallAt(t.TempDir())
+	got := ValidateGameInstallAt(env, t.TempDir())
 	if got.OK {
 		t.Fatalf("pasta vazia aceita: %+v", got)
 	}
@@ -342,9 +322,9 @@ func TestValidateGameInstallNSWWithoutVBFDoesNotAskForExe(t *testing.T) {
 
 // Caminho inexistente: "pasta romfs", não "executável do jogo".
 func TestValidateGameInstallNSWMissingPathMentionsRomfs(t *testing.T) {
-	withNSWPlatform(t)
+	env := withNSWPlatform(t)
 
-	got := ValidateGameInstallAt(filepath.Join(t.TempDir(), "nao-existe"))
+	got := ValidateGameInstallAt(env, filepath.Join(t.TempDir(), "nao-existe"))
 	if got.OK || len(got.Errors) == 0 {
 		t.Fatalf("caminho inexistente aceito: %+v", got)
 	}
@@ -359,10 +339,10 @@ func TestValidateGameInstallNSWMissingPathMentionsRomfs(t *testing.T) {
 
 // Arquivo no campo: no Switch o campo guarda uma PASTA — a mensagem explica.
 func TestValidateGameInstallNSWFileExplainsFolder(t *testing.T) {
-	withNSWPlatform(t)
+	env := withNSWPlatform(t)
 
 	romfs := writeNSWInstall(t)
-	got := ValidateGameInstallAt(filepath.Join(romfs, "data", "FFX_Data.vbf"))
+	got := ValidateGameInstallAt(env, filepath.Join(romfs, "data", "FFX_Data.vbf"))
 	if got.OK || len(got.Errors) == 0 {
 		t.Fatalf("arquivo aceito como campo do Switch: %+v", got)
 	}
@@ -382,9 +362,9 @@ func TestValidateGameInstallRealNswDump(t *testing.T) {
 	if base == "" {
 		t.Skip("dump NSW ausente (FFX_NSW_ROMFS)")
 	}
-	withNSWPlatform(t)
+	env := withNSWPlatform(t)
 
-	got := ValidateGameInstallAt(base)
+	got := ValidateGameInstallAt(env, base)
 	if !got.Configured || !got.OK {
 		t.Fatalf("dump do Switch recusado: %+v", got)
 	}

@@ -26,11 +26,12 @@ import (
 // pasta sem os filelists/white bins grava a raiz e a UI mostra o campo em
 // vermelho.
 func (s *FF13Service) SelectGameExeForPart(part string) (string, error) {
+	env := s.Env()
 	p := config.NormalizePart(part)
-	platform := config.Platform()
+	platform := env.Platform()
 	// Abre na instalação atual quando ela ainda existe; pasta some = começa
 	// sem diretório inicial (alguns diálogos falham com caminho inválido).
-	defaultDir := config.GameRoot(p)
+	defaultDir := env.GameRoot(p)
 	if info, err := os.Stat(defaultDir); err != nil || !info.IsDir() {
 		defaultDir = ""
 	}

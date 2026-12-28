@@ -358,6 +358,7 @@ func TestRightAnchorGrowth(t *testing.T) {
 //     0x3A) → decode emite {PUA:A0: }, com o mesmo rune da ocorrência
 //     normal dentro do token.
 func TestStringsFormatPUARoundTrip(t *testing.T) {
+	env := common.NewEnv(common.EnvConfig{Version: common.GameVersionFFX})
 	// Tabela us real; snapshot para restaurar os mapas do pacote.
 	prevB2C := ffxencoding.GetByteToCharMap(common.GameVersionFFX, "us")
 	prevC2B := ffxencoding.GetCharToByteMap(common.GameVersionFFX, "us")
@@ -369,7 +370,7 @@ func TestStringsFormatPUARoundTrip(t *testing.T) {
 	}
 
 	// Sem duplicata: 0x3C (aspas retas) e 0x95 (curvas) decodificam puros.
-	decoded := converter.BytesToString([]byte{0x3C, 0x95, 0x00}, "us", common.GameVersionFFX)
+	decoded := converter.BytesToString(env, []byte{0x3C, 0x95, 0x00}, "us", common.GameVersionFFX)
 	if want := "\"”"; decoded != want {
 		t.Fatalf("decode de 0x3C+0x95 sem duplicata:\n got %q\nwant %q", decoded, want)
 	}
@@ -383,7 +384,7 @@ func TestStringsFormatPUARoundTrip(t *testing.T) {
 	// Duplicata genuína: espaço normal (0x3A) + slot extra (0xA0). O decode
 	// repete o caractere — o rune dentro do token é o mesmo espaço — e o
 	// token preserva o byte exato para o re-import.
-	spaceDecoded := converter.BytesToString([]byte{0x3A, 0xA0, 0x00}, "us", common.GameVersionFFX)
+	spaceDecoded := converter.BytesToString(env, []byte{0x3A, 0xA0, 0x00}, "us", common.GameVersionFFX)
 	if want := " {PUA:A0: }"; spaceDecoded != want {
 		t.Fatalf("decode de 0x3A+0xA0:\n got %q\nwant %q", spaceDecoded, want)
 	}

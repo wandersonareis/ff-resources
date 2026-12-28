@@ -25,10 +25,10 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
 	ffxencoding "ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 )
 
 const synthCharset = "us"
@@ -124,7 +124,7 @@ func assertTextoSobrevive(t *testing.T, s string) {
 	if err != nil {
 		t.Fatalf("codificar %q: %v", s, err)
 	}
-	if dec := converter.BytesToString(enc, synthCharset, synthVersion); dec != s {
+	if dec := converter.BytesToString(eventTestEnv(synthVersion), enc, synthCharset, synthVersion); dec != s {
 		t.Fatalf("texto do fixture não sobrevive ao charset:\n entrada: %q\n decodado: %q", s, dec)
 	}
 }
@@ -132,7 +132,7 @@ func assertTextoSobrevive(t *testing.T, s string) {
 // roundTripSynthetico roda a tríplice de asserções sobre um binário.
 func roundTripSynthetico(t *testing.T, raw []byte) {
 	t.Helper()
-	rows, err := event.FromFieldStringData(raw, synthCharset, synthVersion)
+	rows, err := event.FromFieldStringData(eventTestEnv(synthVersion), raw, synthCharset, synthVersion)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -144,7 +144,7 @@ func roundTripSynthetico(t *testing.T, raw []byte) {
 
 	// (2) round-trip semântico: as strings do jogo não mudam.
 	rebuilt := montaBinario(rows, event.RebuildFieldStrings(rows, synthCharset, synthVersion))
-	rows2, err := event.FromFieldStringData(rebuilt, synthCharset, synthVersion)
+	rows2, err := event.FromFieldStringData(eventTestEnv(synthVersion), rebuilt, synthCharset, synthVersion)
 	if err != nil {
 		t.Fatalf("releitura do regravado: %v", err)
 	}
@@ -290,7 +290,7 @@ func TestSyntheticEdicaoPontual(t *testing.T) {
 		{regular: ""},
 	}
 	raw := montaOriginal(t, entries)
-	rows, err := event.FromFieldStringData(raw, synthCharset, synthVersion)
+	rows, err := event.FromFieldStringData(eventTestEnv(synthVersion), raw, synthCharset, synthVersion)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
@@ -299,7 +299,7 @@ func TestSyntheticEdicaoPontual(t *testing.T) {
 	rows[2].SetRegularString(editado, synthCharset)
 
 	rebuilt := montaBinario(rows, event.RebuildFieldStrings(rows, synthCharset, synthVersion))
-	rows2, err := event.FromFieldStringData(rebuilt, synthCharset, synthVersion)
+	rows2, err := event.FromFieldStringData(eventTestEnv(synthVersion), rebuilt, synthCharset, synthVersion)
 	if err != nil {
 		t.Fatalf("releitura: %v", err)
 	}
@@ -341,7 +341,7 @@ func TestSyntheticAcentosCharsetName(t *testing.T) {
 			t.Errorf("encode %q: %v", s, err)
 			continue
 		}
-		if dec := converter.BytesToString(enc, synthCharset, synthVersion); dec != s {
+		if dec := converter.BytesToString(eventTestEnv(synthVersion), enc, synthCharset, synthVersion); dec != s {
 			t.Errorf("round-trip %q: decodou %q", s, dec)
 		}
 	}
@@ -359,7 +359,7 @@ func TestAcentosDefaultCharsetName(t *testing.T) {
 			t.Errorf("encode %q: %v", s, err)
 			continue
 		}
-		if dec := converter.BytesToString(enc, "default", synthVersion); dec != s {
+		if dec := converter.BytesToString(eventTestEnv(synthVersion), enc, "default", synthVersion); dec != s {
 			t.Errorf("round-trip %q: decodou %q", s, dec)
 		}
 	}
@@ -367,7 +367,7 @@ func TestAcentosDefaultCharsetName(t *testing.T) {
 
 func mustParse(t *testing.T, raw []byte) []*event.FieldString {
 	t.Helper()
-	rows, err := event.FromFieldStringData(raw, synthCharset, synthVersion)
+	rows, err := event.FromFieldStringData(eventTestEnv(synthVersion), raw, synthCharset, synthVersion)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}

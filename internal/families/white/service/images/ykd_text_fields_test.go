@@ -2,6 +2,7 @@ package images
 
 import (
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	"os"
@@ -22,7 +23,7 @@ func setupYkdTitle0(t *testing.T) (string, func()) {
 	t.Setenv("FF_RESOURCES_DATA", root)
 	t.Setenv("FF_RESOURCES_MODS", servicetest.TempDir(t))
 	t.Setenv("FF_RESOURCES_GAME_ROOT", "")
-	InvalidateYkdCaches("part1")
+	InvalidateYkdCaches(config.LoadEnv(), "part1")
 	ref := core.EncodeImageRef(core.ImageRef{
 		Source:   "data",
 		Path:     "gui/resident/title0.win32.xgr",

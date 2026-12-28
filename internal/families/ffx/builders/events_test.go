@@ -4,9 +4,11 @@ import (
 	"testing"
 
 	"ffresources/internal/families/ffx/builders"
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/event"
+	"ffresources/internal/families/ffx/profile/common"
 )
+
+var eventsTestEnv = testEnv(common.GameVersionFFX)
 
 func seedEvent(id string) {
 	ev := &event.EventFile{
@@ -16,14 +18,14 @@ func seedEvent(id string) {
 			event.NewLocalizedFieldStringObject(),
 		},
 	}
-	event.SetEvent(common.GameVersionFFX, id, ev)
+	event.SetEvent(eventsTestEnv, common.GameVersionFFX, id, ev)
 }
 
 func TestResolveEmptyReturnsAll(t *testing.T) {
-	event.ClearEvents(common.GameVersionFFX)
+	event.ClearEvents(eventsTestEnv, common.GameVersionFFX)
 	seedEvent("ev002")
 	seedEvent("ev001")
-	got, err := builders.ResolveEventTargets(common.GameVersionFFX, nil)
+	got, err := builders.ResolveEventTargets(eventsTestEnv, common.GameVersionFFX, nil)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -33,9 +35,9 @@ func TestResolveEmptyReturnsAll(t *testing.T) {
 }
 
 func TestResolveSelectedStrict(t *testing.T) {
-	event.ClearEvents(common.GameVersionFFX)
+	event.ClearEvents(eventsTestEnv, common.GameVersionFFX)
 	seedEvent("ev001")
-	got, err := builders.ResolveEventTargets(common.GameVersionFFX, []string{"ev001", "missing"})
+	got, err := builders.ResolveEventTargets(eventsTestEnv, common.GameVersionFFX, []string{"ev001", "missing"})
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -45,17 +47,17 @@ func TestResolveSelectedStrict(t *testing.T) {
 }
 
 func TestResolveNoneFoundErrorsWithoutFallback(t *testing.T) {
-	event.ClearEvents(common.GameVersionFFX)
+	event.ClearEvents(eventsTestEnv, common.GameVersionFFX)
 	seedEvent("ev001")
-	if _, err := builders.ResolveEventTargets(common.GameVersionFFX, []string{"nope", "missing"}); err == nil {
+	if _, err := builders.ResolveEventTargets(eventsTestEnv, common.GameVersionFFX, []string{"nope", "missing"}); err == nil {
 		t.Fatalf("expected error when zero found, must not fall back to all")
 	}
 }
 
 func TestBuildEventsDTOKeysAndRows(t *testing.T) {
-	event.ClearEvents(common.GameVersionFFX)
+	event.ClearEvents(eventsTestEnv, common.GameVersionFFX)
 	seedEvent("ev001")
-	c, err := builders.BuildEventsDTO(common.GameVersionFFX, []string{"ev001"}, nil)
+	c, err := builders.BuildEventsDTO(eventsTestEnv, common.GameVersionFFX, []string{"ev001"}, nil)
 	if err != nil {
 		t.Fatalf("build: %v", err)
 	}

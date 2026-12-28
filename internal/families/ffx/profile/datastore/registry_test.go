@@ -393,22 +393,22 @@ func TestGlobalDataStore_Concurrency(t *testing.T) {
 }
 
 func TestInstance_Singleton(t *testing.T) {
-	// Test that Instance is a singleton
+	ds := newGlobalDataStore()
 	mockMacro := newMockGlobalLocalizedMacroStringObject()
 	mockMacro.SetLocalizedContent("us", &mockGlobalMacroString{str: "singleton test"})
 
-	SetMacro(common.GameVersionFFX, 999, mockMacro)
+	ds.SetMacro(common.GameVersionFFX, 999, mockMacro)
 
-	macro, ok := GetMacro(common.GameVersionFFX, 999)
+	macro, ok := ds.GetMacro(common.GameVersionFFX, 999)
 	if !ok {
-		t.Fatal("expected macro from Instance")
+		t.Fatal("expected macro from store")
 	}
 	if macro.String() != "mockMacro" {
-		t.Errorf("expected mockMacro from singleton")
+		t.Errorf("expected mockMacro from store")
 	}
 
 	// Clean up
-	Instance.ClearMacros(common.GameVersionFFX)
+	ds.ClearMacros(common.GameVersionFFX)
 }
 
 func TestGlobalDataStore_ClearAll(t *testing.T) {

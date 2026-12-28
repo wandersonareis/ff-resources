@@ -9,6 +9,7 @@ import (
 
 	"ffresources/internal/families/white/codecs/wpd"
 	"ffresources/internal/families/white/codecs/ztr"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
@@ -180,7 +181,7 @@ func TestScanTextUnits(t *testing.T) {
 	// A pasta de indices nao e conteudo de /data.
 	servicetest.WriteFile(t, filepath.Join(dir, "filelist", "index_us.ztr"), ztrBlob)
 
-	units, err := ScanTextUnits(dir, parts.Get("part1"))
+	units, err := ScanTextUnits(config.LoadEnv(), dir, parts.Get("part1"))
 	if err != nil {
 		t.Fatalf("ScanTextUnits: %v", err)
 	}
@@ -249,7 +250,7 @@ func TestResolveTextUnit(t *testing.T) {
 		{Name: "txtres_us", Extension: "ztr", Data: ztrBlob},
 	})
 
-	unit, err := ResolveTextUnit(dir, parts.Get("part1"), "txtres/resident/book/txtres")
+	unit, err := ResolveTextUnit(config.LoadEnv(), dir, parts.Get("part1"), "txtres/resident/book/txtres")
 	if err != nil {
 		t.Fatalf("ResolveTextUnit: %v", err)
 	}
@@ -267,7 +268,7 @@ func TestResolveTextUnit(t *testing.T) {
 	}
 
 	// Unidade inexistente.
-	if _, err := ResolveTextUnit(dir, parts.Get("part1"), "txtres/resident/book/nope"); err == nil {
+	if _, err := ResolveTextUnit(config.LoadEnv(), dir, parts.Get("part1"), "txtres/resident/book/nope"); err == nil {
 		t.Error("ResolveTextUnit de unidade inexistente devolveu erro nil")
 	}
 }

@@ -1,8 +1,8 @@
 package macrodic
 
 import (
-	"ffresources/internal/families/ffx/profile/common"
 	"ffresources/internal/families/ffx/codecs/converter"
+	"ffresources/internal/families/ffx/profile/common"
 	"fmt"
 )
 
@@ -10,6 +10,7 @@ import (
 // (uint16) into its file bytes plus the resolved text bytes. When both offsets
 // are equal, both fields point to the same text (no distinct simplified text).
 type MacroString struct {
+	env              *common.Env
 	Charset          string
 	Version          common.GameVersion
 	RegularOffset    int
@@ -23,11 +24,11 @@ func (m *MacroString) IsEmpty() bool {
 }
 
 func (m *MacroString) GetRegularString() string {
-	return converter.BytesToString(m.RegularBytes, m.Charset, m.Version)
+	return converter.BytesToString(m.env, m.RegularBytes, m.Charset, m.Version)
 }
 
 func (m *MacroString) GetSimplifiedString() string {
-	return converter.BytesToString(m.SimplifiedBytes, m.Charset, m.Version)
+	return converter.BytesToString(m.env, m.SimplifiedBytes, m.Charset, m.Version)
 }
 
 func (m *MacroString) HasDistinctSimplified() bool {
