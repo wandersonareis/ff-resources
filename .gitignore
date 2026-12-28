@@ -44,6 +44,9 @@ coverage/
 logs/
 *.log
 
+# Cache de caminhos de teste (local, não versionar)
+testdata/test.config.json
+
 # Fixtures grandes (testdata é trazido manualmente; binários/textos ficam fora do git)
 testdata/ffx/**/*.bin
 testdata/ffx/**/*.txt
@@ -53,6 +56,10 @@ testdata/ffx/**/*.dcp
 # testes herdados do FFX); nunca versionar.
 testdata/ffx/FFX/
 testdata/ffx/FFX-2/
+testdata/ffx/ffx_ps2/
+testdata/ffx/ffx_data/
+testdata/ffx/ffx-2_data/
+testdata/ffx/vbf/
 # Bloqueio amplo: NENHUM arquivo de dados de jogo entra no git, seja qual for
 # a extensão (.psarc, .vbf, .dds, .png, .json de artefato…). Só o código de
 # teste (*.go) é versionado em testdata/ — ver AGENTS.md, "Fixtures de teste".

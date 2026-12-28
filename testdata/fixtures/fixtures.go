@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -71,7 +72,13 @@ func RequireTree(t interface {
 	if tree := Tree(game); tree != "" {
 		return tree
 	}
-	t.Skipf("fixtures de %s indisponíveis: aponte %s ou extraia o container (veja AGENTS.md, \"Fixtures de teste\")", game, RootEnv)
+	t.Skipf("fixtures de %s indisponíveis.\n"+
+		"Fontes aceitas (em ambiente limpo, sem /data nem container, os testes pulam):\n"+
+		"  - Binários extraídos: apps/ffx/bin/data/<plataforma> ou FFX_TESTDATA_ROOT.\n"+
+		"  - Containers: .vbf (Steam) / dumps PS3/PS4, descobertos por FFX_CONTAINER_ROOT, "+
+		"FFX_GAME_EXE ou pelo config de cada app (apps/<app>/bin/config/config.json: "+
+		"GameExeLocation e Locations).\n"+
+		"Veja AGENTS.md, \"Fixtures de teste\". (env: %s)", game, RootEnv)
 	return ""
 }
 
@@ -153,8 +160,150 @@ func AppDataDirs() []string {
 	}
 }
 
+// TestdataDir devolve a pasta de fixtures persistente do repositório
+// (testdata/ffx). É onde Ensure() materializa os dados de jogo para que a
+// árvore continue funcional em clones limpos, sem depender de containers a
+// cada execução. Os binários continuam gitignored; só o código de teste é
+// versionado.
+func TestdataDir() string {
+	return filepath.Join(RepoRoot(), "testdata", "ffx")
+}
+
+// --- test.config.json: cache de caminhos válidos para os testes -----------
+
+// TestConfig é o cache persistente (testdata/test.config.json) dos caminhos
+// de dados e containers que funcionaram. Enquanto forem válidos, não é
+// atualizado; se algum quebrar, é re-descoberto e regravado (só o que
+// quebrou). O usuário pode editar manualmente.
+type TestConfig struct {
+	DataDir        string   `json:"DataDir"`
+	ContainerRoots []string `json:"ContainerRoots"`
+}
+
+// TestConfigPath devolve o caminho do cache (testdata/test.config.json).
+func TestConfigPath() string {
+	return filepath.Join(RepoRoot(), "testdata", "test.config.json")
+}
+
+func loadTestConfig() TestConfig {
+	data, err := os.ReadFile(TestConfigPath())
+	if err != nil {
+		return TestConfig{}
+	}
+	var c TestConfig
+	_ = json.Unmarshal(data, &c)
+	return c
+}
+
+func saveTestConfig(c TestConfig) {
+	data, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(TestConfigPath(), data, 0644)
+}
+
+func testConfigEqual(a, b TestConfig) bool {
+	if a.DataDir != b.DataDir {
+		return false
+	}
+	if len(a.ContainerRoots) != len(b.ContainerRoots) {
+		return false
+	}
+	for i := range a.ContainerRoots {
+		if a.ContainerRoots[i] != b.ContainerRoots[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// EnsureTestConfig valida o cache e re-descobre apenas o que estiver inválido,
+// persistindo só se houve mudança. Retorna o cache resultante.
+func EnsureTestConfig() TestConfig {
+	c := loadTestConfig()
+	// Valida DataDir.
+	if c.DataDir != "" && !isDir(c.DataDir) {
+		c.DataDir = ""
+	}
+	// Valida ContainerRoots.
+	validRoots := []string{}
+	allValid := true
+	if len(c.ContainerRoots) == 0 {
+		allValid = false
+	}
+	for _, r := range c.ContainerRoots {
+		if isDir(r) {
+			validRoots = append(validRoots, r)
+		} else {
+			allValid = false
+		}
+	}
+	// Se tudo válido e não vazio, não redescobre nem regrava.
+	if allValid && c.DataDir != "" && isDir(c.DataDir) {
+		return c
+	}
+	// Descobre DataDir se faltar.
+	if c.DataDir == "" {
+		if d := AppDataDir(); d != "" && isDir(d) {
+			c.DataDir = d
+		}
+	}
+	// Descobre container roots faltantes a partir do config de cada app + env.
+	seen := map[string]bool{}
+	for _, r := range validRoots {
+		seen[strings.ToLower(filepath.Clean(r))] = true
+	}
+	discovered := appConfigContainerRootsFor(AppDataDirs())
+	for _, p := range []common.Platform{common.PlatformSteam, common.PlatformPS3, common.PlatformPS4, common.PlatformNSW} {
+		for _, r := range populate.CandidateRoots(common.NewEnv(common.EnvConfig{Platform: p}), p) {
+			discovered = append(discovered, r)
+		}
+	}
+	changed := len(validRoots) != len(c.ContainerRoots) || c.DataDir != loadTestConfig().DataDir
+	for _, r := range discovered {
+		if !isDir(r) {
+			continue
+		}
+		key := strings.ToLower(filepath.Clean(r))
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		validRoots = append(validRoots, r)
+		changed = true
+	}
+	c.ContainerRoots = validRoots
+	// Persiste só se mudou.
+	old := loadTestConfig()
+	if changed || !testConfigEqual(c, old) {
+		saveTestConfig(c)
+	}
+	return c
+}
+
+// hasWrapperTree informa se dir tem a árvore de jogo no layout "wrapper"
+// (FFX/binary e/ou FFX-2/binary), usado pelos fixtures históricos.
+func hasWrapperTree(dir string) bool {
+	if dir == "" || !isDir(dir) {
+		return false
+	}
+	for _, game := range []string{"FFX", "FFX-2"} {
+		if isGameTree(filepath.Join(dir, game, "binary")) {
+			return true
+		}
+		if isGameTree(filepath.Join(dir, game)) {
+			return true
+		}
+	}
+	return false
+}
+
 func platformDataDir(platform common.Platform) string {
-	base := AppDataDir()
+	return platformDataDirFor(AppDataDir(), platform)
+}
+
+func platformDataDirFor(base string, platform common.Platform) string {
 	if base == "" {
 		return ""
 	}
@@ -170,6 +319,35 @@ func platformDataDir(platform common.Platform) string {
 func resolve() string {
 	if env := strings.TrimSpace(os.Getenv(RootEnv)); env != "" {
 		return env
+	}
+	// Antes de procurar fontes: garante que a árvore persistente de testdata
+	// esteja materializada (local-first; container só se faltar). Best-effort:
+	// falha de container não aborta a resolução.
+	_ = Ensure()
+	// test.config.json pode apontar um DataDir válido (cache): usa antes de
+	// procurar no app.
+	if c := EnsureTestConfig(); c.DataDir != "" && isDir(c.DataDir) {
+		for _, platform := range []common.Platform{
+			common.PlatformSteam, common.PlatformPS3, common.PlatformPS4, common.PlatformNSW,
+		} {
+			if dir := platformDataDirFor(c.DataDir, platform); dir != "" {
+				complementTree(platform, dir)
+				return dir
+			}
+		}
+		if isGameTree(c.DataDir) {
+			complementTree(common.PlatformSteam, c.DataDir)
+			return c.DataDir
+		}
+	}
+	// testdata/ffx persistente (wrapper ou plano) — preferida quando presente,
+	// para que clones que já popularam a pasta não reabram containers.
+	if td := TestdataDir(); isGameTree(td) {
+		complementTree(common.PlatformSteam, td)
+		return td
+	}
+	if td := TestdataDir(); hasWrapperTree(td) {
+		return td
 	}
 	// data/steam e as demais plataformas já extraídas — complementadas por
 	// populate (lista embutida + containers disponíveis) quando houver
@@ -256,14 +434,22 @@ func complementTree(platform common.Platform, dir string, roots ...string) {
 	_, _ = populate.PopulateList(env, platform, dir, populate.ListOptions{Roots: roots})
 }
 
-// appConfigContainerRoots lê o config do app FFX (<pasta-do-bin>/config/
-// config.json — gitignored, é o estado local do app) e devolve as pastas dos
-// containers que ele configura: o diretório do GameExeLocation (Steam: a
-// pasta do exe e o data/ ao lado têm os .vbf) e cada localização de plataforma
-// (dumps PS3/PS4). O populate do app usa as mesmas fontes. Sem config
-// legível: nil (o complemento fica só com as envs/CandidateRoots).
+// appConfigContainerRoots devolve as pastas dos containers, preferindo o cache
+// test.config.json (validado; re-descoberto só se algo quebrou) e caindo no
+// config de cada app + env quando necessário. É o que complementTree usa.
 func appConfigContainerRoots() []string {
-	return appConfigContainerRootsFor(AppDataDirs())
+	c := EnsureTestConfig()
+	out := []string{}
+	for _, r := range c.ContainerRoots {
+		if isDir(r) {
+			out = append(out, r)
+		}
+	}
+	if len(out) == 0 {
+		// fallback direto (sem cache) para não perder a descoberta
+		out = appConfigContainerRootsFor(AppDataDirs())
+	}
+	return out
 }
 
 // appConfigContainerRootsFor é appConfigContainerRoots com as pastas de data
@@ -313,6 +499,222 @@ func appConfigContainerRootsFor(dataDirs []string) []string {
 	return out
 }
 
+// --- Ensure: materializa testdata/ffx de forma persistente -----------------
+
+var (
+	ensureMu   sync.Mutex
+	ensureDone bool
+)
+
+// Ensure materializa a árvore de fixtures em TestdataDir() a partir das fontes
+// disponíveis (cópia de apps/ffx/bin/data primeiro; extração de containers em
+// último caso), sem deletar nada do que já existe. Idempotente e local-first:
+// se a árvore já estiver completa (verificação por existência das pastas de
+// jogo), retorna sem abrir nenhum container.
+//
+// Pensado para ser chamado no BeforeAll das suites (Ginkgo: BeforeAll(func() {
+// fixtures.Ensure() })) ou, indiretamente, por fixtures.Root(). Falhas de
+// container são reportadas no retorno, mas não interrompem a resolução — os
+// testes dependentes de dados pulam sozinhos.
+func Ensure() error {
+	ensureMu.Lock()
+	defer ensureMu.Unlock()
+	if ensureDone && isFixtureTreeReady(TestdataDir()) {
+		return nil
+	}
+	err := doEnsure()
+	if isFixtureTreeReady(TestdataDir()) {
+		ensureDone = true
+	}
+	return err
+}
+
+// isFixtureTreeReady faz a checagem LOCAL (barata): existe pelo menos uma
+// árvore de jogo em dir, no layout plano ou wrapper, sem tocar em containers.
+func isFixtureTreeReady(dir string) bool {
+	if dir == "" || !isDir(dir) {
+		return false
+	}
+	if isGameTree(dir) {
+		return true
+	}
+	return hasWrapperTree(dir)
+}
+
+// doEnsure executa a materialização não-destrutiva.
+func doEnsure() error {
+	target := TestdataDir()
+	if err := os.MkdirAll(target, 0755); err != nil {
+		return err
+	}
+	if isFixtureTreeReady(target) {
+		// complementa lacunas de tamanho sem container quando possível
+		complementTree(common.PlatformSteam, target)
+		if isFixtureTreeReady(target) {
+			return nil
+		}
+	}
+	// 1) Copiar de data/ do app (sem abrir container).
+	for _, src := range AppDataDirs() {
+		if !isDir(src) {
+			continue
+		}
+		if isGameTree(src) {
+			if err := copyTree(src, target); err != nil {
+				return err
+			}
+		} else {
+			for _, platform := range []common.Platform{
+				common.PlatformSteam, common.PlatformPS3, common.PlatformPS4, common.PlatformNSW,
+			} {
+				pdir := filepath.Join(src, platform.String())
+				if isGameTree(pdir) {
+					if err := copyTree(pdir, target); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		if isFixtureTreeReady(target) {
+			break
+		}
+	}
+	if isFixtureTreeReady(target) {
+		complementTree(common.PlatformSteam, target)
+		return nil
+	}
+	// 2) Extrair de containers (último recurso), persistindo em target.
+	if strings.TrimSpace(os.Getenv(NoExtractEnv)) == "" {
+		if extractInto(target) {
+			complementTree(common.PlatformSteam, target)
+			return nil
+		}
+	}
+	complementTree(common.PlatformSteam, target)
+	if isFixtureTreeReady(target) {
+		return nil
+	}
+	return fmt.Errorf("fixtures: nenhuma fonte disponível para popular %s.\n" +
+		"Em ambiente limpo (sem dados em /data e sem containers) os testes de dados são pulados.\n" +
+		"Para tornar a pasta funcional, forneça UMA das fontes abaixo:\n" +
+		"  1) Binários já extraídos: coloque a árvore do jogo em apps/ffx/bin/data/<plataforma> " +
+		"(steam/ps3/ps4/nsw), aponte FFX_TESTDATA_ROOT, ou edite testdata/test.config.json (DataDir).\n" +
+		"  2) Containers do jogo: os .vbf (Steam) e/ou dumps PS3/PS4 precisam estar acessíveis. " +
+		"Eles são descobertos (nesta ordem): env FFX_CONTAINER_ROOT / FFX_GAME_EXE; " +
+		"e o config de cada app em apps/<app>/bin/config/config.json (campos GameExeLocation " +
+		"e Locations) — ou seja, configure os caminhos no diálogo de Configuração de cada app " +
+		"(FFX/FF13) e rode-o uma vez para gravar o config; também via CandidateRoots.\n" +
+		"Desligar: FFX_TESTDATA_NO_EXTRACT=1 (não extrai) ou FFX_TESTDATA_POPULATE=0 (só desliga o complemento).", target)
+}
+
+// copyTree copia recursivamente src → dst, pulando arquivos já existentes
+// (não-destrutivo). Erros de arquivo individual são ignorados (best-effort).
+func copyTree(src, dst string) error {
+	return filepath.WalkDir(src, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		rel, rerr := filepath.Rel(src, path)
+		if rerr != nil || rel == "." {
+			return nil
+		}
+		target := filepath.Join(dst, rel)
+		if d.IsDir() {
+			_ = os.MkdirAll(target, 0755)
+			return nil
+		}
+		if _, serr := os.Stat(target); serr == nil {
+			return nil // já existe: não sobrescreve
+		}
+		_ = os.MkdirAll(filepath.Dir(target), 0755)
+		in, ierr := os.Open(path)
+		if ierr != nil {
+			return nil
+		}
+		defer in.Close()
+		out, oerr := os.Create(target)
+		if oerr != nil {
+			return nil
+		}
+		_, _ = io.Copy(out, in)
+		out.Close()
+		return nil
+	})
+}
+
+// extractInto materializa a árvore de texto do container em dest e informa
+// se produziu uma árvore de jogo utilizável. Não-destrutivo (SkipExisting).
+func extractInto(dest string) bool {
+	if err := os.MkdirAll(dest, 0755); err != nil {
+		return false
+	}
+	anyOK := false
+	// PSARC (PS3/PS4): extração plana (ambos os jogos na mesma raiz).
+	for _, platform := range []common.Platform{common.PlatformPS3, common.PlatformPS4} {
+		env := common.NewEnv(common.EnvConfig{Platform: platform})
+		srcs := populate.FindSources(env, platform)
+		for _, src := range srcs {
+			if isGameTree(dest) {
+				anyOK = true
+				continue
+			}
+			if _, err := populate.Populate(env, platform, dest, populate.Options{
+				Roots:        sourceRoots(src),
+				Prefix:       "",
+				SkipExisting: true,
+			}); err != nil {
+				continue
+			}
+			if isGameTree(dest) || hasWrapperTree(dest) {
+				anyOK = true
+			}
+		}
+	}
+	// .vbf do Steam: um container por jogo → subpasta por jogo (wrapper).
+	steamEnv := common.NewEnv(common.EnvConfig{Platform: common.PlatformSteam})
+	steamRoot := filepath.Join(dest, "vbf")
+	for _, src := range populate.FindSources(steamEnv, common.PlatformSteam) {
+		game := gameOfContainer(src.Paths[0])
+		if game == "" {
+			continue
+		}
+		gameDest := filepath.Join(steamRoot, game)
+		if isGameTree(gameDest) {
+			anyOK = true
+			continue
+		}
+		if _, err := populate.Populate(steamEnv, common.PlatformSteam, gameDest, populate.Options{
+			Roots:        sourceRoots(src),
+			SkipExisting: true,
+		}); err != nil {
+			continue
+		}
+		if isGameTree(gameDest) {
+			anyOK = true
+		}
+	}
+	if anyOK && isGameTree(steamRoot) == false && hasWrapperTree(steamRoot) {
+		// move vbf/* up? Mantém wrapper; Root()/Tree() lidam com FFX/FFX-2.
+		_ = steamRoot
+	}
+	// Se a extração steam criou vbf/ com jogos, considera o dest utilizável
+	// via wrapper (vbf/FFX, vbf/FFX-2).
+	if hasWrapperTree(steamRoot) {
+		// expõe como testdata/ffx/vbf (wrapper) — Root() via hasWrapperTree já
+		// cobre testdata/ffx? não: hasWrapperTree(testdata/ffx) checa FFX/binary.
+		// Copia os jogos para o nível do dest para ficar "funcional" sem vbf/.
+		for _, game := range []string{"FFX", "FFX-2"} {
+			srcGame := filepath.Join(steamRoot, game)
+			dstGame := filepath.Join(dest, game)
+			if isGameTree(srcGame) && !isDir(dstGame) {
+				_ = os.Rename(srcGame, dstGame)
+			}
+		}
+		anyOK = true
+	}
+	return anyOK || isFixtureTreeReady(dest)
+}
+
 // extractFromContainers materializa a árvore de texto do container num
 // diretório de cache e devolve a raiz ("" quando não há container ou a
 // extração não produz nada de útil).
@@ -327,56 +729,17 @@ func extractFromContainers() string {
 	if AppDataDir() == "" {
 		cache = filepath.Join(os.TempDir(), "ffx-fixtures")
 	}
-
-	// PSARC (PS3/PS4) traz as DUAS árvores no mesmo conjunto: uma extração
-	// plana resolve os dois jogos.
-	for _, platform := range []common.Platform{common.PlatformPS3, common.PlatformPS4} {
-		env := common.NewEnv(common.EnvConfig{Platform: platform})
-		srcs := populate.FindSources(env, platform)
-		for _, src := range srcs {
-			dest := filepath.Join(cache, "psarc-"+sourceKey(src))
-			if isGameTree(dest) {
-				return dest
-			}
-			if _, err := populate.Populate(env, platform, dest, populate.Options{
-				Roots:        sourceRoots(src),
-				Prefix:       "",
-				SkipExisting: true,
-			}); err != nil {
-				continue
-			}
-			if isGameTree(dest) {
-				return dest
-			}
-		}
+	if err := os.MkdirAll(cache, 0755); err != nil {
+		return ""
 	}
-
-	// .vbf do Steam: um container por jogo, então um destino por jogo.
-	root := filepath.Join(cache, "vbf")
-	anyOK := false
-	steamEnv := common.NewEnv(common.EnvConfig{Platform: common.PlatformSteam})
-	for _, src := range populate.FindSources(steamEnv, common.PlatformSteam) {
-		game := gameOfContainer(src.Paths[0])
-		if game == "" {
-			continue
+	if extractInto(cache) {
+		// Preferir um subdiretório utilizável.
+		if isGameTree(cache) {
+			return cache
 		}
-		dest := filepath.Join(root, game)
-		if isGameTree(dest) {
-			anyOK = true
-			continue
+		if hasWrapperTree(cache) {
+			return cache
 		}
-		if _, err := populate.Populate(steamEnv, common.PlatformSteam, dest, populate.Options{
-			Roots:        sourceRoots(src),
-			SkipExisting: true,
-		}); err != nil {
-			continue
-		}
-		if isGameTree(dest) {
-			anyOK = true
-		}
-	}
-	if anyOK {
-		return root
 	}
 	return ""
 }
