@@ -548,6 +548,11 @@ func TestExportMultiWritesActionLogFile(t *testing.T) {
 		!strings.Contains(normal[0], `"action":"export-multi"`) {
 		t.Fatalf("resumo do export multi ausente: %s", normal[0])
 	}
+	if !strings.Contains(normal[0], `"timings":{`) ||
+		!strings.Contains(normal[0], `"prepare_total_ms":`) ||
+		!strings.Contains(normal[0], `"read_wait_ms":`) {
+		t.Fatalf("resumo do export multi sem bloco timings: %s", normal[0])
+	}
 	if strings.Contains(normal[0], `"event":"action.details"`) || strings.Contains(normal[0], "events_all_localizations") {
 		t.Fatalf("detalhes não podem entrar no modo normal: %s", normal[0])
 	}

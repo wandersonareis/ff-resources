@@ -82,6 +82,118 @@ type MultiExportPlatformStatus struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
+// multiExportTimings é o bloco de benchmark gravado no log de ação do export
+// multi (sempre no resumo; não depende de VERBOSE_MODE). Tempos em ms.
+type multiExportTimings struct {
+	TotalMS        int64                 `json:"total_ms"`
+	PrepareTotalMS int64                 `json:"prepare_total_ms"`
+	PrepareWallMS  int64                 `json:"prepare_wall_ms"`
+	ReadMS         int64                 `json:"read_ms"`
+	ReadWaitMS     int64                 `json:"read_wait_ms"`
+	DedupeMS       int64                 `json:"dedupe_ms"`
+	WriteMS        int64                 `json:"write_ms"`
+	Platforms      []multiPlatformTiming `json:"platforms"`
+}
+
+// multiPlatformTiming detalha o custo de UMA plataforma no pipeline:
+// preparação do container (carga), espera do export pela carga, leitura das
+// versões, troca de contexto/restauração e remoção da árvore temporária.
+type multiPlatformTiming struct {
+	Platform  string               `json:"platform"`
+	PrepareMS int64                `json:"prepare_ms"`
+	WaitMS    int64                `json:"wait_ms"`
+	EnterMS   int64                `json:"enter_ms"`
+	ReadMS    int64                `json:"read_ms"`
+	RestoreMS int64                `json:"restore_ms"`
+	CleanupMS int64                `json:"cleanup_ms"`
+	ConsumeMS int64                `json:"consume_ms"`
+	Files     int                  `json:"files,omitempty"`
+	Bytes     int64                `json:"bytes,omitempty"`
+	Versions  []multiVersionTiming `json:"versions,omitempty"`
+}
+
+// multiVersionTiming é o tempo de leitura/export de UMA versão na plataforma.
+type multiVersionTiming struct {
+	Version string `json:"version"`
+	ReadMS  int64  `json:"read_ms"`
+}
+
+// multiPrepareStats conta o que a preparação da plataforma materializou.
+type multiPrepareStats struct {
+	Files int
+	Bytes int64
+}
+
+// multiReadSpec é a leitura/export de UMA versão dentro de uma plataforma.
+type multiReadSpec struct {
+	version common.GameVersion
+	label   string
+	step    int
+}
+
+// multiPlatformRead é o job de UMA plataforma no pipeline: a preparação do
+// container (produtor sequencial) e a leitura das versões (consumidor
+// sequencial). configuredRoot/configuredReason são resolvidos antes de
+// disparar o produtor (snapshot leve do config; o produtor não lê o config
+// nem toca globals do export).
+type multiPlatformRead struct {
+	platform         common.Platform
+	prepLabel        string
+	prepStep         int
+	configuredRoot   string
+	configuredReason string
+	reads            []multiReadSpec
+}
+
+// multiPreparedPlatform é o resultado da carga de UMA plataforma, entregue ao
+// consumidor export pelo canal do pipeline.
+type multiPreparedPlatform struct {
+	root    string
+	cleanup func()
+	reason  string
+	stats   multiPrepareStats
+	prepare time.Duration
+	// wait é preenchido pelo coordenador (tempo que o consumidor esperou a
+	// carga desta plataforma ficar pronta).
+	wait time.Duration
+}
+
+// runMultiPlatformPipeline é o núcleo do pipeline de preparação × export:
+//
+//   - UMA goroutine produtora prepara os containers em ORDEM e um por vez
+//     (carga sequencial; nunca duas cargas concorrentes), sem esperar o
+//     consumidor — o canal com buffer len(platforms) deixa ela enfileirar
+//     todas as plataformas.
+//   - O consumidor (esta goroutine) exporta UMA plataforma por vez, em ORDEM,
+//     esperando o resultado da carga daquela plataforma (se já estiver pronto
+//     no buffer, começa na hora).
+//
+// Devolve o tempo de parede do produtor (do início da primeira carga ao fim da
+// última) para o log de benchmark.
+func runMultiPlatformPipeline(
+	platforms []multiPlatformRead,
+	prepare func(multiPlatformRead) multiPreparedPlatform,
+	consume func(multiPlatformRead, multiPreparedPlatform),
+) time.Duration {
+	results := make(chan multiPreparedPlatform, len(platforms))
+	producerWall := make(chan time.Duration, 1)
+	go func() {
+		defer close(results)
+		start := time.Now()
+		for _, pr := range platforms {
+			results <- prepare(pr)
+		}
+		producerWall <- time.Since(start)
+	}()
+	for _, pr := range platforms {
+		waitStart := time.Now()
+		prep := <-results
+		prep.wait = time.Since(waitStart)
+		consume(pr, prep)
+	}
+	return <-producerWall
+}
+
 // normalizeExportLanguages limpa a seleção de idiomas de localização (vazio =
 // todos). Códigos do backend são minúsculos; mantém a ordem e remove
 // duplicatas.
@@ -246,6 +358,8 @@ func multiKindLabel(kind string) string {
 // por kind; cada artefato reúne todas as versões × plataformas selecionadas,
 // com dedupe de plataforma e dedupe de conteúdo sempre ativos.
 func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExportResult, retErr error) {
+	exportStart := time.Now()
+	timings := multiExportTimings{Platforms: []multiPlatformTiming{}}
 	res = MultiExportResult{Files: []string{}, Scopes: []MultiExportScope{}, Warnings: []string{}}
 	format, err := normalizeMultiFormat(req.Format)
 	if err != nil {
@@ -279,24 +393,16 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 			}
 		}
 	}
-	type multiReadSpec struct {
-		version common.GameVersion
-		label   string
-		step    int
-	}
-	type multiPlatformRead struct {
-		platform  common.Platform
-		prepLabel string
-		prepStep  int
-		reads     []multiReadSpec
-	}
 	platformReads := make([]multiPlatformRead, 0, len(platforms))
 	labels := make([]string, 0, len(platforms)*(len(versions)+1)+2+len(kindList))
 	for _, platform := range platforms {
+		configuredRoot, configuredReason := multiPlatformConfiguredRoot(cfg, platform)
 		pr := multiPlatformRead{
-			platform:  platform,
-			prepLabel: fmt.Sprintf("Preparando %s", multiPlatformLabel(platform)),
-			prepStep:  len(labels),
+			platform:         platform,
+			prepLabel:        fmt.Sprintf("Preparando %s", multiPlatformLabel(platform)),
+			prepStep:         len(labels),
+			configuredRoot:   configuredRoot,
+			configuredReason: configuredReason,
 		}
 		labels = append(labels, pr.prepLabel)
 		for _, version := range versions {
@@ -356,33 +462,89 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 		}
 	}
 	readStart := time.Now()
-	for _, pr := range platformReads {
+	prepare := func(pr multiPlatformRead) multiPreparedPlatform {
 		prepStep := steps[pr.prepStep]
 		prepStep.Begin(pr.prepLabel, 0)
-		root, cleanup, reason := multiPlatformRoot(cfg, pr.platform, prepStep)
-		if root == "" {
-			prepStep.End()
+		prepStart := time.Now()
+		root, cleanup, reason, stats := prepareMultiPlatformRoot(pr.platform, pr.configuredRoot, pr.configuredReason, prepStep)
+		prepared := multiPreparedPlatform{
+			root:    root,
+			cleanup: cleanup,
+			reason:  reason,
+			stats:   stats,
+			prepare: time.Since(prepStart),
+		}
+		prepStep.End()
+		return prepared
+	}
+	consume := func(pr multiPlatformRead, prep multiPreparedPlatform) {
+		consumeStart := time.Now()
+		pt := multiPlatformTiming{
+			Platform:  pr.platform.String(),
+			PrepareMS: prep.prepare.Milliseconds(),
+			WaitMS:    prep.wait.Milliseconds(),
+			Files:     prep.stats.Files,
+			Bytes:     prep.stats.Bytes,
+		}
+		timings.ReadWaitMS += pt.WaitMS
+		if prep.root == "" {
 			for _, rd := range pr.reads {
 				st := steps[rd.step]
 				st.Begin(rd.label, 0)
 				st.End()
-				recordScope(rd.version, pr.platform, st, nil, reason, nil)
+				recordScope(rd.version, pr.platform, st, nil, prep.reason, nil)
 			}
-			continue
+			pt.ConsumeMS = pt.WaitMS + time.Since(consumeStart).Milliseconds()
+			timings.Platforms = append(timings.Platforms, pt)
+			return
 		}
 		func() {
-			defer cleanup()
-			restore := enterMultiPlatform(root, pr.platform)
-			defer restore()
+			var restore func()
+			cleaned := false
+			cleanup := func() {
+				if cleaned {
+					return
+				}
+				cleaned = true
+				cleanupStart := time.Now()
+				prep.cleanup()
+				pt.CleanupMS = time.Since(cleanupStart).Milliseconds()
+			}
+			defer func() {
+				if restore != nil {
+					restoreStart := time.Now()
+					restore()
+					pt.RestoreMS = time.Since(restoreStart).Milliseconds()
+				}
+				cleanup()
+			}()
+			enterStart := time.Now()
+			restore = enterMultiPlatform(prep.root, pr.platform)
+			pt.EnterMS = time.Since(enterStart).Milliseconds()
 			prepared := map[common.GameVersion]bool{}
+			readPlatformStart := time.Now()
 			for _, rd := range pr.reads {
 				st := steps[rd.step]
-				byKind, rreason, rerr := s.readMultiScopes(root, rd.version, pr.platform, languages, prepared, st, rd.label)
+				readVersionStart := time.Now()
+				byKind, rreason, rerr := s.readMultiScopes(prep.root, rd.version, pr.platform, languages, prepared, st, rd.label)
 				recordScope(rd.version, pr.platform, st, byKind, rreason, rerr)
+				pt.Versions = append(pt.Versions, multiVersionTiming{
+					Version: rd.version.String(),
+					ReadMS:  time.Since(readVersionStart).Milliseconds(),
+				})
 			}
+			pt.ReadMS = time.Since(readPlatformStart).Milliseconds()
 		}()
-		prepStep.End()
+		pt.ConsumeMS = pt.WaitMS + time.Since(consumeStart).Milliseconds()
+		timings.Platforms = append(timings.Platforms, pt)
 	}
+	prepareWall := runMultiPlatformPipeline(platformReads, prepare, consume)
+	timings.PrepareTotalMS = 0
+	for _, pt := range timings.Platforms {
+		timings.PrepareTotalMS += pt.PrepareMS
+	}
+	timings.PrepareWallMS = prepareWall.Milliseconds()
+	timings.ReadMS = time.Since(readStart).Milliseconds()
 	common.LogVerbose("export multi: leitura %s (%d escopo(s) com dados)", time.Since(readStart), len(collections))
 	if len(collections) == 0 {
 		retErr = fmt.Errorf("nenhuma combinação válida na seleção: %s", strings.Join(skipReasons, "; "))
@@ -478,6 +640,7 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 		}
 	}
 	cStep.End()
+	timings.DedupeMS = time.Since(dedupeStart).Milliseconds()
 	common.LogVerbose("export multi: dedupe %s", time.Since(dedupeStart))
 
 	// 3) Grava um artefato por kind.
@@ -519,6 +682,12 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 		res.Rows += collectionRows(coll)
 	}
 	common.LogVerbose("export multi: gravação %s (%d arquivo(s))", time.Since(writeStart), len(res.Files))
+	timings.WriteMS = time.Since(writeStart).Milliseconds()
+	timings.TotalMS = time.Since(exportStart).Milliseconds()
+	for _, pt := range timings.Platforms {
+		common.LogVerbose("export multi: plataforma %s preparo=%dms espera=%dms entrada=%dms leitura=%dms restauro=%dms limpeza=%dms total_consumo=%dms (%d arquivo(s), %d bytes)",
+			pt.Platform, pt.PrepareMS, pt.WaitMS, pt.EnterMS, pt.ReadMS, pt.RestoreMS, pt.CleanupMS, pt.ConsumeMS, pt.Files, pt.Bytes)
+	}
 
 	// Log por ação: arquivo .log próprio (separado do log de sessão do app),
 	// no formato JSON Lines do app. O resumo vai sempre; em VERBOSE_MODE=1 o
@@ -554,6 +723,7 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 			"skipped":      res.Skipped,
 			"scopes":       scopes,
 			"warnings":     len(res.Warnings),
+			"timings":      timings,
 		}
 		var details map[string]any
 		if actionLog.Verbose() {
@@ -745,36 +915,41 @@ func multiPlatformConfiguredRoot(cfg interactions.IAppConfig, platform common.Pl
 	return root, ""
 }
 
-// multiPlatformRoot resolve a árvore de texto da plataforma: a pasta
-// configurada (NSW prioriza o dump do romfs) ou, se ela for um container/dump,
-// uma extração temporária só do texto servível.
-func multiPlatformRoot(cfg interactions.IAppConfig, platform common.Platform, st *progress.Step) (root string, cleanup func(), reason string) {
+// prepareMultiPlatformRoot resolve a árvore de texto da plataforma a partir da
+// raiz já configurada (a pasta configurada, NSW prioriza o dump do romfs) ou,
+// se ela for um container/dump, extrai para um diretório temporário só o texto
+// servível. Roda na goroutine de preparação: não toca globals do export nem lê
+// o config (configuredRoot/configuredReason já vieram resolvidos do snapshot).
+// Devolve também as contagens da materialização (para o benchmark).
+func prepareMultiPlatformRoot(platform common.Platform, configuredRoot, configuredReason string, st *progress.Step) (root string, cleanup func(), reason string, stats multiPrepareStats) {
 	cleanup = func() {}
-	root, reason = multiPlatformConfiguredRoot(cfg, platform)
-	if root == "" {
-		return "", cleanup, reason
+	if configuredRoot == "" {
+		return "", cleanup, configuredReason, stats
 	}
-	if isGameTreeDir(root) {
-		return root, cleanup, ""
+	if isGameTreeDir(configuredRoot) {
+		return configuredRoot, cleanup, "", stats
 	}
-	dir, why := materializeTextTree(platform, root, st)
+	dir, files, bytes, why := materializeTextTree(platform, configuredRoot, st)
 	if dir == "" {
-		return "", cleanup, why
+		return "", cleanup, why, stats
 	}
-	return dir, func() { _ = os.RemoveAll(dir) }, ""
+	return dir, func() { _ = os.RemoveAll(dir) }, "", multiPrepareStats{Files: files, Bytes: bytes}
 }
 
 // materializeTextTree extrai só os arquivos de texto servíveis de um
-// container/dump para um diretório temporário (leitura pura da fonte).
-func materializeTextTree(platform common.Platform, root string, st *progress.Step) (string, string) {
+// container/dump para um diretório temporário (leitura pura da fonte) e
+// devolve arquivos/bytes escritos (benchmark). É pura em relação aos globals
+// do export (plataforma/raiz por parâmetro, handles próprios do índice), então
+// pode rodar na goroutine de preparação do pipeline.
+func materializeTextTree(platform common.Platform, root string, st *progress.Step) (dir string, files int, bytes int64, reason string) {
 	ix, err := populate.BuildIndex(platform, []string{root}, []string{root})
 	if err != nil {
-		return "", fmt.Sprintf("sem índice de textos: %v", err)
+		return "", 0, 0, fmt.Sprintf("sem índice de textos: %v", err)
 	}
 	defer ix.Close()
-	dir, err := os.MkdirTemp("", "ffx-multi-")
+	dir, err = os.MkdirTemp("", "ffx-multi-")
 	if err != nil {
-		return "", err.Error()
+		return "", 0, 0, err.Error()
 	}
 	keys := ix.Keys()
 	sort.Strings(keys)
@@ -789,6 +964,7 @@ func materializeTextTree(platform common.Platform, root string, st *progress.Ste
 		st.SetTotal(len(servable))
 	}
 	written := 0
+	var writtenBytes int64
 	for _, rel := range servable {
 		ref, ok := ix.Lookup(rel)
 		if !ok {
@@ -806,15 +982,16 @@ func materializeTextTree(platform common.Platform, root string, st *progress.Ste
 			continue
 		}
 		written++
+		writtenBytes += int64(len(data))
 		if st != nil {
 			st.Step(rel)
 		}
 	}
 	if written == 0 {
 		_ = os.RemoveAll(dir)
-		return "", "sem textos servíveis no container"
+		return "", 0, 0, "sem textos servíveis no container"
 	}
-	return dir, ""
+	return dir, written, writtenBytes, ""
 }
 
 // stampMultiScopeKeys materializa a chave gtk1 de cada row com o hook do FFX,

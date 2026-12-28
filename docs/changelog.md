@@ -1,5 +1,20 @@
 # Não lançado
 
+## FFX — Pipeline de preparação no export multi + timings de benchmark
+
+- **FFX export multi**: a preparação dos containers (VBF/PSARC) deixou de
+  bloquear a leitura do próximo escopo. Um produtor único carrega as
+  plataformas **uma por vez e em ordem** e pode adiantar todas as cargas sem
+  esperar o export; o consumidor único exporta **uma plataforma por vez**, em
+  ordem, esperando a carga daquela plataforma (se já estiver pronta, começa na
+  hora). Não há duas cargas nem dois exports em paralelo.
+- **Benchmark/log**: o resumo do log de ação `export-multi` agora leva
+  `timings` (total, preparo total/parede, leitura, espera de preparo, dedupe,
+  gravação e, por plataforma/versão: preparo, espera, leitura, cleanup e
+  consumo), além de linhas `verbose` por plataforma. Harness opt-in
+  `TestMultiExportBenchmarkReal` (`FFX_MULTI_BENCH_CONFIG=<config.json>`) mede
+  todas as versões × plataformas.
+
 # 1.3.0
 
 ## FFX/FF13 - Export multi só com plataformas disponíveis, selects escuros e plataforma sincronizada

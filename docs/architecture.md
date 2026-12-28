@@ -850,7 +850,12 @@ concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
   plataforma-major, dedupe de plataforma, dedupe de conteúdo e gravação por
   kind). No FFX cada plataforma é preparada uma única vez (index + temp tree) e
   todas as versões selecionadas leem dela; os events são descobertos só com
-  `Discover` e lidos direto da fonte, sem carga dupla no store global. No FF13
+  `Discover` e lidos direto da fonte, sem carga dupla no store global. A carga
+  dos containers roda em pipeline: uma plataforma por vez (sem duas cargas
+  concorrentes), mas já adiantando as próximas enquanto o export — também
+  sequencial, uma plataforma por vez — lê a árvore pronta e espera a carga da
+  plataforma atual terminar; o resumo do log de ação `export-multi` leva o
+  bloco `timings` (preparo/leitura/espera/limpeza por plataforma e versão). No FF13
   os white bins ficam abertos num `whitebin.ReaderCache` por export (leitura por
   `ReadAt`) e o loop também é plataforma-major. Em ambos, `languages` filtra a
   leitura dos arquivos de localização (mantendo o idioma fonte/default para
