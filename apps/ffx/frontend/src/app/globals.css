@@ -55,7 +55,7 @@
     @apply font-sans;
   }
   body {
-    @apply bg-background text-foreground text-sm;
+    @apply bg-background text-foreground text-base;
   }
 }
 
@@ -191,7 +191,7 @@
     box-shadow:
       0 8px 24px rgba(0, 0, 0, 0.18),
       0 2px 6px rgba(0, 0, 0, 0.12);
-    font-size: calc(0.82rem - 2px);
+    font-size: calc(0.82rem);
     line-height: 1.4;
   }
 
@@ -240,7 +240,7 @@
     gap: 0.35rem;
     padding: 0.3rem 0.5rem;
     border-top: 1px solid var(--border);
-    font-size: calc(0.7rem - 2px);
+    font-size: calc(0.7rem);
     opacity: 0.75;
   }
 
@@ -248,7 +248,7 @@
   .tag-suggestion-note {
     flex-basis: 100%;
     margin-top: 0.1rem;
-    font-size: calc(0.68rem - 2px);
+    font-size: calc(0.68rem);
     font-style: italic;
   }
 
@@ -258,7 +258,7 @@
     border: 1px solid var(--border);
     border-radius: 4px;
     font-family: inherit;
-    font-size: calc(0.68rem - 2px);
+    font-size: calc(0.68rem);
     text-align: center;
   }
 
