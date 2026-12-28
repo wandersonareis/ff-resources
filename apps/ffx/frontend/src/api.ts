@@ -172,8 +172,8 @@ export const ffxApi: GameApi = {
   selectPointedTextFiles: () => textExport.SelectPointedTextFiles() as never,
   selectPointedTextFolder: () => textExport.SelectPointedTextFolder() as never,
   searchPointedTextFolder: (dir) => textExport.SearchPointedTextFolder(dir) as never,
-  exportPointedText: (paths, format, overwrite) =>
-    textExport.ExportPointedText(paths, format, overwrite) as never,
+  exportPointedText: (paths, format, overwrite, dedupe) =>
+    textExport.ExportPointedText(paths, format, overwrite, dedupe ?? true) as never,
   ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 

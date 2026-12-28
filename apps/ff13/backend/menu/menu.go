@@ -33,10 +33,10 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		OnClick(func(*application.Context) { c.onImportImages() })
 
 	textoMenu := menu.AddSubmenu("Texto")
-	exportMenu := textoMenu.AddSubmenu("Exportar")
-	for _, p := range menuParts {
-		c.addTextExportMenu(p.id, exportMenu)
-	}
+	// Exportar texto…: janela filha compartilhada (/w/#text-export) — fluxo
+	// APONTADO avulso, um artefato por binário ao lado de cada um.
+	textoMenu.Add("Exportar texto…").
+		OnClick(func(*application.Context) { c.onExportTextScreen() })
 	// Exportar multi-escopo: janela filha (/w/#multi-export) com a seleção de
 	// versões do jogo × plataformas × variantes; independe da aba visível.
 	textoMenu.Add("Exportar multi-escopo…").

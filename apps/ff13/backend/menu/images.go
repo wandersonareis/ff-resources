@@ -24,3 +24,11 @@ func (c *Controller) onImportImages() {
 		fail("Importar imagens", err)
 	}
 }
+
+// onExportTextScreen é Texto ▸ Exportar texto…: só abre a janela filha
+// compartilhada (/w/#text-export) — o fluxo apontado avulso.
+func (c *Controller) onExportTextScreen() {
+	if err := appwindows.Open("text-export"); err != nil {
+		fail("Exportar texto", err)
+	}
+}

@@ -132,11 +132,12 @@ func pointTextFilesFromPaths(paths []string) []PointedTextFileDTO {
 }
 
 // ExportPointedText exporta CADA binário apontado ao lado dele, no formato
-// pedido (dedupe OFF — o padrão do avulso). Embrulha appcore.ExportText com
-// Kind vazio (aceita o que a detecção disser) e versão a detectar por
-// arquivo. overwrite=false recusa destino existente por arquivo (a tela
-// confirma antes via modal único de colisão).
-func (TextExportService) ExportPointedText(paths []string, format string, overwrite bool) (dto.BatchResult, error) {
+// pedido. Embrulha appcore.ExportText com Kind vazio (aceita o que a
+// detecção disser) e versão a detectar por arquivo. `dedupe` liga o passe
+// v2 de dedupe de conteúdo dentro de cada arquivo. overwrite=false recusa
+// destino existente por arquivo (a tela confirma antes via modal único de
+// colisão).
+func (TextExportService) ExportPointedText(paths []string, format string, overwrite bool, dedupe bool) (dto.BatchResult, error) {
 	if len(paths) == 0 {
 		return dto.BatchResult{}, fmt.Errorf("nenhum binário selecionado")
 	}
@@ -154,6 +155,7 @@ func (TextExportService) ExportPointedText(paths []string, format string, overwr
 		Format:           f,
 		Collision:        collision,
 		NameByBinaryBase: true,
+		DedupeContent:    dedupe,
 	})
 	if err != nil {
 		return dto.BatchResult{}, err

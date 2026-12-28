@@ -615,6 +615,7 @@ export interface GameApi {
     paths: string[],
     format: string,
     overwrite: boolean,
+    dedupe?: boolean,
   ): Promise<PointedTextExportResult>;
   /** FF13/FFX: cria as pastas de tradução no clique de import. */
   ensureTranslatedDirs?(version?: string, variant?: string): Promise<void>;

@@ -42,7 +42,7 @@ export function useTextExport() {
   const [files, setFiles] = useState<PointedTextFile[]>([]);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [format, setFormat] = useState<TextExportFormat>('json');
-  const [dedupe, setDedupe] = useState(false);
+  const [dedupe, setDedupe] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const busy = status !== 'idle';
@@ -115,14 +115,6 @@ export function useTextExport() {
   const onExportClick = useCallback(async () => {
     const api = getCurrentApi();
     if (selectedFiles.length === 0) return;
-    if (dedupe) {
-      // Artefato único (fusão de todos os textos em <pasta>/export/) — o
-      // backend de fusão é a próxima fatia; por ora orienta manter OFF.
-      setError(
-        'Dedupe ligado (artefato único com todos os textos em export/) entra na próxima fatia — exporte com ele desligado por enquanto.',
-      );
-      return;
-    }
     setStatus('exporting');
     setError(null);
     try {
@@ -130,6 +122,7 @@ export function useTextExport() {
         selectedFiles.map((f) => f.path),
         format,
         false,
+        dedupe,
       )) ?? {
         done: [],
         failed: [],

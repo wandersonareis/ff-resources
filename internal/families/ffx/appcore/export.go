@@ -49,6 +49,10 @@ type ExportRequest struct {
 	// "Exportar texto" (dedupe OFF): "txtres_us.ztr" → "txtres_us.strings",
 	// "event.bin" → "event.json". Padrão false = nome canônico (menu/CLI).
 	NameByBinaryBase bool
+	// DedupeContent liga o passe v2 de dedupe de conteúdo (colapso de textos
+	// repetidos em $hash) dentro de CADA arquivo exportado. Padrão false
+	// mantém todos os literais. Usado pela tela "Exportar texto" (checkbox).
+	DedupeContent bool
 }
 
 // ExportText decodifica cada input e grava o artefato. Erros individuais
@@ -143,9 +147,14 @@ func exportOne(env *common.Env, req ExportRequest, input string) FileOutcome {
 		}
 	}
 
+	// Dedupe de conteúdo (v2): colapsa textos repetidos em $hash dentro do
+	// mesmo arquivo, quando o checkbox da tela "Exportar texto" estiver ligado.
+	if req.DedupeContent {
+		formatters.DedupeContentCollection(c, common.DefaultLocalization, common.DefaultTargetLocalization, nil)
+	}
 	// A identidade gtk1 da row é montada na escrita (Options.RowKey do
 	// perfil, ver common.TextRowKey): o artefato v4 não carrega SourceKey.
-	raw, err := marshalArtifact(env, req.Format, req.Langs, c, version)
+	raw, err := marshalArtifact(env, req.Format, req.Langs, c, version, !req.DedupeContent)
 	if err != nil {
 		outcome.Reason = fmt.Sprintf("serializando artefato: %v", err)
 		return outcome
@@ -329,7 +338,7 @@ func localizationPairPath(path, from, to string) string {
 // idênticos entre kinds) — a gravação em si é do chamador (writeChecked:
 // política de colisão é do appcore, não do formato). O perfil é o do FFX
 // com o hook gtk1 da versão: a chave da row sai da identidade lógica.
-func marshalArtifact(env *common.Env, format ArtifactFormat, langs []string, c dto.Collection, version common.GameVersion) ([]byte, error) {
+func marshalArtifact(env *common.Env, format ArtifactFormat, langs []string, c dto.Collection, version common.GameVersion, disableDedup bool) ([]byte, error) {
 	if len(c) == 0 {
 		return nil, fmt.Errorf("nada para exportar")
 	}
@@ -342,6 +351,7 @@ func marshalArtifact(env *common.Env, format ArtifactFormat, langs []string, c d
 		return nil, fmt.Errorf("formatter %s não serializa com opções", format)
 	}
 	opts := env.TextArtifactOptions(version, langs)
+	opts.DisableDedup = disableDedup
 	return om.MarshalOptions(c, opts)
 }
 

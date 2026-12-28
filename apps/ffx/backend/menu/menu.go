@@ -67,22 +67,6 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		OnClick(func(*application.Context) { c.onExportMulti() })
 	artifactMenu.AddSeparator()
 
-	// ---- Exportar (export por kind da árvore de data) ---------------------
-	exportMenu := artifactMenu.AddSubmenu("Exportar")
-	for _, k := range textKinds {
-		kindMenu := exportMenu.AddSubmenu(k.label)
-		kindMenu.Add("Exportar JSON").
-			OnClick(func(*application.Context) { c.onExportText(k.kind, appcore.FormatJSON) })
-		kindMenu.Add("Exportar Strings").
-			OnClick(func(*application.Context) { c.onExportText(k.kind, appcore.FormatStrings) })
-		kindMenu.Add("Exportar CSV").
-			OnClick(func(*application.Context) { c.onExportText(k.kind, appcore.FormatCSV) })
-		kindMenu.Add("Exportar XLSX").
-			OnClick(func(*application.Context) { c.onExportText(k.kind, appcore.FormatXLSX) })
-		kindMenu.Add("Exportar PO (gettext)").
-			OnClick(func(*application.Context) { c.onExportText(k.kind, appcore.FormatPO) })
-	}
-
 	// ---- Importar (mesmos kinds de Exportar) ----------------------------
 	importMenu := artifactMenu.AddSubmenu("Importar")
 	for _, k := range textKinds {

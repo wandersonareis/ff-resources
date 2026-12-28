@@ -307,3 +307,26 @@ export async function ImportTranslated(
 ): Promise<any> {
   return ff13.ImportTranslated(partOf(version), kinds ?? [], options ?? defaultTextImportOptions);
 }
+
+
+/* ---- exportacao apontada de texto do appmenu (/w/#text-export) ---- */
+export async function SelectPointedTextFiles(): Promise<any[]> {
+  return (await ff13.SelectPointedTextFiles()) ?? [];
+}
+
+export async function SelectPointedTextFolder(): Promise<string> {
+  return (await ff13.SelectPointedTextFolder()) ?? '';
+}
+
+export async function SearchPointedTextFolder(dir: string): Promise<any[]> {
+  return (await ff13.SearchPointedTextFolder(dir)) ?? [];
+}
+
+export async function ExportPointedText(
+  paths: string[],
+  format: string,
+  overwrite: boolean,
+  dedupe: boolean,
+): Promise<any> {
+  return ff13.ExportPointedText(paths, format, overwrite, dedupe);
+}

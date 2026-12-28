@@ -113,6 +113,11 @@ export const ff13Api: GameApi = {
     text.ExportEntry(kind, id, version, langs) as Promise<string[]>,
   exportArtifact: (items, version, langs, format, options) =>
     text.ExportArtifactBatch(items as never, version, langs, format, options) as Promise<string[]>,
+  selectPointedTextFiles: () => text.SelectPointedTextFiles() as never,
+  selectPointedTextFolder: () => text.SelectPointedTextFolder() as never,
+  searchPointedTextFolder: (dir) => text.SearchPointedTextFolder(dir) as never,
+  exportPointedText: (paths, format, overwrite, dedupe) =>
+    text.ExportPointedText(paths, format, overwrite, dedupe ?? true) as never,
   importEntry: async () => [],
   importFile: (path, version, options) => text.ImportFile(path, version, options),
   importTranslated: (version, kinds, optionsOrFormat) => {
