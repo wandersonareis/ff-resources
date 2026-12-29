@@ -15,6 +15,16 @@ func SourceTarget(r dto.TextRow, lang string, opts Options) (source, target stri
 	return "", ""
 }
 
+// RowSourceText devolve o texto do idioma-fonte no DTO (Source vence Text,
+// como nos builders). Sem texto-fonte a row não existe no artefato de saída:
+// os writers não promovem referências a fonte nem emitem as linhas extras.
+func RowSourceText(r dto.TextRow, opts Options) string {
+	if r.Source != "" {
+		return r.Source
+	}
+	return r.Text[opts.Source()]
+}
+
 // HasSourceTarget informa se a row pede a linha do idioma fonte mesmo com o
 // texto original vazio: tradução em mods/ sem referência (ex.: original "-")
 // não pode sumir do artefato.

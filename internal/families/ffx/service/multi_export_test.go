@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
 	jsonfmt "ffresources/internal/shared/artifact/json"
@@ -49,6 +50,9 @@ func setupMultiExport(t *testing.T) (*common.Env, string) {
 // writeTreeEvent grava um binário de evento na árvore de UMA plataforma.
 func writeTreeEvent(t *testing.T, root string, platform common.Platform, version common.GameVersion, id string, texts []string) {
 	t.Helper()
+	if err := ffxencoding.PrepareVersionCharsets(version); err != nil {
+		t.Fatalf("preparar charsets de %s: %v", version, err)
+	}
 	localEnv := common.NewEnv(common.EnvConfig{
 		Root:        root,
 		Platform:    platform,

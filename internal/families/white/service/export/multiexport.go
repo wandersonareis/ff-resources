@@ -306,10 +306,16 @@ func pristineEntryRows(part string, unit *core.TextUnit, languages []string, cac
 	}
 	rows := make([]dto.TextRow, 0, len(zf.IDs))
 	for i, id := range zf.IDs {
-		texts := map[string]string{}
+		primaryText := ""
 		if i < len(primaryTexts) {
-			texts[primary] = primaryTexts[i]
+			primaryText = primaryTexts[i]
 		}
+		// Sem o idioma-fonte a row não existe no artefato: referências de
+		// outros idiomas não são promovidas nem populadas.
+		if primaryText == "" {
+			continue
+		}
+		texts := map[string]string{primary: primaryText}
 		for lang, m := range refs {
 			if tx, ok := m[id]; ok {
 				texts[lang] = tx
@@ -317,7 +323,7 @@ func pristineEntryRows(part string, unit *core.TextUnit, languages []string, cac
 		}
 		rows = append(rows, dto.TextRow{
 			Index: i, Key: id, Name: id, Text: texts,
-			Hash: hash.Texts(texts), Source: texts[primary],
+			Hash: hash.Texts(texts), Source: primaryText,
 		})
 	}
 	return dto.FileEntry{

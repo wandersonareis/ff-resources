@@ -608,6 +608,42 @@ func TestV2SourceTargetRoundTrip(t *testing.T) {
 	}
 }
 
+// Rows sem o idioma-fonte não existem no artefato: as referências não saem,
+// e uma row que só tem tradução emite apenas a linha do alvo.
+func TestSourceLessRowsDoNotEmitReferences(t *testing.T) {
+	collection := dto.Collection{
+		"ev001": {
+			Metadata: ffxmetadata.NewEventMetadata("ev001", common.GameVersionFFX).WithRowCount(2),
+			Rows: []dto.TextRow{
+				{Index: 0, Text: map[string]string{"jp": "参照", "fr": "Référence"}},
+				{Index: 1, Target: "só tradução", Text: map[string]string{"jp": "参照"}},
+			},
+		},
+	}
+	data, err := fmtstrings.MarshalOptions(collection, v3Options())
+	if err != nil {
+		t.Fatalf("Marshal: %v", err)
+	}
+	out := string(data)
+	if strings.Contains(out, ":jp║") || strings.Contains(out, ":fr║") {
+		t.Fatalf("referência não pode sair sem source:\n%s", out)
+	}
+	if !strings.Contains(out, "row_count=1") {
+		t.Fatalf("row_count deveria contar só a row exportada:\n%s", out)
+	}
+	if !strings.Contains(out, ":br║") || !strings.Contains(out, "só tradução") {
+		t.Fatalf("a tradução da row sem fonte precisa sair:\n%s", out)
+	}
+	parsed, err := fmtstrings.Unmarshal(data)
+	if err != nil {
+		t.Fatalf("Unmarshal: %v", err)
+	}
+	rows := parsed["ev001"].Rows
+	if len(rows) != 1 || rows[0].Target != "só tradução" {
+		t.Fatalf("rows: %+v", rows)
+	}
+}
+
 // A ordem das linhas de uma row é alfabética pelos idiomas de jogo (o fonte
 // incluído) e a linha do alvo vem SEMPRE por último.
 func TestV2LanguageOrderAlphabeticalTargetLast(t *testing.T) {

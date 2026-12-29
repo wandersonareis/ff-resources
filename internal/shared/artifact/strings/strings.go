@@ -149,10 +149,20 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 	seen := make(map[string]string) // hashHex bare -> texto (só idioma fonte)
 	for _, k := range c.SortedKeys() {
 		entry := c[k]
+		rows := opts.SortedRows(entry.Rows)
+		// Row sem o idioma-fonte e sem tradução não existe no artefato; uma row
+		// só com target mantém apenas a linha do alvo (sem referências extras).
+		kept := make([]dto.TextRow, 0, len(rows))
+		for _, row := range rows {
+			if formatters.RowSourceText(row, opts) == "" && row.Target == "" {
+				continue
+			}
+			kept = append(kept, row)
+		}
 		out.WriteString("/*key=")
 		out.WriteString(entry.Metadata.Key)
 		out.WriteString(" row_count=")
-		out.WriteString(strconv.Itoa(len(entry.Rows)))
+		out.WriteString(strconv.Itoa(len(kept)))
 		// O par CAT vive no header: version=2 + o mapa fonte/alvo. O parser
 		// escolhe a gramática por ele — sem estes campos, o arquivo é v1.
 		out.WriteString(" version=")
@@ -162,9 +172,8 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		out.WriteString(" target=")
 		out.WriteString(opts.Target())
 		out.WriteString("*/\n")
-		rows := opts.SortedRows(entry.Rows)
 		id := lineID(entry.Metadata, k)
-		for _, row := range rows {
+		for _, row := range kept {
 			name := formatters.RowIdentityName(row, opts)
 			if version >= formatVersion {
 				// v4: o name continua o nome intrínseco da row (ex.: ID do
@@ -189,18 +198,16 @@ func marshalOptions(c dto.Collection, opts formatters.Options) ([]byte, error) {
 				}
 				return legacyKey, nil
 			}
-			source := row.Text[opts.Source()]
-			if source == "" {
-				source = row.Source
-			}
+			source := formatters.RowSourceText(row, opts)
 
 			// Linhas dos idiomas de jogo em ORDEM ALFABÉTICA: o próprio
 			// idioma fonte entra na posição dele (o texto pode vir de
 			// row.Source quando o mapa Text não o traz). O par source/target
 			// do v3 é SEMPRE escrito — o filtro de idiomas só corta as
-			// referências extras. Pristine vazio não gera linha do fonte.
-			langs := rowLangs(row, opts)
+			// referências extras. Sem texto-fonte nenhuma referência sai.
+			langs := make([]string, 0)
 			if source != "" {
+				langs = rowLangs(row, opts)
 				langs = append(langs, opts.Source())
 				sort.Strings(langs)
 			}

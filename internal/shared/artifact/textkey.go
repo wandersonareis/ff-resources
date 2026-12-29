@@ -197,10 +197,7 @@ func isGamePart(seg string) bool {
 
 // rowSourceText é o texto do idioma fonte no DTO (Source vence Text).
 func rowSourceText(row dto.TextRow, opts Options) string {
-	if row.Source != "" {
-		return row.Source
-	}
-	return row.Text[opts.Source()]
+	return RowSourceText(row, opts)
 }
 
 // rowTargetText é o texto do alvo no DTO. Sem alvo configurado (target =

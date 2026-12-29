@@ -19,7 +19,14 @@ func BuildV1(c dto.Collection, opts formatters.Options) [][]string {
 		key, id := EntryColumns(entry, k)
 		for _, row := range opts.SortedRows(entry.Rows) {
 			name := formatters.RowIdentityName(row, opts)
+			source := formatters.RowSourceText(row, opts)
+			if source == "" && row.Target == "" {
+				continue // sem o idioma-fonte a row não existe no artefato
+			}
 			for _, lang := range rowLangsV1(row, opts) {
+				if source == "" && lang != opts.Source() {
+					continue // referências não saem sem o idioma-fonte
+				}
 				text := row.Text[lang]
 				if text == "" && !formatters.HasSourceTarget(row, lang, opts) {
 					continue
@@ -78,11 +85,14 @@ func buildRows(c dto.Collection, opts formatters.Options, withKey bool) [][]stri
 		key, id := EntryColumns(entry, k)
 		for _, row := range opts.SortedRows(entry.Rows) {
 			name := formatters.RowIdentityName(row, opts)
-			src := row.Text[opts.Source()]
-			if src == "" {
-				src = row.Source
+			src := formatters.RowSourceText(row, opts)
+			if src == "" && row.Target == "" {
+				continue // sem o idioma-fonte a row não existe no artefato
 			}
-			langs := rowLangsV2(row, opts)
+			langs := make([]string, 0)
+			if src != "" {
+				langs = rowLangsV2(row, opts)
+			}
 			// O fonte é emitido quando há texto OU quando há alvo (mesmo com
 			// original vazio): a linha do fonte é a declaração source=true e o
 			// alvo precisa dela para existir no arquivo.
@@ -167,12 +177,13 @@ func BuildV4(c dto.Collection, opts formatters.Options) ([][]string, error) {
 	for _, k := range c.SortedKeys() {
 		entry := c[k]
 		for _, row := range opts.SortedRows(entry.Rows) {
-			source := row.Text[opts.Source()]
-			if source == "" {
-				source = row.Source
+			source := formatters.RowSourceText(row, opts)
+			if source == "" && row.Target == "" {
+				continue // sem o idioma-fonte a row não existe no artefato
 			}
-			langs := rowLangsV2(row, opts)
+			langs := make([]string, 0)
 			if source != "" {
+				langs = rowLangsV2(row, opts)
 				langs = append(langs, opts.Source())
 				sort.Strings(langs)
 			}

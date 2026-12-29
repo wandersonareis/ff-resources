@@ -116,14 +116,14 @@ func TestV4WritesGTK1AndRoundTrips(t *testing.T) {
 		t.Fatalf("Unmarshal: %v", err)
 	}
 	rows := back["ev001"].Rows
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, queria só a row com source", len(rows))
+	}
 	if rows[0].Key != us || rows[0].Source != "Hello" || rows[0].Target != "Olá" {
 		t.Fatalf("row 0: %+v", rows[0])
 	}
 	if rows[0].Text["jp"] != "こんにちは" || rows[0].Text["sp"] != "Hola" {
 		t.Fatalf("row 0 referências: %+v", rows[0].Text)
-	}
-	if rows[1].Key != jp {
-		t.Fatalf("row 1: %+v", rows[1])
 	}
 
 	// Round-trip: re-marshalar o DTO lido reproduz o arquivo.

@@ -72,7 +72,6 @@ func TestV4WritesGTK1AndRoundTrips(t *testing.T) {
 	for _, want := range []string{
 		`"format_version": 4`,
 		`"key": "` + us + `"`,
-		`"key": "` + jp + `"`,
 		`"source": "Hello"`,
 		`"target": "Olá"`,
 	} {
@@ -80,20 +79,23 @@ func TestV4WritesGTK1AndRoundTrips(t *testing.T) {
 			t.Fatalf("faltou %s:\n%s", want, out)
 		}
 	}
+	if strings.Contains(out, `"key": "`+jp+`"`) {
+		t.Fatalf("row sem source não pode ser exportada:\n%s", out)
+	}
 
 	back, err := json.JSONFormatter{}.UnmarshalOptions(raw, opts)
 	if err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
 	rows := back["ev001"].Rows
+	if len(rows) != 1 {
+		t.Fatalf("rows = %d, queria só a row com source", len(rows))
+	}
 	if rows[0].Key != us || rows[0].Source != "Hello" || rows[0].Target != "Olá" {
 		t.Fatalf("row 0: %+v", rows[0])
 	}
 	if rows[0].Text["jp"] != "こんにちは" {
 		t.Fatalf("row 0 referência: %+v", rows[0].Text)
-	}
-	if rows[1].Key != jp {
-		t.Fatalf("row 1 (referência sem par): %+v", rows[1])
 	}
 }
 
@@ -113,8 +115,8 @@ func TestV4StampsRowCount(t *testing.T) {
 		t.Fatalf("probe: %v", err)
 	}
 	for id, e := range probe {
-		if e.Metadata.RowCount != 2 {
-			t.Fatalf("%s: row_count=%d, queria 2", id, e.Metadata.RowCount)
+		if e.Metadata.RowCount != 1 {
+			t.Fatalf("%s: row_count=%d, queria 1 (row sem source não conta)", id, e.Metadata.RowCount)
 		}
 	}
 }

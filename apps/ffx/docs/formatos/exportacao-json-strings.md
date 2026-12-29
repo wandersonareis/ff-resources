@@ -137,6 +137,11 @@ acrescida de:
 | `target_lang` | código do idioma alvo (`br`) |
 | `platform` | plataforma de origem (`steam`, `ps3`, `ps4`, `nsw`; `multi` no export multi-escopo); omitido quando vazio |
 
+Rows sem texto no idioma-fonte (`us`) não são exportadas: as referências de
+outros idiomas não são promovidas a fonte nem populadas, e `row_count` só conta
+as rows exportadas. Uma row sem fonte mas com `target` emite apenas a linha/row
+do alvo.
+
 `rows` é uma lista de objetos com os campos (na ordem em que saem):
 
 | Campo | Conteúdo |
@@ -299,13 +304,15 @@ Um bloco por entrada, com cabeçalho e uma linha por `(row, idioma)`:
   (v2: cabeçalho `version=2` e sem `k=`; v3: `k=` opcional, só no modo
   posicional, com a `SourceKey` legada). Não há gravador v1.
 
-**Ordem das linhas de uma row** — os idiomas de referência (com texto, exceto
-source/target, filtrados por `Languages`) em ordem alfabética, com o idioma
-**source** incluído na posição alfabética dele quando o texto-fonte não é
-vazio; a linha do idioma **target** sai sempre por último quando
-`row.Target != ""`. A linha do target é sempre literal, nunca vira ref, e sai
-mesmo sem a linha do source (pristine vazio) e mesmo com filtro de idiomas que
-exclua o source. Linha source/referência sem texto não existe.
+**Ordem das linhas de uma row** — a row sem texto no idioma-fonte (`us`, o
+source fixo do FFX) não é exportada: as referências extras não são promovidas
+nem populadas (uma row só com tradução em `mods/` emite apenas a linha do
+alvo). Com source presente, os idiomas de referência (com texto, exceto
+source/target, filtrados por `Languages`) saem em ordem alfabética, com o
+idioma **source** incluído na posição alfabética dele; a linha do idioma
+**target** sai sempre por último quando `row.Target != ""` (literal, nunca
+ref, mesmo com filtro de idiomas que exclua o source). Linha
+source/referência sem texto não existe.
 
 Exemplo (as mesmas duas rows do JSON; hashes ilustrativos):
 

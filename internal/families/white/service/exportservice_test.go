@@ -182,6 +182,41 @@ func TestExportEntryRowsKeepsReferences(t *testing.T) {
 	}
 }
 
+// TestExportEntryRowsSkipsRowsWithoutSource confere que rows sem texto no
+// idioma-fonte não entram no artefato nem populam as referências extras.
+func TestExportEntryRowsSkipsRowsWithoutSource(t *testing.T) {
+	root := servicetest.TempDir(t)
+	t.Setenv("FF_RESOURCES_DATA", filepath.Join(root, "data"))
+	t.Setenv("FF_RESOURCES_MODS", filepath.Join(root, "mods"))
+
+	ids := []string{"id1", "id2"}
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_us.ztr"),
+		testZtrBlob(t, ids, []string{"Hello", ""}))
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", "txtres", "txtres_fr.ztr"),
+		testZtrBlob(t, ids, []string{"Bonjour", "Seulement fr"}))
+
+	env := config.LoadEnv()
+	coll, err := text.CollectionFor(env, "part1")
+	if err != nil {
+		t.Fatalf("text.CollectionFor: %v", err)
+	}
+	unit, err := text.CollectionUnit(env, coll, "part1", "txtres/txtres")
+	if err != nil {
+		t.Fatalf("text.CollectionUnit: %v", err)
+	}
+	entry, err := export.ExportEntryRows(env, "part1", unit)
+	if err != nil {
+		t.Fatalf("export.ExportEntryRows: %v", err)
+	}
+	if len(entry.Rows) != 1 || entry.Metadata.RowCount != 1 {
+		t.Fatalf("rows=%d row_count=%d, queria só a row com source", len(entry.Rows), entry.Metadata.RowCount)
+	}
+	row := entry.Rows[0]
+	if row.Index != 0 || row.Source != "Hello" || row.Text["fr"] != "Bonjour" {
+		t.Fatalf("row exportada: %+v", row)
+	}
+}
+
 // TestExportArtifactPath confere o NOME do artefato: o escopo entra no nome
 // (um subconjunto nunca sobrescreve o artefato completo do tradutor) e a
 // "/" do id vira "_".

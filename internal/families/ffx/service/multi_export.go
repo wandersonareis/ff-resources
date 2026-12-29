@@ -769,6 +769,7 @@ func (s *MetadataService) readMultiScopes(platformEnv *common.Env, version commo
 			kindErrors = append(kindErrors, fmt.Sprintf("%s: %v", kind, err))
 			continue
 		}
+		c = filterExportRows(c)
 		if len(c) == 0 {
 			continue
 		}

@@ -50,47 +50,56 @@ func marshalV2(c dto.Collection, opts formatters.Options) ([]byte, error) {
 		entry := c[k]
 		rows := make([]dto.TextRow, 0, len(entry.Rows))
 		for _, row := range entry.Rows {
+			sourceText := row.Source
+			if sourceText == "" {
+				sourceText = row.Text[sourceLang]
+			}
+			if sourceText == "" && row.Target == "" {
+				continue // sem o idioma-fonte a row não existe no artefato
+			}
 			r := dto.TextRow{Index: row.Index, Key: row.Key, Character: row.Character, Kind: row.Kind, Name: row.Name}
-			if row.Hash != nil {
-				r.Hash = make(map[string]string, len(row.Hash))
-				for lang, h := range row.Hash {
-					if filter != nil && !filter[lang] {
-						continue
+			if sourceText != "" {
+				if row.Hash != nil {
+					r.Hash = make(map[string]string, len(row.Hash))
+					for lang, h := range row.Hash {
+						if filter != nil && !filter[lang] {
+							continue
+						}
+						r.Hash[lang] = hash.Prefix(h)
 					}
-					r.Hash[lang] = hash.Prefix(h)
 				}
-			}
-			if row.Text != nil {
-				r.Text = make(map[string]string, len(row.Text))
-				for lang, t := range row.Text {
-					if filter != nil && !filter[lang] {
-						continue
+				if row.Text != nil {
+					r.Text = make(map[string]string, len(row.Text))
+					for lang, t := range row.Text {
+						if filter != nil && !filter[lang] {
+							continue
+						}
+						r.Text[lang] = t
 					}
-					r.Text[lang] = t
 				}
-			}
-			// O fonte pode viver em row.Source quando Text não o traz.
-			if sourceAllowed && row.Source != "" {
-				if r.Text == nil {
-					r.Text = make(map[string]string)
+				// O fonte pode viver em row.Source quando Text não o traz.
+				if sourceAllowed && row.Source != "" {
+					if r.Text == nil {
+						r.Text = make(map[string]string)
+					}
+					if _, ok := r.Text[sourceLang]; !ok {
+						r.Text[sourceLang] = row.Source
+					}
+					if r.Hash == nil {
+						r.Hash = make(map[string]string)
+					}
+					if _, ok := r.Hash[sourceLang]; !ok {
+						r.Hash[sourceLang] = hash.Prefix(hash.Sum64Hex(row.Source))
+					}
 				}
-				if _, ok := r.Text[sourceLang]; !ok {
-					r.Text[sourceLang] = row.Source
-				}
-				if r.Hash == nil {
-					r.Hash = make(map[string]string)
-				}
-				if _, ok := r.Hash[sourceLang]; !ok {
-					r.Hash[sourceLang] = hash.Prefix(hash.Sum64Hex(row.Source))
-				}
-			}
-			// Dedup só no idioma fonte.
-			if t := r.Text[sourceLang]; opts.DedupEnabled() && !row.Divergent && hash.IsDedupEligible(t) {
-				if h, _ := hash.Strip(r.Hash[sourceLang]); h != "" {
-					if _, ok := seen[h]; ok {
-						r.Text[sourceLang] = hash.Prefix(h)
-					} else {
-						seen[h] = t
+				// Dedup só no idioma fonte.
+				if t := r.Text[sourceLang]; opts.DedupEnabled() && !row.Divergent && hash.IsDedupEligible(t) {
+					if h, _ := hash.Strip(r.Hash[sourceLang]); h != "" {
+						if _, ok := seen[h]; ok {
+							r.Text[sourceLang] = hash.Prefix(h)
+						} else {
+							seen[h] = t
+						}
 					}
 				}
 			}
@@ -108,6 +117,7 @@ func marshalV2(c dto.Collection, opts formatters.Options) ([]byte, error) {
 			rows = append(rows, r)
 		}
 		dto.SortRowsBy(rows, opts.IdentityOf())
+		entry.Metadata = entry.Metadata.WithRowCount(len(rows))
 		entry.Rows = rows
 		ordered[k] = jsonEntry{
 			Metadata: jsonMetadata{

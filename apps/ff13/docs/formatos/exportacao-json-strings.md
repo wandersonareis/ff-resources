@@ -123,6 +123,11 @@ O documento é um objeto JSON cuja chave raiz é o ID da entrada na Collection
 | `target_lang` | código do slot alvo (`br` por padrão) |
 | `platform` | plataforma de origem (`steam`, `ps3`, `x360`; no export multi com mais de uma plataforma, `multi`); omitido quando vazio |
 
+Rows sem texto no idioma fonte configurado (`defaultLanguage`, `us` por
+padrão) não são exportadas: as referências de outros idiomas não são
+promovidas a fonte nem populadas, e `row_count` só conta as rows exportadas.
+Uma row sem fonte mas com `target` emite apenas a linha/row do alvo.
+
 `rows` é uma lista de objetos na ordem de `SortedRows` — no FF13, por
 identidade/chave (índice do `.ztr`):
 
@@ -248,12 +253,14 @@ Um bloco por entrada, com cabeçalho e uma linha por `(row, idioma)`:
 - o valor é literal ou ref `$<hash>` (só a linha source colapsa, pelo dedup
   de conteúdo); literais escapam `\\`, `\r`, `\n` e `\⧦`; o parser é leniente.
 
-**Ordem das linhas de uma row** — idiomas de jogo (referências com texto
-exceto source/target, filtrados por `Languages`) em ordem alfabética, com o
-source incluído na posição alfabética dele quando o texto-fonte não é vazio;
-a linha do target sai sempre por último quando `row.Target != ""` (sempre
-literal, nunca ref, mesmo sem linha source e mesmo com filtro que exclua o
-source). Linha source/referência sem texto não existe.
+**Ordem das linhas de uma row** — rows sem texto no idioma-fonte não são
+exportadas (as referências extras não são promovidas nem populadas; com
+`Target` presente e source vazio sai só a linha do alvo). Com source presente,
+idiomas de jogo (referências com texto exceto source/target, filtrados por
+`Languages`) em ordem alfabética, com o source incluído na posição alfabética
+dele; a linha do target sai sempre por último quando `row.Target != ""`
+(sempre literal, nunca ref, mesmo com filtro que exclua o source). Linha
+source/referência sem texto não existe.
 
 Exemplo:
 
@@ -361,6 +368,9 @@ a seleção:
   mantêm a plataforma real (`steam`/`ps3`/`x360`);
 - o dedupe de **conteúdo** (v2) é opcional e vem **marcado por padrão**
   (`disable_dedupe` desliga o passe e o colapso `$hash` dos formatters);
+- rows sem texto no idioma-fonte (`defaultLanguage`) são descartadas na leitura
+  (`pristineEntryRows`/`ExportEntryRows`), antes do dedupe: as referências de
+  outros idiomas não entram no artefato nem aparecem como fonte;
 - o áudio é selecionado semanticamente (`en`/`ja`; vazio = todos os áudios de
   cada part/plataforma) e resolvido para a sigla real (part1/2 `u/c`; part3
   Steam/Xbox 360 `a/v`, PS3 `u`);

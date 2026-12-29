@@ -75,19 +75,25 @@ func marshalPortable(c dto.Collection, opts formatters.Options, version int, key
 			if target == "" {
 				target = row.Text[targetLang]
 			}
+			// sem o idioma-fonte a row não existe; referências nunca viram fonte
+			if source == "" && target == "" {
+				continue
+			}
 			key, err := keyOf(entry, row)
 			if err != nil {
 				return nil, err
 			}
 			var extra map[string]string
-			for lang, t := range row.Text {
-				if lang == sourceLang || lang == targetLang || t == "" || !opts.Includes(lang) {
-					continue
+			if source != "" {
+				for lang, t := range row.Text {
+					if lang == sourceLang || lang == targetLang || t == "" || !opts.Includes(lang) {
+						continue
+					}
+					if extra == nil {
+						extra = make(map[string]string)
+					}
+					extra[lang] = t
 				}
-				if extra == nil {
-					extra = make(map[string]string)
-				}
-				extra[lang] = t
 			}
 			rows = append(rows, v3Row{
 				Key:       key,
@@ -100,6 +106,7 @@ func marshalPortable(c dto.Collection, opts formatters.Options, version int, key
 				Kind:      row.Kind,
 			})
 		}
+		entry.Metadata = entry.Metadata.WithRowCount(len(rows))
 		ordered[k] = v3Entry{
 			Metadata: v3Metadata{
 				Metadata:      entry.Metadata,

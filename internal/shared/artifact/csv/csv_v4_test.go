@@ -36,7 +36,7 @@ func v4Key(t *testing.T, locale string, order uint64, xxh64, raw string, pair bo
 }
 
 // v4Collection tem uma row com par src/dst e referência jp, e uma row só de
-// referência (chave sem par).
+// referência (chave sem par) que não pode sair no artefato (sem source).
 func v4Collection(t *testing.T) (dto.Collection, string, string) {
 	t.Helper()
 	sourceHash := hash.Sum64Hex("Hello")
@@ -84,9 +84,13 @@ func TestV4WritesMinimalHeaderAndRoundTrips(t *testing.T) {
 			t.Fatalf("header v4 não pode ter %q: %q", forbidden, lines[0])
 		}
 	}
-	// jp da row 0 + us + br (target por último) + jp da row 1.
-	if len(lines) != 5 {
-		t.Fatalf("linhas = %d, queria header + 4:\n%s", len(lines), raw)
+	// Row 0: jp da referência + us + br (target por último). Row 1 sem source
+	// não existe no artefato.
+	if len(lines) != 4 {
+		t.Fatalf("linhas = %d, queria header + 3:\n%s", len(lines), raw)
+	}
+	if strings.Contains(string(raw), jp) {
+		t.Fatalf("row sem idioma-fonte não pode ser exportada:\n%s", raw)
 	}
 
 	back, err := NewCSVFormatter().Unmarshal(raw)
@@ -96,6 +100,9 @@ func TestV4WritesMinimalHeaderAndRoundTrips(t *testing.T) {
 	entry := back["ev001"]
 	if entry.Metadata.Key != "ffx/event/obj_ps3/ev001/ev001.bin" {
 		t.Fatalf("metadata: %+v", entry.Metadata)
+	}
+	if len(entry.Rows) != 1 {
+		t.Fatalf("rows = %d, queria só a row com source", len(entry.Rows))
 	}
 	first := entry.Rows[0]
 	if first.Key != us {
@@ -109,10 +116,6 @@ func TestV4WritesMinimalHeaderAndRoundTrips(t *testing.T) {
 	}
 	if first.Hash["br"] != hash.Sum64Hex("Hello") {
 		t.Fatalf("o target deve herdar o hash do source: %+v", first.Hash)
-	}
-	second := entry.Rows[1]
-	if second.Key != jp || second.Text["jp"] != "こんにちは" {
-		t.Fatalf("referência sem par: %+v", second)
 	}
 }
 

@@ -540,12 +540,20 @@ func ExportEntryRows(env *common.Env, part string, unit *core.TextUnit) (dto.Fil
 	for i, key := range content.IDs {
 		orig := content.Orig[key]
 		target := content.Cur[key]
-		// O slot do idioma default traz o PRISTINE de data/ (como todos os
-		// idiomas da unidade) — a tradução vai SOMENTE no Target.
-		texts := map[string]string{unit.PrimaryLang: orig}
-		for lang, m := range content.Refs {
-			if txt, ok := m[key]; ok {
-				texts[lang] = txt
+		// Sem o idioma-fonte (defaultLanguage) a row não existe no artefato:
+		// referências de outros idiomas não são promovidas nem populadas.
+		if orig == "" && target == "" {
+			continue
+		}
+		texts := map[string]string{}
+		if orig != "" {
+			// O slot do idioma default traz o PRISTINE de data/ (como todos os
+			// idiomas da unidade) — a tradução vai SOMENTE no Target.
+			texts[unit.PrimaryLang] = orig
+			for lang, m := range content.Refs {
+				if txt, ok := m[key]; ok {
+					texts[lang] = txt
+				}
 			}
 		}
 		rows = append(rows, dto.TextRow{

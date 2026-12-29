@@ -64,7 +64,7 @@ func v4Collection(t *testing.T) (dto.Collection, string, string) {
 // solto para edição, divergent (C) solto e a metadata (A, key) travada com
 // validação só na coluna A.
 func TestV4WorkbookShapeAndRoundTrip(t *testing.T) {
-	c, us, jp := v4Collection(t)
+	c, us, _ := v4Collection(t)
 	raw, err := NewXLSXFormatter().Marshal(c)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -129,15 +129,15 @@ func TestV4WorkbookShapeAndRoundTrip(t *testing.T) {
 			entry = e
 		}
 	}
+	if len(entry.Rows) != 1 {
+		t.Fatalf("rows = %d, queria só a row com source", len(entry.Rows))
+	}
 	first := entry.Rows[0]
 	if first.Key != us || first.Source != "Hello" || first.Target != "Olá" {
 		t.Fatalf("row 0: %+v", first)
 	}
 	if first.Text["jp"] != "こんにちは" || first.Hash["br"] != hash.Sum64Hex("Hello") {
 		t.Fatalf("row 0 textos/hashes: %+v", first)
-	}
-	if entry.Rows[1].Key != jp {
-		t.Fatalf("row 1 (referência sem par): %+v", entry.Rows[1])
 	}
 }
 

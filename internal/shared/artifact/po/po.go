@@ -298,12 +298,16 @@ func writeEntry(entry dto.FileEntry, id string, row dto.TextRow, refs []string, 
 
 	var b strings.Builder
 	b.WriteString("#. " + metaPrefix + " " + string(payload) + "\n")
-	for _, lang := range refs {
-		text := row.Text[lang]
-		if text == "" {
-			continue
+	// Sem o idioma-fonte as referências não saem (a row existe só pelo alvo,
+	// se houver tradução).
+	if source != "" {
+		for _, lang := range refs {
+			text := row.Text[lang]
+			if text == "" {
+				continue
+			}
+			b.WriteString("#. " + refPrefix + lang + "]: " + escapePO(text) + "\n")
 		}
-		b.WriteString("#. " + refPrefix + lang + "]: " + escapePO(text) + "\n")
 	}
 	b.WriteString("#: " + entry.Metadata.Key + ":" + strconv.Itoa(row.Index) + "\n")
 	b.WriteString("msgctxt \"" + escapePO(contextOf(entryID, row)) + "\"\n")
