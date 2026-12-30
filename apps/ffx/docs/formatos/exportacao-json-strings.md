@@ -482,7 +482,11 @@ carregados. Pelo seletor **Idiomas** do header, o frontend envia
 - **PO**: corta os comentários `#. ref[<idioma>]` (ver
   [PO](exportacao-po.md)).
 
-O export multi-escopo envia a mesma seleção no campo `languages`.
+O export multi-escopo envia a mesma seleção no campo `languages`. A
+disponibilidade de cada plataforma usa a fonte real (árvore `ffx_ps2/` não
+vazia ou containers VBF/PSARC com headers legíveis, com a pasta do `FFX.exe`
+detectado como fallback quando `data/steam` está vazia); erros de abertura/
+leitura de container entram no motivo/erro do escopo e na mensagem final.
 
 ## Importação e round-trip
 

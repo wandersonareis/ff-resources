@@ -1,5 +1,75 @@
 # Não lançado
 
+## FFX/FF13 - Multi-escopo só com fonte validada no menu e erros específicos
+
+- **Menus Exportar/Importar multi-escopo**: os dois itens ficam habilitados só
+  quando a plataforma ativa tem pasta do jogo validada ou `data/` utilizável
+  (FF13 valida o par filelist/white bin e unidades de texto; FFX valida a
+  árvore `ffx_ps2/` não vazia / headers de VBF/PSARC, com a pasta do `FFX.exe`
+  detectado como fallback quando `data/steam` está vazia). Um app limpo com
+  Steam detectada mantém os itens ativos, mas console sem pasta/data válida
+  fica desabilitado com o motivo no tooltip; o estado é atualizado por
+  `AppConfigChanged`/`GameRootChanged` (FF13) e `AppConfigChanged` (FFX).
+- **Erros de leitura específicos**: falhas de validação/leitura de filelist,
+  white bin, ZTR, unidade de `data/` e containers VBF/PSARC entram no motivo/
+  erro do escopo e na mensagem final (`nenhuma combinação válida na seleção:
+  ...`), em vez de virarem “0 itens”/“unidades sem linhas de texto”; o import
+  multi do FF13 pré-valida a fonte do combo e o FFX propaga a falha do preparo
+  do container/plataforma.
+- **Janela de export multi**: `Exportar` fica desabilitado enquanto a
+  disponibilidade carrega ou quando falta versão/plataforma selecionada.
+- **FF13 part3 Xbox 360**: já usa o par real do dump (`filelist2u.x360.bin` +
+  `white_img2u.x360.bin`).
+
+## FFX/FF13 - Import multi-escopo pelo appmenu
+
+- **Novo import multi-escopo** (`Texto ▸ Importar ▸ Importar multi-escopo…`,
+  janela `/w/#multi-import`): lê a pasta compartilhada `mods/translated/text`
+  (`TranslateLocation/text` no FFX) e aplica as plataformas × versões/parts
+  selecionadas numa passada, independente da aba ativa; o FF13 grava cada
+  plataforma em `mods/<plataforma>/partN_<sigla>` (com `MultiScope` aceitando o
+  artefato multi-part) e o FFX usa a raiz preparada de cada plataforma. A pasta
+  é criada ao abrir a tela; o import normal do app segue inalterado (plataforma
+  e versão/part ativas).
+- **Regras**: um formato por vez (o mais recente por `mtime` vem como padrão;
+  seletor com arquivos + data/hora), chips ativando só as plataformas/versões
+  presentes nos artefatos v4 (`gtk1`) e banner vermelho de sobrescrita sem
+  aviso. Documentação em `docs/import-multi-escopo.md`.
+- **Import multi (ajustes)**: unidades vazias de linhas de outra plataforma não
+  geram mais erros de resolução; `common` já aplicado não acusa “nenhuma linha
+  aplicável”; o parse dos artefatos é reaproveitado entre descoberta e escopos;
+  a janela mostra loading durante a leitura e o banner vermelho só aparece
+  depois de carregar artefatos válidos; o apply grava o log de ação próprio
+  `import-multi`.
+- **Artefato multi-escopo multi-part/multi-plataforma**: no `.strings` (blocos
+  `/*key=partN_v/path*/`), PO e CSV/XLSX (v4 `gtk1`) o mesmo path de unidade em
+  parts/variantes diferentes agora vira entradas separadas por `metadata.key`
+  (e a identidade da row v4 inclui plataforma/part/variante/order), sem fundir
+  linhas de outra part no escopo errado; no FFX o filtro de versão soma as
+  entradas irmãs por plataforma (mesmo `Metadata.ID`) em vez de sobrescrevê-las.
+  Linhas `common` presentes no artefato mas sem identidade/hash no pristine da
+  plataforma são puladas (não viram erro de “nenhuma linha aplicável” nem trocam
+  de plataforma); unidade inteira só-`common` ausente só vira pulo + aviso
+  agregado com amostra de até 5 IDs quando a plataforma tem fonte/pristine
+  utilizável e o id é válido (`summary.Skipped`, `summary.Entries` e
+  `coverage.common.skipped`), enquanto plataforma sem fonte, id inválido e row
+  específica ausente continuam erro e o import normal segue estrito. Script
+  `scripts/importmulti` chama o preview (load) sem aplicar, para diagnóstico
+  quando o appmenu não abre no server.
+- **Gate funcional de release** (`task test:release`, build tag `release`):
+  exercita o round-trip export → releitura → tradução → preview → import
+  multi-escopo nos cinco formatos (`json`, `strings`, `csv`, `xlsx`, `po`),
+  cobrindo o FF13 (win32/ps3/x360 × part1..part3 × áudios en/ja, com colisão do
+  mesmo path entre parts/plataformas) e o FFX (ffx/eternalcalm/ffx2/lastmiss ×
+  steam/ps3/ps4/nsw, rows `common` + específicas). É chamado por todo
+  `release:*` antes do build/publicação (`scripts/release.ps1` e
+  `scripts/release-linux.sh`). O export multi do FF13 também alinha a sigla de
+  áudio do `part3` à convenção de `parts.Part.Siglas` (Steam `a/v`; PS3 e Xbox
+  360 `u`), e o par de texto do LRFFXIII no Xbox 360 é o real do dump
+  (`filelist2u.x360.bin` + `white_img2u.x360.bin`), não o antigo `filelist2e`/
+  `white_img2e` presumido — corrige a validação da instalação e o escopo
+  `part3/Xbox 360/u` no export/import multi.
+
 ## FFX — Pipeline de preparação no export multi + timings de benchmark
 
 - **FFX export multi**: a preparação dos containers (VBF/PSARC) deixou de

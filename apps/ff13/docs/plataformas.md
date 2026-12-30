@@ -33,7 +33,7 @@ antigas):
 |---|---|---|---|
 | FFXIII | `filelistu.win32.bin` + `white_imgu.win32.bin` | `filelistu.ps3.bin` + `white_imgu.ps3.bin` | `filelistu.x360.bin` + `white_imgu.x360.bin` |
 | FFXIII-2 | `filelist_scru.win32.bin` + `white_scru.win32.bin` | `filelistu.ps3.bin` + `white_imgu.ps3.bin` | `filelist_scre.x360.bin` + `white_scre.x360.bin` |
-| LRFFXIII | `filelista.win32.bin` + `white_imga.win32.bin` | `filelist2u.ps3.bin` + `white_img2u.ps3.bin` | `filelist2e.x360.bin` + `white_img2e.x360.bin` |
+| LRFFXIII | `filelista.win32.bin` + `white_imga.win32.bin` | `filelist2u.ps3.bin` + `white_img2u.ps3.bin` | `filelist2u.x360.bin` + `white_img2u.x360.bin` |
 
 O par é o marcador estático de instalação válida (`parts.TextAssetFor`); a
 validação ainda confere que as entradas do filelist cabem no white bin.
@@ -63,11 +63,11 @@ discos.
 ## Variantes de áudio
 
 Os índices de áudio são namespaces separados (`filelistu` x `filelistc` no
-`part1`/`part2`; no `part3`, `filelista` x `filelistv` no Steam e Xbox 360, e
-o índice único `u` no PS3). Uma sigla de áudio tem dois papéis:
+`part1`/`part2`; no `part3`, `filelista` x `filelistv` no Steam e o índice único
+`u` no PS3 e no Xbox 360). Uma sigla de áudio tem dois papéis:
 
-- **áudio do índice** (`u`/`c` no part1/part2; `a`/`v` no part3 Steam/Xbox
-  360; `u` no part3 PS3; a descoberta real pode encontrar siglas extras, como
+- **áudio do índice** (`u`/`c` no part1/part2; `a`/`v` no part3 Steam; `u` no
+  part3 PS3/Xbox 360; a descoberta real pode encontrar siglas extras, como
   `e`/`j`, e o app resolve pela descoberta em `filelist.AudioVariants`,
   mantendo as canônicas primeiro);
 - **idioma do arquivo de texto** (`txtres_us.ztr`, `txtres_jp.ztr`, ...),
@@ -77,7 +77,9 @@ O app mantém as duas dimensões separadas. A variante de áudio de um arquivo
 vem do índice que o indexa (`AudioMembershipFor`); quando um arquivo é
 indexado por mais de um áudio, a árvore `/data` mostra um nó por áudio
 (com o nome humano Inglês/Japonês). Um arquivo fora de qualquer índice fica
-como nó neutro (legado).
+como nó neutro (legado). O export/import multi-escopo usa a mesma convenção de
+sigla da part/plataforma (`part1/2` `u/c`; `part3` Steam `a/v`, PS3 e Xbox 360
+`u`), igual a `parts.Part.Siglas`.
 
 Regras de gravação e leitura:
 
@@ -141,6 +143,10 @@ Observações:
   para `exports/images/<part>[_<sigla>]/<rel-do-container>/<registro>.<ext>`.
 - Não há migração automática de arquivos já gravados fora da variante; o
   neutro é lido como legado.
+- `mods/translated/text` na raiz de `mods/` (neutra de plataforma) é a pasta do
+  **import multi-escopo** pelo appmenu (`MultiTranslatedTextRoot`), criada ao
+  abrir a tela; o import normal continua usando a pasta de plataforma
+  (`mods/<plataforma>/translated/text/<part>[_<sigla>]`).
 
 ### Variáveis de ambiente
 

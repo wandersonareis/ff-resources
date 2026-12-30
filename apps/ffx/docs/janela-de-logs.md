@@ -40,7 +40,10 @@ um arquivo próprio:
   fica leve.
 - A ação `export-multi` usa essa modalidade (prefixo `ffx-`, arquivo
   `ffx-export-multi-<timestamp>.log`). O resumo também aparece no log de
-  sessão.
+  sessão. A `import-multi` (`ffx-import-multi-<timestamp>.log`) grava o resumo
+  do apply (`root`, `format`, `platforms`, `versions`, `scopes`, `applied`,
+  `changed`, `warnings`/`errors`, `duration_ms`, `error` quando falha) e, em
+  verbose, as listas de avisos/erros.
 
 ## Janela e foco
 
@@ -125,6 +128,7 @@ Com `Path`: o resultado de **um** arquivo. Contrato do renderizador:
 | Importar edição da entrada | `MetadataService.ImportEntry` | ação (azul) → uma linha por binário |
 | Menu nativo ▸ Texto ▸ Importar (apontado) | `apps/ffx/backend/menu` + import apontado (`imported/`) | uma linha por binário apontado (`path — status: destino/motivo`) |
 | Exportar texto / multi-escopo | `TextService`/`MetadataService.Export*` | linhas de ação + resumo; `export-multi` grava também o log de ação próprio |
+| Importar multi-escopo (appmenu) | `MetadataService.ImportMultiTranslated` | resumo por escopo em `/w/#multi-import`; `import-multi` grava também o log de ação próprio |
 | Imagens: extrair/importar por entrada ou lote | `MetadataService.ExtractImage*`, `ImportImage*`, `ImportImages` | ação em lote (azul) → 1 linha de arquivo por container diferente |
 | Repack de PSARC | `MetadataService.BuildPsarc*` | ação + resultado por arquivo/parte copiada ou reconstruída |
 

@@ -300,6 +300,36 @@ ambos exclusivos do FFX.
 - `translated/images` é criado somente no clique de import; "Importar de…" de
   imagem abre nele.
 
+### Import multi-escopo (appmenu) — FFX e FF13
+
+- Fluxo **somente pelo appmenu** (`Texto ▸ Importar ▸ Importar multi-escopo…`),
+  independente da aba/plataforma/versão ativa; janela `/w/#multi-import`.
+- **Disponibilidade**: os itens de menu Exportar/Importar multi-escopo ficam
+  habilitados só quando a plataforma ativa tem pasta do jogo validada ou
+  `data/` utilizável (app limpo: Steam detectada mantém ativos; console sem
+  raiz/data desativa com motivo). O estado acompanha os eventos de config/fonte
+  e a janela de export desabilita Exportar durante o carregamento/sem seleção.
+  Erros de leitura de filelist/white bin/ZTR/containers entram no motivo do
+  escopo e na mensagem final, em vez do genérico “0 itens”.
+- Pastas: no FF13 `<mods>/translated/text` (neutra; o import normal usa
+  `mods/<plataforma>/translated/text`); no FFX `<TranslateLocation>/text`
+  (padrão `<mods>/translated/text`; o import normal lê a mesma pasta filtrando
+  só a plataforma/versão ativas). A pasta é criada ao abrir a tela de import
+  multi.
+- Um formato por vez (o mais recente por `mtime` vem escolhido), chips de
+  plataformas × versões/parts detectados nos artefatos v4 (`gtk1`), banner
+  vermelho de sobrescrita; aplica as combinações selecionadas numa passada,
+  gravando cada plataforma no seu overlay. O parser multi-escopo separa
+  parts/variantes com o mesmo path pelo `metadata.key` e as rows `common` sem
+  identidade/hash no pristine da plataforma são puladas com segurança (sem erro
+  de escopo). Detalhes em [`import-multi-escopo.md`](import-multi-escopo.md).
+- **Gate funcional de release** (`task test:release`, build tag `release`):
+  exercita o round-trip export → releitura → tradução → preview → import nos
+  cinco formatos para FF13 (win32/ps3/x360 × part1..part3 × áudios) e FFX
+  (ffx/eternalcalm/ffx2/lastmiss × steam/ps3/ps4/nsw). É executado por todo
+  `release:*` antes de buildar/publicar, barrando regressões de artefato,
+  parser ou import.
+
 ### Layout de mods por plataforma
 
 O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
@@ -866,6 +896,14 @@ concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
   atrás da janela modal). Fica no menu nativo por ser operação global,
   independente da aba visível; o dropdown Exportar do header fica com o
   export/import contextual da versão ativa.
+- **o item de menu** `Exportar multi-escopo…` só fica habilitado quando a
+  plataforma ativa tem pasta do jogo validada ou `data/` utilizável — app limpo
+  com Steam detectada mantém ativo, console sem raiz/data fica desabilitado com
+  o motivo no tooltip;
+- Na janela `/w/#multi-export`, `Exportar` fica desabilitado enquanto a
+  disponibilidade carrega ou quando falta versão/plataforma selecionada;
+- erros de fonte/leitura (filelist, white bin, ZTR, container VBF/PSARC) viram
+  motivo/erro de escopo e entram na mensagem final em vez do genérico “0 itens”.
 - **Importar texto**: `part > kind > formato` abre o artefato e aplica somente as
   unidades daquele kind (`TextImportOptions.Kinds`; nil/vazio mantém o
   comportamento da UI). `Lote de translated/text (todos os tipos)` usa
@@ -1062,7 +1100,7 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   truncamento de bin nesse caminho. Mod de texto/imagem anterior pode ser
   sobrescrito pelo app; o restore devolve a linha original registrada, que
   aponta para o binário que já existia no white bin.
-- **Fontes neutras e com sigla (áudio)**: `translated/text/partN` e `mods/partN` são **neutros** e podem preencher os dois áudios. Fontes com sigla usam `partN_<sigla>` (`u/c` no part1/2, `a/v` no part3) e aplicam **somente** ao filelist daquela sigla. A precedência é por fonte inteira e por alvo: se a sigla do alvo foi selecionada/detectada, o alvo usa só ela; senão usa o neutro. Não há merge unidade a unidade. O modal só lista fontes detectadas, com 2+ sem seleção inicial; pelo nó, o neutro aplica só ao nó e uma sigla incompatível é recusada.
+- **Fontes neutras e com sigla (áudio)**: `translated/text/partN` e `mods/partN` são **neutros** e podem preencher os dois áudios. Fontes com sigla usam `partN_<sigla>` (`u/c` no part1/2; `a/v` no part3 Steam e `u` no part3 PS3/Xbox 360) e aplicam **somente** ao filelist daquela sigla. A precedência é por fonte inteira e por alvo: se a sigla do alvo foi selecionada/detectada, o alvo usa só ela; senão usa o neutro. Não há merge unidade a unidade. O modal só lista fontes detectadas, com 2+ sem seleção inicial; pelo nó, o neutro aplica só ao nó e uma sigla incompatível é recusada.
 - **Bulk sem restore**: o lote **não** desfaz mais as inserções anteriores antes
   de validar. A validação usa a visão de baseline (backup/atual por caminho) e o
   bulk preserva inserts feitos por import por nó/arquivo único. Inserção é

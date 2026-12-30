@@ -362,6 +362,12 @@ o nome do binário e a extensão do formato escolhido (sem o sufixo canônico).
 plataformas e idiomas de áudio e grava **um artefato por kind**, reunindo toda
 a seleção:
 
+- erros específicos de validação/leitura (pasta do jogo inválida, filelist/
+  white bin/ZTR ilegível, unidade de `data/` corrompida) aparecem no erro do
+  escopo e na mensagem final em vez de “0 itens”; os itens de menu
+  Exportar/Importar multi-escopo e os chips da janela só ficam disponíveis com
+  fonte validada (pasta do jogo ou `data/` com unidades de texto legíveis);
+
 - plataformas selecionadas são sempre fundidas via `PlatformDedupe` (modo
   `common`): linhas portáteis entre plataformas viram UMA row com
   `platform=common` na `gtk1`; específicas, `ContentOnly` e divergências
@@ -373,7 +379,7 @@ a seleção:
   outros idiomas não entram no artefato nem aparecem como fonte;
 - o áudio é selecionado semanticamente (`en`/`ja`; vazio = todos os áudios de
   cada part/plataforma) e resolvido para a sigla real (part1/2 `u/c`; part3
-  Steam/Xbox 360 `a/v`, PS3 `u`);
+  Steam `a/v`, PS3 e Xbox 360 `u`);
 - o nome leva as parts selecionadas unidas por `-`, o sufixo de áudio
   (`_en`, `_en-ja`, ...) quando selecionado, e as plataformas unidas por `-`;
 
@@ -391,6 +397,11 @@ event_all_localizations_US_BR_part1-part2-part3_en-ja_steam-ps3-x360.json
   `content_only`, `divergences`, `skipped`), lista de arquivos e escopos
   (`part`, `platform`, `variant`, `rows`, `reason`, `error`);
 - a janela desativa plataformas sem dados (`MultiExportPlatformAvailability`)
+  usando a validação real da fonte (pasta do jogo com par filelist/white bin
+  legível ou unidade de texto em `data/`), com o motivo específico no tooltip;
+  os itens de menu Exportar/Importar multi-escopo só ficam habilitados com
+  fonte válida na plataforma ativa; falhas de leitura de binários/containers
+  aparecem no escopo e na mensagem final em vez do genérico “0 itens”;
   e a exportação grava ainda o log de ação separado
   (`logs/ff13-export-multi-<timestamp>.log`).
 

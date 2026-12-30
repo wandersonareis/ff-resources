@@ -24,6 +24,7 @@ As janelas filhas (título mostrado na barra da janela) são:
 | `/w/#image-import` | `Importar imagens` | importação apontada de `.dds` |
 | `/w/#text-export` | `Exportar texto` | exportação apontada de texto |
 | `/w/#multi-export` | `Exportar multi-escopo` | exportação versões × plataformas |
+| `/w/#multi-import` | `Importar multi-escopo` | importação multi-escopo |
 | `/w/#logs` | `Logs` | painel de logs da sessão |
 
 O corpo de cada janela é carregado sob demanda (lazy, com `Suspense` de
@@ -393,10 +394,16 @@ plataformas, gravando um artefato por tipo em `<mods>/exports`:
 
 - **Versões** (`ChipToggleGroup`) — FFX, FFX Eternal Calm, FFX-2, FFX-2 Last
   Mission; início com a versão ativa;
-- **Plataformas** — `Steam`, `PS3`, `PS4`, `NSW`; início com a plataforma ativa
+- **Plataformas** - `Steam`, `PS3`, `PS4`, `NSW`; início com a plataforma ativa
   disponível. Plataforma sem jogo ou dados válidos fica desativada, com o
   motivo no title (`status.reason || 'Sem jogo ou dados válidos.'`) e a dica
-  `Plataformas sem jogo ou dados válidos ficam desativadas.`;
+  `Plataformas sem jogo ou dados válidos ficam desativadas.`; o item de menu só
+  fica habilitado quando a plataforma ativa tem fonte validada (árvore
+  `ffx_ps2/` não vazia ou containers VBF/PSARC legíveis; pasta do `FFX.exe`
+  detectado como fallback de `data/steam` vazia) — app limpo com Steam
+  detectada mantém ativo, console sem dump/data desativa com o motivo;
+- **Exportar** fica desabilitado enquanto a disponibilidade carrega ou quando
+  falta versão/plataforma selecionada;
 - **Formato** — JSON, Strings, CSV, XLSX (Excel), PO (gettext);
 - **Idiomas** — o mesmo seletor do header;
 - **Dedupe de conteúdo** — checkbox (marcado por padrão); o dedupe de
@@ -417,6 +424,30 @@ O nome de saída carrega os qualificadores das versões e o segmento das
 plataformas selecionadas (ex.:
 `events_all_localizations_US_BR_ffx_ffx2_steam-ps3.json`), sem o token
 "multi"; no metadata, `platform` é a plataforma única ou `multi`.
+
+### Importar multi-escopo (`/w/#multi-import`)
+
+A janela **Importar multi-escopo** (menu `Texto ▸ Importar ▸ Importar
+multi-escopo (translated/text)…`) é a contraparte do export multi-escopo e
+independe da aba/versão/plataforma ativa:
+
+- lê os artefatos de `<TranslateLocation>/text` (padrão `<mods>/translated/text`;
+  a pasta é criada ao abrir a tela); o import normal (lote/arquivo) continua
+  lendo a mesma pasta filtrando só a plataforma e a versão ativas;
+- **Formato** (`ImportFormatSelector`): um formato por vez; o mais recente por
+  `mtime` vem escolhido e o seletor mostra arquivos + data/hora;
+- chips de **Plataformas** (`Steam`/`PS3`/`PS4`/`NSW`) e **Versões** (`FFX`,
+  `FFX Eternal Calm`, `FFX-2`, `FFX-2 Last Mission`): só ativam os que existem
+  nos artefatos v4 (`gtk1`); os ausentes ficam desativados;
+- estado de carregamento (“Lendo artefatos multi-escopo…” / “Atualizando
+  prévia…”) durante a leitura; o banner vermelho “Os binários das plataformas
+  selecionadas serão sobrescritos sem aviso.” só aparece depois de carregar
+  artefatos válidos (sem diálogo de confirmação);
+- `Importar` aplica as plataformas × versões selecionadas numa passada, gravando
+  cada plataforma em `<mods>/<segmento>/...` (raiz da plataforma preparada como
+  no export multi), mostra o resultado por escopo e grava o log de ação próprio
+  `logs/ffx-import-multi-<timestamp>.log` (resumo sempre; detalhes só com
+  `VERBOSE_MODE=1`).
 
 ### Exportar texto apontado (`/w/#text-export`)
 
@@ -738,9 +769,17 @@ macOS) tem:
   **Importar** com um submenu por tipo (Eventos, Sistema, Dicionário, Loc Kit,
   Painel de ajuda, Textos de batalha, Cloud, Tutorial, Texto menu principal) e
   as ações `Importar JSON`, `Importar Strings`, `Importar CSV`, `Importar XLSX`
-  e `Importar PO (gettext)`; `Separar artefato…`, `Unir artefatos…`; submenu
+  e `Importar PO (gettext)`; e `Importar multi-escopo (translated/text)…`
+  (janela `/w/#multi-import`, independente da aba ativa; lê
+  `<TranslateLocation>/text`); `Separar artefato…`, `Unir artefatos…`; submenu
   **Dedupe** com `Substituir repetidos por hash` e `Resolver hashes`;
 - **Ajuda** — `Sobre`, separador, `Procurar atualizações…`.
+
+Os itens `Exportar multi-escopo…` e `Importar multi-escopo (translated/text)…`
+só ficam habilitados quando a plataforma ativa tem fonte de texto validada
+(árvore `ffx_ps2/` não vazia ou containers VBF/PSARC legíveis, com a pasta do
+`FFX.exe` detectado como fallback de `data/steam` vazia); console sem dump/data
+fica desabilitado com o motivo no tooltip.
 
 Os atalhos **Substituir repetidos por hash** e **Resolver hashes** (submenu
 **Dedupe**) pedem um arquivo de artefato no diálogo nativo e gravam a saída ao
@@ -750,7 +789,7 @@ volta ao texto literal.
 
 As janelas abertas pelo menu são as mesmas descritas acima (`/w/#convert`,
 `/w/#image-extract`, `/w/#image-import`, `/w/#text-export`,
-`/w/#multi-export`, `/w/#separate`, `/w/#join`).
+`/w/#multi-export`, `/w/#multi-import`, `/w/#separate`, `/w/#join`).
 
 ## Janela de logs e avisos
 

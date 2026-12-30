@@ -24,6 +24,7 @@ As janelas filhas (título mostrado na barra da janela) são:
 | `/w/#image-import` | `Importar imagens` | importação apontada de `.dds` (shared) |
 | `/w/#text-export` | `Exportar texto` | exportação apontada de texto (shared) |
 | `/w/#multi-export` | `Exportar multi-escopo` | exportação versões × plataformas × áudios (FF13) |
+| `/w/#multi-import` | `Importar multi-escopo` | importação multi-escopo (FF13) |
 | `/w/#logs` | `Logs` | painel de logs da sessão (companheira à direita) |
 
 O corpo das janelas é carregado sob demanda (lazy, `Suspense` com fallback
@@ -633,6 +634,12 @@ ancorada ao topo da principal com `fitContent`.
     **Plataformas** (`Steam`, `PS3`, `Xbox 360`); plataformas sem dados do
     jogo ficam **desativadas** com o motivo no tooltip e nunca são escolhidas
     por padrão (se a ativa não serve, cai na primeira disponível);
+  - o item de menu só fica habilitado quando a plataforma ativa tem pasta do
+    jogo validada (par filelist/white bin) ou unidade de texto em `data/`; sem
+    isso fica desabilitado com o motivo, incluindo console sem raiz/data em um
+    app limpo (Steam detectada mantém os itens ativos);
+  - `Exportar` fica desabilitado enquanto a disponibilidade carrega ou quando
+    não há versão/plataforma selecionada;
   - checkboxes **Áudio**: `Inglês`, `Japonês` (nenhum marcado = todos os áudios
     de cada versão);
   - checkbox **Dedupe de conteúdo** (marcado por padrão; o dedupe de
@@ -649,6 +656,26 @@ ancorada ao topo da principal com `fitContent`.
     avisos e escopos com problema (erro/motivo); toast de sucesso/erro.
   - o resultado grava o log de ação separado em
     `logs/ff13-export-multi-<timestamp>.log`.
+- **Importar multi-escopo** (`/w/#multi-import`, menu `Texto ▸ Importar ▸
+  Importar multi-escopo (translated/text)…`): janela independente da aba ativa
+  que lê a pasta compartilhada `mods/translated/text` (criada ao abrir a tela)
+  e aplica as plataformas × parts × variantes selecionadas numa passada,
+  gravando cada plataforma em `mods/<plataforma>/partN_<sigla>`:
+  - chips de **Plataformas** (`Steam`/`PS3`/`Xbox 360`) e **Versões**
+    (`FFXIII`/`FFXIII-2`/`LRFFXIII`): só ativam os que existem nos artefatos
+    v4 (`gtk1`) do formato escolhido; os ausentes ficam desativados;
+  - seletor **Formato** com arquivos e data/hora (`ImportFormatSelector`; um
+    formato por vez, o mais recente por `mtime` vem escolhido);
+  - estado de carregamento (“Lendo artefatos multi-escopo…” / “Atualizando
+    prévia…”) enquanto a leitura roda; o banner vermelho “Os binários das
+    plataformas selecionadas serão sobrescritos sem aviso.” só aparece depois
+    de carregar artefatos válidos (sem diálogo de confirmação);
+  - `Importar` grava em `mods/` (WriteMods), mostra o resultado por escopo e
+    grava o log de ação próprio `logs/ff13-import-multi-<timestamp>.log`
+    (resumo sempre; detalhes só com `VERBOSE_MODE=1`);
+  - o **lote de `translated/text`** do menu continua lendo
+    `mods/<plataforma>/translated/text/<part>[_<sigla>]` (plataforma e part
+    ativas), sem mudança.
 
 ## Menu nativo
 
@@ -666,6 +693,9 @@ menu das janelas filhas e do updater). Estrutura (`apps/ff13/backend/menu`):
     `Lote de translated/text (todos os tipos)…` (escolhe destino Converter/
     Inserir via diálogo nativo, mostra prévia e aplica; conflito de filelist
     oferece adotar o estado atual ou cancelar);
+  - `Importar multi-escopo (translated/text)…` (janela `/w/#multi-import`,
+    independente da aba ativa; lê `mods/translated/text`, criada ao abrir a
+    tela; aplica plataformas × parts × variantes selecionadas);
   - `Separar artefato…`, `Unir artefatos…`, e **Dedupe** →
     `Substituir repetidos por hash…`, `Resolver hashes…`;
 - **Ajuda**: `Sobre` (diálogo nativo com as versões do app e do release e os

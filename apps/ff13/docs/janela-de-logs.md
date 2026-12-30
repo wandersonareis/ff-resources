@@ -13,7 +13,7 @@ janela e do sistema de logs do FF13.
 | Sistema de logs | `internal/shared/logging/` | zerolog: console colorido + arquivo JSON por execução; sessão, operações, eventos estruturados, `FromFrontend`, `ActionLogService`, redação |
 | Observabilidade do domínio | `internal/families/white/service/core/observability.go` | `TextOperationFields` (part, kind, format, mode, languages) e `Counts*` a partir dos resultados dos serviços |
 | Operações instrumentadas | `service/{text,images,filelist,export}` | `logging.StartLongOperation(name, fields)` + `op.Finish(err, counts)` nos fluxos de domínio |
-| Log de ação | `internal/shared/logging/actionlog.go` | `ActionLogService`: um `.log` JSON Lines próprio por ação pesada (`export-multi`) |
+| Log de ação | `internal/shared/logging/actionlog.go` | `ActionLogService`: um `.log` JSON Lines próprio por ação pesada (`export-multi`, `import-multi`) |
 | Buffer + eventos | `internal/platform/uilog/uilog.go` | histórico da sessão (teto de 10 000 entradas), eventos `UILog`/`UILogCleared`, write-through via sink do `logging` |
 | Serviço exposto | `apps/ff13/backend/service/log.go` | `LogService.History()`, `LogService.ClearLog()`, `LogService.WriteLog(level,message,fields)` |
 | Configuração | `apps/ff13/main.go` | `logging.Configure(Options{App:"ff13", Version: appVersion, EntryPoint:"backend"})` → prefixo `ff13-` |
@@ -54,6 +54,7 @@ As operações instrumentadas incluem (exemplos):
 | `text.import.preview` / `text.import.apply` | import de um artefato (`Importar de…`) |
 | `text.import.node.preview` / `text.import.node.apply` | import por nó do filelist |
 | `text.import.batch.preview` / `text.import.batch.apply` | lote de `translated/text` |
+| `text.import.multi.preview` / `text.import.multi.apply` | import multi-escopo pelo appmenu (janela `/w/#multi-import`) |
 | `bulk.import.preview` / `bulk.import.apply` | import em lote (texto/imagem/binário) |
 | `text.search` | busca de conteúdo (`Ctrl+K`) |
 | `filelist.extract` | extração de entradas/binários do filelist |
@@ -109,6 +110,10 @@ no mesmo diretório `logs/`:
   `divergences`, `skipped`, `scopes` (por part/plataforma/variante, contagens,
   `reason`/`error`) e `warnings` (contagem); no modo verbose, `details` traz
   as listas `files` e `warnings`;
+- o `import-multi` (`internal/families/white/service/text/importmulti.go`)
+  grava o resumo do apply (`root`, `format`, `platforms`, `versions`, `scopes`,
+  `applied`, `changed`, `warnings`/`errors` em contagem, `duration_ms` e
+  `error` quando falha) e, em verbose, as listas `warnings` e `errors`;
 - se não for possível abrir/gravar o log de ação, a operação continua e apenas
   registra `logging.Warn` no log da sessão.
 

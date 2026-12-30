@@ -61,6 +61,12 @@ SHA256SUMS                                   # hash de todos os assets publicado
   Docker `package:linux:<app>` + `package:linux:suite:pack`); `-SkipLinux`
   omite todos os assets Linux (apps e suíte), `-SkipBuild` reaproveita
   binários/pacotes existentes.
+- **Gate funcional obrigatório**: todo release roda `task test:release` antes
+  de buildar/publicar (inclusive `-DryRun`/`-SkipBuild`), executando os testes
+  `TestReleaseGate*` com a build tag `release`: round-trip de export/import
+  multi-escopo nos cinco formatos para FF13 e FFX. Falha no gate aborta o
+  release. O `scripts/release-linux.sh` repete o mesmo gate antes do build
+  Linux.
 - Link fixo para quem ainda não tem nada:
   `https://github.com/wandersonareis/ff-resources/releases/latest/download/ff-resources-suite.zip`
 
@@ -79,9 +85,10 @@ task release:suite     # só as suítes (Windows/Linux), sem builds soltos de ap
 task release:dry       # monta zips/hashes do FF13 sem publicar
 ```
 
-A script (`scripts/release.ps1`) builda os apps do lote com as versões,
-zipa cada um, builda os pacotes Linux (Docker), monta as suítes (Windows e
-Linux), gera `SHA256SUMS` e publica com `gh release create v<train>`. Use
+A script (`scripts/release.ps1`) roda primeiro o gate funcional
+(`task test:release`), builda os apps do lote com as versões, zipa cada um,
+builda os pacotes Linux (Docker), monta as suítes (Windows e Linux), gera
+`SHA256SUMS` e publica com `gh release create v<train>`. Use
 `-DryRun` para não publicar, `-Draft` para publicar como rascunho (não
 aparece no `/releases/latest` até publicar), `-SkipBuild` para reutilizar
 binários e `-SkipLinux` para não incluir os pacotes Linux.

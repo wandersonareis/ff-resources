@@ -7,6 +7,50 @@ FINAL FANTASY X | X-2 HD Remaster.
 
 # Não lançado
 
+## Multi-escopo: menu só com fonte validada e erros específicos
+
+- **Menu**: `Exportar multi-escopo…` e `Importar multi-escopo (translated/text)…`
+  só ficam habilitados quando a plataforma ativa tem fonte de texto válida
+  (árvore `ffx_ps2/` não vazia, containers VBF/PSARC com headers legíveis ou a
+  pasta do `FFX.exe` detectado como fallback de `data/steam` vazia; console sem
+  dump/data desabilita com o motivo no tooltip). O estado acompanha
+  `AppConfigChanged`.
+- **Erros específicos**: falhas ao abrir/ler containers VBF/PSARC, extrair
+  arquivos para a árvore temporária ou ler a fonte entram no motivo/erro do
+  escopo e na mensagem final (`nenhuma combinação válida na seleção: ...`), em
+  vez de virarem “0 itens”; o import multi propaga o erro do preparo da
+  plataforma e a janela `/w/#multi-export` mantém `Exportar` desabilitado
+  enquanto carrega a disponibilidade ou sem seleção.
+
+## FFX — Import multi-escopo pelo appmenu
+
+- **Novo import multi-escopo** (`Texto ▸ Importar ▸ Importar multi-escopo
+  (translated/text)…`, janela `/w/#multi-import`): lê `<TranslateLocation>/text`
+  (padrão `<mods>/translated/text`) e aplica as plataformas × versões
+  selecionadas numa passada, independente da aba ativa, gravando cada
+  plataforma em `<mods>/<segmento>/...` (com a raiz da plataforma preparada
+  como no export multi). O import normal (lote/arquivo) segue filtrando só a
+  plataforma/versão ativas.
+- **Regras**: um formato por vez (o mais recente por `mtime` vem como padrão;
+  seletor com arquivos + data/hora), chips só ativam plataformas/versões
+  presentes nos artefatos v4 (`gtk1`), banner vermelho de sobrescrita sem aviso
+  e a pasta é criada ao abrir a tela. Documentação em
+  [`docs/import-multi-escopo.md`](../../../docs/import-multi-escopo.md).
+- **Ajustes do import multi**: a janela mostra loading durante a leitura e o
+  banner vermelho só aparece depois de carregar artefatos válidos; o apply grava
+  o log de ação próprio em `logs/ffx-import-multi-<timestamp>.log`. Linhas
+  `common` presentes no artefato mas sem identidade/hash no pristine da
+  plataforma são puladas (o escopo não cai em “nenhuma linha aplicável”);
+  entradas irmãs por plataforma com o mesmo `Metadata.ID` são somadas no filtro
+  de versão; o parser compartilhado separa entradas do mesmo path por
+  `metadata.key` em `.strings`/PO/CSV/XLSX v4. Script
+  `scripts/importmulti -app ffx` faz o preview (load) sem importar.
+- **Gate funcional de release** (`task test:release`, tag `release`): chamado
+  por todo `release:*`; valida export → releitura → tradução → preview →
+  import multi-escopo do FFX nos cinco formatos para ffx/eternalcalm/ffx2/
+  lastmiss × steam/ps3/ps4/nsw, com rows `common` + específicas de cada
+  plataforma, conferindo os binários gravados em mods por plataforma/versão.
+
 ## FFX — Pipeline de preparação no export multi + timings de benchmark
 
 - **FFX export multi**: a preparação dos containers (VBF/PSARC) deixou de

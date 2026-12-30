@@ -27,7 +27,7 @@ exportação — vai para a raiz de mods configurada, com layout por plataforma:
   extraídos e `<mods>/<plataforma>/partN[_<sigla>]` para os mods, com
   complemento compartilhado em `data/common/partN`;
 - os textos e imagens seguem a **variante de áudio** da part (`u`/`c` no
-  FFXIII e FFXIII-2; `a`/`v` no LRFFXIII no Steam/Xbox 360 e `u` no PS3), em
+  FFXIII e FFXIII-2; `a`/`v` no LRFFXIII no Steam e `u` no PS3/Xbox 360), em
   `mods/<plataforma>/partN_<sigla>`, `mods/translated/text/<part>_<sigla>`,
   `mods/translated/images/<part>_<sigla>` e
   `mods/exports/images/<part>[_<sigla>]`;
@@ -104,7 +104,11 @@ Os codecs oficiais (portes Go) ficam em `internal/families/white/codecs/`:
   conteúdo e o ID bruto do ZTR.
 - **Exportação multi-escopo**: várias parts, plataformas e idiomas de áudio
   em uma chamada, um artefato por kind, com dedupe de plataforma sempre
-  aplicado e dedupe de conteúdo opcional.
+  aplicado e dedupe de conteúdo opcional. Os itens de menu Exportar/Importar
+  multi-escopo e os chips da janela só ficam disponíveis com fonte de texto
+  validada na plataforma (pasta do jogo validada ou `data/` com unidades de
+  texto); erros de leitura de filelist/white bin/ZTR são reportados com o
+  motivo real.
 - **Exportação de texto apontado**: exporta cada `.ztr`/`.wpd`/`.bin`
   apontado ao lado do próprio arquivo.
 - **Separar e unir artefatos**: divide um `_all` em um artefato por arquivo

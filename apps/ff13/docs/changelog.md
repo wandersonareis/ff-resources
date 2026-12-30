@@ -4,6 +4,65 @@ Histórico do app FF13 extraído/adaptado do changelog do monorepo
 (`docs/changelog.md`), mantendo apenas o que afeta o Pulse e os componentes
 compartilhados que ele usa. Versão atual do app: **1.3.0**.
 
+# Não lançado
+
+## Multi-escopo: menu só com fonte validada e erros específicos
+
+- **Menu**: `Exportar multi-escopo…` e `Importar multi-escopo (translated/text)…`
+  só ficam habilitados quando a plataforma ativa tem fonte de texto válida
+  (pasta do jogo com par filelist/white bin validado ou unidade de texto em
+  `data/`; app limpo com Steam detectada mantém ativos, console sem raiz/data
+  desabilita com o motivo no tooltip). O estado acompanha
+  `AppConfigChanged`/`GameRootChanged`.
+- **Erros específicos**: falhas de leitura/validação de filelist, white bin,
+  ZTR e unidades de `data/` viram erro/motivo do escopo e aparecem na mensagem
+  final (`nenhuma combinação válida na seleção: ...`), em vez do genérico
+  “0 itens”/“unidades sem linhas de texto”; o import multi pré-valida a fonte
+  de cada combo e reporta o motivo real. A janela `/w/#multi-export` mantém
+  `Exportar` desabilitado enquanto carrega a disponibilidade ou sem seleção.
+
+## Import multi-escopo pelo appmenu
+
+- **Novo import multi-escopo** (`Texto → Importar → Importar multi-escopo
+  (translated/text)…`, janela `/w/#multi-import`): lê a pasta compartilhada
+  `mods/translated/text` (neutra de plataforma; o import normal continua em
+  `mods/<plataforma>/translated/text/<part>[_<sigla>]`) e aplica as
+  plataformas × parts × variantes selecionadas numa passada, independente da
+  aba ativa; o `MultiScope` aceita o artefato multi-part e cada plataforma
+  grava no seu `mods/<plataforma>/partN_<sigla>`.
+- **Regras**: um formato por vez (o mais recente por `mtime` vem como padrão;
+  seletor mostra arquivos + data/hora), chips só ativam plataformas/versões
+  presentes nos artefatos v4 (`gtk1`), banner vermelho de sobrescrita sem aviso
+  e a pasta é criada ao abrir a tela. Detalhes em
+  [`docs/import-multi-escopo.md`](../../../docs/import-multi-escopo.md).
+- **Ajustes do import multi**: unidades/linhas só entram quando aplicáveis à
+  plataforma/part (sem erros de resolução por linhas de outra plataforma),
+  `common` já aplicado não acusa falta de linha aplicável, o parse é
+  reaproveitado entre descoberta e escopos, a janela mostra loading durante a
+  leitura (banner vermelho só com artefatos válidos carregados) e o apply grava
+  o log de ação próprio em `logs/ff13-import-multi-<timestamp>.log`.
+- **Multi-part/multi-plataforma no artefato**: `.strings` agrupa blocos por
+  (`metadata.key`, id da linha) e a identidade v4 inclui plataforma/part/
+  variante/order (PO e CSV/XLSX v4 separam por `metadata.key`/escopo), então
+  parts/variantes com o mesmo path não se misturam; linha `common` sem
+  identidade/hash no pristine é pulada (com aviso) sem virar erro de escopo, e
+  unidade inteira só-`common` ausente na plataforma também é pulada com um
+  aviso agregado (não erro por unidade) — só quando a plataforma tem
+  fonte/pristine utilizável e o id é válido, com registro em `summary.Skipped`/
+  `summary.Entries` e amostra de até 5 IDs no aviso; linha específica da
+  plataforma ativa, id inválido e plataforma sem fonte/pristine continuam erro.
+  Script `scripts/importmulti -app ff13` faz o preview (load) sem importar.
+- **Gate funcional de release** (`task test:release`, tag `release`): chamado
+  por todo `release:*`; valida export → releitura → tradução → preview →
+  import multi-escopo do FF13 nos cinco formatos para win32/ps3/x360 ×
+  part1..part3 × áudios en/ja, com o mesmo path de unidade entre parts e
+  plataformas, conferindo os binários em `mods/<plataforma>/partN_<sigla>`. O
+  export multi do `part3` usa a sigla da convenção de `parts.Part.Siglas`
+  (Steam `a/v`; PS3 e Xbox 360 `u`). O par de texto do LRFFXIII no Xbox 360 usa
+  os nomes reais do dump (`filelist2u.x360.bin` + `white_img2u.x360.bin`, não
+  `filelist2e`/`white_img2e`), corrigindo a validação da instalação e o escopo
+  `part3/Xbox 360/u` no export/import multi.
+
 # 1.3.0
 
 ## Export multi-escopo (appmenu) e evolução
