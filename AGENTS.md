@@ -28,7 +28,7 @@ binário produzido por `go build` deste repositório.
 
 ## Definição de pronto (obrigatório)
 
-Uma mudança só é dada como **concluída** com as duas evidências abaixo — passar
+Uma mudança só é dada como **concluída** com as três evidências abaixo — passar
 em compilação/testes/lint **não** basta:
 
 1. **Mudança visual** (componente, layout, rótulo, árvore, diálogo, ícone —
@@ -42,8 +42,14 @@ em compilação/testes/lint **não** basta:
    `task build:ff13` → `apps/ff13/bin/pulse.exe`; `task build` para a suíte).
    `go build`, `task compile`, `bun run build` e `task build:server:*` não
    contam: não produzem o binário de uso (ver a seção acima).
+3. **Documentação**: toda mudança que altera comportamento, layout, fluxo, menu
+   ou UI atualiza a **doc do projeto** (`docs/changelog.md` e a página da área
+   em `docs/`) **e** a **doc exclusiva do app afetado**
+   (`apps/<app>/docs/changelog.md`, `apps/<app>/docs/frontend/interface.md` e o
+   doc de formato/área correspondente). Sem essa atualização a tarefa também
+   continua **aberta**.
 
-Sem essas duas evidências a tarefa continua **aberta**; se o gate não puder
+Sem essas três evidências a tarefa continua **aberta**; se o gate não puder
 rodar (ambiente sem GUI/navegador), diga isso explicitamente em vez de declarar
 concluído.
 
@@ -452,7 +458,8 @@ Regras (valem para qualquer agente/PR):
 
 - **Definição de pronto**: mudança visual só conta depois de vista no navegador
   (app em modo server), e nenhuma tarefa termina sem o `task build:<app>` do app
-  tocado depois da última alteração (ver "Definição de pronto").
+  tocado depois da última alteração e sem atualizar a doc do projeto (`docs/`) e
+  a doc exclusiva do app (`apps/<app>/docs/`) (ver "Definição de pronto").
 - Binário de uso é `task build:*` / `task build` / `task bundle`; `task compile`
   e `go build` são só checagem de erro.
 - Dependências do frontend: `bun install`; nunca `npm install` nem
