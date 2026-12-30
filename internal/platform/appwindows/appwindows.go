@@ -181,6 +181,10 @@ var specs = map[string]spec{
 	// parts × plataformas, formato e merge/common do export multi do FFX e do
 	// FF13). Conteúdo do frontend do app montado pelo host.
 	"multi-export": {title: "Exportar multi-escopo", width: 760, height: 680, minWidth: 560, minHght: 460, modal: true},
+	// multi-import: janela do "Importar multi-escopo" do appmenu (pasta
+	// compartilhada translated/text; plataformas/versões detectadas em
+	// chips + aviso de sobrescrita). Conteúdo do frontend compartilhado.
+	"multi-import": {title: "Importar multi-escopo", width: 760, height: 680, minWidth: 560, minHght: 460, modal: true},
 	"about":        {title: "Sobre", width: 580, height: 480, minWidth: 480, minHght: 420, html: true, modal: true},
 	// logs: a altura 600 é provisória — positionRightOfMain sobrescreve com
 	// a altura da principal no momento da PRIMEIRA abertura; nas reaberturas
