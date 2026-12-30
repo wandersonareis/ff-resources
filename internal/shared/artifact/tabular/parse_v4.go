@@ -102,7 +102,12 @@ func ParseV4Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 		groups[coord] = append(groups[coord], v4Line{key: k, text: r.Fields[ColV4Text], divergent: divergent, line: r.Line})
 	}
 
-	entries := make(map[string]*dto.FileEntry)
+	type entryScope struct {
+		part    string
+		variant string
+		path    string
+	}
+	entries := make(map[entryScope]*dto.FileEntry)
 	for _, coord := range order {
 		if coord.order > uint64(maxInt) {
 			return nil, formatters.DocumentInfo{}, fmt.Errorf("order %d da chave gtk1 não cabe em int", coord.order)
@@ -153,34 +158,50 @@ func ParseV4Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 		default:
 			row.Key = firstKey
 		}
-		entry := entries[coord.path]
+		// A chave da Collection separa (part, variante, path): o mesmo path de
+		// unidade em parts/variantes diferentes é uma entrada distinta, mas as
+		// rows de plataformas diferentes do mesmo escopo ficam juntas.
+		scope := entryScope{part: coord.part, variant: coord.variant, path: coord.path}
+		entry := entries[scope]
 		if entry == nil {
 			entry = &dto.FileEntry{Metadata: dto.Metadata{Key: coord.path}}
-			entries[coord.path] = entry
+			entries[scope] = entry
 		}
 		entry.Rows = append(entry.Rows, row)
 	}
 
-	paths := make([]string, 0, len(entries))
-	for path := range entries {
-		paths = append(paths, path)
+	scopes := make([]entryScope, 0, len(entries))
+	for scope := range entries {
+		scopes = append(scopes, scope)
 	}
-	sort.Strings(paths)
+	sort.Slice(scopes, func(i, j int) bool {
+		if scopes[i].part != scopes[j].part {
+			return scopes[i].part < scopes[j].part
+		}
+		if scopes[i].variant != scopes[j].variant {
+			return scopes[i].variant < scopes[j].variant
+		}
+		return scopes[i].path < scopes[j].path
+	})
 	c := make(dto.Collection, len(entries))
-	used := make(map[string]string, len(entries))
-	for _, path := range paths {
-		entry := entries[path]
+	used := make(map[string]bool, len(entries))
+	for _, scope := range scopes {
+		path := scope.path
+		entry := entries[scope]
 		dto.SortRowsBy(entry.Rows, opts.IdentityOf())
 		entry.Metadata = entry.Metadata.WithRowCount(len(entry.Rows))
 		id := entryIDFromPath(path)
 		entry.Metadata.ID = id
 		key := id
-		if prev, ok := used[id]; ok && prev != path {
-			// Dois paths com o mesmo basename: a chave da Collection vira o
-			// path completo para não fundir entradas distintas.
-			key = path
+		if used[key] {
+			// Mesmo basename em outro path/part/variante: a chave da Collection
+			// vira o escopo completo (part[_variante]/path) para não fundir.
+			key = scopeExportKey(scope.part, scope.variant, path)
+			for used[key] {
+				key += "#"
+			}
 		}
-		used[id] = path
+		used[key] = true
 		c[key] = *entry
 	}
 	if pairSrc != "" {
@@ -188,6 +209,23 @@ func ParseV4Info(rows []Row, opts formatters.Options) (dto.Collection, formatter
 		info.Declared = true
 	}
 	return c, info, nil
+}
+
+// scopeExportKey é a chave única de fallback de uma entrada v4 quando o id
+// (basename) colide: "part"]_variant[/path".
+func scopeExportKey(part, variant, path string) string {
+	prefix := strings.TrimSpace(part)
+	if variant = strings.TrimSpace(variant); variant != "" {
+		if prefix == "" {
+			prefix = "_" + variant
+		} else {
+			prefix += "_" + variant
+		}
+	}
+	if prefix == "" {
+		return path
+	}
+	return prefix + "/" + path
 }
 
 // entryIDFromPath deriva o id da entrada do path do gtk1: basename sem

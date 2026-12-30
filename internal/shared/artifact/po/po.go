@@ -606,7 +606,13 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 	}
 	version := declaredVersion(entries)
 
-	collection := make(dto.Collection)
+	// O artefato multi-escopo pode ter entradas com o mesmo Metadata.ID
+	// (path da unidade) em parts/variantes diferentes — o Metadata.Key
+	// (partN_v/path) é o discriminador. Agrupa por (key, id) para não fundir
+	// parts/variantes distintas; o mesmo key/id em blocos de plataformas
+	// diferentes continua sendo a mesma entrada (rows com gtk1 por plataforma).
+	type poGroup struct{ key, id string }
+	groups := make(map[poGroup]*dto.FileEntry)
 	for _, e := range entries {
 		if e.plural {
 			continue // o jogo não tem plurais
@@ -625,18 +631,40 @@ func unmarshalOptions(data []byte, opts formatters.Options) (dto.Collection, err
 				return nil, fmt.Errorf("po: chave da row %s[%d] não é gtk1 (v4): %w", id, row.Index, err)
 			}
 		}
-		entry, exists := collection[id]
+		g := poGroup{key: key, id: id}
+		entry, exists := groups[g]
 		if !exists {
-			entry = dto.FileEntry{Metadata: dto.Metadata{Key: key, ID: id}}
+			entry = &dto.FileEntry{Metadata: dto.Metadata{Key: key, ID: id}}
+			groups[g] = entry
 		}
 		entry.Rows = append(entry.Rows, row)
-		collection[id] = entry
 	}
 
-	for id, entry := range collection {
+	keys := make([]poGroup, 0, len(groups))
+	for g := range groups {
+		keys = append(keys, g)
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		if keys[i].key != keys[j].key {
+			return keys[i].key < keys[j].key
+		}
+		return keys[i].id < keys[j].id
+	})
+	collection := make(dto.Collection, len(groups))
+	used := make(map[string]bool, len(groups))
+	for _, g := range keys {
+		entry := groups[g]
 		dto.SortRowsBy(entry.Rows, opts.IdentityOf())
 		entry.Metadata = entry.Metadata.WithRowCount(len(entry.Rows))
-		collection[id] = entry
+		mapKey := g.id
+		if mapKey == "" || used[mapKey] {
+			mapKey = g.key
+			if mapKey == "" || used[mapKey] {
+				mapKey = g.key + "\x00" + g.id
+			}
+		}
+		used[mapKey] = true
+		collection[mapKey] = *entry
 	}
 	return collection, nil
 }

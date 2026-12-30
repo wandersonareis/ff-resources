@@ -3,6 +3,7 @@ package strings
 import (
 	"encoding/hex"
 	"fmt"
+	"sort"
 	"strconv"
 	stdstrings "strings"
 
@@ -116,16 +117,26 @@ func documentInfo(data []byte) (formatters.DocumentInfo, error) {
 }
 
 func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collection, error) {
-	entries := make(map[string]*dto.FileEntry)
-	rows := make(map[string]map[string]*dto.TextRow) // entryID -> "index\x00name" -> row
+	// Um artefato multi-escopo tem VÁRIOS blocos /*key=partN_v/path*/ com o
+	// mesmo id de linha (o path da unidade): o bloco (metadata.key) é a
+	// identidade da entrada e o id da linha é só a coordenada dentro dela.
+	// Agrupar por (blockKey, id) mantém parts/variantes separados e funde os
+	// blocos do MESMO metadata.key (ex.: linhas common + específicas de
+	// plataforma no artefato multi).
+	type entryGroup struct {
+		blockKey string
+		id       string
+	}
+	entries := make(map[entryGroup]*dto.FileEntry)
+	rows := make(map[entryGroup]map[string]*dto.TextRow) // group -> "index\x00name" -> row
 	type pendingRef struct {
-		entryID string
-		rkey    string
-		lang    string
-		hash    string
-		target  bool // linha do idioma alvo: resolve em Target, não em Text
-		source  bool // linha do idioma fonte (v2): o texto resolvido também é o Source
-		lineno  int
+		group  entryGroup
+		rkey   string
+		lang   string
+		hash   string
+		target bool // linha do idioma alvo: resolve em Target, não em Text
+		source bool // linha do idioma fonte (v2): o texto resolvido também é o Source
+		lineno int
 	}
 	var refs []pendingRef
 	table := make(map[string]string) // bare hash -> texto (defs do arquivo)
@@ -165,16 +176,17 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 		if err != nil {
 			return nil, err
 		}
-		entry := entries[pl.id]
+		group := entryGroup{blockKey: blockKey, id: pl.id}
+		entry := entries[group]
 		if entry == nil {
 			entry = &dto.FileEntry{Metadata: dto.Metadata{Key: blockKey, ID: pl.id}}
-			entries[pl.id] = entry
-			rows[pl.id] = make(map[string]*dto.TextRow)
+			entries[group] = entry
+			rows[group] = make(map[string]*dto.TextRow)
 		} else if entry.Metadata.Key == "" && blockKey != "" {
 			entry.Metadata.Key = blockKey
 		}
-		rkey := rowIdentityKey(pl, opts)
-		row := rows[pl.id][rkey]
+		rkey := rowIdentityKey(pl, opts, block.version)
+		row := rows[group][rkey]
 		if row == nil {
 			newRow := dto.TextRow{Index: pl.index, Name: pl.name}
 			if opts.IdentityOf() == dto.IdentityKey {
@@ -182,7 +194,7 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 			}
 			entry.Rows = append(entry.Rows, newRow)
 			row = &entry.Rows[len(entry.Rows)-1]
-			rows[pl.id][rkey] = row
+			rows[group][rkey] = row
 		}
 		if pl.key != "" {
 			switch {
@@ -217,7 +229,7 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 		if block.version >= pairVersion && pl.lang == block.target {
 			if pl.ref {
 				refs = append(refs, pendingRef{
-					entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash,
+					group: group, rkey: rkey, lang: pl.lang, hash: pl.hash,
 					target: true, lineno: pl.lineno,
 				})
 				continue
@@ -244,7 +256,7 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 		isPairLine := isSourceLine || (block.version < pairVersion && pl.lang == opts.Source())
 		if pl.ref {
 			refs = append(refs, pendingRef{
-				entryID: pl.id, rkey: rkey, lang: pl.lang, hash: pl.hash,
+				group: group, rkey: rkey, lang: pl.lang, hash: pl.hash,
 				source: isSourceLine, lineno: pl.lineno,
 			})
 			continue
@@ -275,7 +287,7 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 	}
 	// Segunda passada: resolve refs pela tabela do próprio arquivo.
 	for _, r := range refs {
-		row := rows[r.entryID][r.rkey]
+		row := rows[r.group][r.rkey]
 		if row == nil {
 			continue
 		}
@@ -294,15 +306,38 @@ func unmarshalOptionsDocument(data []byte, opts formatters.Options) (dto.Collect
 			row.Source = v
 		}
 	}
+	groups := make([]entryGroup, 0, len(entries))
+	for g := range entries {
+		groups = append(groups, g)
+	}
+	sort.Slice(groups, func(i, j int) bool {
+		if groups[i].blockKey != groups[j].blockKey {
+			return groups[i].blockKey < groups[j].blockKey
+		}
+		return groups[i].id < groups[j].id
+	})
 	out := make(dto.Collection, len(entries))
-	for id, entry := range entries {
+	used := make(map[string]bool, len(entries))
+	for _, g := range groups {
+		entry := entries[g]
 		dto.SortRowsBy(entry.Rows, opts.IdentityOf())
 		entry.Metadata = entry.Metadata.WithRowCount(len(entry.Rows))
 		if want, ok := expectedRows[entry.Metadata.Key]; ok && len(entry.Rows) != want {
 			logging.Verbose("strings row_count mismatch for %s: header %d vs %d rows",
 				entry.Metadata.Key, want, len(entry.Rows))
 		}
-		out[id] = *entry
+		// A chave da Collection continua o id da linha quando ele é único
+		// (compatível com o formato legado); com colisão entre blocks/parts,
+		// usa o metadata.key (partN_v/path), que é único por escopo.
+		key := g.id
+		if key == "" || used[key] {
+			key = entry.Metadata.Key
+			if key == "" || used[key] {
+				key = g.blockKey + "\x00" + g.id
+			}
+		}
+		used[key] = true
+		out[key] = *entry
 	}
 	return out, nil
 }
@@ -534,7 +569,20 @@ func isGTK1Key(s string) bool {
 }
 
 // rowIdentityKey devolve a chave de agrupamento da linha conforme a identidade.
-func rowIdentityKey(pl parsedLine, opts formatters.Options) string {
+// No v4, cada linha traz o k=<gtk1>: a identidade da row exclui locale,
+// xxh64 e par (que variam entre as linhas de idioma da mesma row) mas mantém
+// plataforma/part/variante/order/raw — linhas da mesma unidade com a mesma
+// raw em outra plataforma/part são rows distintas, não a mesma row (vale para
+// os dois modos de identidade: o artefato multi sempre carrega o escopo).
+func rowIdentityKey(pl parsedLine, opts formatters.Options, version int) string {
+	if version >= formatVersion && pl.key != "" {
+		if k, err := textkey.Parse(pl.key); err == nil {
+			return stdstrings.Join([]string{
+				k.Title, k.Version, k.Platform, k.Part, k.Path, k.Variant,
+				strconv.FormatUint(k.Order, 10), k.Raw,
+			}, "|")
+		}
+	}
 	if opts.IdentityOf() == dto.IdentityKey {
 		if pl.name != "" {
 			return pl.name
