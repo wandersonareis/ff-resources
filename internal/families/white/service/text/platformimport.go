@@ -127,10 +127,13 @@ func (c *platformCoverage) platformsIn() string {
 	return strings.Join(names, ",")
 }
 
-// unreachable diz que o artefato não tem linha da plataforma ativa nem common
-// aplicável: o import precisa falhar explicitamente em vez de escolher outra.
+// unreachable diz que o artefato não tem linha da plataforma ativa nem
+// linha common alguma: o import precisa falhar explicitamente em vez de
+// escolher outra. Linhas common que existem no artefato mas não têm
+// identidade/hash no pristine ativo são puladas (é seguro ignorá-las: não se
+// aplica a chave ausente nem se troca de plataforma); não derrubam o escopo.
 func (c *platformCoverage) unreachable() bool {
-	return c.present[c.active] == 0 && c.applied[PlatformCommon] == 0
+	return c.present[c.active] == 0 && c.present[PlatformCommon] == 0
 }
 
 // mixedTextKeyScopes devolve os escopos (jogo|versão|part) distintos das rows
@@ -149,6 +152,27 @@ func mixedTextKeyScopes(c dto.Collection) []string {
 	out := make([]string, 0, len(seen))
 	for scope := range seen {
 		out = append(out, scope)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// mixedTextKeyGameVersions devolve os escopos (title|version) das rows gtk1:
+// o import multi pode misturar parts, mas nunca jogos/versões.
+func mixedTextKeyGameVersions(c dto.Collection) []string {
+	seen := map[string]bool{}
+	for _, entry := range c {
+		for _, row := range entry.Rows {
+			k, err := textkey.Parse(strings.TrimSpace(row.Key))
+			if err != nil {
+				continue
+			}
+			seen[k.Title+"|"+k.Version] = true
+		}
+	}
+	out := make([]string, 0, len(seen))
+	for gv := range seen {
+		out = append(out, gv)
 	}
 	sort.Strings(out)
 	return out

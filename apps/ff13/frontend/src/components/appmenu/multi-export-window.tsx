@@ -173,6 +173,7 @@ export function MultiExportWindowContent() {
   const [format, setFormat] = useState('json');
   const { available: availableLangs, checked: checkedLangs, defaultLang } = useExportLangs();
   const [busy, setBusy] = useState(false);
+  const [availabilityReady, setAvailabilityReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MultiExportResult | null>(null);
   const touchedSelection = useRef(false);
@@ -187,32 +188,36 @@ export function MultiExportWindowContent() {
       loadConfigSnapshot(),
       ensurePlatformLoaded(),
       MultiExportPlatformAvailability().catch(() => [] as MultiExportPlatformStatus[]),
-    ]).then(([, , statuses]) => {
-      if (!alive) return;
-      const byId: Record<string, { available: boolean; reason?: string }> = {};
-      for (const status of statuses ?? []) {
-        byId[status.platform] = { available: status.available, reason: status.reason };
-      }
-      setPlatformAvailability(byId);
-      const version = activeVersionId(configStore.state.gameVersion);
-      const activePlatform = activePlatformId(platformStore.state.platform);
-      setVersions((prev) =>
-        touchedSelection.current || (prev.size === 1 && prev.has(version))
-          ? prev
-          : new Set([version]),
-      );
-      setPlatforms((prev) => {
-        if (!touchedSelection.current) {
-          const availableIds = PLATFORMS.filter((p) => byId[p.id]?.available !== false).map(
-            (p) => p.id,
-          );
-          const chosen = availableIds.includes(activePlatform) ? activePlatform : availableIds[0];
-          return chosen ? new Set([chosen]) : new Set<string>();
+    ])
+      .then(([, , statuses]) => {
+        if (!alive) return;
+        const byId: Record<string, { available: boolean; reason?: string }> = {};
+        for (const status of statuses ?? []) {
+          byId[status.platform] = { available: status.available, reason: status.reason };
         }
-        const allowed = new Set([...prev].filter((id) => byId[id]?.available !== false));
-        return allowed.size === prev.size ? prev : allowed;
+        setPlatformAvailability(byId);
+        const version = activeVersionId(configStore.state.gameVersion);
+        const activePlatform = activePlatformId(platformStore.state.platform);
+        setVersions((prev) =>
+          touchedSelection.current || (prev.size === 1 && prev.has(version))
+            ? prev
+            : new Set([version]),
+        );
+        setPlatforms((prev) => {
+          if (!touchedSelection.current) {
+            const availableIds = PLATFORMS.filter((p) => byId[p.id]?.available !== false).map(
+              (p) => p.id,
+            );
+            const chosen = availableIds.includes(activePlatform) ? activePlatform : availableIds[0];
+            return chosen ? new Set([chosen]) : new Set<string>();
+          }
+          const allowed = new Set([...prev].filter((id) => byId[id]?.available !== false));
+          return allowed.size === prev.size ? prev : allowed;
+        });
+      })
+      .finally(() => {
+        if (alive) setAvailabilityReady(true);
       });
-    });
     return () => {
       alive = false;
     };
@@ -419,7 +424,11 @@ export function MultiExportWindowContent() {
             <Button type="button" variant="ghost" onClick={close}>
               Fechar
             </Button>
-            <Button type="button" onClick={() => void onExport()}>
+            <Button
+              type="button"
+              disabled={busy || !availabilityReady || validation !== null}
+              onClick={() => void onExport()}
+            >
               <Download size={14} aria-hidden />
               Exportar
             </Button>

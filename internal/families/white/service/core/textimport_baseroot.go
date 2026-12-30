@@ -18,3 +18,16 @@ func TranslatedTextBaseRoot(env *common.Env) string {
 	}
 	return filepath.Join(mods, filepath.FromSlash(TranslatedTextSubdir))
 }
+
+// MultiTranslatedTextRoot devolve a raiz COMPARTILHADA (neutra de plataforma)
+// do import multi-escopo (appmenu): <mods>/translated/text. Fica fora da
+// subpasta de plataforma do DataRoot("mods") — o artefato multi carrega
+// plataforma/versão/part/variante nas chaves gtk1 e o import multi o aplica a
+// todas de uma vez. O import normal continua usando as pastas de plataforma.
+func MultiTranslatedTextRoot(env *common.Env) string {
+	mods, err := env.ModsBaseRoot()
+	if err != nil || mods == "" {
+		return ""
+	}
+	return filepath.Join(mods, filepath.FromSlash(TranslatedTextSubdir))
+}

@@ -3,6 +3,12 @@
 // A UI do FFX chama TextService(kind, version, ...); o app FF13 expõe
 // FF13Service(part, ...). Este módulo traduz os dois mundos e mantém a UI
 // independente dos bindings gerados pelo Wails.
+
+import type {
+  MultiImportPreview,
+  MultiImportResult,
+  MultiImportSelection,
+} from '@ff-resources/ui/api/multiImport';
 import type {
   MultiExportPlatformStatus,
   MultiExportRequest,
@@ -169,6 +175,34 @@ export async function MultiExportPlatformAvailability(): Promise<MultiExportPlat
   }));
 }
 
+export async function PreviewImportMulti(sel: MultiImportSelection): Promise<MultiImportPreview> {
+  const svc = ff13 as unknown as {
+    PreviewImportMulti?: (
+      format: string,
+      platforms: string[],
+      versions: string[],
+    ) => Promise<MultiImportPreview>;
+  };
+  if (typeof svc.PreviewImportMulti !== 'function') {
+    throw new Error(
+      'PreviewImportMulti indisponível: regenere os bindings do FF13 (wails3 generate bindings -clean=true -ts em apps/ff13).',
+    );
+  }
+  return svc.PreviewImportMulti(String(sel.format ?? ''), sel.platforms ?? [], sel.versions ?? []);
+}
+
+export async function ImportMultiTranslated(sel: MultiImportSelection): Promise<MultiImportResult> {
+  const svc = ff13 as unknown as {
+    ImportMultiTranslated?: (sel: MultiImportSelection) => Promise<MultiImportResult>;
+  };
+  if (typeof svc.ImportMultiTranslated !== 'function') {
+    throw new Error(
+      'ImportMultiTranslated indisponível: regenere os bindings do FF13 (wails3 generate bindings -clean=true -ts em apps/ff13).',
+    );
+  }
+  return svc.ImportMultiTranslated(sel);
+}
+
 /** Destino padrão do import de texto: converte para mods/. */
 const defaultTextImportOptions = { write_mods: true, insert_filelist: false };
 
@@ -307,7 +341,6 @@ export async function ImportTranslated(
 ): Promise<any> {
   return ff13.ImportTranslated(partOf(version), kinds ?? [], options ?? defaultTextImportOptions);
 }
-
 
 /* ---- exportacao apontada de texto do appmenu (/w/#text-export) ---- */
 export async function SelectPointedTextFiles(): Promise<any[]> {

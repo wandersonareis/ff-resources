@@ -39,15 +39,20 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		OnClick(func(*application.Context) { c.onExportTextScreen() })
 	// Exportar multi-escopo: janela filha (/w/#multi-export) com a seleção de
 	// versões do jogo × plataformas × variantes; independe da aba visível.
-	textoMenu.Add("Exportar multi-escopo…").
+	c.exportMultiItem = textoMenu.Add("Exportar multi-escopo…").
 		OnClick(func(*application.Context) { c.onExportMulti() })
 	importMenu := textoMenu.AddSubmenu("Importar")
 	for _, p := range menuParts {
 		c.addTextImportMenu(p.id, importMenu)
 	}
+	importMenu.AddSeparator()
+	c.importMultiItem = importMenu.Add("Importar multi-escopo (translated/text)…").
+		OnClick(func(*application.Context) { c.onImportMulti() })
 	c.addTextToolsMenu(textoMenu)
 
 	c.addHelpMenu(menu)
+	// Estado inicial (o refresh também roda nos eventos de config/fonte).
+	c.RefreshMultiMenu()
 
 	return menu
 }

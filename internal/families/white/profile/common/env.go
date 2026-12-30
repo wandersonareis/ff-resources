@@ -162,6 +162,20 @@ func (e *Env) DataRoot(kind string) (string, error) {
 	return root, nil
 }
 
+// ModsBaseRoot devolve a raiz de mods SEM a subpasta de plataforma — a base
+// de `<mods>/<plataforma>/partN` e da pasta compartilhada do import
+// multi-escopo (`<mods>/translated/text`).
+func (e *Env) ModsBaseRoot() (string, error) {
+	base := strings.TrimSpace(e.cfg.ModsBaseRaw)
+	if base == "" {
+		if e.cfg.ModsBaseErr != nil {
+			return "", e.cfg.ModsBaseErr
+		}
+		return "", fmt.Errorf("raiz mods não configurada")
+	}
+	return filepath.Clean(base), nil
+}
+
 func (e *Env) ExportsRoot() (string, error) {
 	if strings.TrimSpace(e.cfg.ExportsRoot) == "" {
 		if e.cfg.ModsBaseErr != nil {

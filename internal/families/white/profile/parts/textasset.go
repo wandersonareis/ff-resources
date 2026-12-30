@@ -28,7 +28,8 @@ type TextAsset struct {
 //     sem texto);
 //   - part2 X360: `filelist_scre` + `white_scre`;
 //   - part3 PS3: `filelist2u` + `white_img2u` (o `_img2` é o bin de texto);
-//   - part3 X360: `filelist2e` + `white_img2e` (a confirmar com o dump).
+//   - part3 X360: `filelist2u` + `white_img2u` (confirmado no dump USA: o
+//     índice de texto é `filelist2u.x360.bin`, não `filelist2e`).
 var textAssets = map[string]map[common.Platform]TextAsset{
 	"part1": {
 		common.PlatformWin32: {Filelist: "filelistu.win32.bin", WhiteBin: "white_imgu.win32.bin"},
@@ -43,7 +44,7 @@ var textAssets = map[string]map[common.Platform]TextAsset{
 	"part3": {
 		common.PlatformWin32: {Filelist: "filelista.win32.bin", WhiteBin: "white_imga.win32.bin"},
 		common.PlatformPS3:   {Filelist: "filelist2u.ps3.bin", WhiteBin: "white_img2u.ps3.bin"},
-		common.PlatformX360:  {Filelist: "filelist2e.x360.bin", WhiteBin: "white_img2e.x360.bin"},
+		common.PlatformX360:  {Filelist: "filelist2u.x360.bin", WhiteBin: "white_img2u.x360.bin"},
 	},
 }
 

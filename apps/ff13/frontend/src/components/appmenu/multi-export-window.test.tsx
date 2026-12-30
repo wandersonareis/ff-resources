@@ -85,6 +85,10 @@ beforeEach(() => {
   applyPlatform('win32');
 });
 
+async function waitExportReady(): Promise<void> {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Exportar' })).toBeEnabled());
+}
+
 describe('MultiExportWindowContent', () => {
   it('seleciona só a versão e a plataforma ativas por padrão', () => {
     render(<MultiExportWindowContent />);
@@ -146,25 +150,30 @@ describe('MultiExportWindowContent', () => {
     ).toBeInTheDocument();
   });
 
-  it('valida versão vazia sem chamar o backend', () => {
+  it('desabilita Exportar sem versão sem chamar o backend', async () => {
     render(<MultiExportWindowContent />);
+    await waitExportReady();
     fireEvent.click(screen.getByRole('button', { name: 'FFXIII' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Marque ao menos uma versão do jogo.');
+    const exportBtn = screen.getByRole('button', { name: 'Exportar' });
+    expect(exportBtn).toBeDisabled();
+    fireEvent.click(exportBtn);
     expect(exportMultiText).not.toHaveBeenCalled();
   });
 
-  it('valida plataforma vazia sem chamar o backend', () => {
+  it('desabilita Exportar sem plataforma sem chamar o backend', async () => {
     render(<MultiExportWindowContent />);
+    await waitExportReady();
     fireEvent.click(screen.getByRole('button', { name: 'Steam' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Marque ao menos uma plataforma.');
+    const exportBtn = screen.getByRole('button', { name: 'Exportar' });
+    expect(exportBtn).toBeDisabled();
+    fireEvent.click(exportBtn);
     expect(exportMultiText).not.toHaveBeenCalled();
   });
 
   it('envia a combinação selecionada (versão/plataformas/áudio/formato)', async () => {
     exportMultiText.mockResolvedValue(RESULT);
     render(<MultiExportWindowContent />);
+    await waitExportReady();
 
     // Padrão: part1 × steam. Soma FFXIII-2, PS3, Inglês/Japonês e troca o formato.
     const ps3 = screen.getByRole('button', { name: 'PS3' });
@@ -194,6 +203,7 @@ describe('MultiExportWindowContent', () => {
   it('permite desmarcar o dedupe de conteúdo e escolher idiomas', async () => {
     exportMultiText.mockResolvedValue(RESULT);
     render(<MultiExportWindowContent />);
+    await waitExportReady();
 
     fireEvent.click(screen.getByLabelText('Dedupe de conteúdo'));
     expect(screen.getByLabelText('Dedupe de conteúdo')).not.toBeChecked();
@@ -230,6 +240,7 @@ describe('MultiExportWindowContent', () => {
         }),
     );
     render(<MultiExportWindowContent />);
+    await waitExportReady();
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     expect(await screen.findByRole('status', { name: /Exportando textos/ })).toBeInTheDocument();
@@ -268,6 +279,7 @@ describe('MultiExportWindowContent', () => {
   it('mostra o resumo do resultado (arquivos, rows, comuns, específicas, …)', async () => {
     exportMultiText.mockResolvedValue(RESULT);
     render(<MultiExportWindowContent />);
+    await waitExportReady();
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     expect(await screen.findByTestId('export-multi-result')).toBeInTheDocument();
@@ -289,6 +301,7 @@ describe('MultiExportWindowContent', () => {
   it('mostra o erro do backend e não deixa o resumo antigo na tela', async () => {
     exportMultiText.mockRejectedValue(new Error('nenhuma combinação válida na seleção'));
     render(<MultiExportWindowContent />);
+    await waitExportReady();
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(

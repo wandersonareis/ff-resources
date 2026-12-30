@@ -4,6 +4,8 @@
 package menu
 
 import (
+	"fmt"
+
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	whiteservice "ffresources/internal/families/white/service"
@@ -15,11 +17,46 @@ import (
 // seguros.
 type Controller struct {
 	svc *whiteservice.Service
+
+	// Itens multi-escopo: ficam guardados para o RefreshMultiMenu desabilitar
+	// Exportar/Importar multi quando a plataforma ativa não tem pasta do jogo
+	// validada nem data/ utilizável (ex.: app limpo com Steam detectada e
+	// console sem raiz configurada).
+	exportMultiItem *application.MenuItem
+	importMultiItem *application.MenuItem
 }
 
 // NewController cria o controller do menu.
 func NewController(svc *whiteservice.Service) *Controller {
 	return &Controller{svc: svc}
+}
+
+// multiScopeReady consulta a fonte de texto da plataforma ativa.
+func (c *Controller) multiScopeReady() (bool, string) {
+	if c.svc == nil {
+		return false, "serviço indisponível"
+	}
+	status := c.svc.MultiScopeAvailability()
+	return status.Available, status.Reason
+}
+
+// setMultiMenuState aplica o estado aos dois itens (Exportar/Importar
+// multi-escopo) com o motivo no tooltip.
+func (c *Controller) setMultiMenuState(enabled bool, reason string) {
+	for _, item := range []*application.MenuItem{c.exportMultiItem, c.importMultiItem} {
+		if item == nil {
+			continue
+		}
+		item.SetEnabled(enabled)
+		item.SetTooltip(reason)
+	}
+}
+
+// RefreshMultiMenu recalcula o enable dos itens multi-escopo. Chamado no
+// Build e sempre que a config/fonte muda (AppConfigChanged/GameRootChanged).
+func (c *Controller) RefreshMultiMenu() {
+	enabled, reason := c.multiScopeReady()
+	c.setMultiMenuState(enabled, reason)
 }
 
 // onConvert é Arquivo ▸ Conversor de artefatos…: só abre a janela filha
@@ -49,6 +86,10 @@ func (c *Controller) onJoin() {
 // onExportMulti é Texto ▸ Exportar multi-escopo…: janela filha compartilhada
 // (/w/#multi-export) com a seleção de versões × plataformas × variantes.
 func (c *Controller) onExportMulti() {
+	if ok, reason := c.multiScopeReady(); !ok {
+		fail("Exportar multi-escopo", fmt.Errorf("%s", reason))
+		return
+	}
 	if err := appwindows.Open("multi-export"); err != nil {
 		fail("Exportar multi-escopo", err)
 	}

@@ -41,6 +41,11 @@ type TextImportOptions struct {
 	// SourceVariant é a FONTE de onde ler (neutral/u/c/a/v). Uso interno das
 	// APIs de alto nível; não é escolhido diretamente pelo usuário.
 	SourceVariant string `json:"-"`
+	// MultiScope marca o IMPORT MULTI-ESCOPO (appmenu): o artefato traz
+	// várias parts/variantes num só arquivo e as linhas de outra part/variante
+	// são esperadas — o filtro por part/variante/plataforma escolhe o que
+	// aplicar, sem erro de "escopos incompatíveis". Uso interno.
+	MultiScope bool `json:"-"`
 	// SkipIdentical vale SÓ para artefatos de TEXTO: linhas cujo value é igual
 	// ao texto atual do ZTR ou ao original/pristine não são aplicadas (o texto
 	// atual permanece). Import de binário pronto ignora esta opção; as chaves

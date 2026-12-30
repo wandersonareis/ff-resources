@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"ffresources/internal/families/white/profile/common"
+	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/servicetest"
 	formatters "ffresources/internal/shared/artifact"
@@ -160,6 +161,111 @@ func TestMultiExportPlatformAvailability(t *testing.T) {
 	}
 }
 
+// Menu multi-escopo: app limpo com Steam (data/steam utilizável) mantém os
+// itens ativos; trocar para Xbox 360 sem pasta/data desativa com motivo.
+func TestMultiScopeAvailabilityActivePlatform(t *testing.T) {
+	root := setupMultiExport(t)
+	const unitID = "txtres/resident/book/txtres"
+	writeMultiUnit(t, root, "win32", "part1", unitID, []string{"id1"}, []string{"Hello"})
+
+	env := config.LoadEnv()
+	var svc ExportService
+	svc.SetEnvProvider(func() *common.Env { return env })
+	if status := svc.MultiScopeAvailability(); !status.Available || status.Reason != "" {
+		t.Fatalf("Steam com data válida = %+v, quer disponível", status)
+	}
+
+	x360Env := env.WithPlatform(common.PlatformX360)
+	svc.SetEnvProvider(func() *common.Env { return x360Env })
+	status := svc.MultiScopeAvailability()
+	if status.Available {
+		t.Fatal("Xbox 360 sem pasta/data não pode deixar os itens multi ativos")
+	}
+	reason := status.Reason
+	for _, want := range []string{"Xbox 360", "não configurada", "data/x360"} {
+		if !strings.Contains(reason, want) {
+			t.Fatalf("motivo = %q, quer %q", reason, want)
+		}
+	}
+}
+
+// Pasta configurada mas inválida (filelist ilegível): disponibilidade e export
+// reportam a mensagem real da validação, não um genérico "0 itens".
+func TestExportMultiInvalidGameRootReportsValidation(t *testing.T) {
+	root := setupMultiExport(t)
+	badRoot := filepath.Join(root, "bad_x360")
+	sys := filepath.Join(badRoot, "weiss_data", "sys")
+	servicetest.WriteFile(t, filepath.Join(sys, "filelist2u.x360.bin"), []byte("nao-e-filelist"))
+	servicetest.WriteFile(t, filepath.Join(sys, "white_img2u.x360.bin"), make([]byte, 16))
+	cfg := map[string]any{
+		"platform":        "x360",
+		"defaultLanguage": "us",
+		"targetLanguage":  "br",
+		"layoutVersion":   2,
+		"roots":           map[string]string{"part3|x360": badRoot},
+	}
+	raw, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "ff13.config.json"), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var svc ExportService
+	got := svc.MultiExportPlatformAvailability()
+	for _, st := range got {
+		if st.Platform != "x360" {
+			continue
+		}
+		if st.Available {
+			t.Fatalf("pasta inválida não pode ficar disponível: %+v", st)
+		}
+		for _, want := range []string{"instalação de Xbox 360", "filelist principal inválido"} {
+			if !strings.Contains(st.Reason, want) {
+				t.Fatalf("motivo = %q, quer %q", st.Reason, want)
+			}
+		}
+	}
+	if status := svc.MultiScopeAvailability(); status.Available || !strings.Contains(status.Reason, "filelist principal inválido") {
+		t.Fatalf("MultiScopeAvailability = %+v, quer indisponível com erro de filelist", status)
+	}
+
+	_, err = svc.ExportMultiText(MultiExportRequest{
+		Parts: []string{"part3"}, Platforms: []string{"x360"}, AudioLangs: []string{"en"},
+	})
+	if err == nil {
+		t.Fatal("export com pasta inválida deveria falhar")
+	}
+	for _, want := range []string{"Xbox 360", "part3", "filelist principal inválido"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("erro do export = %q, quer %q", err, want)
+		}
+	}
+}
+
+// Unidade de texto corrompida em data/: o erro aponta a leitura da unidade
+// (ZTR) em vez de sumir e virar "unidades sem linhas de texto".
+func TestExportMultiCorruptDataUnitReportsReadError(t *testing.T) {
+	root := setupMultiExport(t)
+	const unitID = "txtres/resident/book/txtres"
+	servicetest.WriteFile(t, filepath.Join(root, "data", "steam", "part1", unitID+"_us.ztr"),
+		[]byte("nao-e-ztr"))
+
+	svc := ExportService{}
+	_, err := svc.ExportMultiText(MultiExportRequest{
+		Parts: []string{"part1"}, Platforms: []string{"win32"}, AudioLangs: []string{"en"},
+	})
+	if err == nil {
+		t.Fatal("export com ZTR corrompido deveria falhar")
+	}
+	for _, want := range []string{"erro lendo unidades de texto", unitID} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("erro do export = %q, quer %q", err, want)
+		}
+	}
+}
+
 // Um artefato por kind com as plataformas selecionadas fundidas e o dedupe de
 // plataforma sempre aplicado: comuns viram common; exclusivas mantêm a
 // plataforma real; nome traz versão/plataformas reais e o base do kind.
@@ -225,6 +331,28 @@ func TestExportMultiAudioLanguages(t *testing.T) {
 	for _, want := range []string{"u", "c", "a", "v"} {
 		if variants[want] == 0 {
 			t.Fatalf("variantes no artefato = %v, quer %q presente", variants, want)
+		}
+	}
+}
+
+// A sigla de áudio do part3 segue a plataforma: Steam a/v; PS3 e Xbox 360 u.
+func TestAudioSiglaPlatforms(t *testing.T) {
+	cases := []struct {
+		part, platform, lang, want string
+	}{
+		{"part1", "steam", "en", "u"},
+		{"part1", "x360", "ja", "c"},
+		{"part2", "x360", "en", "u"},
+		{"part3", "steam", "en", "a"},
+		{"part3", "steam", "ja", "v"},
+		{"part3", "ps3", "en", "u"},
+		{"part3", "ps3", "ja", "u"},
+		{"part3", "x360", "en", "u"},
+		{"part3", "x360", "ja", "u"},
+	}
+	for _, c := range cases {
+		if got := audioSigla(c.part, c.platform, c.lang); got != c.want {
+			t.Errorf("audioSigla(%s, %s, %s) = %q, quer %q", c.part, c.platform, c.lang, got, c.want)
 		}
 	}
 }

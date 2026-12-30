@@ -35,4 +35,7 @@ func TestTextAssetOfConsoles(t *testing.T) {
 	if got := TextAssetFor("part2", common.PlatformX360); got.Filelist != "filelist_scre.x360.bin" || got.WhiteBin != "white_scre.x360.bin" {
 		t.Errorf("part2 x360: %+v", got)
 	}
+	if got := TextAssetFor("part3", common.PlatformX360); got.Filelist != "filelist2u.x360.bin" || got.WhiteBin != "white_img2u.x360.bin" {
+		t.Errorf("part3 x360: %+v", got)
+	}
 }

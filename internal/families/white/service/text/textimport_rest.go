@@ -73,6 +73,19 @@ type textImportAccumulator struct {
 	// filtro de plataforma (chamadas antigas/legado).
 	platform     string
 	platformRows map[string]*platformCoverage
+	// multiScope = import multi-escopo (appmenu): aceita artefato com várias
+	// parts (mesmo title/version) e só aplica a part/variante/plataforma da
+	// execução, sem avisos de "ignorado na part".
+	multiScope bool
+	// commonMissingUnits/Rows agregam unidades/rows common que não existem no
+	// pristine da plataforma do combo (só no multi): viram UM aviso no fim,
+	// não um erro por unidade. commonMissingIDs guarda uma amostra dos IDs.
+	commonMissingUnits int
+	commonMissingRows  int
+	commonMissingIDs   []string
+	// pristineChecked/Usable cacheiam uma única consulta por plano/combo.
+	pristineChecked bool
+	pristineUsable  bool
 }
 
 type textImportUnit struct {
@@ -81,6 +94,51 @@ type textImportUnit struct {
 	Rows     map[string]textImportRow
 	Files    map[string]bool
 	conflict *textImportConflict
+}
+
+// onlyCommonPlatformRows diz se a unidade acumulada só tem rows common
+// (nenhuma específica de plataforma). No import multi, rows de outra
+// plataforma já foram filtradas antes de a unidade ser criada; row legada
+// (gtk nil) força false para preservar o erro de resolução do fluxo antigo.
+func (u *textImportUnit) onlyCommonPlatformRows() bool {
+	if u == nil || len(u.Rows) == 0 {
+		return false
+	}
+	for _, r := range u.Rows {
+		if r.gtk == nil || r.platform != PlatformCommon {
+			return false
+		}
+	}
+	return true
+}
+
+// commonMissingIDLimit limita a amostra de IDs no aviso agregado do import multi.
+const commonMissingIDLimit = 5
+
+// hasUsablePristine cacheia a checagem de fonte/pristine do plano (env, part
+// e variant são constantes durante a montagem do plano).
+func (a *textImportAccumulator) hasUsablePristine(part, variant string) bool {
+	if !a.pristineChecked {
+		a.pristineChecked = true
+		a.pristineUsable = textPlatformHasUsablePristine(a.env, part, variant)
+	}
+	return a.pristineUsable
+}
+
+// textPlatformHasUsablePristine diz se a plataforma ativa tem uma fonte
+// utilizável para a part: a mesma régua do export/menu (pasta do jogo
+// validada ou unidade de texto legível em data/). Sem isso, unidade common
+// ausente não pode virar skip silencioso (seria falso verde de plataforma sem
+// pristine).
+func textPlatformHasUsablePristine(env *common.Env, part, variant string) bool {
+	if env == nil {
+		return false
+	}
+	if src := filelist.BaselineSourcesVariant(env, part, variant); src != nil &&
+		(len(src.Units) > 0 || len(src.ByVariant) > 0) {
+		return true
+	}
+	return SourceStatusForPart(env, part, env.Platform()).Available
 }
 
 type textImportRow struct {
@@ -327,11 +385,16 @@ func textKindSet(kinds []string) map[string]bool {
 // addCollection acumula as entradas de UM artefato. Devolve true quando pelo
 // menos uma unidade/row entrou no escopo.
 func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.Collection, file, sourcePath string, modTime time.Time, wants map[string]bool, targetVariant string) bool {
-	// Regra 4: o mesmo arquivo não mistura jogo/versão/part.
+	// Regra 4: o mesmo arquivo não mistura jogo/versão/part. O IMPORT MULTI
+	// (appmenu) é a exceção: o artefato multi-escopo reúne várias parts no
+	// mesmo arquivo (mesmo title/version) e o filtro de part abaixo escolhe o
+	// que aplicar; mistura de jogos/versões continua erro.
 	if scopes := mixedTextKeyScopes(c); len(scopes) > 1 {
-		a.errors = append(a.errors, fmt.Sprintf(
-			"%s: escopos incompatíveis no mesmo artefato: %s", file, strings.Join(scopes, ", ")))
-		return false
+		if !a.multiScope || len(mixedTextKeyGameVersions(c)) > 1 {
+			a.errors = append(a.errors, fmt.Sprintf(
+				"%s: escopos incompatíveis no mesmo artefato: %s", file, strings.Join(scopes, ", ")))
+			return false
+		}
 	}
 	added := false
 	for _, key := range c.SortedKeys() {
@@ -372,8 +435,10 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 			}
 		}
 		if entryPart != "" && entryPart != part {
-			a.warnings = append(a.warnings,
-				fmt.Sprintf("%s: artefato da %s, ignorado na %s", file, entryPart, part))
+			if !a.multiScope {
+				a.warnings = append(a.warnings,
+					fmt.Sprintf("%s: artefato da %s, ignorado na %s", file, entryPart, part))
+			}
 			continue
 		}
 		// Variante declarada divergente do alvo desta execução:
@@ -382,9 +447,11 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 		// (legado), vale para os dois alvos.
 		if entryVariant != "" && targetVariant != "" &&
 			!strings.EqualFold(entryVariant, targetVariant) {
-			a.warnings = append(a.warnings,
-				fmt.Sprintf("%s: entrada %s da variante %s, ignorada para o alvo %s",
-					file, unitID, strings.ToUpper(entryVariant), strings.ToUpper(targetVariant)))
+			if !a.multiScope {
+				a.warnings = append(a.warnings,
+					fmt.Sprintf("%s: entrada %s da variante %s, ignorada para o alvo %s",
+						file, unitID, strings.ToUpper(entryVariant), strings.ToUpper(targetVariant)))
+			}
 			continue
 		}
 		if unitID == "" {
@@ -395,27 +462,52 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 		if len(wants) > 0 && !wants[kind] {
 			continue
 		}
-		u := a.units[unitID]
-		if u == nil {
-			u = &textImportUnit{
-				ID:    unitID,
-				Kind:  kind,
-				Rows:  map[string]textImportRow{},
-				Files: map[string]bool{},
+		var u *textImportUnit
+		ensureUnit := func() *textImportUnit {
+			if u != nil {
+				return u
 			}
-			a.units[unitID] = u
+			u = a.units[unitID]
+			if u == nil {
+				u = &textImportUnit{
+					ID:    unitID,
+					Kind:  kind,
+					Rows:  map[string]textImportRow{},
+					Files: map[string]bool{},
+				}
+				a.units[unitID] = u
+			}
+			u.Files[file] = true
+			a.files[file] = true
+			added = true
+			return u
 		}
-		u.Files[file] = true
-		added = true
-		a.files[file] = true
 		for _, row := range entry.Rows {
 			var gtkKey *textkey.Key
 			rowPlatform := ""
 			if k, err := textkey.Parse(strings.TrimSpace(row.Key)); err == nil {
+				// No import multi o artefato reúne várias parts/variantes num só
+				// arquivo: a row só pertence a esta execução se part/variante
+				// baterem com o escopo do combo (plataforma já é filtrada mais
+				// abaixo). Linha de outra part/variante fica de fora sem virar
+				// "chave inexistente" no pristine errado.
+				if a.multiScope {
+					if p := strings.ToLower(strings.TrimSpace(k.Part)); p != "" && p != part {
+						continue
+					}
+					if v := strings.ToLower(strings.TrimSpace(k.Variant)); targetVariant != "" && v != "" &&
+						!strings.EqualFold(v, targetVariant) {
+						continue
+					}
+				}
 				kk := k
 				gtkKey = &kk
 				rowPlatform = normalizeArtifactPlatform(k.Platform)
 				a.coverageFor(file).present[rowPlatform]++
+			} else if a.multiScope {
+				// O import multi só consome artefatos v4 (gtk1): linha legada
+				// sem chave não tem plataforma e fica de fora.
+				continue
 			}
 			// v4: a row pertence à unidade do seu path gtk1; o ID para
 			// gravar no ZTR é o raw (TextNodeRowName), nunca a chave
@@ -455,6 +547,7 @@ func (a *textImportAccumulator) addCollection(part string, p parts.Part, c dto.C
 				platform: rowPlatform,
 				gtk:      gtkKey,
 			}
+			u = ensureUnit()
 			existing, exists := u.Rows[name]
 			if !exists {
 				u.Rows[name] = candidate
@@ -523,7 +616,16 @@ func ReadUnitPrimaryContent(env *common.Env, part string, unit *core.TextUnit) (
 // skip contém caminhos (relativos, minúsculos) de unidades que o bulk deixou
 // de fora pela precedência binário > texto. nil = importa todas.
 // source decide o baseline: data/partN (bulk) ou o filelist (nó do editor).
+type textArtifactParser func(path string) (dto.Collection, string, formatters.DocumentInfo, error)
+
 func buildTextImportPlan(env *common.Env, part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts common.TextImportOptions) (*textImportPlan, error) {
+	return buildTextImportPlanWithParser(env, part, root, files, wants, single, skip, source, opts,
+		func(path string) (dto.Collection, string, formatters.DocumentInfo, error) {
+			return parseTextArtifact(env, path)
+		})
+}
+
+func buildTextImportPlanWithParser(env *common.Env, part, root string, files []string, wants map[string]bool, single bool, skip map[string]bool, source string, opts common.TextImportOptions, parse textArtifactParser) (*textImportPlan, error) {
 	p := parts.Get(part)
 	variant := strings.ToLower(strings.TrimSpace(opts.Variant))
 	if variant != "" && p.SiglaLanguage(variant) == "" {
@@ -535,6 +637,7 @@ func buildTextImportPlan(env *common.Env, part, root string, files []string, wan
 		files:        map[string]bool{},
 		platform:     ActiveImportPlatform(env),
 		platformRows: map[string]*platformCoverage{},
+		multiScope:   opts.MultiScope,
 	}
 	batchSources := append([]string(nil), opts.Sources...)
 	if len(batchSources) == 0 && opts.SourceVariant != "" {
@@ -585,7 +688,7 @@ func buildTextImportPlan(env *common.Env, part, root string, files []string, wan
 		if !filepath.IsAbs(file) {
 			path = filepath.Join(root, file)
 		}
-		c, ext, info, err := parseTextArtifact(env, path)
+		c, ext, info, err := parse(path)
 		if err != nil {
 			if single {
 				return nil, fmt.Errorf("%s: %w", filepath.Base(path), err)
@@ -673,7 +776,7 @@ func buildTextImportPlan(env *common.Env, part, root string, files []string, wan
 		maxFormatVersion = 1
 	}
 	summary.FormatVersion = maxFormatVersion
-	if single && len(acc.units) == 0 {
+	if single && len(acc.units) == 0 && len(acc.platformRows) == 0 {
 		// Erro já classificado (escopo misturado, etc.) vence o genérico.
 		if len(acc.errors) > 0 {
 			return nil, fmt.Errorf("%s", strings.Join(acc.errors, "; "))
@@ -710,6 +813,37 @@ func buildTextImportPlan(env *common.Env, part, root string, files []string, wan
 		kindCounts[u.Kind]++
 		unit, err := resolveTextUnitSource(env, part, unitID, source, variant)
 		if err != nil {
+			// IMPORT MULTI: uma unidade que no artefato só tem rows common pode
+			// simplesmente não existir no pristine desta plataforma (ex.:
+			// plataforma sem aquele part/kind). Não é "chave inexistente" para
+			// esta plataforma: vira pulo common agregado, sem erro de escopo.
+			// Unidade com row específica da ativa (ou legado) continua erro.
+			if acc.multiScope && u.onlyCommonPlatformRows() {
+				if _, _, idErr := core.UnitScope(unitID); idErr == nil && acc.hasUsablePristine(part, variant) {
+					acc.commonMissingUnits++
+					if len(acc.commonMissingIDs) < commonMissingIDLimit {
+						acc.commonMissingIDs = append(acc.commonMissingIDs, unitID)
+					}
+					for _, r := range u.Rows {
+						acc.commonMissingRows++
+						acc.coverageFor(r.artifact).skipped[PlatformCommon]++
+						plan.summary.Skipped = append(plan.summary.Skipped, dto.ImportRowIssue{
+							ID:     unitID,
+							Key:    r.key,
+							Index:  r.index,
+							File:   r.file,
+							Reason: "common: unidade ausente no pristine da plataforma ativa",
+						})
+					}
+					plan.summary.Entries = append(plan.summary.Entries, dto.ImportEntryInfo{
+						ID:          unitID,
+						Key:         part + "/" + unitID,
+						IndexCount:  len(u.Rows),
+						SkippedRows: len(u.Rows),
+					})
+					continue
+				}
+			}
 			msg := fmt.Sprintf("%s: %v", unitID, err)
 			plan.batch.Errors = append(plan.batch.Errors, msg)
 			plan.summary.Errors = append(plan.summary.Errors, msg)
@@ -945,6 +1079,20 @@ func buildTextImportPlan(env *common.Env, part, root string, files []string, wan
 		plan.summary.Kind = parts.KindText
 	} else {
 		plan.summary.Kind = parts.KindText
+	}
+
+	// Import multi: unidades common que não existem no pristine desta
+	// plataforma viram UM aviso agregado (não N erros/avisos por unidade).
+	if acc.multiScope && acc.commonMissingRows > 0 {
+		sample := strings.Join(acc.commonMissingIDs, ", ")
+		if extra := acc.commonMissingUnits - len(acc.commonMissingIDs); extra > 0 {
+			sample += fmt.Sprintf(" (+%d)", extra)
+		}
+		msg := fmt.Sprintf(
+			"%d linha(s) common de %d unidade(s) sem unidade no pristine de %s ignorada(s) no import multi: %s",
+			acc.commonMissingRows, acc.commonMissingUnits, acc.platform, sample)
+		plan.batch.Warnings = append(plan.batch.Warnings, msg)
+		plan.summary.Warnings = append(plan.summary.Warnings, msg)
 	}
 
 	// Regra 3: sem linha da plataforma ativa nem common aplicável, o import

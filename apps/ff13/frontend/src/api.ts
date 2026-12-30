@@ -3,6 +3,7 @@
 // fala com o FF13Service do Go.
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
+import type { MultiImportApi } from '@ff-resources/ui/api/multiImport';
 import * as config from '@/adapters/ffxresources/configservice';
 import * as convert from '@/adapters/ffxresources/convertservice';
 import * as image from '@/adapters/ffxresources/imageservice';
@@ -13,7 +14,7 @@ import * as win from '@/adapters/ffxresources/windowservice';
 
 const emptyBatchResult = { ok: 0, failed: 0 };
 
-export const ff13Api: GameApi = {
+export const ff13Api: GameApi & MultiImportApi = {
   /* ---- texto ---- */
   // O adaptador de bindings já converte a version para a part (partOf):
   // passar o valor cru — repetir a conversão aqui chamaria um helper que
@@ -128,6 +129,8 @@ export const ff13Api: GameApi = {
     text.PreviewImport(path, version, options) as Promise<any>,
   previewImportTranslated: (version, kinds, _format) =>
     text.PreviewImportTranslated(version, kinds) as Promise<any>,
+  previewImportMulti: (sel) => text.PreviewImportMulti(sel),
+  importMulti: (sel) => text.ImportMultiTranslated(sel),
   listImportSources: (version, mode, format, includeExports) =>
     text.ListImportSources(version, mode, format, includeExports),
   previewSavePrune: async () => [],

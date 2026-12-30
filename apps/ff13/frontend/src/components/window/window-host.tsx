@@ -81,6 +81,21 @@ function MultiExportWindowContent() {
   );
 }
 
+/** O corpo do importar multi-escopo só carrega quando esta janela abre. */
+const LazyMultiImportWindowContent = lazy(() =>
+  import('@/components/appmenu/multi-import-window').then((module) => ({
+    default: module.MultiImportWindowContent,
+  })),
+);
+
+function MultiImportWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyMultiImportWindowContent />
+    </Suspense>
+  );
+}
+
 /** O corpo do popular dados só carrega quando esta janela abre. */
 const LazyPopulateWindowContent = lazy(() =>
   import('@/components/window/populate-window').then((module) => ({
@@ -142,6 +157,7 @@ const WINDOWS: Record<
   'image-import': { title: 'Importar imagens', Content: ImageImportWindowContent },
   'text-export': { title: 'Exportar texto', Content: TextExportWindowContent },
   'multi-export': { title: 'Exportar multi-escopo', Content: MultiExportWindowContent },
+  'multi-import': { title: 'Importar multi-escopo', Content: MultiImportWindowContent },
   logs: {
     title: 'Logs',
     Content: LogWindowContent,

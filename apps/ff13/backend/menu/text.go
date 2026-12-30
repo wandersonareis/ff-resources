@@ -7,6 +7,7 @@ import (
 
 	"ffresources/internal/families/white/profile/parts"
 	whiteservice "ffresources/internal/families/white/service"
+	"ffresources/internal/platform/appwindows"
 	"ffresources/internal/platform/nativedialog"
 	"ffresources/internal/shared/dto"
 	"ffresources/internal/shared/opresult"
@@ -66,6 +67,19 @@ func (c *Controller) exportItems(part, what string, items []whiteservice.ExportP
 		Destination: destination,
 		Sections:    []opresult.Section{{Title: "Arquivos gerados", Items: paths}},
 	})
+}
+
+// onImportMulti é Texto ▸ Importar ▸ Multi-escopo…: só abre a janela filha
+// compartilhada (/w/#multi-import) - a seleção de plataformas/versões e o
+// resumo do import vivem na tela.
+func (c *Controller) onImportMulti() {
+	if ok, reason := c.multiScopeReady(); !ok {
+		fail("Importar multi-escopo", fmt.Errorf("%s", reason))
+		return
+	}
+	if err := appwindows.Open("multi-import"); err != nil {
+		fail("Importar multi-escopo", err)
+	}
 }
 
 // onImportText é Texto ▸ Importar ▸ <part> ▸ <kind> ▸ <formato>. O artefato

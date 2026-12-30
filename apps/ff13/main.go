@@ -122,6 +122,14 @@ func main() {
 	// kind, imagens por container + DDS, dedupe/dupe de artefatos e Ajuda.
 	menuController := ff13menu.NewController(ff13Svc.Service)
 	app.Menu.Set(ff13menu.Build(app, menuController))
+	// Itens multi-escopo acompanham config/plataforma/part/fonte: o estado é
+	// recalculado a cada eco (config, troca de aba ou raiz do jogo resolvida).
+	app.Event.On("AppConfigChanged", func(*application.CustomEvent) {
+		menuController.RefreshMultiMenu()
+	})
+	app.Event.On("GameRootChanged", func(*application.CustomEvent) {
+		menuController.RefreshMultiMenu()
+	})
 	// No Linux o v3.1.0 anexa o menu da aplicacao a TODAS as janelas; o hook
 	// abaixo remove o menu das secundarias (filhas e updater), mantendo-o so
 	// na principal ("main").

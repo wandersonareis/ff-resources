@@ -193,6 +193,19 @@ func TestPlatformImportCommonApplies(t *testing.T) {
 	}
 }
 
+// common com identidade presente e hash igual no ativo, mas sem mudança
+// (alvo idêntico ao texto atual): não é "nenhuma linha common aplicável".
+func TestPlatformImportCommonUnchangedNotUnreachable(t *testing.T) {
+	f := setupPlatformImport(t, "steam")
+	artifact := writePlatformArtifact(t, f, "steam",
+		gtkRow("common", f.part, f.unitID, "id1", 0, "us", textkey.ContentHash("Hello"), "Hello", "Hello"),
+	)
+	plan := runPlatformImport(t, f, artifact)
+	if len(plan.batch.Errors) != 0 {
+		t.Fatalf("erros inesperados: %v", plan.batch.Errors)
+	}
+}
+
 // common com hash diferente do pristine ativo: conflito, não aplica.
 func TestPlatformImportCommonHashConflict(t *testing.T) {
 	f := setupPlatformImport(t, "steam")
@@ -222,6 +235,29 @@ func TestPlatformImportCommonIdentityMissing(t *testing.T) {
 	}
 	if e, ok := coverageOf(plan, PlatformCommon); !ok || e.Skipped != 1 || e.Applied != 0 {
 		t.Fatalf("cobertura common = %+v (ok=%v)", e, ok)
+	}
+	found := false
+	for _, issue := range plan.summary.Skipped {
+		if strings.Contains(issue.Reason, "identidade ausente") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("esperado aviso de identidade common ausente: %+v", plan.summary.Skipped)
+	}
+}
+
+// common presente no artefato mas ausente por completo no pristine da
+// plataforma: ignora com aviso, sem virar erro de escopo (não é "nenhuma
+// linha da ativa nem common" - o artefato tem common, só não casa aqui).
+func TestPlatformImportCommonMissingOnlyNotUnreachable(t *testing.T) {
+	f := setupPlatformImport(t, "steam")
+	artifact := writePlatformArtifact(t, f, "steam",
+		gtkRow("common", f.part, f.unitID, "idX", 9, "us", textkey.ContentHash("Nada"), "Nada", "Nada"),
+	)
+	plan := runPlatformImport(t, f, artifact)
+	if len(plan.batch.Errors) != 0 {
+		t.Fatalf("erros inesperados: %v", plan.batch.Errors)
 	}
 	found := false
 	for _, issue := range plan.summary.Skipped {

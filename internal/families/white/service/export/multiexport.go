@@ -9,8 +9,6 @@ package export
 
 import (
 	"fmt"
-	"io/fs"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -18,7 +16,6 @@ import (
 	"ffresources/internal/families/white/codecs/whitebin"
 	"ffresources/internal/families/white/codecs/ztr"
 	"ffresources/internal/families/white/profile/common"
-	"ffresources/internal/families/white/profile/config"
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/families/white/service/filelist"
@@ -196,21 +193,22 @@ func normalizeAudioLangs(sel []string) ([]string, error) {
 }
 
 // audioSigla resolve a sigla REAL da part/plataforma para o idioma semântico:
-// part1/2 u/c; part3 Steam a/v; part3 console (PS3/x360) u/c.
+// part1/2 u/c; part3 Steam a/v e part3 PS3/Xbox 360 u (índice único de áudio,
+// o mesmo para inglês/japonês - derivado de parts.Part.Siglas).
 func audioSigla(part, platform, lang string) string {
 	part = common.NormalizePartID(part)
-	plat := common.ArtifactPlatform(common.ParsePlatform(platform))
-	steamPart3 := part == "part3" && plat == "steam"
+	plat := common.ParsePlatform(platform)
+	siglas := parts.Get(part).Siglas(plat)
+	if len(siglas) == 0 {
+		return common.LangU
+	}
+	if len(siglas) == 1 {
+		return siglas[0]
+	}
 	if lang == audioJapanese {
-		if steamPart3 {
-			return "v"
-		}
-		return "c"
+		return siglas[1]
 	}
-	if steamPart3 {
-		return "a"
-	}
-	return "u"
+	return siglas[0]
 }
 
 // multiVariants resolve as siglas a ler para a part/plataforma/idiomas.
@@ -338,13 +336,21 @@ func pristineEntryRows(part string, unit *core.TextUnit, languages []string, cac
 // readPlatformCollections lê (part, plataforma) uma vez e devolve, por
 // variante de áudio e por kind, a Collection pronta (metadata.key com o
 // prefixo de escopo). step (opcional) recebe um tick por unidade lida.
+//
+// A fonte é validada antes: pasta do jogo configurada inválida (filelist/white
+// bin ausente, ilegível ou inconsistente) vira erro com as mensagens reais da
+// validação; data/<plataforma> só conta quando tem unidade de texto legível.
+// Erros de leitura das unidades (ZTR/WPD/white bin) são acumulados e
+// reportados em vez de virar o genérico "unidades sem linhas de texto".
 func readPlatformCollections(env *common.Env, part, platform string, variants []string, languages []string, cache *whitebin.ReaderCache, step *progress.Step) (map[string]map[string]dto.Collection, string, error) {
 	p := parts.Get(part)
 	plat := common.ParsePlatform(platform)
+	status := text.SourceStatusForPart(env, part, plat)
 	roots := env.DataReadRootsFor(plat, part) // + common opcional
 	units, _, err := text.ScanDataRoots(env, roots, p)
 	if err != nil {
-		return nil, "", err
+		return nil, "", fmt.Errorf("erro lendo data de %s (%s): %w",
+			versionLabel(part), multiPlatformLabel(platform), err)
 	}
 	baseByID := make(map[string]*core.TextUnit, len(units))
 	for _, u := range units {
@@ -352,7 +358,9 @@ func readPlatformCollections(env *common.Env, part, platform string, variants []
 	}
 	// Filelist da plataforma completa as unidades que não estão em data/.
 	var filelistByID map[string]map[string]*core.TextUnit
-	if env.GameRootFor(part, platform) != "" {
+	gameRoot := strings.TrimSpace(env.GameRootFor(part, platform))
+	filelistHadUnit := false
+	if gameRoot != "" && !status.GameRootInvalid {
 		d := filelist.DiscoverPartForPlatform(env, p, plat)
 		src := filelist.BuildSourceIndexFromIndexes(env, p, d.Indexes)
 		sourceLang := env.DefaultLanguage()
@@ -368,6 +376,7 @@ func readPlatformCollections(env *common.Env, part, platform string, variants []
 				}
 				if u, uerr := filelist.ResolveFilelistTextUnitFromSource(part, id, src, variant, sourceLang); uerr == nil {
 					byID[id] = u
+					filelistHadUnit = true
 				}
 			}
 			filelistByID[variant] = byID
@@ -385,6 +394,9 @@ func readPlatformCollections(env *common.Env, part, platform string, variants []
 		step.SetTotal(total)
 	}
 	out := map[string]map[string]dto.Collection{}
+	var readErrors []string
+	const maxReadErrors = 3
+	readFailures := 0
 	for _, variant := range variants {
 		byID := filelistByID[variant]
 		if byID == nil {
@@ -403,7 +415,14 @@ func readPlatformCollections(env *common.Env, part, platform string, variants []
 			if step != nil {
 				step.Step(id)
 			}
-			if eerr != nil || len(entry.Rows) == 0 {
+			if eerr != nil {
+				readFailures++
+				if len(readErrors) < maxReadErrors {
+					readErrors = append(readErrors, fmt.Sprintf("%s: %v", id, eerr))
+				}
+				continue
+			}
+			if len(entry.Rows) == 0 {
 				continue
 			}
 			kind := strings.ToLower(strings.TrimSpace(byID[id].Kind))
@@ -432,10 +451,36 @@ func readPlatformCollections(env *common.Env, part, platform string, variants []
 			}
 		}
 	}
-	if !any {
-		return nil, "unidades sem linhas de texto", nil
+	if any {
+		return out, "", nil
 	}
-	return out, "", nil
+	if readFailures > 0 {
+		sample := strings.Join(readErrors, "; ")
+		if readFailures > len(readErrors) {
+			sample += fmt.Sprintf(" (+%d)", readFailures-len(readErrors))
+		}
+		return nil, "", fmt.Errorf("erro lendo unidades de texto de %s (%s): %s",
+			versionLabel(part), multiPlatformLabel(platform), sample)
+	}
+	if status.GameRootInvalid && !status.DataAvailable {
+		return nil, "", fmt.Errorf("%s", status.GameRootReason)
+	}
+	if len(units) > 0 || filelistHadUnit {
+		return nil, fmt.Sprintf(
+			"unidades de texto de %s (%s) encontradas, mas sem linhas no idioma %s (variantes %s)",
+			versionLabel(part), multiPlatformLabel(platform), env.DefaultLanguage(),
+			strings.Join(variants, ", ")), nil
+	}
+	if gameRoot != "" && !status.GameRootInvalid {
+		return nil, fmt.Sprintf(
+			"instalação de %s (%s) validada em %s, mas nenhuma unidade de texto foi lida do filelist (variantes %s)",
+			multiPlatformLabel(platform), versionLabel(part), gameRoot,
+			strings.Join(variants, ", ")), nil
+	}
+	if status.Reason != "" {
+		return nil, status.Reason, nil
+	}
+	return nil, "sem unidades de texto na fonte", nil
 }
 
 // writeMultiArtifact grava UMA Collection no formato pedido e devolve o
@@ -493,56 +538,43 @@ func multiPlatformLabel(platform string) string {
 }
 
 // MultiExportPlatformAvailability informa, por plataforma configurável, se
-// existe fonte de texto para o export multi. É uma checagem leve: árvore
-// data/ (da plataforma ou common) com algum arquivo em qualquer part OU
-// instalação configurada com discos reconhecíveis. Sem fonte, a UI desativa
-// o chip em vez de deixar escolher um escopo que seria pulado.
+// existe fonte de texto para o export multi. A checagem usa a mesma régua do
+// runtime: instalação configurada precisa passar na validação real (par
+// filelist/white bin legível e consistente) e data/<plataforma>/partN só
+// conta quando tem unidade de texto legível. Sem fonte, a UI desativa o chip
+// com o motivo específico da validação.
 func (s *ExportService) MultiExportPlatformAvailability() []MultiExportPlatformStatus {
 	env := s.env()
 	platforms := common.ConfigurablePlatforms()
 	out := make([]MultiExportPlatformStatus, 0, len(platforms))
 	for _, platform := range platforms {
 		status := MultiExportPlatformStatus{Platform: common.ArtifactPlatform(platform)}
-		if platformHasExportData(env, platform) {
-			status.Available = true
-		} else {
-			status.Reason = "sem dados do jogo nesta plataforma"
+		available, reason := text.SourceStatusForPlatform(env, platform)
+		status.Available = available
+		if !available {
+			status.Reason = reason
 		}
 		out = append(out, status)
 	}
 	return out
 }
 
-func platformHasExportData(env *common.Env, platform common.Platform) bool {
-	for _, part := range []string{"part1", "part2", "part3"} {
-		for _, root := range env.DataReadRootsFor(platform, part) {
-			if dirHasAnyFile(root) {
-				return true
-			}
-		}
-		if root := env.GameRootFor(part, platform.String()); root != "" &&
-			len(config.ResolveDiscosFor(part, root, platform)) > 0 {
-			return true
-		}
+// MultiScopeAvailability diz se a plataforma ATIVA tem fonte de texto válida
+// (pasta do jogo validada ou data/ utilizável). É o estado dos itens de menu
+// Exportar/Importar multi-escopo: app limpo com Steam detectada mantém os
+// itens ativos, mas trocar para um console sem pasta/data válida os desativa.
+func (s *ExportService) MultiScopeAvailability() MultiExportPlatformStatus {
+	env := s.env()
+	if env == nil {
+		return MultiExportPlatformStatus{Reason: "ambiente sem configuração"}
 	}
-	return false
-}
-
-// dirHasAnyFile para na primeira entrada de arquivo (diretório inexistente ou
-// vazio devolve false).
-func dirHasAnyFile(dir string) bool {
-	found := false
-	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
-		if err != nil || d == nil {
-			return nil
-		}
-		if !d.IsDir() {
-			found = true
-			return fs.SkipAll
-		}
-		return nil
-	})
-	return found
+	status := MultiExportPlatformStatus{Platform: common.ArtifactPlatform(env.Platform())}
+	available, reason := text.SourceStatusForPlatform(env, env.Platform())
+	status.Available = available
+	if !available {
+		status.Reason = reason
+	}
+	return status
 }
 
 // ExportMultiText exporta a seleção multi. Gera UM artefato por kind; cada
@@ -637,6 +669,7 @@ func (s *ExportService) ExportMultiText(req MultiExportRequest) (res MultiExport
 			case rerr != nil:
 				out.Error = rerr.Error()
 				res.Scopes = append(res.Scopes, out)
+				skipReasons = append(skipReasons, fmt.Sprintf("%s/%s/%s: %v", rd.part, rd.platform, variant, rerr))
 			case len(byVariant[variant]) == 0:
 				out.Skipped = 1
 				out.Reason = reason

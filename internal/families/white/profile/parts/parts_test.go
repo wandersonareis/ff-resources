@@ -35,6 +35,30 @@ func TestPairKeys(t *testing.T) {
 	}
 }
 
+// TestPart3SiglasConsoles: o LR usa a/v no Steam e índice único u nos
+// consoles (PS3 e Xbox 360); o sufixo de variante segue a mesma convenção.
+func TestPart3SiglasConsoles(t *testing.T) {
+	p := Get("part3")
+	for _, platform := range []common.Platform{common.PlatformPS3, common.PlatformX360} {
+		got := p.Siglas(platform)
+		if len(got) != 1 || got[0] != common.LangU {
+			t.Errorf("Siglas(part3, %s) = %v, quer [u]", platform, got)
+		}
+		if suffix := p.VariantSuffix(common.LangU, platform); suffix != "_u" {
+			t.Errorf("VariantSuffix(part3, u, %s) = %q, quer _u", platform, suffix)
+		}
+		if gotSigla := p.SiglaOf("filelist2u."+platform.String()+".bin", platform); gotSigla != common.LangU {
+			t.Errorf("SiglaOf(part3, filelist2u.%s) = %q, quer u", platform, gotSigla)
+		}
+	}
+	if got := p.Siglas(common.PlatformWin32); len(got) != 2 || got[0] != "a" || got[1] != "v" {
+		t.Errorf("Siglas(part3, steam) = %v, quer [a v]", got)
+	}
+	if suffix := p.VariantSuffix("a", common.PlatformWin32); suffix != "_a" {
+		t.Errorf("VariantSuffix(part3, a, steam) = %q, quer _a", suffix)
+	}
+}
+
 // TestLanguageOf documenta o idioma do ÍNDICE por part: part1/part2 usam o
 // sufixo "u"/"c"; o part3 usa o par "a"/"v" (o idioma vem da chave do par).
 func TestLanguageOf(t *testing.T) {

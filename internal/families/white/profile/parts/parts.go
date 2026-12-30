@@ -167,12 +167,12 @@ func cutPrefix(s, prefix string) string {
 	return strings.TrimPrefix(s, "_")
 }
 
-// ---- siglas de áudio (u/c no part1/2, a/v no part3) ----
+// ---- siglas de áudio (u/c no part1/2; a/v no part3 Steam; u nos consoles) ----
 
 func (part1) Siglas(common.Platform) []string { return []string{common.LangU, common.LangC} }
 func (part2) Siglas(common.Platform) []string { return []string{common.LangU, common.LangC} }
 func (part3) Siglas(platform common.Platform) []string {
-	if platform == common.PlatformPS3 {
+	if platform == common.PlatformPS3 || platform == common.PlatformX360 {
 		return []string{common.LangU}
 	}
 	return []string{"a", "v"}
@@ -223,7 +223,7 @@ func (part1) VariantSuffix(sigla string, _ common.Platform) string { return uCSi
 func (part2) VariantSuffix(sigla string, _ common.Platform) string { return uCSiglaSuffix(sigla) }
 
 func (part3) VariantSuffix(sigla string, platform common.Platform) string {
-	if platform == common.PlatformPS3 {
+	if platform == common.PlatformPS3 || platform == common.PlatformX360 {
 		return uCSiglaSuffix(sigla)
 	}
 	switch strings.ToLower(strings.TrimSpace(sigla)) {
