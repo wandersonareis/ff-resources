@@ -91,10 +91,12 @@ func (c *platformCoverage) platformsIn() string {
 	return strings.Join(names, ", ")
 }
 
-// unreachable diz que o artefato não tem linha da plataforma ativa nem common
-// aplicável: o import precisa falhar explicitamente em vez de escolher outra.
+// unreachable diz que o artefato não tem linha da plataforma ativa nem
+// linha common alguma: o import precisa falhar explicitamente em vez de
+// escolher outra. Linhas common presentes que não casam com o pristine ativo
+// são puladas com aviso (seguro ignorar; nunca troca de plataforma).
 func (c *platformCoverage) unreachable() bool {
-	return c.present[c.active] == 0 && c.applied[PlatformCommon] == 0
+	return c.present[c.active] == 0 && c.present[PlatformCommon] == 0
 }
 
 // mixedTextKeyScopes devolve os escopos (title|version|part) distintos das

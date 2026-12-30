@@ -233,6 +233,25 @@ func (s *TextService) CountChangedTexts(imported, store dto.Collection) int {
 	return s.meta.CountChangedTexts(imported, store)
 }
 
+// PreviewImportMulti detecta formatos/versões/plataformas da pasta
+// compartilhada (translated/text) e devolve o resumo da seleção SEM
+// aplicar (janela /w/#multi-import do appmenu).
+func (s *TextService) PreviewImportMulti(format string, platforms, versions []string) (dto.MultiImportPreview, error) {
+	if s.meta == nil {
+		return dto.MultiImportPreview{}, fmt.Errorf("metadata service not initialized")
+	}
+	return s.meta.PreviewImportMulti(format, platforms, versions)
+}
+
+// ImportMultiTranslated aplica o import multi-escopo (appmenu): as plataformas/
+// versões selecionadas, cada plataforma no seu overlay de mods.
+func (s *TextService) ImportMultiTranslated(sel dto.MultiImportSelection) (dto.MultiImportResult, error) {
+	if s.meta == nil {
+		return dto.MultiImportResult{}, fmt.Errorf("metadata service not initialized")
+	}
+	return s.meta.ImportMultiTranslated(sel)
+}
+
 // PreviewImportTranslated varre a raiz de textos traduzidos
 // (<TranslateLocation>/text) e devolve o resumo do lote SEM aplicar — é o
 // que alimenta o diálogo de confirmação do Importar em lote.

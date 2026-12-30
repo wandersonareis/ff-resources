@@ -6,6 +6,7 @@ package services
 // real é tocado.
 
 import (
+	"encoding/binary"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -15,12 +16,34 @@ import (
 	"ffresources/internal/families/ffx/codecs/encoding"
 	"ffresources/internal/families/ffx/codecs/event"
 	"ffresources/internal/families/ffx/profile/common"
+	"ffresources/internal/platform/psarc"
 	jsonfmt "ffresources/internal/shared/artifact/json"
 	"ffresources/internal/shared/dto"
 	loggingService "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/textkey"
 	"ffresources/testdata/ffx/tempdir"
 )
+
+// writeProbePSARCFile grava um PSARC mínimo com header válido (ProbeFile não
+// lê TOC/dados): serve para a checagem de disponibilidade de containers.
+func writeProbePSARCFile(t *testing.T, path string) {
+	t.Helper()
+	hdr := make([]byte, psarc.HeaderSize)
+	copy(hdr[0:4], psarc.Magic)
+	binary.BigEndian.PutUint16(hdr[4:6], 1)
+	binary.BigEndian.PutUint16(hdr[6:8], 4)
+	copy(hdr[8:12], "zlib")
+	binary.BigEndian.PutUint32(hdr[12:16], uint32(psarc.HeaderSize+psarc.EntrySize))
+	binary.BigEndian.PutUint32(hdr[16:20], psarc.EntrySize)
+	binary.BigEndian.PutUint32(hdr[20:24], 1)
+	binary.BigEndian.PutUint32(hdr[24:28], psarc.DefaultBlockSize)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, hdr, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
 
 // setupMultiExport monta um Env com exports/ e as árvores das plataformas
 // apontando para um diretório temporário.
@@ -119,22 +142,19 @@ func artifactPlatforms(t *testing.T, path string) map[string]int {
 // apontado (PSARC/partes) e pasta vazia/inexistente/sem configuração.
 func TestMultiExportPlatformAvailability(t *testing.T) {
 	env, tmp := setupMultiExport(t)
-	// Steam: árvore extraída local (marcador ffx_ps2).
+	// Steam: árvore extraída local (ffx_ps2/ com arquivo; marcador vazio não
+	// conta como fonte utilizável).
 	if err := os.MkdirAll(filepath.Join(tmp, "tree_steam", "ffx_ps2"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// PS3: container PSARC solto na pasta configurada.
-	if err := os.WriteFile(filepath.Join(tmp, "tree_ps3", "FFX_Data.psarc"), []byte("psarc"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(tmp, "tree_steam", "ffx_ps2", "marker.bin"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// PS3: container PSARC solto na pasta configurada (header real).
+	writeProbePSARCFile(t, filepath.Join(tmp, "tree_ps3", "FFX_Data.psarc"))
 	// PS4: dump com partes PSARC.
 	ps4Dir := filepath.Join(tmp, "tree_ps4")
-	if err := os.MkdirAll(ps4Dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(ps4Dir, "FFX_Data_P1.psarc"), []byte("parte"), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeProbePSARCFile(t, filepath.Join(ps4Dir, "FFX_Data_P1.psarc"))
 	cfg := env.Config()
 	if cfg.PlatformLocations == nil {
 		cfg.PlatformLocations = map[string]string{}
@@ -182,11 +202,139 @@ func TestMultiExportPlatformAvailability(t *testing.T) {
 			t.Errorf("status %q sem fonte = %+v, quer indisponível com motivo", st.Platform, st)
 		}
 	}
-	if got[0].Reason != "sem jogo ou dados válidos na pasta apontada" {
-		t.Errorf("motivo Steam = %q", got[0].Reason)
+	if !strings.Contains(got[0].Reason, "sem jogo ou dados válidos") ||
+		!strings.Contains(got[0].Reason, "executável do jogo") {
+		t.Errorf("motivo Steam = %q, quer falta de dados e executável", got[0].Reason)
 	}
 	if !strings.Contains(got[1].Reason, "fonte inexistente") {
 		t.Errorf("motivo PS3 = %q, quer fonte inexistente", got[1].Reason)
+	}
+}
+
+// App limpo com Steam detectada: data/steam vazia, mas a pasta do FFX.exe
+// configurada tem os VBFs — a plataforma fica disponível, o menu abre e o
+// export materializa o container do jogo.
+func TestMultiScopeAvailabilitySteamGameFolder(t *testing.T) {
+	tmp := tempdir.TempDir(t)
+	dataDir := filepath.Join(tmp, "data_steam")
+	gameDir := filepath.Join(tmp, "game")
+	for _, dir := range []string{dataDir, gameDir, filepath.Join(tmp, "mods"), filepath.Join(tmp, "exports")} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exe := filepath.Join(gameDir, "FFX.exe")
+	if err := os.WriteFile(exe, []byte("exe"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seed := filepath.Join(tmp, "seed")
+	if err := os.MkdirAll(seed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTreeEvent(t, seed, common.PlatformSteam, common.GameVersionFFX, "azit0000", []string{"Hello"})
+	rel, err := event.EventRelPath("azit0000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	locRoot := common.GetLocalizationRootForVersion(common.GameVersionFFX, common.DefaultLocalization)
+	data, err := os.ReadFile(filepath.Join(seed, locRoot, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	vbfRel := filepath.ToSlash(filepath.Join(locRoot, filepath.FromSlash(rel)))
+	if err := os.WriteFile(filepath.Join(gameDir, "FFX_Data.vbf"), buildTestVBF(t, map[string][]byte{vbfRel: data}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	env := common.NewEnv(common.EnvConfig{
+		Platform:        common.PlatformSteam,
+		Version:         common.GameVersionFFX,
+		ModsEnabled:     true,
+		ModsRoot:        filepath.Join(tmp, "mods"),
+		ExportsRoot:     filepath.Join(tmp, "exports"),
+		GameExeLocation: exe,
+		PlatformLocations: map[string]string{
+			common.PlatformSteam.String(): dataDir,
+			common.PlatformPS3.String():   "",
+			common.PlatformPS4.String():   "",
+			common.PlatformNSW.String():   "",
+		},
+	})
+	svc := NewMetadataServiceForEnv(env, nil)
+	if status := svc.MultiScopeAvailability(); !status.Available || status.Reason != "" {
+		t.Fatalf("MultiScopeAvailability Steam detectada = %+v, quer disponível", status)
+	}
+	availability := svc.MultiExportPlatformAvailability()
+	for _, st := range availability {
+		switch st.Platform {
+		case "steam":
+			if !st.Available {
+				t.Fatalf("Steam detectada via exe deveria estar disponível: %+v", st)
+			}
+		case "ps3", "ps4", "nsw":
+			if st.Available || st.Reason == "" {
+				t.Fatalf("%s sem fonte deveria ficar indisponível com motivo: %+v", st.Platform, st)
+			}
+		}
+	}
+
+	res, err := svc.ExportMultiText(MultiExportRequest{Versions: []string{"ffx"}, Platforms: []string{"steam"}})
+	if err != nil {
+		t.Fatalf("ExportMultiText Steam pela pasta do jogo: %v", err)
+	}
+	if len(res.Files) == 0 || res.Rows == 0 {
+		t.Fatalf("export Steam pela pasta do jogo não gerou linhas: %+v", res)
+	}
+}
+
+// Container corrompido: disponibilidade e export reportam erro de leitura com
+// o nome do arquivo, nunca um genérico "0 textos".
+func TestExportMultiContainerReadErrorIsSpecific(t *testing.T) {
+	tmp := tempdir.TempDir(t)
+	badDir := filepath.Join(tmp, "bad_steam")
+	if err := os.MkdirAll(badDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(badDir, "FFX_Data.vbf"), []byte("nao-e-vbf"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	env := common.NewEnv(common.EnvConfig{
+		Platform:    common.PlatformSteam,
+		Version:     common.GameVersionFFX,
+		ModsEnabled: true,
+		ModsRoot:    filepath.Join(tmp, "mods"),
+		ExportsRoot: filepath.Join(tmp, "exports"),
+		PlatformLocations: map[string]string{
+			common.PlatformSteam.String(): badDir,
+		},
+	})
+	svc := NewMetadataServiceForEnv(env, nil)
+	availability := svc.MultiExportPlatformAvailability()
+	for _, st := range availability {
+		if st.Platform != "steam" {
+			continue
+		}
+		if st.Available {
+			t.Fatalf("container corrompido não pode ficar disponível: %+v", st)
+		}
+		for _, want := range []string{"erro lendo container", "FFX_Data.vbf"} {
+			if !strings.Contains(st.Reason, want) {
+				t.Fatalf("motivo Steam = %q, quer %q", st.Reason, want)
+			}
+		}
+	}
+	if status := svc.MultiScopeAvailability(); status.Available || !strings.Contains(status.Reason, "FFX_Data.vbf") {
+		t.Fatalf("MultiScopeAvailability = %+v, quer indisponível com motivo do container", status)
+	}
+
+	_, err := svc.ExportMultiText(MultiExportRequest{Versions: []string{"ffx"}, Platforms: []string{"steam"}})
+	if err == nil {
+		t.Fatal("export de container corrompido deveria falhar")
+	}
+	for _, want := range []string{"erro lendo container", "FFX_Data.vbf"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("erro do export = %q, quer %q", err, want)
+		}
 	}
 }
 

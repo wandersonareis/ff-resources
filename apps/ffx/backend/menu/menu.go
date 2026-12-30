@@ -63,7 +63,7 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	// Exportar multi-escopo…: janela filha (/w/#multi-export) com a seleção
 	// versões × plataformas, formato e merge/common do export multi. Separado
 	// do Exportar texto (avulso apontado) e do submenu por kind (aba ativa).
-	artifactMenu.Add("Exportar multi-escopo…").
+	c.exportMultiItem = artifactMenu.Add("Exportar multi-escopo…").
 		OnClick(func(*application.Context) { c.onExportMulti() })
 	artifactMenu.AddSeparator()
 
@@ -82,6 +82,9 @@ func Build(a *application.App, c *Controller) *application.Menu {
 		kindMenu.Add("Importar PO (gettext)").
 			OnClick(func(*application.Context) { c.onImportText(k.kind, appcore.FormatPO) })
 	}
+	importMenu.AddSeparator()
+	c.importMultiItem = importMenu.Add("Importar multi-escopo (translated/text)…").
+		OnClick(func(*application.Context) { c.onImportMulti() })
 
 	artifactMenu.AddSeparator()
 	artifactMenu.Add("Separar artefato…").
@@ -109,6 +112,9 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	// a janela.
 	helpMenu.Add("Procurar atualizações…").
 		OnClick(func(*application.Context) { c.onCheckUpdates() })
+
+	// Estado inicial (o refresh também roda nos eventos de config/fonte).
+	c.RefreshMultiMenu()
 
 	return menu
 }

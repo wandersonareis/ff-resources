@@ -2,6 +2,7 @@
 // sobre os bindings Wails gerados para este app.
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
+import type { MultiImportApi } from '@ff-resources/ui/api/multiImport';
 import * as app from '@/bindings/ffresources/apps/ffx/backend/service/app';
 import * as config from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
 import * as content from '@/bindings/ffresources/apps/ffx/backend/service/gamecontentservice';
@@ -36,7 +37,7 @@ interface RawPopulateResult {
 
 const v = (version: string) => version as V;
 
-export const ffxApi: GameApi = {
+export const ffxApi: GameApi & MultiImportApi = {
   /* ---- texto ---- */
   getTagCatalog: (version) => text.GetTagCatalog(v(version)) as never,
   listEntries: async (kind, version) => {
@@ -70,6 +71,13 @@ export const ffxApi: GameApi = {
   previewImport: (path, version) => text.PreviewImport(path, v(version)) as never,
   previewImportTranslated: (version, kinds, format) =>
     text.PreviewImportTranslated(v(version), kinds, String(format ?? '')) as never,
+  previewImportMulti: (sel) =>
+    text.PreviewImportMulti(
+      String(sel.format ?? ''),
+      sel.platforms ?? [],
+      sel.versions ?? [],
+    ) as never,
+  importMulti: (sel) => text.ImportMultiTranslated(sel as never) as never,
   previewSavePrune: (kind, version) => text.PreviewSavePrune(kind, v(version)) as never,
   countChangedTexts: (imported, store) =>
     text.CountChangedTexts(imported as never, store as never) as never,

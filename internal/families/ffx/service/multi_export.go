@@ -136,12 +136,13 @@ type multiReadSpec struct {
 // disparar o produtor (snapshot leve do config; o produtor não lê o config
 // nem toca globals do export).
 type multiPlatformRead struct {
-	platform         common.Platform
-	prepLabel        string
-	prepStep         int
-	configuredRoot   string
-	configuredReason string
-	reads            []multiReadSpec
+	platform          common.Platform
+	prepLabel         string
+	prepStep          int
+	configuredRoot    string
+	configuredReason  string
+	configuredReadErr bool
+	reads             []multiReadSpec
 }
 
 // multiPreparedPlatform é o resultado da carga de UMA plataforma, entregue ao
@@ -150,6 +151,9 @@ type multiPreparedPlatform struct {
 	root    string
 	cleanup func()
 	reason  string
+	// err marca falha de leitura/preparação (container corrompido, arquivo
+	// ilegível): vira erro de escopo com o motivo real, não um pulo genérico.
+	err     error
 	stats   multiPrepareStats
 	prepare time.Duration
 	// wait é preenchido pelo coordenador (tempo que o consumidor esperou a
@@ -392,13 +396,14 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 	platformReads := make([]multiPlatformRead, 0, len(platforms))
 	labels := make([]string, 0, len(platforms)*(len(versions)+1)+2+len(kindList))
 	for _, platform := range platforms {
-		configuredRoot, configuredReason := multiPlatformConfiguredRoot(env, platform)
+		configuredRoot, configuredReason, configuredReadErr := multiPlatformConfiguredRoot(env, platform)
 		pr := multiPlatformRead{
-			platform:         platform,
-			prepLabel:        fmt.Sprintf("Preparando %s", multiPlatformLabel(platform)),
-			prepStep:         len(labels),
-			configuredRoot:   configuredRoot,
-			configuredReason: configuredReason,
+			platform:          platform,
+			prepLabel:         fmt.Sprintf("Preparando %s", multiPlatformLabel(platform)),
+			prepStep:          len(labels),
+			configuredRoot:    configuredRoot,
+			configuredReason:  configuredReason,
+			configuredReadErr: configuredReadErr,
 		}
 		labels = append(labels, pr.prepLabel)
 		for _, version := range versions {
@@ -437,6 +442,7 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 			st.Fail(rerr.Error())
 			out.Error = rerr.Error()
 			res.Scopes = append(res.Scopes, out)
+			skipReasons = append(skipReasons, fmt.Sprintf("%s/%s: %v", version, platform, rerr))
 		case len(byKind) == 0:
 			out.Skipped = 1
 			out.Reason = reason
@@ -462,15 +468,20 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 		prepStep := steps[pr.prepStep]
 		prepStep.Begin(pr.prepLabel, 0)
 		prepStart := time.Now()
-		root, cleanup, reason, stats := prepareMultiPlatformRoot(env, pr.platform, pr.configuredRoot, pr.configuredReason, prepStep)
+		root, cleanup, reason, prepErr, stats := prepareMultiPlatformRoot(env, pr.platform, pr.configuredRoot, pr.configuredReason, pr.configuredReadErr, prepStep)
 		prepared := multiPreparedPlatform{
 			root:    root,
 			cleanup: cleanup,
 			reason:  reason,
+			err:     prepErr,
 			stats:   stats,
 			prepare: time.Since(prepStart),
 		}
-		prepStep.End()
+		if prepErr != nil {
+			prepStep.Fail(prepErr.Error())
+		} else {
+			prepStep.End()
+		}
 		return prepared
 	}
 	consume := func(pr multiPlatformRead, prep multiPreparedPlatform) {
@@ -487,8 +498,12 @@ func (s *MetadataService) ExportMultiText(req MultiExportRequest) (res MultiExpo
 			for _, rd := range pr.reads {
 				st := steps[rd.step]
 				st.Begin(rd.label, 0)
-				st.End()
-				recordScope(rd.version, pr.platform, st, nil, prep.reason, nil)
+				if prep.err != nil {
+					recordScope(rd.version, pr.platform, st, nil, "", prep.err)
+				} else {
+					st.End()
+					recordScope(rd.version, pr.platform, st, nil, prep.reason, nil)
+				}
 			}
 			pt.ConsumeMS = pt.WaitMS + time.Since(consumeStart).Milliseconds()
 			timings.Platforms = append(timings.Platforms, pt)
@@ -783,9 +798,11 @@ func (s *MetadataService) readMultiScopes(platformEnv *common.Env, version commo
 	st.End()
 	if len(out) == 0 {
 		if len(kindErrors) > 0 {
-			return nil, strings.Join(kindErrors, "; "), nil
+			return nil, "", fmt.Errorf("erro lendo texto de %s (%s): %s",
+				versionLabel(version), multiPlatformLabel(platform), strings.Join(kindErrors, "; "))
 		}
-		return nil, "sem texto na árvore", nil
+		return nil, fmt.Sprintf("sem texto para %s (%s) na árvore preparada",
+			versionLabel(version), multiPlatformLabel(platform)), nil
 	}
 	return out, "", nil
 }
@@ -819,64 +836,230 @@ func multiEnvFor(base *common.Env, root string, platform common.Platform, versio
 	return common.NewEnv(cfg)
 }
 
-// isGameTreeDir diz se dir já é uma árvore de texto extraída do jogo.
+// isGameTreeDir diz se dir já é uma árvore de texto extraída do jogo (e não
+// apenas um marcador vazio): ffx_ps2/ precisa ter ao menos um arquivo.
 func isGameTreeDir(dir string) bool {
-	st, err := os.Stat(filepath.Join(dir, "ffx_ps2"))
-	return err == nil && st.IsDir()
+	p, ok := common.FindEntryCI(dir, "ffx_ps2")
+	if !ok {
+		return false
+	}
+	st, err := os.Stat(p)
+	return err == nil && st.IsDir() && common.DirHasFiles(p)
 }
 
 // MultiExportPlatformAvailability informa, para cada plataforma configurável,
-// se existe uma fonte de texto pronta para o export multi. É uma checagem
-// LEVE (sem materializar containers): a mesma raiz que o export usaria mais a
-// presença de árvore extraída (ffx_ps2/) ou de container/dump reconhecido
-// (VBF/PSARC reais na pasta/data). Sem fonte, a UI desativa o chip.
+// se existe uma fonte de texto pronta para o export multi. A checagem valida a
+// fonte de verdade (árvore ffx_ps2/ não vazia ou containers/dump cujos
+// headers abrem): pasta vazia ou container corrompido ficam indisponíveis com
+// o motivo real. Sem fonte, a UI desativa o chip.
 func (s *MetadataService) MultiExportPlatformAvailability() []MultiExportPlatformStatus {
 	env := s.env()
 	platforms := common.ConfigurablePlatforms()
 	out := make([]MultiExportPlatformStatus, 0, len(platforms))
 	for _, platform := range platforms {
 		status := MultiExportPlatformStatus{Platform: platform.String()}
-		root, reason := multiPlatformConfiguredRoot(env, platform)
-		switch {
-		case root == "":
+		root, reason, _ := multiPlatformConfiguredRoot(env, platform)
+		if root != "" {
+			status.Available = true
+		} else {
 			status.Reason = reason
-		case isGameTreeDir(root):
-			status.Available = true
-		case len(populate.FindSources(env, platform, root)) > 0:
-			status.Available = true
-		default:
-			status.Reason = "sem jogo ou dados válidos na pasta apontada"
 		}
 		out = append(out, status)
 	}
 	return out
 }
 
-// multiPlatformConfiguredRoot resolve a raiz configurada da plataforma e a
-// normaliza (EffectiveRoot). Devolve reason quando não há fonte/pasta.
-func multiPlatformConfiguredRoot(env *common.Env, platform common.Platform) (root, reason string) {
-	configured := ""
+// MultiScopeAvailability diz se a plataforma ATIVA tem fonte de texto válida
+// (árvore extraída ou jogo/container legível). É o estado dos itens de menu
+// Exportar/Importar multi-escopo: app limpo com Steam detectada mantém os
+// itens ativos, mas trocar para um console sem dump/data válido os desativa.
+func (s *MetadataService) MultiScopeAvailability() MultiExportPlatformStatus {
+	env := s.env()
+	if env == nil {
+		return MultiExportPlatformStatus{Reason: "ambiente sem configuração"}
+	}
+	status := MultiExportPlatformStatus{Platform: env.Platform().String()}
+	root, reason, _ := multiPlatformConfiguredRoot(env, env.Platform())
+	if root != "" {
+		status.Available = true
+	} else {
+		status.Reason = reason
+	}
+	return status
+}
+
+// multiPlatformRootResolution é o resultado de resolver a melhor fonte da
+// plataforma: root vazio = indisponível; reason explica; readErr distingue
+// falha de leitura de container de fonte apenas não configurada/ausente.
+type multiPlatformRootResolution struct {
+	root    string
+	reason  string
+	readErr bool
+}
+
+type multiSourceCandidate struct {
+	root string
+}
+
+// multiSourceCandidates monta as raízes candidatas da plataforma na ordem de
+// preferência, sem tocar no config global: Steam usa data/steam e, como
+// fallback para app limpo, a pasta do FFX.exe detectado; NSW usa o dump romfs
+// e o workspace data/nsw; PS3/PS4 usam a pasta configurada (dump ou árvore).
+func multiSourceCandidates(env *common.Env, platform common.Platform) ([]multiSourceCandidate, []string) {
+	var out []multiSourceCandidate
+	var notes []string
+	seen := map[string]bool{}
+	add := func(raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return
+		}
+		root := filepath.Clean(common.EffectiveRoot(raw, platform))
+		if root == "" {
+			return
+		}
+		key := strings.ToLower(root)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		out = append(out, multiSourceCandidate{root: root})
+	}
 	if env != nil {
-		if platform == common.PlatformNSW {
-			configured = strings.TrimSpace(env.GameExeLocation())
-			if configured == "" {
-				configured = env.PlatformLocation(platform)
+		switch platform {
+		case common.PlatformSteam:
+			dataRoot := strings.TrimSpace(env.PlatformLocation(platform))
+			if dataRoot == "" {
+				dataRoot = filepath.Join(common.GetExecDir(), common.DirData, platform.String())
 			}
-		} else {
-			configured = env.PlatformLocation(platform)
+			add(dataRoot)
+			if exe := strings.TrimSpace(env.GameExeLocation()); exe != "" {
+				add(exe)
+			} else {
+				notes = append(notes, "executável do jogo (FFX.exe/FFX-2.exe) não configurado")
+			}
+		case common.PlatformNSW:
+			if exe := strings.TrimSpace(env.GameExeLocation()); exe != "" {
+				// No NSW o campo guarda a PASTA romfs do dump; se ainda for o
+				// FFX.exe da Steam, não é fonte do Switch.
+				if st, sterr := os.Stat(exe); sterr == nil && !st.IsDir() {
+					notes = append(notes, "pasta romfs do dump do Switch inválida (o campo aponta um arquivo): "+exe)
+				} else {
+					add(exe)
+				}
+			} else {
+				notes = append(notes, "pasta romfs do dump do Switch não configurada")
+			}
+			if loc := strings.TrimSpace(env.PlatformLocation(platform)); loc != "" {
+				add(loc)
+			}
+		default:
+			if loc := strings.TrimSpace(env.PlatformLocation(platform)); loc != "" {
+				add(loc)
+			}
 		}
 	}
-	if platform == common.PlatformSteam && strings.TrimSpace(configured) == "" {
-		configured = filepath.Join(common.GetExecDir(), common.DirData, platform.String())
+	return out, notes
+}
+
+// resolveMultiPlatformRoot tenta os candidatos em ordem e devolve o primeiro
+// cuja fonte valida (árvore de texto não vazia ou containers cujos headers
+// abrem). Se nenhum serve, devolve o motivo específico de cada tentativa.
+func resolveMultiPlatformRoot(env *common.Env, platform common.Platform) multiPlatformRootResolution {
+	candidates, notes := multiSourceCandidates(env, platform)
+	var reasons []string
+	seenReason := map[string]bool{}
+	addReason := func(s string) {
+		s = strings.TrimSpace(s)
+		if s == "" || seenReason[s] {
+			return
+		}
+		seenReason[s] = true
+		reasons = append(reasons, s)
 	}
-	if configured == "" {
-		return "", "fonte não configurada"
+	readErr := false
+	for _, cand := range candidates {
+		ok, why, isRead := validateMultiSourceRoot(env, platform, cand.root)
+		if ok {
+			return multiPlatformRootResolution{root: cand.root}
+		}
+		readErr = readErr || isRead
+		addReason(why)
 	}
-	root = common.EffectiveRoot(configured, platform)
-	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return "", fmt.Sprintf("fonte inexistente: %s", root)
+	for _, note := range notes {
+		addReason(note)
 	}
-	return root, ""
+	if len(reasons) == 0 {
+		addReason("fonte não configurada")
+	}
+	return multiPlatformRootResolution{reason: strings.Join(reasons, "; "), readErr: readErr}
+}
+
+// validateMultiSourceRoot confere se root é uma árvore ffx_ps2/ utilizável ou
+// contém containers VBF/PSARC cujos headers abrem. Erros de leitura do
+// container marcam readErr para virarem erro de escopo no export.
+func validateMultiSourceRoot(env *common.Env, platform common.Platform, root string) (available bool, reason string, readErr bool) {
+	st, err := os.Stat(root)
+	if err != nil {
+		return false, fmt.Sprintf("fonte inexistente: %s", root), false
+	}
+	if !st.IsDir() {
+		return false, fmt.Sprintf("a fonte não é uma pasta: %s", root), false
+	}
+	if isGameTreeDir(root) {
+		return true, "", false
+	}
+	sources := populate.FindSources(env, platform, root)
+	if len(sources) == 0 {
+		return false, fmt.Sprintf("sem jogo ou dados válidos em %s (esperado árvore ffx_ps2/ ou containers VBF/PSARC)", root), false
+	}
+	for _, src := range sources {
+		if perr := probeMultiSource(src); perr != nil {
+			return false, fmt.Sprintf("erro lendo container em %s: %v", root, perr), true
+		}
+	}
+	return true, "", false
+}
+
+// probeMultiSource valida o header de cada container do conjunto (VBF/PSARC).
+func probeMultiSource(src populate.Source) error {
+	switch src.Kind {
+	case populate.KindVBF:
+		for _, path := range src.Paths {
+			c := probeFFXContainer(path, filepath.Base(path))
+			if !c.OK {
+				msg := c.Error
+				if msg == "" {
+					msg = "container sem arquivos"
+				}
+				return fmt.Errorf("%s: %s", filepath.Base(path), msg)
+			}
+		}
+	case populate.KindPSARC:
+		for _, path := range src.Paths {
+			c := probePS4Part(path)
+			if !c.OK {
+				msg := c.Error
+				if msg == "" {
+					msg = "container inválido"
+				}
+				return fmt.Errorf("%s: %s", filepath.Base(path), msg)
+			}
+			if c.Entries == 0 {
+				return fmt.Errorf("%s: container sem arquivos", filepath.Base(path))
+			}
+		}
+	default:
+		return fmt.Errorf("tipo de container desconhecido: %q", src.Kind)
+	}
+	return nil
+}
+
+// multiPlatformConfiguredRoot resolve a melhor fonte disponível da plataforma
+// (a mesma que o export usa) e devolve o motivo real quando não há fonte.
+func multiPlatformConfiguredRoot(env *common.Env, platform common.Platform) (root, reason string, readErr bool) {
+	res := resolveMultiPlatformRoot(env, platform)
+	return res.root, res.reason, res.readErr
 }
 
 // prepareMultiPlatformRoot resolve a árvore de texto da plataforma a partir da
@@ -885,35 +1068,46 @@ func multiPlatformConfiguredRoot(env *common.Env, platform common.Platform) (roo
 // servível. Roda na goroutine de preparação: não toca globals do export nem lê
 // o config (configuredRoot/configuredReason já vieram resolvidos do snapshot).
 // Devolve também as contagens da materialização (para o benchmark).
-func prepareMultiPlatformRoot(env *common.Env, platform common.Platform, configuredRoot, configuredReason string, st *progress.Step) (root string, cleanup func(), reason string, stats multiPrepareStats) {
+func prepareMultiPlatformRoot(env *common.Env, platform common.Platform, configuredRoot, configuredReason string, configuredReadErr bool, st *progress.Step) (root string, cleanup func(), reason string, prepErr error, stats multiPrepareStats) {
 	cleanup = func() {}
 	if configuredRoot == "" {
-		return "", cleanup, configuredReason, stats
+		if configuredReadErr {
+			return "", cleanup, configuredReason, fmt.Errorf("%s", configuredReason), stats
+		}
+		return "", cleanup, configuredReason, nil, stats
 	}
 	if isGameTreeDir(configuredRoot) {
-		return configuredRoot, cleanup, "", stats
+		return configuredRoot, cleanup, "", nil, stats
 	}
 	dir, files, bytes, why := materializeTextTree(env, platform, configuredRoot, st)
-	if dir == "" {
-		return "", cleanup, why, stats
+	if why != nil {
+		return "", cleanup, why.Error(), why, stats
 	}
-	return dir, func() { _ = os.RemoveAll(dir) }, "", multiPrepareStats{Files: files, Bytes: bytes}
+	if dir == "" {
+		return "", cleanup, "sem textos servíveis no container", fmt.Errorf("sem textos servíveis no container em %s", configuredRoot), stats
+	}
+	return dir, func() { _ = os.RemoveAll(dir) }, "", nil, multiPrepareStats{Files: files, Bytes: bytes}
 }
 
 // materializeTextTree extrai só os arquivos de texto servíveis de um
 // container/dump para um diretório temporário (leitura pura da fonte) e
 // devolve arquivos/bytes escritos (benchmark). É pura em relação aos globals
 // do export (plataforma/raiz por parâmetro, handles próprios do índice), então
-// pode rodar na goroutine de preparação do pipeline.
-func materializeTextTree(env *common.Env, platform common.Platform, root string, st *progress.Step) (dir string, files int, bytes int64, reason string) {
+// pode rodar na goroutine de preparação do pipeline. Falhas de abertura do
+// container ou de leitura dos arquivos voltam como erro com nome/caminho.
+func materializeTextTree(env *common.Env, platform common.Platform, root string, st *progress.Step) (dir string, files int, bytes int64, retErr error) {
 	ix, err := populate.BuildIndex(env, platform, []string{root}, []string{root})
 	if err != nil {
-		return "", 0, 0, fmt.Sprintf("sem índice de textos: %v", err)
+		if errors.Is(err, populate.ErrNoSource) {
+			return "", 0, 0, fmt.Errorf(
+				"sem jogo ou dados válidos em %s: nenhuma árvore ffx_ps2/ nem containers VBF/PSARC", root)
+		}
+		return "", 0, 0, fmt.Errorf("erro lendo container em %s: %w", root, err)
 	}
 	defer ix.Close()
 	dir, err = os.MkdirTemp("", "ffx-multi-")
 	if err != nil {
-		return "", 0, 0, err.Error()
+		return "", 0, 0, fmt.Errorf("criando diretório temporário do export: %w", err)
 	}
 	keys := ix.Keys()
 	sort.Strings(keys)
@@ -929,6 +1123,15 @@ func materializeTextTree(env *common.Env, platform common.Platform, root string,
 	}
 	written := 0
 	var writtenBytes int64
+	failed := 0
+	const maxFailures = 3
+	var failures []string
+	recordFailure := func(rel string, ferr error) {
+		failed++
+		if len(failures) < maxFailures {
+			failures = append(failures, fmt.Sprintf("%s: %v", rel, ferr))
+		}
+	}
 	for _, rel := range servable {
 		ref, ok := ix.Lookup(rel)
 		if !ok {
@@ -936,13 +1139,16 @@ func materializeTextTree(env *common.Env, platform common.Platform, root string,
 		}
 		data, rerr := ref.Read()
 		if rerr != nil {
+			recordFailure(rel, fmt.Errorf("lendo: %w", rerr))
 			continue
 		}
 		target := filepath.Join(dir, filepath.FromSlash(rel))
-		if os.MkdirAll(filepath.Dir(target), 0o755) != nil {
+		if derr := os.MkdirAll(filepath.Dir(target), 0o755); derr != nil {
+			recordFailure(rel, fmt.Errorf("criando pasta: %w", derr))
 			continue
 		}
-		if os.WriteFile(target, data, 0o644) != nil {
+		if werr := os.WriteFile(target, data, 0o644); werr != nil {
+			recordFailure(rel, fmt.Errorf("gravando: %w", werr))
 			continue
 		}
 		written++
@@ -953,9 +1159,16 @@ func materializeTextTree(env *common.Env, platform common.Platform, root string,
 	}
 	if written == 0 {
 		_ = os.RemoveAll(dir)
-		return "", 0, 0, "sem textos servíveis no container"
+		if failed > 0 {
+			sample := strings.Join(failures, "; ")
+			if failed > len(failures) {
+				sample += fmt.Sprintf(" (+%d)", failed-len(failures))
+			}
+			return "", 0, 0, fmt.Errorf("erro extraindo arquivos do container em %s: %s", root, sample)
+		}
+		return "", 0, 0, fmt.Errorf("sem textos servíveis no container em %s", root)
 	}
-	return dir, written, writtenBytes, ""
+	return dir, written, writtenBytes, nil
 }
 
 // stampMultiScopeKeys materializa a chave gtk1 de cada row com o hook do FFX,

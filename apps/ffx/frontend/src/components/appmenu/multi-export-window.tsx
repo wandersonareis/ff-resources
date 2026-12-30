@@ -99,6 +99,7 @@ export function MultiExportWindowContent() {
   const [format, setFormat] = useState('json');
   const { available: availableLangs, checked: checkedLangs } = useExportLangs();
   const [busy, setBusy] = useState(false);
+  const [availabilityReady, setAvailabilityReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<MultiExportResult | null>(null);
   const touchedSelection = useRef(false);
@@ -112,32 +113,36 @@ export function MultiExportWindowContent() {
     void Promise.all([
       loadConfigSnapshot(),
       MultiExportPlatformAvailability().catch(() => [] as MultiExportPlatformStatus[]),
-    ]).then(([, statuses]) => {
-      if (!alive) return;
-      const byId: Record<string, { available: boolean; reason?: string }> = {};
-      for (const status of statuses ?? []) {
-        byId[status.platform] = { available: status.available, reason: status.reason };
-      }
-      setPlatformAvailability(byId);
-      const version = activeVersionId(configStore.state.gameVersion);
-      const activePlatform = activePlatformId(configStore.state.platform);
-      setVersions((prev) =>
-        touchedSelection.current || (prev.size === 1 && prev.has(version))
-          ? prev
-          : new Set([version]),
-      );
-      setPlatforms((prev) => {
-        if (!touchedSelection.current) {
-          const availableIds = PLATFORMS.filter((p) => byId[p.id]?.available !== false).map(
-            (p) => p.id,
-          );
-          const chosen = availableIds.includes(activePlatform) ? activePlatform : availableIds[0];
-          return chosen ? new Set([chosen]) : new Set<string>();
+    ])
+      .then(([, statuses]) => {
+        if (!alive) return;
+        const byId: Record<string, { available: boolean; reason?: string }> = {};
+        for (const status of statuses ?? []) {
+          byId[status.platform] = { available: status.available, reason: status.reason };
         }
-        const allowed = new Set([...prev].filter((id) => byId[id]?.available !== false));
-        return allowed.size === prev.size ? prev : allowed;
+        setPlatformAvailability(byId);
+        const version = activeVersionId(configStore.state.gameVersion);
+        const activePlatform = activePlatformId(configStore.state.platform);
+        setVersions((prev) =>
+          touchedSelection.current || (prev.size === 1 && prev.has(version))
+            ? prev
+            : new Set([version]),
+        );
+        setPlatforms((prev) => {
+          if (!touchedSelection.current) {
+            const availableIds = PLATFORMS.filter((p) => byId[p.id]?.available !== false).map(
+              (p) => p.id,
+            );
+            const chosen = availableIds.includes(activePlatform) ? activePlatform : availableIds[0];
+            return chosen ? new Set([chosen]) : new Set<string>();
+          }
+          const allowed = new Set([...prev].filter((id) => byId[id]?.available !== false));
+          return allowed.size === prev.size ? prev : allowed;
+        });
+      })
+      .finally(() => {
+        if (alive) setAvailabilityReady(true);
       });
-    });
     return () => {
       alive = false;
     };
@@ -155,6 +160,10 @@ export function MultiExportWindowContent() {
     return platform;
   });
   const hasUnavailablePlatform = platformItems.some((platform) => platform.disabled);
+  const validation =
+    versions.size === 0 || platforms.size === 0
+      ? 'Marque ao menos uma versão e uma plataforma para exportar.'
+      : null;
 
   const close = () => {
     if (hasCurrentApi()) void getCurrentApi().closeWindow?.('multi-export');
@@ -346,7 +355,11 @@ export function MultiExportWindowContent() {
             <Button type="button" variant="ghost" onClick={close}>
               Fechar
             </Button>
-            <Button type="button" onClick={() => void onExport()}>
+            <Button
+              type="button"
+              disabled={busy || !availabilityReady || validation !== null}
+              onClick={() => void onExport()}
+            >
               <Download size={14} aria-hidden />
               Exportar
             </Button>

@@ -369,8 +369,23 @@ func (c *Controller) onExportTextScreen() {
 // compartilhada (/w/#multi-export) - a seleção de versões/plataformas, o
 // formato e o resumo do export vivem na tela.
 func (c *Controller) onExportMulti() {
+	if !c.guardMultiScope("Exportar multi-escopo") {
+		return
+	}
 	if err := appwindows.Open("multi-export"); err != nil {
 		c.errBox("Exportar multi-escopo", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
+
+// onImportMulti é Texto ▸ Importar ▸ Multi-escopo…: só abre a janela filha
+// compartilhada (/w/#multi-import) - a seleção de plataformas/versões e o
+// resumo do import vivem na tela.
+func (c *Controller) onImportMulti() {
+	if !c.guardMultiScope("Importar multi-escopo") {
+		return
+	}
+	if err := appwindows.Open("multi-import"); err != nil {
+		c.errBox("Importar multi-escopo", "Não foi possível abrir a janela:\n"+classifyError(err))
 	}
 }
 

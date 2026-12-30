@@ -137,8 +137,13 @@ func main() {
 	// backend/menu e as operações em internal/families/ffx/appcore — o mesmo
 	// núcleo que um CLI futuro usaria. Instalado após o app existir e antes do
 	// event loop.
-	menuController := menu.NewController()
+	menuController := menu.NewController(appInstance.MetadataService)
 	app.Menu.Set(menu.Build(app, menuController))
+	// Itens multi-escopo acompanham config/plataforma/versão/fonte: o estado é
+	// recalculado a cada eco (config, troca de plataforma ou detecção).
+	app.Event.On("AppConfigChanged", func(*application.CustomEvent) {
+		menuController.RefreshMultiMenu()
+	})
 	// No Linux o v3.1.0 anexa o menu da aplicacao a TODAS as janelas; o hook
 	// abaixo remove o menu das secundarias (filhas e updater), mantendo-o so
 	// na principal ("main").

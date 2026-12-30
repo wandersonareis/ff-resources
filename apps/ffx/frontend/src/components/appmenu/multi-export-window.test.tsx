@@ -71,6 +71,10 @@ beforeEach(() => {
   applyConfigSnapshot({ game_version: 'ffx', platform: 'steam', enable_mods: true });
 });
 
+async function waitExportReady(): Promise<void> {
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Exportar' })).toBeEnabled());
+}
+
 describe('MultiExportWindowContent', () => {
   it('seleciona só a versão e a plataforma ativas por padrão', () => {
     render(<MultiExportWindowContent />);
@@ -136,7 +140,7 @@ describe('MultiExportWindowContent', () => {
     ).toBeInTheDocument();
   });
 
-  it('sem nenhuma plataforma disponível, exportar valida a seleção vazia', async () => {
+  it('sem nenhuma plataforma disponível, Exportar fica desabilitado', async () => {
     platformAvailability.mockResolvedValue(
       ['steam', 'ps3', 'ps4', 'nsw'].map((platform) => ({
         platform,
@@ -150,28 +154,27 @@ describe('MultiExportWindowContent', () => {
     for (const label of ['PS3', 'PS4', 'NSW']) {
       expect(screen.getByRole('button', { name: label })).toBeDisabled();
     }
-    fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Marque ao menos uma versão e uma plataforma',
-    );
+    const exportBtn = screen.getByRole('button', { name: 'Exportar' });
+    expect(exportBtn).toBeDisabled();
+    fireEvent.click(exportBtn);
     expect(exportMulti).not.toHaveBeenCalled();
   });
 
-  it('valida a seleção vazia sem chamar o backend', () => {
+  it('desabilita Exportar com a seleção vazia sem chamar o backend', async () => {
     render(<MultiExportWindowContent />);
+    await waitExportReady();
 
     fireEvent.click(screen.getByRole('button', { name: 'FFX' }));
     fireEvent.click(screen.getByRole('button', { name: 'Steam' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
-
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Marque ao menos uma versão e uma plataforma',
-    );
+    const exportBtn = screen.getByRole('button', { name: 'Exportar' });
+    expect(exportBtn).toBeDisabled();
+    fireEvent.click(exportBtn);
     expect(exportMulti).not.toHaveBeenCalled();
   });
 
   it('envia a combinação selecionada e mostra o resumo', async () => {
     render(<MultiExportWindowContent />);
+    await waitExportReady();
 
     // Padrão: ffx × steam. Soma FFX-2 e PS3 e troca o formato.
     fireEvent.click(screen.getByRole('button', { name: 'FFX-2' }));
@@ -203,6 +206,7 @@ describe('MultiExportWindowContent', () => {
 
   it('permite desmarcar o dedupe de conteúdo e escolher idiomas', async () => {
     render(<MultiExportWindowContent />);
+    await waitExportReady();
 
     fireEvent.click(screen.getByLabelText('Dedupe de conteúdo'));
     expect(screen.getByLabelText('Dedupe de conteúdo')).not.toBeChecked();
@@ -235,6 +239,7 @@ describe('MultiExportWindowContent', () => {
   it('erro do backend aparece no alerta e dispara a notificação', async () => {
     exportMulti.mockRejectedValueOnce(new Error('fonte não configurada'));
     render(<MultiExportWindowContent />);
+    await waitExportReady();
 
     fireEvent.click(screen.getByRole('button', { name: 'Exportar' }));
 

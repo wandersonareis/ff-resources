@@ -310,3 +310,42 @@ func TestImportPlatformCommonMissingIdentity(t *testing.T) {
 		t.Fatalf("pulo common não reportado: %+v", summary.Skipped)
 	}
 }
+
+// common no artefato mas sem identidade no pristine: ignora com aviso, sem
+// erro de escopo (não há linha da ativa, mas o artefato tem common que não
+// casa nesta plataforma — não se escolhe outra plataforma).
+func TestImportPlatformCommonMissingOnlyIgnored(t *testing.T) {
+	const id = "zev001"
+	svc, metaKey := seedPlatformImport(t, common.PlatformPS3, common.GameVersionFFX2, id,
+		[]string{"Alpha line"})
+
+	orphan := platformRow(common.GameVersionFFX2, metaKey, 99, "", PlatformCommon, "us", "Alpha line", "COMMON-A")
+	c := dto.Collection{id: dto.FileEntry{
+		Metadata: dto.Metadata{Key: metaKey, ID: id},
+		Rows:     []dto.TextRow{orphan},
+	}}
+	path := writePlatformArtifact(t, common.GameVersionFFX2, c, "")
+
+	summary, err := svc.PreviewImport(path, common.GameVersionFFX2)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if len(summary.Errors) != 0 {
+		t.Fatalf("common ausente não pode virar erro de escopo: %v", summary.Errors)
+	}
+	if summary.ChangedTexts != 0 {
+		t.Fatalf("changed=%d, queria 0", summary.ChangedTexts)
+	}
+	if cov, ok := coverageOf(summary, PlatformCommon); !ok || cov.Skipped != 1 || cov.Applied != 0 {
+		t.Fatalf("cobertura common = %+v (ok=%v)", cov, ok)
+	}
+	found := false
+	for _, s := range summary.Skipped {
+		if strings.Contains(s.Reason, "identidade ausente") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("pulo common não reportado: %+v", summary.Skipped)
+	}
+}
