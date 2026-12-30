@@ -150,6 +150,12 @@ case "$ROOT" in
 esac
 [ "$CROSS" -eq 1 ] && info "CROSS amd64->arm64 via -tags purego (backend experimental; binário não executa neste host)"
 
+# --------------------------------------------------- gate funcional de release
+info "gate funcional: export/import multi-escopo em todos os formatos (go test -tags release)"
+(cd "$BUILD_ROOT" && go test -tags release -count=1 -run '^TestReleaseGate' \
+  ./internal/families/white/service/export ./internal/families/ffx/service) \
+  || die "gate funcional de release falhou"
+
 # ------------------------------------------------------------------- build
 BUILT=()
 for app in "${APPS[@]}"; do

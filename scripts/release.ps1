@@ -144,6 +144,14 @@ if ($lastTag) {
 Write-Host "release: train $version ($tag) apps: $($selected -join ', ')"
 New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 
+# 0) Gate funcional: export/import multi-escopo em todos os formatos para os
+#    dois apps. Roda em todo release (inclusive DryRun/SkipBuild): o objetivo
+#    é barrar regressão de artefato/parser/import antes de publicar.
+Write-Host "release: gate funcional (test:release)"
+Push-Location $root
+try { & wails3 task test:release } finally { Pop-Location }
+if ($LASTEXITCODE -ne 0) { throw "test:release falhou" }
+
 $assets = New-Object System.Collections.Generic.List[string]
 
 # 1) Build dos apps do lote (a versão entra por -ldflags no Taskfile).

@@ -38,6 +38,11 @@ tasks:
     cmds:
       - go test ./... -count=1
 
+  test:release:
+    desc: "gate funcional de release: export/import multi-escopo em todos os formatos (tag release)"
+    cmds:
+      - go test -tags release -count=1 -run '^TestReleaseGate' ./internal/families/white/service/export ./internal/families/ffx/service
+
   # Geração DEV (não roda em build): lista embutida de UMA plataforma contra
   # o dump pristine apontado (listas independentes, sem common; auditoria de
   # conteúdo: só texto novo útil, imagens conforme seleção data/steam).
