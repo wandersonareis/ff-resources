@@ -3,6 +3,7 @@
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
 import type { MultiImportApi } from '@ff-resources/ui/api/multiImport';
+import type { TextImportApi } from '@ff-resources/ui/api/textImport';
 import * as app from '@/bindings/ffresources/apps/ffx/backend/service/app';
 import * as config from '@/bindings/ffresources/apps/ffx/backend/service/configservice';
 import * as content from '@/bindings/ffresources/apps/ffx/backend/service/gamecontentservice';
@@ -10,6 +11,7 @@ import * as image from '@/bindings/ffresources/apps/ffx/backend/service/imageser
 import * as log from '@/bindings/ffresources/apps/ffx/backend/service/logservice';
 import * as populateSvc from '@/bindings/ffresources/apps/ffx/backend/service/populateservice';
 import * as textExport from '@/bindings/ffresources/apps/ffx/backend/service/textexportservice';
+import * as textImport from '@/bindings/ffresources/apps/ffx/backend/service/textimportservice';
 import * as text from '@/bindings/ffresources/apps/ffx/backend/service/textservice';
 import * as win from '@/bindings/ffresources/apps/ffx/backend/service/windowservice';
 import * as convert from '@/bindings/ffresources/internal/platform/artifactconvert/service';
@@ -37,7 +39,7 @@ interface RawPopulateResult {
 
 const v = (version: string) => version as V;
 
-export const ffxApi: GameApi & MultiImportApi = {
+export const ffxApi: GameApi & MultiImportApi & TextImportApi = {
   /* ---- texto ---- */
   getTagCatalog: (version) => text.GetTagCatalog(v(version)) as never,
   listEntries: async (kind, version) => {
@@ -182,6 +184,15 @@ export const ffxApi: GameApi & MultiImportApi = {
   searchPointedTextFolder: (dir) => textExport.SearchPointedTextFolder(dir) as never,
   exportPointedText: (paths, format, overwrite, dedupe) =>
     textExport.ExportPointedText(paths, format, overwrite, dedupe ?? true) as never,
+  /* ---- importação apontada de texto do appmenu (/w/#text-import) ---- */
+  selectImportTextBinary: () => textImport.SelectImportTextBinary() as never,
+  selectImportTextArtifact: () => textImport.SelectImportTextArtifact() as never,
+  selectImportTextBinaryFolder: () => textImport.SelectImportTextBinaryFolder() as never,
+  selectImportTextTextFolder: () => textImport.SelectImportTextTextFolder() as never,
+  previewPointedTextImport: (req) => textImport.PreviewPointedTextImport(req as never) as never,
+  scanPointedTextImportFolder: (req) =>
+    textImport.ScanPointedTextImportFolder(req as never) as never,
+  importPointedText: (req) => textImport.ImportPointedText(req as never) as never,
   ensureTranslatedDirs: () => text.EnsureTranslatedDirs() as never,
   listLanguages: () => text.ListLanguages() as never,
 

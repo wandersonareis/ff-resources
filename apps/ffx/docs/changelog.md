@@ -7,6 +7,30 @@ FINAL FANTASY X | X-2 HD Remaster.
 
 # Não lançado
 
+## Tela unificada "Importar texto" (avulso) no appmenu
+
+- **Nova tela** (`Texto ▸ Importar texto…`, `/w/#text-import`): substitui o
+  submenu `Importar ▸ kind ▸ formato` por um import avulso com abas **Arquivo**
+  e **Pasta**, independente da aba/versão/plataforma ativa.
+  `Importar multi-escopo (translated/text)…` vira item irmão em `Texto`.
+- **Aba Arquivo**: botão inicial aponta o binário primeiro (`.bin`/`.dcp`/
+  `.sps2`/`.msb`); o texto compatível ao lado (mesmo nome-base + extensão de
+  artefato) é carregado sozinho; sem texto válido abre o seletor de texto; os
+  campos têm ícone de pasta para trocar o arquivo e reusar o botão inicial
+  reseta o texto anterior.
+- **Aba Pasta**: varredura recursiva de binários; procura texto ao lado e só
+  pede a pasta de textos quando nenhum texto compatível é achado; resumo com
+  contagens (verde quando iguais e > 0), avisos/erros e versões/plataformas +
+  GTK casada apenas como informação.
+- **Aplicação**: grava em `imported/` ao lado do binário (original intacto);
+  `appcore` ganhou `ProbePointedText`/`ScanPointedText`/`ApplyPointedText`
+  reusando `DetectFile`/`importOne` e os filtros de versão/plataforma. O import
+  normal do header segue inalterado.
+- **Diagnóstico**: `go run ./scripts/textimport -app ffx -folder … [-text-folder …]`
+  (ou `task diag:textimport APP=ffx …`) chama Probe/Scan sem aplicar; no build
+  `server` os seletores nativos retornam vazio e os campos editáveis aceitam o
+  caminho digitado.
+
 ## Progresso multi: reserva de espaço do ícone de conclusão
 
 - **Progresso multi-escopo**: o ícone de check (conclusão) passa a reservar espaço

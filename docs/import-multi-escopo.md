@@ -3,7 +3,7 @@
 Contraparte do **Exportar multi-escopo**: aplica um artefato multi-escopo (v4,
 chave `gtk1`) a várias plataformas/versões numa passada, gravando o overlay de
 cada plataforma no seu próprio destino. Existe **somente pelo appmenu**
-(`Texto ▸ Importar ▸ Importar multi-escopo…`, janela `/w/#multi-import`) e é
+(`Texto ▸ Importar multi-escopo (translated/text)…`, janela `/w/#multi-import`) e é
 **independente da aba/plataforma/versão ativa** do app.
 
 ## Onde ficam os artefatos
@@ -154,7 +154,11 @@ sessão, como o `export-multi`:
 
 O import normal do app (lote de `translated/text` no FF13; lote/arquivo no FFX)
 continua lendo das suas fontes atuais e filtrando **somente a plataforma e a
-versão/part ativas** (+ `common`), como nos artefatos que não são multi.
+versão/part ativas** (+ `common`), como nos artefatos que não são multi. Os
+submenus `Importar ▸ part/kind/formato` e o lote por part do menu FF13 saíram
+com a tela unificada `Importar texto…` (`/w/#text-import`); o import avulso de
+binário + texto descrito em `docs/architecture.md` não substitui o fluxo do
+header.
 
 ## Implementação
 

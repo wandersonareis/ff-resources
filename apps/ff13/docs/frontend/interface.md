@@ -23,6 +23,7 @@ As janelas filhas (título mostrado na barra da janela) são:
 | `/w/#image-extract` | `Extrair imagens` | extração apontada de imagens (shared) |
 | `/w/#image-import` | `Importar imagens` | importação apontada de `.dds` (shared) |
 | `/w/#text-export` | `Exportar texto` | exportação apontada de texto (shared) |
+| `/w/#text-import` | `Importar texto` | importação apontada de binário+texto ou pasta (shared) |
 | `/w/#multi-export` | `Exportar multi-escopo` | exportação versões × plataformas × áudios (FF13) |
 | `/w/#multi-import` | `Importar multi-escopo` | importação multi-escopo (FF13) |
 | `/w/#logs` | `Logs` | painel de logs da sessão (companheira à direita) |
@@ -629,6 +630,26 @@ ancorada ao topo da principal com `fitContent`.
   sobrescrever e dedupe de conteúdo (padrão ligado). Decodifica pelo codec do
   idioma do sufixo do arquivo (ou source configurado se não houver sufixo),
   sem depender de part/plataforma/aba ativa.
+- **Importar texto** (`/w/#text-import`, menu `Texto ▸ Importar texto…`): tela
+  compartilhada com abas **Arquivo** e **Pasta**, fluxo APONTADO avulso
+  independente da aba/part/plataforma ativa; substitui os submenus por
+  versão/kind/formato (e o lote por part) do menu:
+  - **Arquivo**: botão inicial `Selecionar binário…` sempre aponta o binário
+    primeiro (`.ztr`/`.wpd`/`.bin`); se houver texto compatível ao lado (mesmo
+    nome-base + `.json/.strings/.csv/.xlsx/.po`) ele é carregado
+    automaticamente; sem texto válido abre o seletor de texto. Campos editáveis
+    `Binário` e `Arquivo de texto` com ícone de pasta para trocar o arquivo;
+    reusar o botão inicial reseta a seleção anterior de texto;
+  - **Pasta**: aponta a pasta dos binários (varredura recursiva) e procura
+    texto ao lado; só quando nenhum texto compatível é encontrado pede a pasta
+    dos textos, casando pelo conteúdo (gtk1/metadata);
+  - **Resumo** no padrão do import multi: badges `N binário(s)` × `M texto(s)`
+    em verde quando iguais (`N > 0`), avisos/erros, listas limitadas de
+    binários e textos, e **info** apenas informativa das versões/plataformas e
+    da GTK casada do artefato (sem filtros; artefato legado v1–v3 avisado);
+  - `Importar` grava o binário reconstruído em `imported/` ao lado do binário
+    apontado, mantendo o original intacto; o resultado abre o
+    `OperationResult` compartilhado.
 - **Exportar multi-escopo** (`/w/#multi-export`, menu `Texto`): janela com:
   - chips **Versões do jogo** (`FFXIII`, `FFXIII-2`, `LRFFXIII`) e
     **Plataformas** (`Steam`, `PS3`, `Xbox 360`); plataformas sem dados do
@@ -656,8 +677,8 @@ ancorada ao topo da principal com `fitContent`.
     avisos e escopos com problema (erro/motivo); toast de sucesso/erro.
   - o resultado grava o log de ação separado em
     `logs/ff13-export-multi-<timestamp>.log`.
-- **Importar multi-escopo** (`/w/#multi-import`, menu `Texto ▸ Importar ▸
-  Importar multi-escopo (translated/text)…`): janela independente da aba ativa
+- **Importar multi-escopo** (`/w/#multi-import`, menu `Texto ▸ Importar
+  multi-escopo (translated/text)…`): janela independente da aba ativa
   que lê a pasta compartilhada `mods/translated/text` (criada ao abrir a tela)
   e aplica as plataformas × parts × variantes selecionadas numa passada,
   gravando cada plataforma em `mods/<plataforma>/partN_<sigla>`:
@@ -672,10 +693,7 @@ ancorada ao topo da principal com `fitContent`.
     de carregar artefatos válidos (sem diálogo de confirmação);
   - `Importar` grava em `mods/` (WriteMods), mostra o resultado por escopo e
     grava o log de ação próprio `logs/ff13-import-multi-<timestamp>.log`
-    (resumo sempre; detalhes só com `VERBOSE_MODE=1`);
-  - o **lote de `translated/text`** do menu continua lendo
-    `mods/<plataforma>/translated/text/<part>[_<sigla>]` (plataforma e part
-    ativas), sem mudança.
+    (resumo sempre; detalhes só com `VERBOSE_MODE=1`).
 
 ## Menu nativo
 
@@ -688,11 +706,9 @@ menu das janelas filhas e do updater). Estrutura (`apps/ff13/backend/menu`):
 - **Texto**:
   - `Exportar texto…` (binários apontados);
   - `Exportar multi-escopo…`;
-  - **Importar** → `FFXIII` / `FFXIII-2` / `LRFFXIII` → `<kind>` →
-    `Importar <formato>` (JSON, Strings, CSV, XLSX, PO) e, no submenu da part,
-    `Lote de translated/text (todos os tipos)…` (escolhe destino Converter/
-    Inserir via diálogo nativo, mostra prévia e aplica; conflito de filelist
-    oferece adotar o estado atual ou cancelar);
+  - `Importar texto…` (janela `/w/#text-import`: import avulso binário+texto ou
+    pasta, abas Arquivo/Pasta; substitui os submenus por part/kind/formato e o
+    lote por part do menu);
   - `Importar multi-escopo (translated/text)…` (janela `/w/#multi-import`,
     independente da aba ativa; lê `mods/translated/text`, criada ao abrir a
     tela; aplica plataformas × parts × variantes selecionadas);
@@ -702,9 +718,11 @@ menu das janelas filhas e do updater). Estrutura (`apps/ff13/backend/menu`):
   links do repositório/releases) e `Procurar atualizações…` (abre a janela de
   atualização e roda check → download → verificação → stage).
 
-Os itens de `Exportar`/`Importar` por part/kind usam o backend puro (não
-dependem da aba ou seleção visível); a exportação por menu pergunta antes de
-sobrescrever destinos existentes e emite o resultado via `OperationResultHost`.
+Os itens `Exportar multi-escopo…` e `Importar multi-escopo (translated/text)…`
+usam o backend puro (não dependem da aba ou seleção visível) e seguem a guarda
+de disponibilidade da plataforma ativa; os itens legados `Exportar` por
+part/kind continuam usando o backend puro e perguntam antes de sobrescrever
+destinos existentes, emitindo o resultado via `OperationResultHost`.
 
 ## Barra de status (rodapé)
 

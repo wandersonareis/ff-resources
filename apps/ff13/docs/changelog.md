@@ -6,6 +6,32 @@ compartilhados que ele usa. Versão atual do app: **1.3.0**.
 
 # Não lançado
 
+## Tela unificada "Importar texto" (avulso) no appmenu
+
+- **Nova tela** (`Texto ▸ Importar texto…`, `/w/#text-import`): substitui os
+  submenus `Importar ▸ FFXIII/FFXIII-2/LRFFXIII ▸ kind ▸ formato` e o lote por
+  part por um import avulso com abas **Arquivo** e **Pasta**, independente da
+  aba/part/plataforma ativa. `Importar multi-escopo (translated/text)…` vira
+  item irmão em `Texto`.
+- **Aba Arquivo**: botão inicial aponta o binário primeiro (`.ztr`/`.wpd`/
+  `.bin`); o texto compatível ao lado dele (mesmo nome-base + extensão de
+  artefato) é carregado sozinho; sem texto válido abre o seletor de texto; os
+  dois campos têm ícone de pasta para trocar o arquivo e reusar o botão inicial
+  reseta o texto anterior.
+- **Aba Pasta**: varredura recursiva de binários; procura texto ao lado e só
+  pede a pasta de textos quando nenhum texto compatível é achado; resumo com
+  contagens de binários × textos (verde quando iguais e > 0), avisos/erros,
+  versões/plataformas e GTK casada apenas como informação (artefato legado com
+  aviso).
+- **Aplicação**: grava em `imported/` ao lado do binário (original intacto);
+  núcleo novo `internal/families/white/service/pointedtext` com DTOs
+  compartilhados (`internal/shared/dto/textimport.go`). O import normal do
+  header segue inalterado.
+- **Diagnóstico**: `go run ./scripts/textimport -app ff13 -folder … [-text-folder …]`
+  (ou `task diag:textimport …`) chama Probe/Scan sem aplicar; no build `server`
+  os seletores nativos retornam vazio e os campos editáveis aceitam o caminho
+  digitado.
+
 ## Import multi: remoção do modal de conclusão
 
 - **Import multi-escopo**: o import multi não cria mais um batch de progresso

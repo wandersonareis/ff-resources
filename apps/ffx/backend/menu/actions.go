@@ -24,7 +24,6 @@ import (
 	"ffresources/internal/platform/appupdater"
 	"ffresources/internal/platform/appwindows"
 	"ffresources/internal/platform/nativedialog"
-	"ffresources/internal/platform/uilog"
 	"ffresources/internal/shared/logging"
 	"ffresources/internal/shared/opresult"
 )
@@ -136,20 +135,6 @@ func (c *Controller) exportWithMacrodicRetry(req appcore.ExportRequest) (appcore
 			c.macrodicPath = path
 			req.MacrodicPath = path
 			return appcore.ExportText(ctxOp(), currentEnv(), req)
-		}
-	}
-	return res, err
-}
-
-// importWithMacrodicRetry é o mesmo gancho do import.
-func (c *Controller) importWithMacrodicRetry(req appcore.ImportRequest) (appcore.ImportResult, error) {
-	req.MacrodicPath = c.macrodicPath
-	res, err := appcore.ImportText(ctxOp(), currentEnv(), req)
-	if errors.Is(err, appcore.ErrMacrodicUnavailable) {
-		if path := c.askMacrodic(); path != "" {
-			c.macrodicPath = path
-			req.MacrodicPath = path
-			return appcore.ImportText(ctxOp(), currentEnv(), req)
 		}
 	}
 	return res, err
@@ -365,6 +350,15 @@ func (c *Controller) onExportTextScreen() {
 	}
 }
 
+// onImportTextScreen é Texto ▸ Importar texto…: só abre a janela filha
+// compartilhada (/w/#text-import) — o binário, o texto e a validação da pasta
+// vivem na tela.
+func (c *Controller) onImportTextScreen() {
+	if err := appwindows.Open("text-import"); err != nil {
+		c.errBox("Importar texto", "Não foi possível abrir a janela:\n"+classifyError(err))
+	}
+}
+
 // onExportMulti é Texto ▸ Exportar multi-escopo…: só abre a janela filha
 // compartilhada (/w/#multi-export) - a seleção de versões/plataformas, o
 // formato e o resumo do export vivem na tela.
@@ -386,79 +380,6 @@ func (c *Controller) onImportMulti() {
 	}
 	if err := appwindows.Open("multi-import"); err != nil {
 		c.errBox("Importar multi-escopo", "Não foi possível abrir a janela:\n"+classifyError(err))
-	}
-}
-
-// onImportText é Texto ▸ Importar ▸ <kind> ▸ Importar JSON|Strings|CSV|XLSX|PO.
-func (c *Controller) onImportText(kind string, format appcore.ArtifactFormat) {
-	label := kindLabel(kind)
-
-	text, ok := c.pickOpenSingle("Importar "+label+" — selecione o texto", artifactFilters(format, false))
-	if !ok {
-		return
-	}
-	binaries, ok := c.pickOpenMulti("Importar "+label+" — selecione os binários (busque *.bin para todos)", textBinaryFilters())
-	if !ok {
-		return
-	}
-
-	res, err := c.importWithMacrodicRetry(appcore.ImportRequest{
-		Text:      text,
-		Binaries:  binaries,
-		Kind:      kind,
-		Collision: appcore.CollisionFail,
-	})
-	if err != nil {
-		uilog.Error("Import", "%s falhou: %v", filepath.Base(text), err)
-		c.failure("Importar "+label, err)
-		return
-	}
-
-	// Colisão: sobrescrever ou cancelar (o nome do binário é o real).
-	outcomes := make([]appcore.FileOutcome, 0, len(res.Outcomes))
-	for _, o := range res.Outcomes {
-		if o.Status != appcore.StatusCollision {
-			outcomes = append(outcomes, o)
-			continue
-		}
-		if c.confirmOverwrite(o.Reason) {
-			again, err := c.importWithMacrodicRetry(appcore.ImportRequest{
-				Text:      text,
-				Binaries:  []string{o.Input},
-				Kind:      kind,
-				Collision: appcore.CollisionOverwrite,
-			})
-			if err != nil {
-				uilog.Error("Import", "%s falhou: %v", o.Input, err)
-				c.failure("Importar "+label, err)
-				continue
-			}
-			if len(again.Outcomes) > 0 {
-				outcomes = append(outcomes, again.Outcomes[0])
-			}
-		}
-	}
-
-	// Log da janela: a ação já aconteceu — o artefato e cada binário com o
-	// resultado na MESMA linha (gravado/sobrescrito/falha/ignorado).
-	uilog.Info("Import", "artefato %s — %d binário(s)", filepath.Base(text), len(outcomes))
-	for _, o := range outcomes {
-		detail := o.Reason
-		if detail == "" && o.Output != "" {
-			detail = o.Output
-		}
-		uilog.File("Import", o.Input, o.Status.String(), detail)
-	}
-
-	c.reportImport("Importar "+label, outcomes)
-	c.emitImportDone()
-}
-
-// emitImportDone avisa a UI aberta (se houver) para recarregar a árvore —
-// o mesmo contrato do import do frontend (game-version-tab escuta o evento).
-func (c *Controller) emitImportDone() {
-	if a := app(); a != nil {
-		a.Event.Emit("ImportDone")
 	}
 }
 
@@ -490,12 +411,6 @@ func (c *Controller) onCheckUpdates() {
 // gerados, aviso quando houver incompatíveis, erro quando houver falhas.
 func (c *Controller) report(op string, outcomes []appcore.FileOutcome) {
 	c.reportOutcomes(op, outcomes, false)
-}
-
-// reportImport é o report do import (ignorados não viram dialog — só
-// contam no resumo, como combinado: "ignora sem aviso").
-func (c *Controller) reportImport(op string, outcomes []appcore.FileOutcome) {
-	c.reportOutcomes(op, outcomes, true)
 }
 
 func (c *Controller) reportOutcomes(op string, outcomes []appcore.FileOutcome, silentIgnored bool) {

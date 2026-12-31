@@ -23,6 +23,7 @@ As janelas filhas (título mostrado na barra da janela) são:
 | `/w/#image-extract` | `Extrair imagens` | extração apontada de imagens |
 | `/w/#image-import` | `Importar imagens` | importação apontada de `.dds` |
 | `/w/#text-export` | `Exportar texto` | exportação apontada de texto |
+| `/w/#text-import` | `Importar texto` | importação apontada de binário+texto ou pasta |
 | `/w/#multi-export` | `Exportar multi-escopo` | exportação versões × plataformas |
 | `/w/#multi-import` | `Importar multi-escopo` | importação multi-escopo |
 | `/w/#logs` | `Logs` | painel de logs da sessão |
@@ -427,8 +428,8 @@ plataformas selecionadas (ex.:
 
 ### Importar multi-escopo (`/w/#multi-import`)
 
-A janela **Importar multi-escopo** (menu `Texto ▸ Importar ▸ Importar
-multi-escopo (translated/text)…`) é a contraparte do export multi-escopo e
+A janela **Importar multi-escopo** (menu `Texto ▸ Importar multi-escopo
+(translated/text)…`) é a contraparte do export multi-escopo e
 independe da aba/versão/plataforma ativa:
 
 - lê os artefatos de `<TranslateLocation>/text` (padrão `<mods>/translated/text`;
@@ -472,6 +473,29 @@ apontado, independente da árvore:
   os arquivos exportados e eventuais falhas;
 - se o ambiente não suporta o fluxo, aparece `Não foi possível concluir` /
   `Exportar texto indisponível neste app.`.
+
+### Importar texto (`/w/#text-import`)
+
+A janela **Importar texto** (menu `Texto ▸ Importar texto…`) é o fluxo avulso
+apontado, independente da aba/versão/plataforma ativa, e substitui o submenu
+`Importar ▸ kind ▸ formato` do menu:
+
+- aba **Arquivo**: botão inicial `Selecionar binário…` sempre aponta o binário
+  primeiro (`.bin`/`.dcp`/`.sps2`/`.msb`); se houver texto compatível ao lado
+  (mesmo nome-base + `.json/.strings/.csv/.xlsx/.po`) ele é carregado
+  automaticamente; sem texto válido abre o seletor de texto. Campos editáveis
+  `Binário` e `Arquivo de texto` com ícone de pasta para trocar o arquivo;
+  reusar o botão inicial reseta a seleção anterior de texto;
+- aba **Pasta**: aponta a pasta dos binários (varredura recursiva) e procura
+  texto ao lado; só quando nenhum texto compatível é encontrado pede a pasta
+  dos textos, casando pelo conteúdo (gtk1/metadata);
+- resumo no padrão do import multi: badges `N binário(s)` × `M texto(s)` em
+  verde quando iguais (`N > 0`), avisos/erros, listas limitadas de binários e
+  textos, e **info** apenas informativa das versões/plataformas e da GTK casada
+  do artefato (sem filtros; artefato legado v1–v3 avisado);
+- `Importar` grava em `imported/` ao lado de cada binário apontado (original
+  intacto) e abre o `OperationResult` compartilhado; se o ambiente não suporta
+  o fluxo, aparece `Importar texto indisponível neste app.`.
 
 ### Separar / Unir artefatos (`/w/#separate` e `/w/#join`)
 
@@ -765,14 +789,13 @@ macOS) tem:
 - **Arquivo** — `Popular dados da plataforma ativa…`, `Conversor de artefatos…`,
   separador, `Sair` (`Ctrl+Q`);
 - **Imagens** — `Extrair imagens…`, `Importar imagens…`;
-- **Texto** — `Exportar texto…`, `Exportar multi-escopo…`, separador, submenu
-  **Importar** com um submenu por tipo (Eventos, Sistema, Dicionário, Loc Kit,
-  Painel de ajuda, Textos de batalha, Cloud, Tutorial, Texto menu principal) e
-  as ações `Importar JSON`, `Importar Strings`, `Importar CSV`, `Importar XLSX`
-  e `Importar PO (gettext)`; e `Importar multi-escopo (translated/text)…`
-  (janela `/w/#multi-import`, independente da aba ativa; lê
-  `<TranslateLocation>/text`); `Separar artefato…`, `Unir artefatos…`; submenu
-  **Dedupe** com `Substituir repetidos por hash` e `Resolver hashes`;
+- **Texto** — `Exportar texto…`, `Exportar multi-escopo…`, separador,
+  `Importar texto…` (janela `/w/#text-import`, import avulso binário+texto ou
+  pasta, abas Arquivo/Pasta; substitui o submenu `Importar` por kind/formato),
+  `Importar multi-escopo (translated/text)…` (janela `/w/#multi-import`,
+  independente da aba ativa; lê `<TranslateLocation>/text`); `Separar
+  artefato…`, `Unir artefatos…`; submenu **Dedupe** com `Substituir repetidos
+  por hash` e `Resolver hashes`;
 - **Ajuda** — `Sobre`, separador, `Procurar atualizações…`.
 
 Os itens `Exportar multi-escopo…` e `Importar multi-escopo (translated/text)…`
@@ -788,7 +811,7 @@ textos repetidos elegíveis em `$hash`; o segundo expande as referências de
 volta ao texto literal.
 
 As janelas abertas pelo menu são as mesmas descritas acima (`/w/#convert`,
-`/w/#image-extract`, `/w/#image-import`, `/w/#text-export`,
+`/w/#image-extract`, `/w/#image-import`, `/w/#text-export`, `/w/#text-import`,
 `/w/#multi-export`, `/w/#multi-import`, `/w/#separate`, `/w/#join`).
 
 ## Janela de logs e avisos

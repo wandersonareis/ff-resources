@@ -363,3 +363,32 @@ export async function ExportPointedText(
 ): Promise<any> {
   return ff13.ExportPointedText(paths, format, overwrite, dedupe);
 }
+
+/* ---- importacao apontada de texto do appmenu (/w/#text-import) ---- */
+export async function SelectImportTextBinary(): Promise<string> {
+  return (await ff13.SelectImportTextBinary()) ?? '';
+}
+
+export async function SelectImportTextArtifact(): Promise<string> {
+  return (await ff13.SelectImportTextArtifact()) ?? '';
+}
+
+export async function SelectImportTextBinaryFolder(): Promise<string> {
+  return (await ff13.SelectImportTextBinaryFolder()) ?? '';
+}
+
+export async function SelectImportTextTextFolder(): Promise<string> {
+  return (await ff13.SelectImportTextTextFolder()) ?? '';
+}
+
+export async function PreviewPointedTextImport(req: any): Promise<any> {
+  return (await ff13.PreviewPointedTextImport(req ?? {})) ?? {};
+}
+
+export async function ScanPointedTextImportFolder(req: any): Promise<any> {
+  return (await ff13.ScanPointedTextImportFolder(req ?? {})) ?? {};
+}
+
+export async function ImportPointedText(req: any): Promise<any> {
+  return ff13.ImportPointedText(req ?? {});
+}

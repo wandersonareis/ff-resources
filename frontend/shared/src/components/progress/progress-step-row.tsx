@@ -62,11 +62,7 @@ export function ProgressStepRow({ step }: { step: ProgressStep }) {
         ) : null}
         <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
           {!isDoneClean ? (
-            <CheckCircle2
-              className="invisible size-4"
-              aria-hidden
-              aria-label="Concluída"
-            />
+            <CheckCircle2 className="invisible size-4" aria-hidden aria-label="Concluída" />
           ) : null}
           {icon ? (
             <span className="absolute inset-0 flex items-center justify-center">{icon}</span>

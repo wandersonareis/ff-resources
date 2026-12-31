@@ -66,6 +66,21 @@ function TextExportWindowContent() {
   );
 }
 
+/** O corpo do importar texto só carrega quando esta janela abre. */
+const LazyTextImportWindowContent = lazy(() =>
+  import('@/components/appmenu/text-import-window').then((module) => ({
+    default: module.TextImportWindowContent,
+  })),
+);
+
+function TextImportWindowContent() {
+  return (
+    <Suspense fallback={null}>
+      <LazyTextImportWindowContent />
+    </Suspense>
+  );
+}
+
 /** O corpo do export multi-escopo só carrega quando esta janela abre. */
 const LazyMultiExportWindowContent = lazy(() =>
   import('@/components/appmenu/multi-export-window').then((module) => ({
@@ -156,6 +171,7 @@ const WINDOWS: Record<
   'image-extract': { title: 'Extrair imagens', Content: ImageExtractWindowContent },
   'image-import': { title: 'Importar imagens', Content: ImageImportWindowContent },
   'text-export': { title: 'Exportar texto', Content: TextExportWindowContent },
+  'text-import': { title: 'Importar texto', Content: TextImportWindowContent },
   'multi-export': { title: 'Exportar multi-escopo', Content: MultiExportWindowContent },
   'multi-import': { title: 'Importar multi-escopo', Content: MultiImportWindowContent },
   logs: {

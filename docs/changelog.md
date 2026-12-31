@@ -1,5 +1,35 @@
 # Não lançado
 
+## FFX/FF13 - Tela unificada "Importar texto" (avulso) no appmenu
+
+- **Nova tela** (`Texto ▸ Importar texto…`, janela compartilhada
+  `/w/#text-import`): substitui os submenus de import por versão/kind/formato
+  (FF13 `part > kind > formato` e o lote por part; FFX `kind > formato`) por um
+  import **APONTADO avulso** com abas **Arquivo** e **Pasta**, independente da
+  aba/plataforma/versão ativa. O `Importar multi-escopo (translated/text)…`
+  passa a ser item irmão em `Texto` nos dois apps.
+- **Aba Arquivo**: o botão inicial sempre aponta o binário primeiro; se houver
+  texto compatível ao lado do binário (mesmo nome-base + `.json/.strings/.csv/`
+  `.xlsx/.po`) ele é carregado automaticamente; sem texto válido, abre o seletor
+  de texto. Os campos de binário e texto têm ícone de pasta para trocar o
+  arquivo; reusar o botão inicial reseta a seleção anterior de texto.
+- **Aba Pasta**: varredura recursiva dos binários compatíveis; procura texto
+  compatível ao lado de cada binário e só pede a pasta de textos quando nenhum
+  texto compatível é encontrado (casando por gtk1/metadata). Resumo no padrão
+  do import multi: `N binário(s)` × `M texto(s)` (verde quando iguais e > 0),
+  avisos/erros e detalhes limitados; múltiplas versões/plataformas aparecem só
+  como informação (badges da GTK casada do artefato, artefatos legados avisados),
+  sem filtros.
+- **Aplicação**: grava o binário reconstruído em
+  `<pasta-do-binário>/imported/<basename>`, mantendo o binário original
+  intacto; reimportar sobrescreve a cópia anterior. O FF13 ganha o importador
+  apontado novo (`internal/families/white/service/pointedtext`) e o FFX
+  reusa/estende o `appcore` (`ProbePointedText`/`ScanPointedText`/
+  `ApplyPointedText`). DTOs em `internal/shared/dto/textimport.go` e contrato
+  TS em `frontend/shared/src/api/textImport.ts`.
+- **Import normal do header** (lote/arquivo por nó) permanece inalterado.
+- **Diagnóstico sem aplicar**: `scripts/textimport` (`go run ./scripts/textimport -app ff13|ffx -binary … [-text …]` ou `-folder … [-text-folder …]`, `-json`; task `diag:textimport`) chama `Probe`/`Scan` e imprime contagens, igualdade, GTK casada, versões/plataformas e avisos — útil porque o appmenu é Wails puro e não abre no `run:server`. No build `server` os seletores nativos retornam vazio na hora (os campos editáveis aceitam o caminho digitado).
+
 ## FF13 - Remoção do modal de conclusão no import multi-escopo
 
 - **Import multi-escopo (FF13)**: o import multi não cria mais um batch de

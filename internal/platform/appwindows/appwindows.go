@@ -177,6 +177,10 @@ var specs = map[string]spec{
 	// binários de texto apontados ou busca em pasta; um artefato por binário ao
 	// lado de cada um). Larga como a extração: lista de arquivos com seleção.
 	"text-export": {title: "Exportar texto", width: 860, height: 640, minWidth: 640, minHght: 460, modal: true},
+	// text-import: janela do "Importar texto" do appmenu (fluxo APONTADO avulso
+	// com abas Arquivo/Pasta: um binário + texto compatível ou pasta de binários
+	// + pasta de textos; grava em imported/ ao lado do binário).
+	"text-import": {title: "Importar texto", width: 860, height: 700, minWidth: 640, minHght: 480, modal: true},
 	// multi-export: janela do "Exportar multi-escopo" do appmenu (versões/
 	// parts × plataformas, formato e merge/common do export multi do FFX e do
 	// FF13). Conteúdo do frontend do app montado pelo host.

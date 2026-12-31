@@ -302,7 +302,7 @@ ambos exclusivos do FFX.
 
 ### Import multi-escopo (appmenu) — FFX e FF13
 
-- Fluxo **somente pelo appmenu** (`Texto ▸ Importar ▸ Importar multi-escopo…`),
+- Fluxo **somente pelo appmenu** (`Texto ▸ Importar multi-escopo (translated/text)…`),
   independente da aba/plataforma/versão ativa; janela `/w/#multi-import`.
 - **Disponibilidade**: os itens de menu Exportar/Importar multi-escopo ficam
   habilitados só quando a plataforma ativa tem pasta do jogo validada ou
@@ -329,6 +329,53 @@ ambos exclusivos do FFX.
   (ffx/eternalcalm/ffx2/lastmiss × steam/ps3/ps4/nsw). É executado por todo
   `release:*` antes de buildar/publicar, barrando regressões de artefato,
   parser ou import.
+
+### Import de texto avulso (appmenu) — FFX e FF13
+
+- **Texto ▸ Importar texto…** abre a janela compartilhada `/w/#text-import`,
+  substituindo os submenus de import por versão/kind/formato nos dois apps.
+  Fluxo **APONTADO avulso**, independente da aba/part/plataforma/versão ativa:
+  importa um binário avulso + o texto compatível (aba **Arquivo**) ou uma pasta
+  de binários + textos (aba **Pasta**).
+- **Aba Arquivo**: o botão inicial **sempre aponta o binário primeiro**; se
+  existir texto compatível ao lado do binário (mesmo nome-base +
+  `.json/.strings/.csv/.xlsx/.po`) ele é carregado automaticamente; sem texto
+  válido ao lado, abre o seletor de texto. Binário e texto são campos editáveis
+  com ícone de pasta para trocar o arquivo; reusar o botão inicial reseta a
+  seleção anterior de texto.
+- **Aba Pasta**: varre a pasta dos binários recursivamente; procura texto ao
+  lado de cada binário (mesmo nome-base) e só pede a pasta de textos quando
+  nenhum texto compatível é encontrado; a pasta de textos é varrida e casada
+  por conteúdo (gtk1/metadata). O resumo segue o padrão do import multi:
+  badges `N binário(s)` × `M texto(s)` em **verde** quando iguais (`N > 0`),
+  avisos/erros e listas limitadas de binários/textos.
+- **Múltiplas versões/plataformas**: exibidas apenas como informação (badges da
+  GTK casada do artefato — título/versão/plataforma/part/variante/pares), sem
+  chips de filtro; artefatos legados v1–v3 continuam aceitos com aviso de
+  legado. Arquivos não-artefato na pasta de textos (ex.: `glossary_*.json`,
+  dumps `.strings` crus) viram aviso agregado, sem derrubar o scan.
+- **Aplicação**: grava o binário reconstruído em
+  `<pasta-do-binário>/imported/<basename>` (`internal/shared/pointedimport`),
+  mantendo o original intacto; reimportar sobrescreve a cópia anterior.
+- **Núcleo**: FF13 em `internal/families/white/service/pointedtext`
+  (decodifica `.ztr`/container WPD, casa unidade/part/variante/plataforma e
+  aplica com os codecs do `core`); FFX estende `internal/families/ffx/appcore`
+  (`ProbePointedText`/`ScanPointedText`/`ApplyPointedText`, reusando
+  `DetectFile`/`importOne` e filtros de versão/plataforma). DTOs compartilhados
+  em `internal/shared/dto/textimport.go`; contrato TS em
+  `frontend/shared/src/api/textImport.ts` e tela em
+  `frontend/shared/src/components/appmenu/text-import-window.tsx`.
+- **Menu**: `Texto` fica com `Exportar texto…`, `Exportar multi-escopo…`,
+  `Importar texto…` e `Importar multi-escopo (translated/text)…` nos dois apps;
+  saíram os submenus legados por part/kind/formato e o lote por part do FF13.
+  O import normal do header (lote/arquivo por nó) permanece inalterado.
+- **Diagnóstico / server mode**: o appmenu é Wails puro e não abre no
+  `run:server`; `scripts/textimport` (`go run ./scripts/textimport -app ff13|ffx
+  -binary … [-text …]` ou `-folder … [-text-folder …]`, `-json`; task
+  `diag:textimport`) chama `Probe`/`Scan` sem aplicar e imprime contagens,
+  igualdade, GTK casada e avisos. No build `server` os seletores nativos
+  retornam vazio na hora (`nativedialog.dialogs_server.go`) e os campos editáveis
+  da tela aceitam o caminho digitado.
 
 ### Layout de mods por plataforma
 
@@ -904,12 +951,11 @@ concentra os diálogos/selectores neutros compartilhados com o menu do FFX.
   disponibilidade carrega ou quando falta versão/plataforma selecionada;
 - erros de fonte/leitura (filelist, white bin, ZTR, container VBF/PSARC) viram
   motivo/erro de escopo e entram na mensagem final em vez do genérico “0 itens”.
-- **Importar texto**: `part > kind > formato` abre o artefato e aplica somente as
-  unidades daquele kind (`TextImportOptions.Kinds`; nil/vazio mantém o
-  comportamento da UI). `Lote de translated/text (todos os tipos)` usa
-  `ImportTranslated`. O destino (`Comprimir`/`Inserir`/`Ambos`) é perguntado no
-  diálogo; `Inserir` valida a raiz do jogo e conflito de filelist oferece
-  `rebase`.
+- **Importar texto**: a janela compartilhada `Texto ▸ Importar texto…`
+  (`/w/#text-import`, abas Arquivo/Pasta) substitui os submenus
+  `part > kind > formato` e o lote por part; detalhes na seção "Import de
+  texto avulso (appmenu)". O import normal do header (lote/arquivo por nó) e
+  as APIs de serviço continuam inalterados.
 - **Imagens**: sem `.dds.phyre` avulso, o menu aponta arquivos do jogo.
   `Exportar .dds/.png do container` expande os registros de imagem do
   container/arquivo e grava em `mods/exports/images/<part>[_<sigla>]` (rel

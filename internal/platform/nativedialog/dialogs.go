@@ -103,10 +103,14 @@ func ConfirmOverwrite(target string) bool {
 	return confirmed
 }
 
+// nativeDialogsEnabled é false no build `server` (sem GUI): os seletores
+// nativos retornam vazio na hora em vez de abrir um diálogo que não existe.
+var nativeDialogsEnabled = true
+
 // PickOpenSingle abre o seletor nativo de um arquivo. ok=false = cancelado.
 func PickOpenSingle(title string, filters []application.FileFilter) (string, bool) {
 	a := App()
-	if a == nil {
+	if !nativeDialogsEnabled || a == nil {
 		return "", false
 	}
 	path, err := a.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
@@ -123,7 +127,7 @@ func PickOpenSingle(title string, filters []application.FileFilter) (string, boo
 // seleção vazia.
 func PickOpenMulti(title string, filters []application.FileFilter) ([]string, bool) {
 	a := App()
-	if a == nil {
+	if !nativeDialogsEnabled || a == nil {
 		return nil, false
 	}
 	paths, err := a.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
@@ -141,7 +145,7 @@ func PickOpenMulti(title string, filters []application.FileFilter) ([]string, bo
 // arquivos desligados explicitamente. ok=false = cancelado ou sem app.
 func PickDirectory(title, initialDir string) (string, bool) {
 	a := App()
-	if a == nil {
+	if !nativeDialogsEnabled || a == nil {
 		return "", false
 	}
 	path, err := a.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{

@@ -111,6 +111,7 @@ func Services(a *App) []application.Service {
 		application.NewService(a.content),
 		application.NewService(&PopulateService{}),
 		application.NewService(&TextExportService{}),
+		application.NewService(&TextImportService{}),
 		application.NewService(&WindowService{}),
 		application.NewService(&LogService{}),
 		application.NewService(&UpdateService{}),

@@ -11,37 +11,12 @@ import type {
   MultiImportSelection,
 } from '../../api/multiImport';
 import { getCurrentApi, hasCurrentApi } from '../../api/registry';
+import { platformLabel, versionLabel } from '../../lib/ffx/scope-labels';
 import { ImportFormatSelector } from '../import/format-selector';
 import { MultiScopeProgressPanel } from '../progress/multi-export-progress-panel';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { ChipToggleGroup, type ChipToggleOption } from '../ui/chip-toggle-group';
-
-const PLATFORM_LABELS: Record<string, string> = {
-  steam: 'Steam',
-  ps3: 'PS3',
-  ps4: 'PS4',
-  nsw: 'NSW',
-  x360: 'Xbox 360',
-};
-
-const VERSION_LABELS: Record<string, string> = {
-  part1: 'FFXIII',
-  part2: 'FFXIII-2',
-  part3: 'LRFFXIII',
-  ffx: 'FFX',
-  eternalcalm: 'FFX Eternal Calm',
-  ffx2: 'FFX-2',
-  lastmiss: 'FFX-2 Last Mission',
-};
-
-function platformLabel(id: string): string {
-  return PLATFORM_LABELS[id] ?? id;
-}
-
-function versionLabel(id: string): string {
-  return VERSION_LABELS[id] ?? id;
-}
 
 function toggleInSet(prev: ReadonlySet<string>, id: string): ReadonlySet<string> {
   const next = new Set(prev);

@@ -41,13 +41,13 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	// versões do jogo × plataformas × variantes; independe da aba visível.
 	c.exportMultiItem = textoMenu.Add("Exportar multi-escopo…").
 		OnClick(func(*application.Context) { c.onExportMulti() })
-	importMenu := textoMenu.AddSubmenu("Importar")
-	for _, p := range menuParts {
-		c.addTextImportMenu(p.id, importMenu)
-	}
-	importMenu.AddSeparator()
-	c.importMultiItem = importMenu.Add("Importar multi-escopo (translated/text)…").
+	// Importar texto…: janela filha compartilhada (/w/#text-import) — import
+	// APONTADO avulso (binário + texto compatível, abas Arquivo/Pasta).
+	textoMenu.Add("Importar texto…").
+		OnClick(func(*application.Context) { c.onImportTextScreen() })
+	c.importMultiItem = textoMenu.Add("Importar multi-escopo (translated/text)…").
 		OnClick(func(*application.Context) { c.onImportMulti() })
+	textoMenu.AddSeparator()
 	c.addTextToolsMenu(textoMenu)
 
 	c.addHelpMenu(menu)

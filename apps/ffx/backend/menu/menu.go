@@ -9,7 +9,6 @@
 package menu
 
 import (
-	"ffresources/internal/families/ffx/appcore"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -56,34 +55,23 @@ func Build(a *application.App, c *Controller) *application.Menu {
 	artifactMenu := menu.AddSubmenu("Texto")
 	// Exportar texto…: janela filha compartilhada (/w/#text-export) — o fluxo
 	// AVULSO apontado (binários de texto ou busca em pasta), um artefato por
-	// binário ao lado de cada um. O submenu por kind abaixo é legado (saire
-	// quando a tela estiver completa — ver docs/plano-export-texto.md).
+	// binário ao lado de cada um.
 	artifactMenu.Add("Exportar texto…").
 		OnClick(func(*application.Context) { c.onExportTextScreen() })
 	// Exportar multi-escopo…: janela filha (/w/#multi-export) com a seleção
 	// versões × plataformas, formato e merge/common do export multi. Separado
-	// do Exportar texto (avulso apontado) e do submenu por kind (aba ativa).
+	// do Exportar texto (avulso apontado).
 	c.exportMultiItem = artifactMenu.Add("Exportar multi-escopo…").
 		OnClick(func(*application.Context) { c.onExportMulti() })
 	artifactMenu.AddSeparator()
 
-	// ---- Importar (mesmos kinds de Exportar) ----------------------------
-	importMenu := artifactMenu.AddSubmenu("Importar")
-	for _, k := range textKinds {
-		kindMenu := importMenu.AddSubmenu(k.label)
-		kindMenu.Add("Importar JSON").
-			OnClick(func(*application.Context) { c.onImportText(k.kind, appcore.FormatJSON) })
-		kindMenu.Add("Importar Strings").
-			OnClick(func(*application.Context) { c.onImportText(k.kind, appcore.FormatStrings) })
-		kindMenu.Add("Importar CSV").
-			OnClick(func(*application.Context) { c.onImportText(k.kind, appcore.FormatCSV) })
-		kindMenu.Add("Importar XLSX").
-			OnClick(func(*application.Context) { c.onImportText(k.kind, appcore.FormatXLSX) })
-		kindMenu.Add("Importar PO (gettext)").
-			OnClick(func(*application.Context) { c.onImportText(k.kind, appcore.FormatPO) })
-	}
-	importMenu.AddSeparator()
-	c.importMultiItem = importMenu.Add("Importar multi-escopo (translated/text)…").
+	// Importar texto…: janela filha compartilhada (/w/#text-import) — import
+	// APONTADO avulso (binário + texto compatível, abas Arquivo/Pasta).
+	artifactMenu.Add("Importar texto…").
+		OnClick(func(*application.Context) { c.onImportTextScreen() })
+	// Importar multi-escopo…: janela filha (/w/#multi-import) — pasta
+	// compartilhada translated/text, independente da aba ativa.
+	c.importMultiItem = artifactMenu.Add("Importar multi-escopo (translated/text)…").
 		OnClick(func(*application.Context) { c.onImportMulti() })
 
 	artifactMenu.AddSeparator()

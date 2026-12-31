@@ -4,6 +4,7 @@
 
 import type { GameApi } from '@ff-resources/ui/api/GameApi';
 import type { MultiImportApi } from '@ff-resources/ui/api/multiImport';
+import type { TextImportApi } from '@ff-resources/ui/api/textImport';
 import * as config from '@/adapters/ffxresources/configservice';
 import * as convert from '@/adapters/ffxresources/convertservice';
 import * as image from '@/adapters/ffxresources/imageservice';
@@ -14,7 +15,7 @@ import * as win from '@/adapters/ffxresources/windowservice';
 
 const emptyBatchResult = { ok: 0, failed: 0 };
 
-export const ff13Api: GameApi & MultiImportApi = {
+export const ff13Api: GameApi & MultiImportApi & TextImportApi = {
   /* ---- texto ---- */
   // O adaptador de bindings já converte a version para a part (partOf):
   // passar o valor cru — repetir a conversão aqui chamaria um helper que
@@ -119,6 +120,14 @@ export const ff13Api: GameApi & MultiImportApi = {
   searchPointedTextFolder: (dir) => text.SearchPointedTextFolder(dir) as never,
   exportPointedText: (paths, format, overwrite, dedupe) =>
     text.ExportPointedText(paths, format, overwrite, dedupe ?? true) as never,
+  /* ---- importação apontada de texto do appmenu (/w/#text-import) ---- */
+  selectImportTextBinary: () => text.SelectImportTextBinary() as never,
+  selectImportTextArtifact: () => text.SelectImportTextArtifact() as never,
+  selectImportTextBinaryFolder: () => text.SelectImportTextBinaryFolder() as never,
+  selectImportTextTextFolder: () => text.SelectImportTextTextFolder() as never,
+  previewPointedTextImport: (req) => text.PreviewPointedTextImport(req as never) as never,
+  scanPointedTextImportFolder: (req) => text.ScanPointedTextImportFolder(req as never) as never,
+  importPointedText: (req) => text.ImportPointedText(req as never) as never,
   importEntry: async () => [],
   importFile: (path, version, options) => text.ImportFile(path, version, options),
   importTranslated: (version, kinds, optionsOrFormat) => {

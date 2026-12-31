@@ -86,6 +86,10 @@ export function sharedAliases(appDir) {
       shared,
       'components/appmenu/text-export-window.tsx',
     ),
+    '@/components/appmenu/text-import-window': path.resolve(
+      shared,
+      'components/appmenu/text-import-window.tsx',
+    ),
     '@/components/appmenu/multi-import-window': path.resolve(
       shared,
       'components/appmenu/multi-import-window.tsx',

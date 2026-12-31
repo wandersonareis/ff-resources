@@ -43,6 +43,14 @@ tasks:
     cmds:
       - go test -tags release -count=1 -run '^TestReleaseGate' ./internal/families/white/service/export ./internal/families/ffx/service
 
+  # Diagnóstico do import de texto avulso (aba Arquivo/Pasta) SEM aplicar nada:
+  # o appmenu é Wails puro e não abre no run:server. Ex.:
+  #   task diag:textimport APP=ff13 FOLDER=apps/ff13/bin/data/mods TEXT_FOLDER=apps/ff13/bin/data/mods/translated/text
+  diag:textimport:
+    desc: "Diagnóstico do import de texto avulso (sem aplicar): task diag:textimport APP=ff13 FOLDER=... TEXT_FOLDER=... (ou BINARY=... TEXT=...)"
+    cmds:
+      - go run ./scripts/textimport -app {{default "ff13" .APP}} -binary "{{.BINARY}}" -text "{{.TEXT}}" -folder "{{.FOLDER}}" -text-folder "{{.TEXT_FOLDER}}"
+
   # Geração DEV (não roda em build): lista embutida de UMA plataforma contra
   # o dump pristine apontado (listas independentes, sem common; auditoria de
   # conteúdo: só texto novo útil, imagens conforme seleção data/steam).
