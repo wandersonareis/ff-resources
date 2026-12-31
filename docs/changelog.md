@@ -1,5 +1,18 @@
 # Não lançado
 
+## FF13 - Remoção do modal de conclusão no import multi-escopo
+
+- **Import multi-escopo (FF13)**: o import multi não cria mais um batch de
+  progresso próprio ("Importando textos…") dentro de `applyTextImportPlan`,
+  eliminando o modal de conclusão (web) que aparecia sobre a janela Wails do
+  import multi. O progresso segue dirigido pelo batch externo da janela filha.
+
+## FFX/FF13 - Reserva de espaço do ícone de conclusão no progresso multi
+
+- **Progresso multi-escopo**: o ícone de check (conclusão) passa a reservar espaço
+  em cada linha desde o início do run, evitando deslocamento dos números de
+  contagem quando a ação conclui (compartilhado).
+
 ## FF13 - Menos falsos positivos no lint de tags do import multi
 
 - **Lint de tags (import multi, FF13)**: linhas cuja fonte está vazia (pristine

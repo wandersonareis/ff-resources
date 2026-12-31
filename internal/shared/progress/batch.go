@@ -173,6 +173,9 @@ func (b *Batch) StepsWithTotals(specs ...StepSpec) []*Step {
 
 // Step declara UMA ação (atalho de Steps para os batches de passo único).
 func (b *Batch) Step(label string) *Step {
+	if b == nil {
+		return nil
+	}
 	steps := b.Steps(label)
 	if len(steps) == 0 {
 		return nil

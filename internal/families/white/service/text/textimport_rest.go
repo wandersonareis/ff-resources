@@ -1272,8 +1272,17 @@ func (s *TextService) applyTextImportPlan(part string, plan *textImportPlan, opt
 	}
 	var err error
 
-	batch := s.progress.NewBatch("Importando textos…")
-	step := batch.Step("Textos")
+	// Em import multi-escopo o progresso é dirigido pelo batch externo
+	// (janela filha "multi-import"); criar um batch próprio aqui abriria o
+	// modal de conclusão na janela principal (modal web sobre a janela Wails).
+	var batch *progress.Batch
+	if !opts.MultiScope {
+		batch = s.progress.NewBatch("Importando textos…")
+	}
+	step := (*progress.Step)(nil)
+	if batch != nil {
+		step = batch.Step("Textos")
+	}
 	if step == nil {
 		step = &progress.Step{}
 	}

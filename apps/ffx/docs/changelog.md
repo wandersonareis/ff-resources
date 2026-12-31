@@ -7,6 +7,12 @@ FINAL FANTASY X | X-2 HD Remaster.
 
 # Não lançado
 
+## Progresso multi: reserva de espaço do ícone de conclusão
+
+- **Progresso multi-escopo**: o ícone de check (conclusão) passa a reservar espaço
+  em cada linha desde o início do run, evitando deslocamento dos números de
+  contagem quando a ação conclui (componente compartilhado).
+
 ## Multi-escopo: menu só com fonte validada e erros específicos
 
 - **Menu**: `Exportar multi-escopo…` e `Importar multi-escopo (translated/text)…`

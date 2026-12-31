@@ -6,6 +6,18 @@ compartilhados que ele usa. Versão atual do app: **1.3.0**.
 
 # Não lançado
 
+## Import multi: remoção do modal de conclusão
+
+- **Import multi-escopo**: o import multi não cria mais um batch de progresso
+  próprio ("Importando textos…") dentro de `applyTextImportPlan`, eliminando o
+  modal de conclusão (web) que aparecia sobre a janela Wails do import multi.
+
+## Progresso multi: reserva de espaço do ícone de conclusão
+
+- **Progresso multi-escopo**: o ícone de check (conclusão) passa a reservar espaço
+  em cada linha desde o início do run, evitando deslocamento dos números de
+  contagem quando a ação conclui (componente compartilhado).
+
 ## Lint de tags: menos falsos positivos no import multi
 
 - **Lint de tags (import multi)**: linhas cuja fonte está vazia (pristine
