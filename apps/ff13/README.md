@@ -14,7 +14,7 @@ XLSX e PO.
 Construído em Go + [Wails v3](https://wails.io/) com frontend React 19 +
 Vite + Tailwind 4 em WebView nativo — binário único, sem navegador embutido.
 
-Versão atual do app: **1.3.0**.
+Versão atual do app: **1.3.1**.
 
 ## Como funciona
 

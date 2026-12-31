@@ -1,5 +1,7 @@
 # Não lançado
 
+# 1.3.1
+
 ## FF13 — Overlay de mods por variante no texto do filelist (PS3/X360)
 
 - **Unidade do filelist com variante**: `ResolveFilelistTextUnit` passa a

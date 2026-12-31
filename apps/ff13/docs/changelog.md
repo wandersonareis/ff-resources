@@ -2,9 +2,11 @@
 
 Histórico do app FF13 extraído/adaptado do changelog do monorepo
 (`docs/changelog.md`), mantendo apenas o que afeta o Pulse e os componentes
-compartilhados que ele usa. Versão atual do app: **1.3.0**.
+compartilhados que ele usa. Versão atual do app: **1.3.1**.
 
 # Não lançado
+
+# 1.3.1
 
 ## Overlay de mods por variante no texto do filelist (PS3/X360)
 

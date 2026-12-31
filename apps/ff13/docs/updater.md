@@ -120,7 +120,7 @@ O build de release injeta as duas (tasks Windows/Linux/macOS do app):
   `"dev"`: isso **desliga o check silencioso de startup** — em dev a janela de
   update nunca abre sozinha. O menu *Ajuda → Procurar atualizações…* continua
   funcionando em dev (quando houver GUI).
-- Versão atual: train `1.3.0` e app `1.3.0`.
+- Versão atual: train `1.3.1` e app `1.3.1`.
 
 ## 4. Comandos
 
@@ -274,7 +274,7 @@ atualizações.`/`Baixando atualização.`/`Verificando a integridade.`/
 | `apps/ff13/frontend/src/components/update-banner.tsx` | banner de estado no frontend |
 | `apps/ff13/frontend/src/lib/ffx/update-banner-state.ts` | reducer puro do banner (compartilhado em `@ff-resources/ui`) |
 | `scripts/release.ps1` + `Taskfile.yml` + `apps/ff13/Taskfile.yml` | versão train/app, montagem de assets `pulse-*`, suíte Linux, `SHA256SUMS` e release |
-| `VERSION` / `apps/ff13/VERSION` | versão do release train / versão do app (1.3.0) |
+| `VERSION` / `apps/ff13/VERSION` | versão do release train / versão do app (1.3.1) |
 
 ## 9. Limitações conhecidas (não são bugs)
 
