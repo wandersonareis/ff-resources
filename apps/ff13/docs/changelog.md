@@ -6,6 +6,16 @@ compartilhados que ele usa. Versão atual do app: **1.3.0**.
 
 # Não lançado
 
+## Overlay de mods por variante no texto do filelist (PS3/X360)
+
+- **Unidade do filelist com variante**: a resolução pelo índice/white bin
+  carrega a sigla de áudio do índice (`IndexVariant`), e a variante é
+  preenchida antes de `ReadUnitContent` em `GetTextEntry`, na validação/busca
+  e no `ExportEntryRows`. Unidades de PS3/X360 (sem `data/<plataforma>`) passam
+  a ler `mods/ps3|x360/partN_<sigla>` e exibem/exportam o texto traduzido; com
+  `enableMods` desligado a tela volta ao pristine, o export normal segue
+  gravando pristine em `Source/Text` e mods em `Target`.
+
 ## Tela unificada "Importar texto" (avulso) no appmenu
 
 - **Nova tela** (`Texto ▸ Importar texto…`, `/w/#text-import`): substitui os

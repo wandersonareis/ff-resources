@@ -42,6 +42,7 @@ func ResolveFilelistTextUnit(env *common.Env, part, root, indexPath, unitID stri
 
 	files := map[string]core.UnitFile{}
 	preferred := normalizeInsertRel(indexPath)
+	variant := core.IndexVariant(env, p, idx)
 	for ci := range idx.Coll.Chunks {
 		for ei := range idx.Coll.Chunks[ci].Entries {
 			entryPath := fl.EntryPath(idx.Coll.Chunks[ci].Entries[ei].FileInfo)
@@ -60,10 +61,11 @@ func ResolveFilelistTextUnit(env *common.Env, part, root, indexPath, unitID stri
 				Rel:       dataPath,
 				Container: core.ContainerOfExt(entryPath),
 				Source: core.UnitSource{
-					Rel:   dataPath,
-					Bin:   idx.Container,
-					Coll:  idx.Coll,
-					VPath: entryPath,
+					Rel:     dataPath,
+					Bin:     idx.Container,
+					Coll:    idx.Coll,
+					VPath:   entryPath,
+					Variant: variant,
 				},
 			}
 		}

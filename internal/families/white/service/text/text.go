@@ -85,6 +85,7 @@ func (TextService) GetTextEntry(part, id, lang, root, indexPath string) (dto.Fil
 		if err != nil {
 			return dto.FileEntry{}, err
 		}
+		FillUnitVariant(env, part, unit)
 		content, err = core.ReadUnitContent(env, part, unit)
 		if err != nil {
 			return dto.FileEntry{}, err

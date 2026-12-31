@@ -1168,7 +1168,10 @@ A UI em `apps/ff13/frontend` é uma **cópia da UI do FFX** (Vite + React puro) 
   de texto usa a folha do filelist quando ela existe.
 - **Fontes separadas no texto**: a folha do filelist carrega `filelist:
   {root, path}` no `EntryRow`; `GetTextEntry` resolve a unidade no próprio
-  índice/white bin (e não no cache de `data/`). `mods/` continua como overlay.
+  índice/white bin (e não no cache de `data/`). `mods/` continua como overlay;
+  a unidade do índice carrega a variante de áudio do índice (`IndexVariant`) e
+  o overlay lê `mods/<plataforma>/partN_<sigla>` mesmo sem `data/<plataforma>`
+  (a variante é preenchida antes de `ReadUnitContent`).
   Com "Exibir mods" desligado, o filelist mostra o conteúdo do filelist
   (inclusive o inserido) e `/data` mostra o extraído.
 - **Exportar com Descompactar/Extrair**: duas saídas independentes. O header

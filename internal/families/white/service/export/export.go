@@ -532,6 +532,7 @@ func extractTextUnit(env *common.Env, part string, unit *core.TextUnit, destRoot
 //	Hash       = o hash do TEXTO EXPORTADO (hash.Texts sobre Text)
 //	Original   = não preenchido (é exclusivo de exibição)
 func ExportEntryRows(env *common.Env, part string, unit *core.TextUnit) (dto.FileEntry, error) {
+	text.FillUnitVariant(env, part, unit)
 	content, err := core.ReadUnitContent(env, part, unit)
 	if err != nil {
 		return dto.FileEntry{}, err

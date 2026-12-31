@@ -1,5 +1,19 @@
 # Não lançado
 
+## FF13 — Overlay de mods por variante no texto do filelist (PS3/X360)
+
+- **Unidade do filelist com variante**: `ResolveFilelistTextUnit` passa a
+  carregar `UnitSource.Variant` derivado do índice (`IndexVariant`), igual ao
+  `SourceIndex`. Unidades abertas pelo container/white bin (PS3/X360 sem
+  `data/<plataforma>`) agora leem `mods/<plataforma>/partN_<sigla>` em vez de
+  procurar só o caminho neutro — a coluna de texto traduzido deixa de mostrar o
+  pristine.
+- **Leitura do overlay antes do conteúdo**: `GetTextEntry` (folha do filelist),
+  `loadTextContentVariant` (busca/validação/import) e `ExportEntryRows`
+  preenchem a variante (`FillUnitVariant`) antes de `ReadUnitContent`, mantendo
+  `Target` do export normal com a tradução (o export segue independente de
+  `enableMods`; multi-escopo não muda).
+
 ## FFX/FF13 - Tela unificada "Importar texto" (avulso) no appmenu
 
 - **Nova tela** (`Texto ▸ Importar texto…`, janela compartilhada

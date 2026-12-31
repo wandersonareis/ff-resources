@@ -153,6 +153,7 @@ func loadTextContentVariant(env *common.Env, part string, unit *core.TextUnit, o
 		return content, nil
 	}
 	if variant == "" {
+		FillUnitVariant(env, part, unit)
 		variant = core.UnitVariant(unit)
 	}
 	for _, v := range core.VariantReadCandidates(env, part, variant) {
