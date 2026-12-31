@@ -11,6 +11,7 @@ import (
 	"ffresources/internal/families/white/profile/parts"
 	"ffresources/internal/families/white/service/core"
 	"ffresources/internal/shared/dto"
+	"ffresources/internal/shared/hash"
 	loggingService "ffresources/internal/shared/logging"
 	"ffresources/internal/shared/textkey"
 	"ffresources/internal/shared/textlint"
@@ -68,7 +69,23 @@ func LintTextRowFF13(env *common.Env, part string, unit *core.TextUnit, unitID, 
 		return nil
 	}
 	sourceIssues := textlint.Lint(row.Source, opts)
-	issues := textlint.LintPair(row.Source, target, opts)
+	// Quando a fonte está vazia (pristine ausente) ou é uma referência $hash
+	// (dedup, cujo texto canônico não está disponível para comparação), o
+	// LintPair acusaria todos os tags do target como "extras" (falso
+	// positivo). Nesse caso validamos só a forma do target (e os bytes das
+	// tags de par no destino).
+	var issues []textlint.Issue
+	src := strings.TrimSpace(row.Source)
+	if src == "" || hash.IsRef(src) {
+		// Fonte vazia (pristine ausente) ou referência $hash (dedup): não há
+		// texto canônico para comparar, então pulamos as comparações
+		// pareadas (control-tag-extra, nl-mismatch, control-tag-missing) que
+		// acusariam todos os tags do target como "extras" (falso positivo).
+		// A validação de forma/bytes do target continua.
+		issues = textlint.Lint(target, opts)
+	} else {
+		issues = textlint.LintPair(row.Source, target, opts)
+	}
 	issues = append(issues, foreignTagByteIssues(env, part, unit, unitID, file, row)...)
 	if len(issues) == 0 {
 		return nil

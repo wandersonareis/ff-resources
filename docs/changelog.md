@@ -1,5 +1,14 @@
 # Não lançado
 
+## FF13 - Menos falsos positivos no lint de tags do import multi
+
+- **Lint de tags (import multi, FF13)**: linhas cuja fonte está vazia (pristine
+  ausente) ou é referência `$hash` (dedup) deixam de comparar tags com a fonte,
+  eliminando os avisos “control-tag-extra” espúrios nesses casos (target com
+  tags que a fonte não tinha). A validação de forma e dos bytes das tags de par
+  no destino continua. O import multi cai de ~799 para ~118 avisos não
+  bloqueantes neste dataset.
+
 ## FFX/FF13 - Multi-escopo só com fonte validada no menu e erros específicos
 
 - **Menus Exportar/Importar multi-escopo**: os dois itens ficam habilitados só

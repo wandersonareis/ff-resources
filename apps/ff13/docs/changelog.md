@@ -6,6 +6,14 @@ compartilhados que ele usa. Versão atual do app: **1.3.0**.
 
 # Não lançado
 
+## Lint de tags: menos falsos positivos no import multi
+
+- **Lint de tags (import multi)**: linhas cuja fonte está vazia (pristine
+  ausente) ou é referência `$hash` (dedup) não comparam mais tags com a fonte,
+  evitando os avisos “control-tag-extra” espúrios (target com tags que a fonte
+  não tinha) nesses casos. A validação de forma/bytes do target continua.
+  O import multi passa de ~799 para ~118 avisos não bloqueantes neste dataset.
+
 ## Multi-escopo: menu só com fonte validada e erros específicos
 
 - **Menu**: `Exportar multi-escopo…` e `Importar multi-escopo (translated/text)…`
