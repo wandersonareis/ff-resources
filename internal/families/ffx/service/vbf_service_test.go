@@ -299,6 +299,57 @@ func writeTreeFile(t *testing.T, path string, content []byte) {
 	}
 }
 
+func TestContainerPathPrefixes(t *testing.T) {
+	got := containerPathPrefixes([]string{
+		"ffx_ps2/ffx/master/new_uspc/event/azit0300/azit0300.bin",
+		"common_data/ffx_ps2/ffx/master/new_uspc/event/azit0300/azit0300.bin",
+		"common_data/ffx_ps2/ffx/master/new_uspc/battle/btl/bsil05_00/bsil05_00.bin",
+		"metamenu/gamedata/ps3data/x.dds.phyre",
+	})
+	want := []string{"common_data/", "metamenu/"}
+	if len(got) != len(want) {
+		t.Fatalf("prefixos = %v, esperado %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("prefixos = %v, esperado %v", got, want)
+		}
+	}
+}
+
+// Arquivo em mods/ com contraparte na árvore data/ não é órfão mesmo quando
+// não existe em nenhum container .vbf.
+func TestCheckVbfSync_DataTreeCounterpartNotOrphan(t *testing.T) {
+	vbfFile := filepath.Join(realGameDir, "data", "FFX_Data.vbf")
+	if _, err := os.Stat(vbfFile); err != nil {
+		t.Skipf("container do jogo ausente: %s", vbfFile)
+	}
+	root := tempdir.TempDir(t)
+	env := common.NewEnv(common.EnvConfig{
+		Root:            root,
+		Platform:        common.PlatformSteam,
+		Version:         common.GameVersionFFX,
+		ModsEnabled:     true,
+		GameExeLocation: filepath.Join(realGameDir, "FFX.exe"),
+	})
+	t.Cleanup(env.Close)
+	svc := NewMetadataServiceForEnv(env, nil)
+	roots, err := svc.ListVbfRoots()
+	if err != nil {
+		t.Fatalf("ListVbfRoots: %v", err)
+	}
+
+	const rel = "ffx_ps2/ffx/master/new_uspc/data_apenas/arquivo.bin"
+	writeTreeFile(t, filepath.Join(root, filepath.FromSlash(rel)), []byte("data"))
+	writeTreeFile(t, filepath.Join(env.ModsDirFor(), filepath.FromSlash(rel)), []byte("mods"))
+
+	fake := &fakeNotifier{}
+	NewMetadataServiceForEnv(env, fake).checkVbfSync(env, roots)
+	if len(fake.warns) != 0 {
+		t.Fatalf("contraparte em data/ não pode gerar alerta: %v", fake.warns)
+	}
+}
+
 // fakeNotifier captura os avisos emitidos pelos services.
 type fakeNotifier struct {
 	warns []string

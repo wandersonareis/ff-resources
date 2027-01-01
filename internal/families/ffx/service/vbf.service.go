@@ -328,13 +328,16 @@ var modsTreeIgnored = map[string]bool{
 }
 
 // checkVbfSync compara o que existe em mods/ com o ÍNDICE DE TODOS os
-// containers descobertos JUNTOS e avisa quando há arquivo em mods/ sem
-// contraparte em nenhum deles: o .vbf é a fonte da verdade, então mods/
-// órfão é erro — aquele arquivo nunca pode ser aplicado ao jogo e passaria
-// despercebido no export/import.
+// containers descobertos JUNTOS e com a árvore data/ da plataforma ativa:
+// avisa só quando há arquivo em mods/ sem contraparte em nenhum container nem
+// em data/ — o arquivo seria órfão e passaria despercebido no export/import.
 //
 // mods/ é compartilhado entre FFX e FFX-2, por isso a comparação é com a
-// união dos índices: existir no outro container já resolve.
+// união dos índices: existir no outro container já resolve. O caminho do mods
+// é canônico (relativo à raiz da árvore), mas containers como Common_Data.vbf
+// guardam tudo sob um PREFIXO de container ("common_data/") — o match usa o
+// mesmo splitVbfContainerPrefix do navegador, então o arquivo existe no
+// container mesmo quando o índice cru tem o prefixo.
 //
 // Arquivo ausente em mods/ NÃO é problema (mods/ guarda só o que já foi
 // tocado). E o aviso não exibe conteúdo de arquivo: só caminhos e contagens
@@ -343,17 +346,20 @@ func (s *MetadataService) checkVbfSync(env *common.Env, roots []common.VbfRoot) 
 	if len(roots) == 0 {
 		return
 	}
-	archives := make([]*vbf.Archive, 0, len(roots))
+	indexes := make([]containerIndex, 0, len(roots))
 	keys := make([]string, 0, len(roots))
 	for _, r := range roots {
 		a, err := vbfArchiveFor(env, r.Path)
 		if err != nil {
 			continue
 		}
-		archives = append(archives, a)
+		indexes = append(indexes, containerIndex{
+			archive:  a,
+			prefixes: containerPathPrefixes(a.Paths()),
+		})
 		keys = append(keys, r.Path)
 	}
-	if len(archives) == 0 {
+	if len(indexes) == 0 {
 		return // nenhum container legível: nada a comparar
 	}
 	scope := strings.Join(keys, "\n")
@@ -389,7 +395,7 @@ func (s *MetadataService) checkVbfSync(env *common.Env, roots []common.VbfRoot) 
 		if strings.HasPrefix(d.Name(), ".") {
 			return nil // arquivos de sistema, não do jogo
 		}
-		if !hasInAnyArchive(archives, rel) {
+		if !hasInAnyArchive(indexes, rel) && !hasInDataTree(env, rel) {
 			missing = append(missing, rel)
 		}
 		return nil
@@ -434,12 +440,68 @@ func (s *MetadataService) checkVbfSync(env *common.Env, roots []common.VbfRoot) 
 	}
 }
 
-// hasInAnyArchive reporta se o caminho (relativo a um container) existe no
-// índice de algum dos containers carregados.
-func hasInAnyArchive(archives []*vbf.Archive, rel string) bool {
-	for _, a := range archives {
-		if a.Has(rel) {
+// containerIndex é um container aberto + os prefixos de raiz que ele usa
+// (vazio nos .vbf de conteúdo; "common_data/" no Common_Data do Switch).
+type containerIndex struct {
+	archive  *vbf.Archive
+	prefixes []string
+}
+
+// containerPathPrefixes lista os prefixos de container presentes no índice
+// (ex.: "common_data/" para o Common_Data.vbf do Switch), pela mesma régua
+// splitVbfContainerPrefix do matcher de caminhos.
+func containerPathPrefixes(paths []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, 2)
+	for _, p := range paths {
+		prefix, _ := splitVbfContainerPrefix(p)
+		if prefix == "" || seen[prefix] {
+			continue
+		}
+		seen[prefix] = true
+		out = append(out, prefix)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// hasInAnyArchive reporta se o caminho canônico (relativo a um container)
+// existe no índice de algum dos containers carregados — aceitando o prefixo
+// próprio do container (common_data/, metamenu/…).
+func hasInAnyArchive(indexes []containerIndex, rel string) bool {
+	for _, ix := range indexes {
+		if ix.archive.Has(rel) {
 			return true
+		}
+		for _, prefix := range ix.prefixes {
+			if ix.archive.Has(prefix + rel) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasInDataTree reporta se o caminho existe na árvore data/ da plataforma
+// ativa (ou no complemento data/common). Um arquivo de mods com contraparte
+// em data/ não é órfão mesmo sem existir em container.
+func hasInDataTree(env *common.Env, rel string) bool {
+	if env == nil {
+		return false
+	}
+	for _, root := range []string{env.Root(), env.DataCommonDir()} {
+		root = strings.TrimSpace(root)
+		if root == "" {
+			continue
+		}
+		exact := filepath.Join(root, filepath.FromSlash(rel))
+		if info, err := os.Stat(exact); err == nil && !info.IsDir() {
+			return true
+		}
+		if resolved, ok := common.ResolvePathCIFrom(root, rel); ok {
+			if info, err := os.Stat(resolved); err == nil && !info.IsDir() {
+				return true
+			}
 		}
 	}
 	return false
