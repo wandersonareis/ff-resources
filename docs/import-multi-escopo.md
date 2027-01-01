@@ -35,6 +35,9 @@ própria.
   trocar para um console sem pasta/data válida os **desativa** (motivo no
   tooltip). O estado é recalculado no `Build` e nos ecos de config/fonte
   (`AppConfigChanged`/`GameRootChanged` no FF13, `AppConfigChanged` no FFX).
+  Uma pasta só conta como árvore extraída quando tem raiz de localização com
+  arquivos (`ffx_ps2/<versão>/master/new_uspc/...`); o `USRDIR` do PS3 com só
+  `ffx_encoding` é tratado como container e materializado dos `.psarc`.
 - A janela `/w/#multi-export` também mantém **Exportar** desabilitado enquanto
   a disponibilidade carrega ou quando falta versão/plataforma selecionada; os
   chips de plataforma continuam desativados com o motivo real da validação.
@@ -107,7 +110,10 @@ própria.
   saída do dedupe do export multi — têm as rows somadas, não sobrescritas), roda
   `prepareImport`/`applyTextCollection` com o `Env` da plataforma e grava em
   `<ModsRoot>/<segmento da plataforma>/...` (incluindo
-  `nsw/<TITLE_ID>/romfs`).
+  `nsw/<TITLE_ID>/romfs`). A base do plano (store mods-first) é completada com
+  as rows do pristine (`data/`) que o binário em `mods/` não tem mais — o
+  import grava por cima do binário existente e a poda do apply não aborta por
+  linhas ausentes no rascunho.
 - **Regra de plataforma v4 em cada execução**: só as linhas daquela plataforma
   e as `common` aplicáveis (identidade + mesmo `xxh64` no pristine da
   plataforma) entram; linha de outra plataforma é pulada e plataforma sem

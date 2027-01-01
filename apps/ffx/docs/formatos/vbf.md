@@ -72,4 +72,15 @@ O `.vbf` é a fonte ORIGINAL dos binários do jogo: os pacotes de formato
 resolvem os arquivos dentro do container via `common.FileAccessor`/
 `FileSource` quando o usuário aponta para o jogo instalado (Steam) ou para o
 dump do Switch (`romfs`), e as edições são salvas em `mods/` fora do
-container (no NSW sob `mods/nsw/<TITLE_ID>/romfs/...`).
+container (no NSW sob `mods/nsw/<TITLE_ID>/romfs/...`). Só o **container** é
+somente leitura: entradas de texto abertas pelo navegador de container
+(`events`, `battletext`, `cloud`, `tutorial`, `menumain`, `help`, `macro`,
+`objects`, `lockit`) são editáveis e o **Salvar grava em `mods/`** — mesmo
+tratamento do PSARC, sem escrita nem inserção direta no `.vbf`; o PSARC é
+reempacotado à parte pelo **Empacotar PSARC**.
+
+O alerta de arquivos de `mods/` sem contraparte compara o caminho canônico com
+a união dos índices de todos os containers — aceitando o prefixo próprio do
+container (`common_data/` no `Common_Data.vbf` do Switch, `metamenu/` etc.,
+pela mesma régua do matcher) — e com a árvore `data/` da plataforma ativa (mais
+`data/common`). Só é órfão quando não existe em nenhum deles.

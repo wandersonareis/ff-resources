@@ -538,7 +538,12 @@ aos bindings para a tela.
 - O PSARC é **somente leitura** no uso normal: as edições vão para
   `mods/<plataforma>/` e o overlay as serve por cima (disco > archive). O
   `mods/` vira um conjunto novo pelo **repack**, que nunca sobrescreve a fonte
-  (ver abaixo).
+  (ver abaixo). O mesmo vale para o `.vbf` e para o navegador de **container**
+  (`.vbf`/PSARC): o **container** é somente leitura, mas suas entradas de texto
+  (`events`, `battletext`, `cloud`, `tutorial`, `menumain`, `help`, `macro`,
+  `objects`, `lockit`) são editáveis no editor e o **Salvar grava o binário em
+  `mods/`** — sem escrita nem inserção direta no container; o PSARC é
+  reconstruído à parte pelo **Empacotar PSARC**.
 
 ### Repack do PSARC: conjunto novo sem recomprimir o que não mudou
 

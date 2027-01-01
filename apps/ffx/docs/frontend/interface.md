@@ -111,7 +111,11 @@ busca (`Ctrl+K`). A árvore mostra até dois grupos:
    container aberto (diretórios e arquivos). Quando não há container
    configurado, aparece o aviso correspondente (`Nenhum container .vbf` /
    `Nenhum PSARC ativo`) com o botão **Abrir Configurações**; com caminho
-   configurado mas sem arquivo, uma linha explica o que falta.
+   configurado mas sem arquivo, uma linha explica o que falta. Só o
+   **container** é somente leitura: entradas de texto do `.vbf`/PSARC (os
+   mesmos tipos de texto da árvore de `data/`) abrem no editor e o **Salvar
+   grava em `mods/`** (nunca no container e sem inserção direta); o PSARC é
+   reempacotado à parte em **Empacotar PSARC**.
 2. **Arquivos de `data/<plataforma>`** — a árvore local extraída, por tipo
    (Eventos, Sistema, Dicionário, Loc Kit, Painel de ajuda, Textos de batalha,
    Cloud, Tutorial, Texto menu principal, Imagens), com grupos e arquivos.

@@ -1,5 +1,48 @@
 # Não lançado
 
+## FFX — Aviso de mods órfãos sem falso positivo (.vbf com prefixo/data)
+
+- **Contraparte do mods no `.vbf`**: o aviso de arquivos em `mods/` sem
+  contraparte agora aceita o prefixo de container (`common_data/` no
+  `Common_Data.vbf` do Switch, `metamenu/` etc.) — os binários guardados sob o
+  prefixo deixam de ser reportados como órfãos (eram 560 no `mods/nsw`).
+- **Contraparte em `data/`**: o check também resolve o caminho na árvore
+  `data/` da plataforma ativa (e no complemento `data/common`), então só gera o
+  aviso quando o arquivo de `mods/` não existe em nenhum container **nem** em
+  `data/`.
+
+## FFX — Texto de container (.vbf/PSARC) editável e gravado em mods/
+
+- **Editor a partir do container**: o container `.vbf`/PSARC é somente leitura,
+  não a entrada. A coluna Traduzido deixa de marcar toda entrada do navegador de
+  container como somente leitura: binários de texto (`events`, `battletext`,
+  `cloud`, `tutorial`, `menumain`, `help`, `macro`, `objects`, `lockit`) abrem
+  no editor pelo clique (e por `Enter`) e o **Salvar grava em `mods/`**, o mesmo
+  tratamento do PSARC. Não há inserção direta no container; o PSARC continua
+  sendo reconstruído à parte pelo **Empacotar PSARC**.
+- **Aviso de console**: em PS3/PS4 o diálogo de Configurações deixa de dizer
+  que salvar edições de texto é TODO — edita-se no editor, o Salvar grava em
+  `mods/<plataforma>/` e o repack é pelo **Empacotar PSARC**.
+
+## FFX — Multi-escopo não confunde USRDIR do PS3 com árvore extraída
+
+- **Detecção de árvore extraída**: `isGameTreeDir` passa a exigir uma raiz de
+  localização com arquivos (`ffx_ps2/<versão>/master/new_uspc/...`), e não
+  apenas qualquer arquivo em `ffx_ps2/`. O `USRDIR` do PS3 traz só as tabelas
+  de `ffx_encoding`, então agora os containers `.psarc` são materializados
+  como esperado — antes o multi-escopo lia uma árvore vazia e o escopo
+  `ffx2/ps3` falhava com `no objects with text data found`.
+
+## FFX — Import completa a base com as linhas do pristine
+
+- **Import por cima do binário existente**: o import (normal e multi-escopo)
+  completa a base da store (mods-first) com as rows do pristine (`data/`) que o
+  binário em `mods/` não tem mais. O rascunho do apply passa a conter todas as
+  linhas do original em vez de abortar com `o binário não aceita menos linhas que
+  o original` (caso do `name_txt` e do `btlend_txt` no Steam, cujas cópias em
+  mods tinham células vazias). As rows do artefato nessas coordenadas voltam a
+  casar e a poda do save continua removendo só as órfãs.
+
 # 1.3.1
 
 ## FF13 — Overlay de mods por variante no texto do filelist (PS3/X360)

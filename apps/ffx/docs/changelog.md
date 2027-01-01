@@ -7,6 +7,44 @@ FINAL FANTASY X | X-2 HD Remaster.
 
 # Não lançado
 
+## Aviso de mods órfãos sem falso positivo (.vbf com prefixo/data)
+
+- **Contraparte do mods no `.vbf`**: o alerta de arquivos em `mods/` sem
+  contraparte passa a aceitar o prefixo de container (`common_data/` no
+  `Common_Data.vbf` do Switch, `metamenu/` etc.) — os binários sob o prefixo
+  não são mais reportados como órfãos (eram 560 no `mods/nsw`).
+- **Contraparte em `data/`**: o mesmo check resolve o caminho na árvore `data/`
+  da plataforma ativa (e no complemento `data/common`); só avisa quando o
+  arquivo de `mods/` não existe em nenhum container **nem** em `data/`.
+
+## Texto de container (.vbf/PSARC) editável e gravado em mods/
+
+- **Container somente leitura, entrada editável**: a coluna Traduzido não
+  bloqueia mais toda entrada vinda do navegador de container. Binários de texto
+  (`events`, `battletext`, `cloud`, `tutorial`, `menumain`, `help`, `macro`,
+  `objects`, `lockit`) abrem no editor pelo clique (e por `Enter`) e o
+  **Salvar grava em `mods/`** — mesmo tratamento do PSARC, sem escrita nem
+  inserção direta no `.vbf`/PSARC. O PSARC é reempacotado à parte em **Empacotar
+  PSARC**.
+- **Aviso de console**: o diálogo de Configurações em PS3/PS4 passa a descrever
+  que o editor grava em `mods/<plataforma>/` e o repack é pelo **Empacotar
+  PSARC** (deixa de dizer que salvar texto no console é TODO).
+
+## Multi-escopo: USRDIR do PS3 não é árvore extraída
+
+- **Detecção de árvore**: `isGameTreeDir` exige raiz de localização com
+  arquivos (`ffx_ps2/<versão>/master/new_uspc/...`). O `USRDIR` do PS3 com só
+  `ffx_encoding` em `ffx_ps2/` agora cai na materialização dos `.psarc`; o
+  escopo `ffx2/ps3` deixa de falhar com `no objects with text data found`.
+
+## Import completa a base com as linhas do pristine
+
+- **Import sobre o binário existente**: a base do import (store mods-first) é
+  completada com as rows do pristine (`data/`) ausentes no binário em `mods/`;
+  o apply deixa de abortar com `o binário não aceita menos linhas que o
+  original` (`name_txt`/`btlend_txt` no Steam) e as rows do artefato nessas
+  coordenadas voltam a casar. A poda segue removendo só as órfãs.
+
 ## Tela unificada "Importar texto" (avulso) no appmenu
 
 - **Nova tela** (`Texto ▸ Importar texto…`, `/w/#text-import`): substitui o
