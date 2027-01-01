@@ -137,17 +137,53 @@ func artifactPlatforms(t *testing.T, path string) map[string]int {
 	return out
 }
 
+// O USRDIR do PS3 tem ffx_ps2/.../ffx_encoding (só tabelas de encoding): não é
+// árvore de texto extraída — o texto real está nos .psarc e precisa ser
+// materializado pelo multi-escopo.
+func TestIsGameTreeDirNaoContaEncodingDoPS3(t *testing.T) {
+	stub := t.TempDir()
+	enc := filepath.Join(stub, "ffx_ps2", "ffx", "master", "jppc", "ffx_encoding")
+	if err := os.MkdirAll(enc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(enc, "ffxsjistbl_us.bin"), []byte("enc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(stub, "ffx_ps2", "ffx2", "master", "jppc", "ffx2_encoding"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stub, "ffx_ps2", "ffx2", "master", "jppc", "ffx2_encoding", "ffx2sjistbl_us.bin"), []byte("enc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if isGameTreeDir(stub) {
+		t.Fatal("USRDIR do PS3 com só encoding não pode ser árvore extraída")
+	}
+
+	tree := t.TempDir()
+	loc := filepath.Join(tree, "ffx_ps2", "ffx2", "master", "new_uspc")
+	if err := os.MkdirAll(loc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(loc, "btlend_txt.bin"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !isGameTreeDir(tree) {
+		t.Fatal("árvore com raiz de localização e arquivo deve contar como extraída")
+	}
+}
+
 // TestMultiExportPlatformAvailability cobre a consulta leve que a janela
 // multi usa para desativar chips: árvore extraída (ffx_ps2/), container/dump
 // apontado (PSARC/partes) e pasta vazia/inexistente/sem configuração.
 func TestMultiExportPlatformAvailability(t *testing.T) {
 	env, tmp := setupMultiExport(t)
-	// Steam: árvore extraída local (ffx_ps2/ com arquivo; marcador vazio não
-	// conta como fonte utilizável).
-	if err := os.MkdirAll(filepath.Join(tmp, "tree_steam", "ffx_ps2"), 0o755); err != nil {
+	// Steam: árvore extraída local (raiz de localização com arquivo; marcador
+	// vazio não conta como fonte utilizável).
+	steamLoc := filepath.Join(tmp, "tree_steam", "ffx_ps2", "ffx", "master", "new_uspc")
+	if err := os.MkdirAll(steamLoc, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(tmp, "tree_steam", "ffx_ps2", "marker.bin"), []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(steamLoc, "marker.bin"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// PS3: container PSARC solto na pasta configurada (header real).

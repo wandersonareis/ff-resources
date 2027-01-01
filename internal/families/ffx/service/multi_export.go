@@ -836,15 +836,37 @@ func multiEnvFor(base *common.Env, root string, platform common.Platform, versio
 	return common.NewEnv(cfg)
 }
 
-// isGameTreeDir diz se dir já é uma árvore de texto extraída do jogo (e não
-// apenas um marcador vazio): ffx_ps2/ precisa ter ao menos um arquivo.
+// isGameTreeDir diz se dir já é uma árvore de TEXTO extraída do jogo: ffx_ps2/
+// precisa ter ao menos uma raiz de localização (ex.: ffx_ps2/ffx/master/new_uspc)
+// com arquivos. DirHasFiles em ffx_ps2/ sozinho não basta: o USRDIR do PS3 traz
+// ffx_ps2/.../ffx_encoding (só tabelas de encoding) e o texto real vive nos
+// containers .psarc, que precisam ser materializados.
 func isGameTreeDir(dir string) bool {
 	p, ok := common.FindEntryCI(dir, "ffx_ps2")
 	if !ok {
 		return false
 	}
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir() && common.DirHasFiles(p)
+	if st, err := os.Stat(p); err != nil || !st.IsDir() {
+		return false
+	}
+	for _, version := range []string{common.GameVersionFFX.String(), common.GameVersionFFX2.String()} {
+		cd, ok := common.FindEntryCI(p, version)
+		if !ok {
+			continue
+		}
+		master, ok := common.FindEntryCI(cd, "master")
+		if !ok {
+			continue
+		}
+		loc, ok := common.FindEntryCI(master, "new_"+common.DefaultLocalization+"pc")
+		if !ok {
+			continue
+		}
+		if st, err := os.Stat(loc); err == nil && st.IsDir() && common.DirHasFiles(loc) {
+			return true
+		}
+	}
+	return false
 }
 
 // MultiExportPlatformAvailability informa, para cada plataforma configurável,
