@@ -718,18 +718,22 @@ snapshot completo.
 Conteúdo:
 
 - **Plataforma** — `Steam / PC`, `PlayStation 3`, `PlayStation 4`, `Nintendo
-  Switch`, com o aviso contextual da plataforma (PSARC ativo/ausente no
-  console; nota do store de mods e codec de imagem em PS3/PS4; no Switch, o
-  prefixo `<TITLE_ID>/romfs` etc.);
+  Switch`, com o aviso contextual da plataforma (PSARC ativo/ausente e nota do
+  store de mods/codec de imagem em PS3/PS4; no Switch, apenas `Switch: aponte a
+  pasta romfs do dump (ex.: …\0100FE500D0CA000\romfs).`, sem a nota do store de
+  mods);
 - **Executável do jogo** (Steam) ou **Pasta romfs do dump (Switch)** — no
   Steam, `FFX.exe` ou `FFX-2.exe` (outro nome é recusado com toast e o campo
-  volta ao persistido; vazio desliga as raízes VBF). No Switch, o campo recebe
-  a pasta romfs (ex.: `…\0100FE500D0CA000\romfs`). Botões de procurar arquivo
-  e **Detectar automaticamente** (`DetectAndApplyGameInstall`); a digitação de
-  um caminho inválido mostra a validação (`ValidateGameInstall`): erros em
-  vermelho, avisos, containers encontrados (`Containers: nome, nome (inválido)`)
-  e a nota da detecção (`Instalação detectada: <raiz>`, `Nenhuma instalação do
-  jogo encontrada na Steam.` ou `Não foi possível detectar a instalação.`);
+  volta ao persistido; vazio desliga as raízes VBF), com botão de procurar
+  arquivo e **Detectar automaticamente** (`DetectAndApplyGameInstall`). No
+  Switch, o campo recebe a pasta romfs (ex.: `…\0100FE500D0CA000\romfs`) pelo
+  seletor de pasta (**Procurar pasta**), sem a checagem de nome de executável e
+  sem a detecção automática (que é só da Steam). Com um caminho no campo
+  (Steam/Switch) ou no campo de arquivos do jogo (PS3/PS4), a validação
+  (`ValidateGameInstall`) aparece no diálogo: erros em vermelho, avisos,
+  containers encontrados (`Containers: nome, nome (inválido)`) e a nota da
+  detecção (`Instalação detectada: <raiz>`, `Nenhuma instalação do jogo
+  encontrada na Steam.` ou `Não foi possível detectar a instalação.`);
 - no PS3/PS4, o campo de arquivos do jogo (`Arquivos originais do jogo`) com o
   placeholder da plataforma (ex.: `Ex.: D:\…\PS3_GAME\USRDIR` / pasta do dump
   PS4); a validação da instalação aparece no diálogo com erros, avisos e
@@ -751,8 +755,9 @@ Conteúdo:
     a decisão viaja pelo evento `EnableModsChange` para a janela principal, dona
     dos rascunhos;
 - campos de diretório (com botão de procurar pasta):
-  - **Arquivos originais do jogo** — padrão `<execução>/data`; em Steam fica
-    desabilitado (derivado do executável);
+  - **Arquivos originais do jogo** — padrão `<execução>/data`; em Steam e
+    Switch fica desabilitado (em Steam é derivado do executável; no Switch é
+    sempre `<app>/data/nsw`);
   - **Artefatos de tradução (mods)** — padrão `<app>/data/mods`; dentro ficam
     `<plataforma>/{ffx_ps2,ffx_data,ffx-2_data}`, `translated/` e `exports/`;
   - **Arquivos traduzidos (reimport)** — padrão `<mods>/translated` (pastas

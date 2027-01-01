@@ -170,24 +170,14 @@ function platformNotice(platform: string): ReactNode {
         </>
       );
     case 'nsw':
-      return (
-        <>
-          <strong>Switch</strong>: aponte a pasta <code>romfs</code> do dump (ex.:{' '}
-          <code>…\0100FE500D0CA000\romfs</code>). Para traduzir, o app lê os <code>.vbf</code> de{' '}
-          <code>romfs/data</code> (FFX_Data.vbf / FFX2_Data.vbf) — o texto e as texturas NVN vêm do
-          container, e o Extrair grava em data/nsw.
-        </>
-      );
+      return 'Switch: aponte a pasta romfs do dump (ex.: …\\0100FE500D0CA000\\romfs).';
     default:
       return 'Steam: a árvore de texto é <app>/data/steam (local). O executável (FFX.exe/FFX-2.exe) define as raízes .vbf; o texto e as texturas DX11 vêm do container e o Extrair grava em data/steam.';
   }
 }
 
-/** Aviso do store de mods no console: edições de texto vão para mods/; imagem por codec. */
+/** Aviso do store de mods no console: texto somente leitura; imagem por codec. */
 function consoleTextNotice(platform: string): string {
-  if (platform === 'nsw') {
-    return 'Switch: os binários são gravados em mods/nsw/<TITLE_ID>/romfs/… com o MESMO caminho e a MESMA caixa do jogo (ffx_ps2/ffx/master/new_uspc/…). O prefixo <TITLE_ID>/romfs é obrigatório — sem injetar no .vbf, o jogo/emulador só aplica o arquivo solto a partir dele. O título sai da pasta do dump quando ela o traz; sem título no caminho, vale 0100FE500D0CA000. O container .vbf é somente leitura — o app nunca escreve no exefs.';
-  }
   const name = platform === 'ps4' ? 'PS4' : 'PS3';
   const codec = platform === 'ps4' ? 'GNM' : 'GCM';
   return `Texto: o editor grava as edições em mods/<plataforma>/ (o container ${name} é somente leitura e não há inserção direta). Para aplicar no jogo, reempacote o conjunto em "Empacotar PSARC". Imagens: continuam por plataforma — o ${name} usa ${codec}.`;
@@ -262,7 +252,9 @@ export function ConfigDialogContent() {
   useEffect(() => {
     let alive = true;
     const hasPath =
-      config.platform === 'steam' ? config.gameExeLocation !== '' : config.gameFilesLocation !== '';
+      config.platform === 'steam' || config.platform === 'nsw'
+        ? config.gameExeLocation !== ''
+        : config.gameFilesLocation !== '';
     if (!hasPath) {
       setInstallValidation(null);
       return;
@@ -325,7 +317,11 @@ export function ConfigDialogContent() {
   const commitField = (key: FieldKey, raw: string, viaEnter: boolean): void => {
     const path = (raw ?? '').trim();
     if (key === 'gameExe') {
-      if (path !== '' && !GAME_EXE_NAMES.has(basename(path).toLowerCase())) {
+      if (
+        config.platform !== 'nsw' &&
+        path !== '' &&
+        !GAME_EXE_NAMES.has(basename(path).toLowerCase())
+      ) {
         toast.error('Escolha um dos executáveis do jogo: FFX.exe ou FFX-2.exe.', {
           duration: 4000,
         });
@@ -487,7 +483,7 @@ export function ConfigDialogContent() {
           {config.platform !== 'steam' && config.platform !== 'nsw' ? (
             <p className="text-xs text-muted-foreground">{psarcStatusText(config)}</p>
           ) : null}
-          {config.platform !== 'steam' ? (
+          {config.platform === 'ps3' || config.platform === 'ps4' ? (
             <p className="text-xs text-muted-foreground" data-shared-text-mods="">
               {consoleTextNotice(config.platform)}
             </p>
@@ -515,11 +511,12 @@ export function ConfigDialogContent() {
                   }
                 }}
               />
-              <p className="text-xs text-muted-foreground">
-                {config.platform === 'nsw'
-                  ? 'Dele saem os containers .vbf do dump (a pasta romfs e o data/ dentro dela) exibidos no fim da árvore. Vazio desliga as raízes VBF.'
-                  : 'Dele saem as raízes dos containers .vbf (pasta do exe e pasta data/) exibidos no fim da árvore. Vazio desliga as raízes VBF.'}
-              </p>
+              {config.platform === 'steam' ? (
+                <p className="text-xs text-muted-foreground">
+                  Dele saem as raízes dos containers <code>.vbf</code> (pasta do exe e pasta{' '}
+                  <code>data/</code>) exibidos no fim da árvore. Vazio desliga as raízes VBF.
+                </p>
+              ) : null}
               {hasInstallError ? (
                 <ul className="grid gap-0.5 text-xs text-destructive" aria-live="polite">
                   {(installValidation?.errors ?? []).map((error) => (
@@ -553,21 +550,27 @@ export function ConfigDialogContent() {
               size="icon"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => void selectExe()}
-              aria-label="Selecionar o executável do jogo"
-              title="Procurar arquivo"
+              aria-label={
+                config.platform === 'nsw'
+                  ? 'Selecionar a pasta romfs do dump'
+                  : 'Selecionar o executável do jogo'
+              }
+              title={config.platform === 'nsw' ? 'Procurar pasta' : 'Procurar arquivo'}
             >
               <FolderOpen size={20} />
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => void detectInstall()}
-              aria-label="Detectar instalação automaticamente"
-              title="Detectar automaticamente"
-            >
-              <Search size={20} />
-            </Button>
+            {config.platform === 'steam' ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => void detectInstall()}
+                aria-label="Detectar instalação automaticamente"
+                title="Detectar automaticamente"
+              >
+                <Search size={20} />
+              </Button>
+            ) : null}
           </div>
         ) : null}
         {config.platform !== 'steam' && installValidation ? (
@@ -615,7 +618,8 @@ export function ConfigDialogContent() {
           </div>
         </div>
         {DIRECTORY_FIELDS.map((field) => {
-          const steamDerived = field.key === 'gameFiles' && config.platform === 'steam';
+          const derived =
+            field.key === 'gameFiles' && (config.platform === 'steam' || config.platform === 'nsw');
           return (
             <div key={field.key} className="flex items-center gap-2">
               <div className="grid flex-1 gap-1.5">
@@ -623,7 +627,7 @@ export function ConfigDialogContent() {
                 <Input
                   id={field.key}
                   value={shownValue(field.key)}
-                  disabled={steamDerived}
+                  disabled={derived}
                   placeholder={
                     field.key === 'gameFiles'
                       ? gameFilesPlaceholder(config.platform)
@@ -642,7 +646,7 @@ export function ConfigDialogContent() {
                   {field.key === 'gameFiles' ? gameFilesHint(config.platform) : field.hint}
                 </p>
               </div>
-              {!steamDerived ? (
+              {!derived ? (
                 <Button
                   variant="ghost"
                   size="icon"

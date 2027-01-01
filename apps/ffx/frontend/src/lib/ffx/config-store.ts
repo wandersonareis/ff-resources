@@ -282,6 +282,11 @@ export function commitEnableMods(enabled: boolean): Promise<void> {
 /** Persiste a plataforma; o input da pasta do jogo troca para o último
  * caminho apontado nela (otimista) e o backend confirma pelo snapshot. */
 export function commitPlatform(platform: string): Promise<void> {
+  // No NSW a árvore local é derivada (<app>/data/nsw) e o dump mora no campo
+  // do romfs; não herda o caminho do Steam nem no otimista.
+  if (platform === 'nsw') {
+    return commit({ platform }, () => SetPlatform(platform));
+  }
   const state = configStore.state;
   let nextPath = state.steamGameFilesLocation;
   if (platform === 'ps3') {
