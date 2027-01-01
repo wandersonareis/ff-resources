@@ -20,7 +20,10 @@ declare module '@ff-resources/ui/app/content-tree/model' {
 
 declare module '@ff-resources/ui/app/tree-data' {
   interface EntryRow {
-    /** Presente quando a entrada veio do navegador de .vbf. */
+    /**
+     * Presente quando a entrada veio do navegador de container (.vbf/PSARC).
+     * Somente o container é somente leitura; o Salvar grava em mods/.
+     */
     vbf?: { root: string; path: string };
   }
 }

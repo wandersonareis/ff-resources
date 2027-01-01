@@ -44,29 +44,13 @@ import {
   refreshContentSources,
   type VbfNode,
 } from '@/lib/ffx/vbf';
+import { isContainerEntryReadOnly } from '@/lib/ffx/vbf-editability';
 import { locFromVbfPath } from '@/lib/ffx/vbf-path';
 import { vbfRootsForVersion } from '@/lib/ffx/vbf-roots';
 import { vbfSelection } from '@/lib/ffx/vbf-selection';
 
 /** Estado de carga de um item principal da árvore. */
 export type KindLoadStatus = 'loading' | 'ready' | 'error';
-
-/**
- * Kinds de TEXTO com fluxo de save/edição na sessão do .vbf (espelho do
- * backend): todos — o estado decodificado fica na sessão do container e a
- * gravação é sempre em mods/ (o .vbf é só fonte, nunca é escrito).
- */
-const EDITABLE_VBF_KINDS: ReadonlySet<string> = new Set([
-  'events',
-  'battletext',
-  'cloud',
-  'tutorial',
-  'menumain',
-  'help',
-  'macro',
-  'objects',
-  'lockit',
-]);
 
 /**
  * Alvo da edição: a entrada onde o rascunho registra a tradução. A célula
@@ -97,7 +81,7 @@ export type ImageActionState = {
   ids?: string[];
   /** Fonte dos marcados em delete-selection (no FFX, sempre data/). */
   source?: 'data' | 'filelist';
-  /** A origem veio de um container .vbf somente leitura. */
+  /** Entrada de um container (.vbf/PSARC): somente o container é somente leitura; o Salvar grava em mods/. */
   vbf?: { root: string; path: string };
 };
 
@@ -630,7 +614,7 @@ export function createEntryView(version: GameVersionId): EntryView {
       // exatamente a tipagem que os consumidores já assumem.
       patch({ refLinks: (full.refs ?? {}) as Record<string, dto.RefLink> });
       // Filtro de linhas: para .vbf de idioma não-us, olha o idioma do
-      // binário clicado (o .vbf é só visualização — nada a traduzir).
+      // binário clicado (é o texto exibido naquela entrada).
       // Linha ÓRFÃ (só em mods, sem par no original) NUNCA é descartada:
       // mesmo com 'us' em branco ela é conteúdo real do binário traduzido
       // e é o que o log de desalinhamento e a confirmação de poda do save
@@ -1083,13 +1067,13 @@ export function createEntryView(version: GameVersionId): EntryView {
     openSearchResult,
     consumeRevealedNode: () => patch({ revealedNodeId: null }),
     openDialog: (row, target) => {
-      // Todo kind de TEXTO do .vbf é editável (o salvar roteia ao binding
-      // de .vbf com o estado da sessão, gravando em mods/). Só kind fora
-      // desta lista cai aqui — hoje nenhum texto; imagens têm fluxo próprio.
+      // Todo kind de TEXTO do container (.vbf/PSARC) é editável (o salvar
+      // roteia ao binding do container e grava em mods/, nunca nele). Só kind
+      // fora da lista cai aqui — hoje nenhum texto; imagens têm fluxo próprio.
       const entry = store.state.selectedEntry;
-      if (entry?.vbf && !EDITABLE_VBF_KINDS.has(entry.kind)) {
+      if (entry && isContainerEntryReadOnly(entry)) {
         sendErrorNotificationWithMessage(
-          `Edição de ${KIND_LABELS[entry.kind]} a partir do .vbf ainda não é suportada — abra pela árvore de data/.`,
+          `Edição de ${KIND_LABELS[entry.kind]} pelo editor não é suportada para este tipo de conteúdo de container — use o fluxo próprio deste tipo.`,
         );
         return;
       }

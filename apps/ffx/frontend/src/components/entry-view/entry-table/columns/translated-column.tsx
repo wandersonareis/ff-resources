@@ -11,6 +11,7 @@ import type { GameTextMark } from '@/lib/ffx/game-text-parser';
 import { refLinkOf } from '@/lib/ffx/row-identity';
 import { SOURCE_LANG } from '@/lib/ffx/save-all';
 import type { EntryRow } from '@/lib/ffx/tree-data';
+import { isContainerEntryReadOnly } from '@/lib/ffx/vbf-editability';
 import type { EntryView } from '../../entry-view-store';
 
 /** O que a coluna "Traduzido" precisa para montar accessor e célula. */
@@ -87,11 +88,10 @@ export function buildTranslatedColumn({
         // marcação — nada a traduzir, então o diálogo não abre.
         const missing = row.missingInTranslated === true;
         const entry = selectedEntry;
-        // Somente leitura = .vbf de kind fora da lista de kinds
-        // editáveis (nenhum texto hoje: events, tabelas eventtable,
-        // help, macro, objects e lockit editam pelo .vbf, gravando
-        // sempre em mods/). O rascunho é da fonte do container.
-        const readOnly = entry?.vbf != null;
+        // O container (.vbf/PSARC) é somente leitura, não a entrada: um
+        // binário de texto dele é editável e o Salvar grava em mods/ (mesmo
+        // tratamento do PSARC). Só kind fora da lista de edição fica bloqueado.
+        const readOnly = isContainerEntryReadOnly(entry);
         const edited =
           !missing && entry
             ? drafts.editOf(
