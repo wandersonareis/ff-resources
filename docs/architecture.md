@@ -419,8 +419,14 @@ O FFX separa a **árvore do jogo** (somente leitura) da **raiz de mods**
 - **Escrita**: sempre no subtree da plataforma ativa
   (`common.ModsPathFor`/`ModsPathForSource`/`ModsExportsDir`/`ModsImagesRoot`).
   `ModsPathForSource` usa o nome/caixa reais da fonte: solto do PS3
-  (`FFX_Data/GameData/PS3Data/LocKit/…`) ou `Entry.Name` do PSARC. **Exceção
-  NSW**: o subtree de binários é composto —
+  (`FFX_Data/GameData/PS3Data/LocKit/…`) ou `Entry.Name` do PSARC. Um arquivo
+  que só existe no complemento `data/common` grava em mods no MESMO caminho
+  relativo do original dentro do subtree da plataforma (ex.: o macrodic do
+  FFX, idêntico nas 4 listas, lê de `data/common` e salva em
+  `mods/<plataforma>/…/menu/macrodic.dcp`; no NSW,
+  `mods/nsw/<TITLE_ID>/romfs/…`), então a leitura fora do container continua
+  no mesmo caminho do container. **Exceção** NSW: o subtree de binários é
+  composto —
   `<mods>/nsw/<TITLE_ID>/romfs/<rel>` (segmento de binário separado do de
   exportação no `modslayout`): sem injetar no `.vbf`, o Switch só aplica o
   arquivo solto por cima do container a partir de `<TITLE_ID>/romfs/`. O
@@ -473,8 +479,11 @@ aos bindings para a tela.
   embutida e os containers configurados. O populate calcula em runtime a
   divisão estrita `data/common/<...>` (presente em todas as plataformas com
   mesmo caminho lógico + Size + Hash) versus `data/<plataforma>/<...>`;
-  texto/versão não cruzam (FFX ≠ FFX-2; FF13 por part). A seleção de imagens
-  continua sendo a de `data/steam` (as que necessitam de tradução por
+  texto/versão não cruzam (FFX ≠ FFX-2; FF13 por part). O mesmo populate roda
+  por CLI em `scripts/populate-data` (`task diag:populate PLATFORM=nsw
+  ROOT=<dump> [-preview]`, com `-dest` / `-common` para conferir a
+  materialização fora do app). A seleção de imagens continua sendo a de
+  `data/steam` (as que necessitam de tradução por
   edição): novas imagens encontradas nos containers não são acrescentadas; só
   textos novos úteis validados no codec ampliam a lista.
 - **Só formatos compatíveis com o app** (`service.IsServableRel`, o mesmo

@@ -205,13 +205,17 @@ no binário** (`populate/lists/<plataforma>.bin.gz`, `go:embed`), com caminho
 nativo (twin `nvn`, sem o prefixo `common_data/`), size e xxh64 pristine
 lidos do container/instalação da própria plataforma (a auditoria 2026-12
 revalidou as listas contra o pristine, sem common persistido; o populate
-calcula `data/common` em runtime e só textos novos úteis entram na lista, com
+calcula `data/common` em runtime — o macrodic do FFX `depc/frpc/itpc/jppc/
+sppc/uspc` (idêntico nas 4 listas) fica em `data/common`, e a leitura combina
+`data/nsw` + `data/common`; o save em mods grava no mesmo caminho do original
+(`mods/nsw/<TITLE_ID>/romfs/…/menu/macrodic.dcp`) — e só textos novos úteis entram na lista, com
 a seleção de imagens limitada às de `data/steam` por edição).
 Em runtime nada depende de `data/steam` nem de arquivo em disco: app novo
 e vazio popula qualquer plataforma (incluindo o próprio Steam) só a partir
 dos containers configurados. O fluxo é a tela compartilhada `/w/#populate`
 (o menu nativo só a abre): preview (análise antecipada) → confirmação →
-populate por complemento, plataforma ativa, FFX+FFX-2; arquivo existente
+populate por complemento, plataforma ativa, FFX+FFX-2 (o mesmo motor roda
+por CLI em `scripts/populate-data` / `task diag:populate`); arquivo existente
 só é pulado se tamanho **e** hash baterem (mesmo tamanho corrompido é
 reparado), escrita é conferida por releitura, e hash da fonte ≠ lista
 recusa a escrita (fonte não-pristine: PSARC recriado com tradução ou

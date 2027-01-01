@@ -31,6 +31,13 @@ func InitializeInternals(env *common.Env, version common.GameVersion) error {
 	return nil
 }
 
+// PrepareVersion inicializa charsets + dicionário de macros da versão: uma
+// leitura por localização (menu/macrodic.dcp), cada uma resolvida pelo layer
+// do Env (mods → árvore da plataforma → complemento data/common). No NSW o
+// macrodic costuma estar em DOIS locais (chpc/krpc em data/nsw; uspc/jppc/… em
+// data/common): a iteração por localização lê os dois e o dicionário publicado
+// fica completo — sem o fallback de common, as tags {MCR} do idioma padrão
+// sairiam sem texto no editor.
 func PrepareVersion(env *common.Env, version common.GameVersion) error {
 	if err := ffxencoding.PrepareVersionCharsets(version); err != nil {
 		return err

@@ -148,6 +148,56 @@ func TestMergedListingPlatformThenCommon(t *testing.T) {
 	}
 }
 
+// TestModsPathForCommonSourceKeepsPlatformOverlay: arquivo que só existe no
+// data/common (ex.: o macrodic do FFX, idêntico nas 4 plataformas) grava em
+// mods no MESMO caminho do original dentro do subtree da plataforma ativa —
+// no NSW, o <TITLE_ID>/romfs do overlay (o mesmo layout da leitura fora do
+// container). A leitura segue mods-first e o pristine continua vindo do
+// common.
+func TestModsPathForCommonSourceKeepsPlatformOverlay(t *testing.T) {
+	base := t.TempDir()
+	platformRoot := filepath.Join(base, "data", "nsw")
+	commonRoot := filepath.Join(base, "data", "common")
+	modsRoot := filepath.Join(base, "data", "mods")
+	const title = "0100FE500D0CA000"
+	env := NewEnv(EnvConfig{
+		Root: platformRoot, Platform: PlatformNSW, Version: GameVersionFFX,
+		ModsEnabled: true, ModsRoot: modsRoot, DataCommonDir: commonRoot,
+		NSWTitleSegment: title + "/romfs",
+	})
+	const rel = "ffx_ps2/ffx/master/new_uspc/menu/macrodic.dcp"
+	writeCommonTestFile(t, filepath.Join(commonRoot, filepath.FromSlash(rel)), "COMMON-MACRO")
+
+	modsPath, ok := env.ModsPathForSource(rel)
+	want := filepath.Join(modsRoot, "nsw", title, "romfs", filepath.FromSlash(rel))
+	if !ok || filepath.Clean(modsPath) != filepath.Clean(want) {
+		t.Fatalf("ModsPathForSource = %q (ok=%v), queria %q", modsPath, ok, want)
+	}
+	if err := env.WriteBytesToFile(modsPath, []byte("MOD")); err != nil {
+		t.Fatalf("gravando em mods: %v", err)
+	}
+
+	// Preferred (mods-first): o mod recém-gravado vence.
+	acc, err := env.NewFileAccessor(rel)
+	if err != nil || !acc.Exists {
+		t.Fatalf("accessor Preferred: exists=%v err=%v", acc.Exists, err)
+	}
+	if filepath.Clean(acc.ResolvedPath) != filepath.Clean(modsPath) {
+		t.Fatalf("Preferred resolveu %q, queria o mods %q", acc.ResolvedPath, modsPath)
+	}
+	if data, err := acc.ReadBytes(); err != nil || string(data) != "MOD" {
+		t.Fatalf("Preferred leu %q, %v", data, err)
+	}
+	// SourceData continua lendo o pristine do common.
+	dataAcc, err := env.NewFileAccessorFrom(rel, SourceData)
+	if err != nil || !dataAcc.Exists {
+		t.Fatalf("accessor SourceData: exists=%v err=%v", dataAcc.Exists, err)
+	}
+	if data, err := dataAcc.ReadBytes(); err != nil || string(data) != "COMMON-MACRO" {
+		t.Fatalf("SourceData leu %q, %v", data, err)
+	}
+}
+
 func TestResolveSourceLocationAndHasLocalDataSeeCommon(t *testing.T) {
 	platformRoot, commonRoot, env := setupCommonLayers(t)
 	_ = platformRoot

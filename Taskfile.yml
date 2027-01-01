@@ -51,6 +51,14 @@ tasks:
     cmds:
       - go run ./scripts/textimport -app {{default "ff13" .APP}} -binary "{{.BINARY}}" -text "{{.TEXT}}" -folder "{{.FOLDER}}" -text-folder "{{.TEXT_FOLDER}}"
 
+  # Populate por lista pelo CLI (mesmo motor do "Popular dados" do app):
+  # materializa data/<plataforma> (+ data/common) a partir dos containers.
+  # Ex.: task diag:populate PLATFORM=nsw ROOT="C:\...\0100FE500D0CA000\romfs"
+  diag:populate:
+    desc: "Populate dos dados pelo CLI: task diag:populate PLATFORM=nsw ROOT=<dump> [DEST=...] [COMMON=...] [NO_COMMON=true] [PREVIEW=true]"
+    cmds:
+      - go run ./scripts/populate-data -platform {{.PLATFORM}} -root "{{.ROOT}}" -dest "{{.DEST}}" -common "{{.COMMON}}" -no-common={{default "false" .NO_COMMON}} -preview={{default "false" .PREVIEW}}
+
   # Geração DEV (não roda em build): lista embutida de UMA plataforma contra
   # o dump pristine apontado (listas independentes, sem common; auditoria de
   # conteúdo: só texto novo útil, imagens conforme seleção data/steam).

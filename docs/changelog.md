@@ -1,5 +1,36 @@
 # Não lançado
 
+## FFX — Populate: CLI e leitura/escrita do common preservadas
+
+- **Populate mantém a classificação estrita**: o macrodic do FFX
+  `depc/frpc/itpc/jppc/sppc/uspc` (byte-idêntico nas 4 plataformas) continua
+  indo para `data/common`; `data/nsw` recebe só os específicos do Switch (FFX
+  `chpc`/`krpc` + os 8 do FFX-2). O app lê `data/<plataforma>` completado por
+  `data/common` e o save grava em `mods/` no MESMO caminho do original dentro
+  do subtree da plataforma (no NSW, `mods/nsw/<TITLE_ID>/romfs/…`), então a
+  leitura fora do container segue o mesmo caminho do container. Teste de
+  regressão no `common.Env` cobre a fonte common → mods com o prefixo
+  `<TITLE_ID>/romfs`.
+- **CLI do populate**: `scripts/populate-data` (task
+  `task diag:populate PLATFORM=nsw ROOT="<romfs>" [-preview]`) roda o mesmo
+  motor do "Popular dados" fora do app, com `-dest`/`-common` para conferir a
+  materialização (e `-no-common` para gravar tudo na plataforma).
+- **Encoding no NSW lê os dois locais**: `reader.PrepareVersion` (charsets +
+  macrodic) resolve cada localização pelo layer do `Env` (plataforma →
+  `data/common`), então o dicionário publicado sai completo com o macrodic
+  dividido (`chpc`/`krpc` em `data/nsw`, `uspc`/`jppc`/… em `data/common`).
+  Testes novos no NSW (`codecs/reader` e `service`) conferem que as tags
+  `{MCR}` resolvem — o `azit0300` decodifica `{MCR:s06:l29:"Cid"}` nos
+  diálogos do editor.
+- **Teste de encoding do macrodic por plataforma**:
+  `TestMacrodicAllLanguagesLoadedPerPlatform` (`codecs/reader`) confere, para
+  `steam`/`ps3`/`ps4`/`nsw` × FFX/FFX-2, que `reader.InitializeInternals`
+  carrega todos os idiomas do macrodic válidos em `data/<plataforma>` ∪
+  `data/common` — havendo qualquer macrodic em data, usa só o data (sem
+  completar com container); só quando não há nada em data cai para o container
+  (`.vbf`/`.psarc`) com a lista completa de idiomas suportados. Nas fontes
+  atuais todas as plataformas carregam todos os idiomas presentes no data.
+
 ## FFX — Aviso de mods órfãos sem falso positivo (.vbf com prefixo/data)
 
 - **Contraparte do mods no `.vbf`**: o aviso de arquivos em `mods/` sem
