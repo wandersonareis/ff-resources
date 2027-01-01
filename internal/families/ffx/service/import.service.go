@@ -606,6 +606,59 @@ func filterExportRows(c dto.Collection) dto.Collection {
 	return out
 }
 
+// completeStoreWithOriginal completa a base do import com as rows do pristine
+// (data/) que a store atual (mods-first) não tem. O import grava por cima do
+// binário existente: linha que o artefato não traz continua com o conteúdo do
+// binário (a do pristine, quando a cópia em mods perdeu o texto). Sem isso a
+// poda do apply aborta porque o rascunho ficaria com menos linhas que o
+// original.
+func completeStoreWithOriginal(se dto.FileEntry, orig *dto.FileEntry) dto.FileEntry {
+	if orig == nil || len(orig.Rows) == 0 {
+		return se
+	}
+	seen := make(map[string]bool, len(se.Rows))
+	for _, r := range se.Rows {
+		seen[binaryRowKey(r)] = true
+	}
+	rows := make([]dto.TextRow, len(se.Rows), len(se.Rows)+len(orig.Rows))
+	copy(rows, se.Rows)
+	added := false
+	for _, r := range orig.Rows {
+		key := binaryRowKey(r)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		added = true
+		cp := r
+		// A row restaurada é da coordenada do binário, não do artefato:
+		// sem chave/refs de exibição nem projeção source/target.
+		cp.Key = ""
+		cp.Source = ""
+		cp.Target = ""
+		cp.Original = nil
+		cp.MissingInOriginal = false
+		cp.MissingInTranslated = false
+		cp.Divergent = false
+		if r.Text != nil {
+			cp.Text = make(map[string]string, len(r.Text))
+			maps.Copy(cp.Text, r.Text)
+		}
+		if r.Hash != nil {
+			cp.Hash = make(map[string]string, len(r.Hash))
+			maps.Copy(cp.Hash, r.Hash)
+		}
+		rows = append(rows, cp)
+	}
+	if !added {
+		return se
+	}
+	dto.SortRows(rows)
+	se.Rows = rows
+	se.Metadata = se.Metadata.WithRowCount(len(rows))
+	return se
+}
+
 // mergeImportUs clona a store e sobrescreve o 'us' nos pares casados.
 //
 // A posição e a ordem vêm SEMPRE da store — o artefato só diz qual texto
@@ -1145,7 +1198,6 @@ func (s *MetadataService) prepareImport(env *common.Env, path string, version co
 			skipImportEntry(&summary, nil, id, "entrada não existe nesta versão")
 			continue
 		}
-		info.StoreIndexCount = rowIndexCount(se.Rows)
 
 		// Referência de origem/tags = data/ (ou o .vbf ativo). Nil dentro de
 		// matchImportEntry pula as duas checagens (data/ incompleto).
@@ -1156,6 +1208,8 @@ func (s *MetadataService) prepareImport(env *common.Env, path string, version co
 		// coordenada do pristine daqui (o índice do artefato é só dica).
 		// Sem pristine, o casamento por chave fica desativado.
 		orig := s.originalEntryFor(env, kind, id, version)
+		se = completeStoreWithOriginal(se, orig)
+		info.StoreIndexCount = rowIndexCount(se.Rows)
 		// Regra de plataforma: só a ativa e common aplicável entram; a
 		// cobertura por plataforma é acumulada por row.
 		var platformIssues []dto.ImportRowIssue
